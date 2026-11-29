@@ -9,6 +9,7 @@ import { ObservationFilters, getDefaultFilters } from '@/components/observation-
 import type { FilterState } from '@/components/observation-filters'
 import { PaginationBar } from '@/components/pagination-bar'
 import { RefreshButton } from '@/components/ui/refresh-button'
+import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
@@ -171,6 +172,7 @@ export function ObservationsPage() {
       <div className="flex items-center justify-between px-6 py-4 border-b border-border">
         <h1 className="text-xl font-semibold">Observations</h1>
         <div className="flex items-center gap-2">
+          <KnowledgeViewerButton />
           <Button
             variant="ghost"
             size="sm"

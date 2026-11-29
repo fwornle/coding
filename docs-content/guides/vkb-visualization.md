@@ -22,6 +22,10 @@ when it shows nothing.
     `vkb` needs the `knowledge` feature (the `learning` tiers), which runs the container
     anyway. The page reads its graph from obs-api (`:12436`) on your machine.
 
+    From the health dashboard: **Knowledge viewer ↗** in the top bar (every page), and
+    **Open in viewer** on Observations, Digests, Insights and Coverage. Both open it in a new
+    tab, and both are hidden while `knowledge` is off.
+
     ## What you see
 
     ![Knowledge Graph Viewer](../images/viewer.png)
