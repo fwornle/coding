@@ -272,8 +272,10 @@ developer — no PRs in coding).
 - **2026-11-29 (8.2.0 cut; glass overview deck)** — minor bump for the
   dashboard's knowledge-viewer links (coding c94605b2, merged c0733b9c).
   Release run 46259353799 in progress at time of writing: plan, tarball and
-  the whole lite matrix (macOS/Windows/Ubuntu) green; images amd64 + arm64 and
-  install-test still running — v8.2.0 not published yet, confirm next session.
+  the whole lite matrix (macOS/Windows/Ubuntu) and install-test green; only
+  the images (amd64 + arm64) still building — v8.2.0 not published yet,
+  confirm next session. The push of the plan commit queued a second release
+  run (46260112949, 4cdb0411); it should find v8.2.0 released and skip.
   A parallel session updated the glass overview deck (A/B runs, Cluster page,
   v0.1.102 composition; b4d48ab3) and extracted from b4d48ab + proxy 17893ba
   — already current `main`, so no re-extract; bmw #152, public #120, CI
