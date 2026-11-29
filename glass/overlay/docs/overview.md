@@ -207,7 +207,7 @@ The status line carries the Copilot figure as **`GH €`**; one click opens this
 
 [![Cost tab: tiles for GitHub Copilot with spend, month-end projection and foreground / background split, the Claude subscription as notional cost, and cost by month below.](images/ui-token-usage-cost.png)](images/ui-token-usage-cost.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
 
-<figcaption>A contract discount or a fixed euro rate goes into <code>~/.glass/cost.json</code>.</figcaption>
+<figcaption>Demo settings: an example 20% discount and GitHub figure. Your contract discount or a fixed euro rate goes into <code>~/.glass/cost.json</code>.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
 See the month's Copilot spend while it is still going on.
@@ -297,9 +297,9 @@ For one session, select its row in **Sessions**: the same view, call by call.
 </div>
 <figure class="overview-figure" markdown="1">
 
-[![Models flow over 30 days: claude, opencode, copilot, vscode, pi and coding's background services, to models grouped by vendor (Anthropic and OpenAI folded, one open-weight model), to the Claude subscription, GitHub Copilot and the offload endpoint local in green, whose node counts 1952 calls by another router on the same machine and 1 by glass.](images/ui-models-flow.png)](images/ui-models-flow.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
+[![Models flow over 30 days: claude, copilot, pi, opencode and coding's background services, to models grouped by vendor (Anthropic and OpenAI folded), to the Claude subscription and GitHub Copilot; the offload endpoint, not set up, is a dashed node.](images/ui-models-flow.png)](images/ui-models-flow.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
 
-<figcaption>A month on one machine. No decision in the middle: every model here is one the agent chose, or your offload endpoint's (green). One machine is one account node, whoever sent it the calls.</figcaption>
+<figcaption>A month on one machine. No decision in the middle: every model here is one the agent chose. Your offload endpoint, once set up, is an account node of its own, its calls in green.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
 Know which model you are paying for before you switch one.
