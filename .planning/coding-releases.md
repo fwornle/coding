@@ -269,6 +269,17 @@ developer — no PRs in coding).
 
 ## Session log
 
+- **2026-11-29 (8.2.0 cut; glass overview deck)** — minor bump for the
+  dashboard's knowledge-viewer links (coding c94605b2, merged c0733b9c).
+  Release run 46259353799 in progress at time of writing: plan, tarball and
+  the whole lite matrix (macOS/Windows/Ubuntu) green; images amd64 + arm64 and
+  install-test still running — v8.2.0 not published yet, confirm next session.
+  A parallel session updated the glass overview deck (A/B runs, Cluster page,
+  v0.1.102 composition; b4d48ab3) and extracted from b4d48ab + proxy 17893ba
+  — already current `main`, so no re-extract; bmw #152, public #120, CI
+  green, merged. Next: confirm v8.2.0 assets; macOS fresh-user + WSL runs
+  (P6 accept / T8).
+
 - **2026-11-29 (viewer links + cluster URL per machine)** — the dashboard
   links to the knowledge viewer: a "Knowledge viewer" nav entry plus an
   "Open in viewer" button on Observations, Digests, Insights, Coverage and the
