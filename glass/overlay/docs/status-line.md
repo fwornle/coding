@@ -6,7 +6,7 @@ Context gauge and session tokens, live, in the terminal you work in.
 
     ## Five fields
 
-    `[glass ●] [ctx ▋ 5%] [↑294.5K ↓464 ⚡91%] [GH €24.59] [N:OPEN P:AUTO]`
+    `[glass ●] [ctx ▋ 5%] [↑255.1K ↓372 ⚡90%] [GH ≥€82.91] [N:VPN P:ON]`
 
     | Field | Shows | Click |
     |---|---|---|
