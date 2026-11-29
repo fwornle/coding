@@ -41,7 +41,7 @@ From top to bottom:
 1. **The path** — agent → glass daemon → provider, and where the cache lives (at the
    provider, not in the agent or in glass).
 2. **The verdict** — whether the session re-used its context through prompt caching, and
-   what share of all prompt tokens came from cache (66 % above).
+   what share of all prompt tokens came from cache (49 % above).
 3. **Anatomy of the context window** — the largest turn, in exact bytes per category:
    system instructions, tool descriptions, retrieved knowledge, conversation history,
    tool outputs, user input. Everything left of the dashed line is the cacheable prefix;
