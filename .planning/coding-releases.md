@@ -269,6 +269,17 @@ developer — no PRs in coding).
 
 ## Session log
 
+- **2026-11-29 (8.2.0 + glass 0.1.103 released)** — v8.2.0 published (run
+  46259353799, every gate green incl. images amd64 + arm64, lite matrix,
+  install-test; assets tarball, .sha256, notes, `coding-install.sh`;
+  `releases/latest/download/coding-install.sh` → v8.2.0). Glass overlay
+  0.1.102 → 0.1.103 (coding a913b921, merged b904c9a5), shipping the overview
+  deck (A/B runs, Cluster page, composition) and the refreshed screenshots.
+  Extracted from b904c9a + proxy 17893ba → bmw #154, public #122
+  (package.json + EXTRACTED.json), CI green, merged → glass **v0.1.103** on
+  both targets (`glass-0.1.103.tgz` attached). Next unchanged: macOS
+  fresh-user + WSL runs (P6 accept / T8).
+
 - **2026-11-29 (glass screenshots refreshed)** — a parallel session committed
   current screenshots for Token Usage, Cost, Sessions, Models and Trials
   (815beaac) and extracted from 815beaa + proxy 17893ba: bmw #153, public
