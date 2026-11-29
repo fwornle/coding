@@ -269,6 +269,20 @@ developer — no PRs in coding).
 
 ## Session log
 
+- **2026-11-29 (viewer links + cluster URL per machine)** — the dashboard
+  links to the knowledge viewer: a "Knowledge viewer" nav entry plus an
+  "Open in viewer" button on Observations, Digests, Insights, Coverage and the
+  accumulated-graph card (`knowledge-viewer-link.tsx`; same-origin
+  `/viewer/coding`, new tab, hidden while `knowledge` is off). coding
+  d2b0269b, merged 7c12861b. A glass extract then refused on a dirty proxy
+  checkout: the cluster endpoint's `base_url` save rewrote the committed
+  `llm-routing.yaml`. Fixed in proxy PR #105 (merged 17893ba): the URL now
+  goes to the gitignored `llm-routing.machine.yaml` (`providers.<id>.base_url`,
+  declared providers only, validated before an atomic write); committed files
+  stay byte-identical (tests). glass re-extracted twice (bmw #150/#151,
+  public #118/#119; provenance only — the proxy files are not in glass), CI
+  green, merged. Next unchanged: macOS fresh-user + WSL runs (P6 accept / T8).
+
 - **2026-11-28 (8.1.0 released)** — minor bump for two user-facing features:
   the clickable feature map on the Features tab and the knowledge viewer
   served by the container (`:3032/viewer/`); plus Getting Started as Install →
