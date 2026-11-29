@@ -343,8 +343,38 @@ Off, glass is exactly what the previous slides show.
 [Offload Easy Calls](offload.md)
 </p>
 </section>
+<section class="overview-slide" id="slide-11" aria-labelledby="overview-cluster" markdown="1">
+<div class="overview-copy" markdown="1">
 
-<section class="overview-slide" id="slide-11" aria-labelledby="overview-classes" markdown="1">
+<p class="overview-kicker">Opt-in / Is the GPU cluster ready for the work?</p>
+
+## Your GPU cluster at a glance {#overview-cluster}
+
+Point glass at a cluster of model servers and the **Cluster** tab shows every node: its
+gateway's health, the models it serves (a fine-tuned adapter next to its base model),
+GPUs, CPU and RAM, and the jobs running on it.
+
+**Routing** beside it lists the calls the offload router sent to the cluster, kept back
+or let fall back, and the jobs the nodes reported.
+
+glass ships no node list and no keys: `~/.glass/cluster.json` names the nodes, and each
+key goes only to its own service. The nodes are polled only while the page is open.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![Cluster page with six nodes: four gateways healthy, 20 of 24 GPUs busy, five jobs; a node serving a base model with its LoRA adapter, a training node without a gateway, and the Routing panel listing the jobs the nodes reported.](images/ui-cluster.png)](images/ui-cluster.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
+
+<figcaption>Demo data: six stand-in nodes. Without <code>cluster.json</code> there is no tab and no request to any node.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+See which node is free before you send it work.
+[Cluster & Routing](cluster.md)
+</p>
+</section>
+
+
+<section class="overview-slide" id="slide-12" aria-labelledby="overview-classes" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Opt-in, off by default / What kind of work was it?</p>
@@ -379,7 +409,7 @@ Know which jobs are routine before you try a cheaper model on them.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-12" aria-labelledby="overview-trials" markdown="1">
+<section class="overview-slide" id="slide-13" aria-labelledby="overview-trials" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Where coding runs too / Can a cheaper model do it?</p>
@@ -408,41 +438,44 @@ No model gets cheaper without evidence from your own calls.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-13" aria-labelledby="overview-compare" markdown="1">
+<section class="overview-slide" id="slide-14" aria-labelledby="overview-compare" markdown="1">
 <div class="overview-copy" markdown="1">
 
-<p class="overview-kicker">Question 4 / Which setup fits my task?</p>
+<p class="overview-kicker">Question 4 / Which model does my task better?</p>
 
-## Same task. Two runs. Better evidence. {#overview-compare}
+## Same task. Two models. Measured. {#overview-compare}
 
-Try the same task from the same starting code with two agents, models or
-configurations.
+`glass ab run` gives one agent one prompt on two or more models, several rounds in a
+shuffled order, each trial in a fresh copy of your repository.
 
 ```sh
-glass copilot -p "Explain total() in cart.js."
-glass claude -p "Explain total() in cart.js."
+glass ab run --agent pi \
+  --variant base=local-llama/qwen3.5-4b \
+  --variant tuned=local-llama/qwen3.5-4b-ft \
+  --prompt "Make the failing test pass" \
+  --check "python -m pytest -q" --repeats 5
 ```
 
-In **Sessions**, compare **calls, tokens and model**. Open **Context** on each
-run to understand the difference.
+**A/B** in `glass ui` puts the variants side by side: pass rate, wall time, latency, time
+to first token, tokens, calls and tool calls, each trial linked to its session.
 
-Judge the answer too: fewer tokens don't automatically mean a better result.
-**You run the comparison; glass measures it.**
+`--check` decides pass or fail: glass has no judge of its own.
 
 </div>
 <figure class="overview-figure" markdown="1">
 
-[![Sessions table listing runs from Claude Code, pi and OpenCode, live ones marked, with project, model, calls, tokens and a Context button on each row.](images/ui-sessions.png)](images/ui-sessions.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
+[![A/B page: base against a fine-tuned model with pi, five rounds each; the tuned variant passes 5 of 5 against 3 of 5, in 6 s instead of 15 s per trial, with half the input tokens and a third of the output tokens.](images/ui-ab.png)](images/ui-ab.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
 
-<figcaption>One row per measured run. The sample rows show the UI, not an agent ranking.</figcaption>
+<figcaption>Demo data from a stand-in agent and model server. To compare two agents instead, run the task with each and compare them in <strong>Sessions</strong>.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
-Try it on your next real task: `glass <agent>`, then `glass ui`.
-[Get started](getting-started.md) · [Compare runs](comparing-runs.md)
+Find out on your own task whether a fine-tuned model is worth serving.
+[Comparing Runs (A/B)](comparing-runs.md)
 </p>
 </section>
 
-<section class="overview-slide" id="slide-14" aria-labelledby="overview-built" markdown="1">
+
+<section class="overview-slide" id="slide-15" aria-labelledby="overview-built" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Behind the scenes / How glass is made</p>
@@ -455,17 +488,17 @@ glass is generated from two projects that already measure agents every day:
 A script copies the modules glass needs, unchanged. Every file is listed, and the
 build fails if an import reaches a file that isn't.
 
-What glass adds is glue: the `glass` command, the daemon and the wiring. That's
-**about 12% of its code**.
+What glass adds is glue: the `glass` command, the daemon, the wiring, A/B runs and
+the Cluster page. That's **about a fifth of its code**.
 
-The router, background services and knowledge base stay behind in coding.
+coding's model router, background services and knowledge base stay behind.
 
 </div>
 <figure class="overview-figure" markdown="1">
 
-[![Modules from coding and rapid-llm-proxy pass through the extractor into glass; glass adds 2.3k lines of glue.](images/glass-composition.png)](images/glass-composition.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+[![Modules from coding and rapid-llm-proxy pass through the extractor into glass; glass adds 5.9k lines of glue.](images/glass-composition.png)](images/glass-composition.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
 
-<figcaption>Runtime code of v0.1.24 by origin: 11.9k lines from coding, 5.4k from rapid-llm-proxy, 2.3k glass-only.</figcaption>
+<figcaption>Runtime code of v0.1.102 by origin: 12.8k lines from coding, 9.1k from rapid-llm-proxy, 5.9k glass-only.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
 A fix in coding reaches glass on the next extract.
