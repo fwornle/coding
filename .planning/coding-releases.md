@@ -272,10 +272,10 @@ developer — no PRs in coding).
 - **2026-11-29 (glass screenshots refreshed)** — a parallel session committed
   current screenshots for Token Usage, Cost, Sessions, Models and Trials
   (815beaac) and extracted from 815beaa + proxy 17893ba: bmw #153, public
-  #121 — merge on green CI pending at time of writing. v8.2.0 release run
-  still building the images (all other gates green); not published yet.
-  Next: confirm the #153/#121 merge and v8.2.0 assets; macOS fresh-user + WSL
-  runs (P6 accept / T8).
+  #121 (EXTRACTED.json, six screenshots, `docs/models.md`, `docs/overview.md`),
+  CI green, merged. v8.2.0 release run: arm64 image done, amd64 image still
+  building (all other gates green); not published yet. Next: confirm v8.2.0
+  assets; macOS fresh-user + WSL runs (P6 accept / T8).
 
 - **2026-11-29 (8.2.0 cut; glass overview deck)** — minor bump for the
   dashboard's knowledge-viewer links (coding c94605b2, merged c0733b9c).
