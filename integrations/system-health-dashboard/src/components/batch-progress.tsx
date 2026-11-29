@@ -27,6 +27,7 @@ import {
   TrendingUp,
   AlertTriangle,
 } from 'lucide-react'
+import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
 
 // API port for the system health API
 const API_PORT = 3033
@@ -456,10 +457,13 @@ export default function BatchProgress({ onStatusChange }: BatchProgressProps) {
 
           {/* Accumulated Stats */}
           <div className="space-y-2">
-            <h4 className="font-medium text-sm flex items-center gap-1">
-              <Database className="h-4 w-4" />
-              Accumulated Knowledge Graph
-            </h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="font-medium text-sm flex items-center gap-1">
+                <Database className="h-4 w-4" />
+                Accumulated Knowledge Graph
+              </h4>
+              <KnowledgeViewerButton label="View graph" />
+            </div>
             <div className="grid grid-cols-3 gap-2 text-sm">
               <div className="bg-blue-50 rounded p-2 text-center">
                 <div className="text-lg font-bold text-blue-700">

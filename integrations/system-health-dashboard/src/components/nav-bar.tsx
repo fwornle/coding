@@ -5,6 +5,7 @@ import { Sun, Moon, Monitor, SlidersHorizontal, Users } from 'lucide-react'
 import { type Theme, getStoredTheme, cycleTheme } from '@/lib/theme'
 import { useAppSelector } from '@/store'
 import type { FeatureId } from '@/store/slices/featuresSlice'
+import { KnowledgeViewerNavLink } from '@/components/knowledge-viewer-link'
 
 function ThemeToggle() {
   const [theme, setThemeState] = useState<Theme>(() => getStoredTheme())
@@ -97,6 +98,7 @@ export function NavBar() {
             </Link>
           )
         })}
+        <KnowledgeViewerNavLink />
         <div className="ml-auto flex items-center gap-1">
           {features.teams?.enabled !== false && (
             <Link

@@ -9,6 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { MarkdownText } from '@/components/markdown-text'
 import { ConsolidationProgress, type InflightInfo } from '@/components/consolidation-progress'
 import { ClipboardButton } from '@/components/clipboard-button'
+import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
@@ -684,6 +685,7 @@ export function InsightsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <KnowledgeViewerButton />
           {projects.length > 0 && (
             <select
               value={projectFilter}
