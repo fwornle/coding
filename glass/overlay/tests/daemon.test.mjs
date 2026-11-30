@@ -316,6 +316,21 @@ test('pi relay: a plain-HTTP provider is measured as pi and named with the sessi
   assert.equal(rows[0].provider, 'rapid-proxy-pi');
 });
 
+test('copilot relay: a BYOK provider on plain HTTP is measured as copilot, named with the session', async () => {
+  const s = await open('copilot', { relays: { 'copilot-byok': `http://127.0.0.1:${upPort}/v1` } });
+  const r = await fetch(`${daemon.url}/relay/${encodeURIComponent(s.token)}/copilot-byok/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer placeholder' },
+    body: JSON.stringify({ model: 'Qwen/Qwen3.5-4B', stream: true, messages: msgs }),
+  });
+  assert.match(await r.text(), /\[DONE\]/);
+  assert.equal(upSeen.at(-1).headers['x-task-id'], s.taskId);
+  assert.equal(upSeen.at(-1).headers['x-agent'], 'copilot');
+  const rows = await eventually(() => rowsFor(s.taskId), (r) => r.length >= 1);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].agent, 'copilot');
+  assert.equal(rows[0].provider, 'copilot-byok');
+});
+
 test('opencode relay for github-copilot: HTTPS to a Copilot API host only, the agent\'s own login forwarded, measured as github-copilot', async () => {
   const s = await open('opencode', { relays: {
     'github-copilot': 'https://copilot-api.ghe.example.com',
@@ -979,6 +994,12 @@ test('wiring: opencode relays plain-HTTP providers through OPENCODE_CONFIG_CONTE
   assert.deepEqual(JSON.parse(pi.env.GLASS_PI_RELAYS), { local: 'http://127.0.0.1:12445/relay/tok/local' }, 'pi\'s relays reach its extension');
   assert.match(pi.note, /relaying local/);
   assert.equal(sessionEnv('pi', {}, { port: 12445, taskId: 'T', token: 'tok', caPath: ca, project: 'p' }).env.GLASS_PI_RELAYS, undefined);
+  const byok = { COPILOT_PROVIDER_BASE_URL: 'http://127.0.0.1:1063/v1', COPILOT_PROVIDER_TYPE: 'openai' };
+  const cp = sessionEnv('copilot', byok, { port: 12445, taskId: 'T', token: 'tok', caPath: ca, project: 'p', relays: { 'copilot-byok': byok.COPILOT_PROVIDER_BASE_URL } });
+  assert.equal(cp.env.COPILOT_PROVIDER_BASE_URL, 'http://127.0.0.1:12445/relay/tok/copilot-byok', 'copilot\'s BYOK provider points at the relay');
+  assert.equal(cp.env.COPILOT_PROVIDER_TYPE, 'openai', 'the rest of the provider is the user\'s');
+  assert.match(cp.note, /relaying copilot-byok/);
+  assert.equal(sessionEnv('copilot', byok, { port: 12445, taskId: 'T', token: 'tok', caPath: ca, project: 'p' }).env.COPILOT_PROVIDER_BASE_URL, 'http://127.0.0.1:1063/v1', 'not relayed: left alone');
 });
 
 test('pi extension: each relay becomes the provider\'s base URL for the run; nothing outside glass pi', async () => {

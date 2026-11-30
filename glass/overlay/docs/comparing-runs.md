@@ -31,9 +31,9 @@ agents, and compare what each cost, how fast it answered and whether it got the 
 
     | Agent | How it reaches your server | Measured |
     |---|---|---|
-    | pi, opencode | a provider with a plain-HTTP base URL; glass relays it | every call |
+    | pi, opencode | a provider with a plain-HTTP base URL (pi: `models.json`; opencode: its global or project config); glass relays it | every call |
     | claude | `ANTHROPIC_BASE_URL` set to an Anthropic-compatible server (Ollama ≥ 0.14, for example) before `glass ab` starts; glass forwards there | every call |
-    | copilot | a BYOK provider (`COPILOT_PROVIDER_BASE_URL`) on plain HTTP | no: the calls bypass glass, the trials count as **unmeasured**; pass rate and wall time still hold |
+    | copilot | a BYOK provider on plain HTTP, set with `COPILOT_PROVIDER_BASE_URL`; glass relays it | every call (a model saved in copilot's `providers.json` instead is not relayed: its trials count as **unmeasured**) |
 
     Claude Code's first request is over 10,000 tokens: give the server a context
     window large enough for it (Ollama: `OLLAMA_CONTEXT_LENGTH`), or the prompt is cut.

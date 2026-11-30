@@ -15,6 +15,8 @@
 //             to the original URL. github-copilot is relayed the same way, to its
 //             Copilot API host: opencode sends its own login there by configuration,
 //             no interception. opencode merges it over its own config.
+//   copilot   also: a BYOK provider on plain HTTP (COPILOT_PROVIDER_BASE_URL, a local
+//             model server) is relayed the same way: the variable points at the relay.
 //   pi        also: its plain-HTTP providers are relayed the same way. pi has no
 //             config override in the environment, so GLASS_PI_RELAYS names each
 //             relay URL and glass's pi extension (pi-relay-extension.mjs, loaded
@@ -24,6 +26,7 @@
 // except opencode's github-copilot relay, which needs no interception.
 import fs from 'node:fs';
 import path from 'node:path';
+import { COPILOT_BYOK } from './coexist.mjs';
 
 export const AGENTS = Object.freeze(['claude', 'copilot', 'opencode', 'pi']);
 const INTERCEPTED = new Set(['copilot', 'opencode', 'pi']);
@@ -59,7 +62,7 @@ export function withHeaders(existing, headers) {
  * @param {string} s.project
  * @param {boolean} [s.intercept=true]
  * @param {string} [s.bundleDir] where a combined CA bundle may be written
- * @param {Record<string, string>} [s.relays]  opencode, pi: provider id → plain-HTTP base URL
+ * @param {Record<string, string>} [s.relays]  opencode, pi, copilot: provider id → plain-HTTP base URL
  * @returns {{ env: Record<string, string>, wired: boolean, note: string }}
  */
 export function sessionEnv(agent, baseEnv, { port, taskId, token, caPath, project, intercept = true, bundleDir, relays = {} }) {
@@ -98,7 +101,8 @@ export function sessionEnv(agent, baseEnv, { port, taskId, token, caPath, projec
   } else {
     env.NODE_EXTRA_CA_CERTS = caPath;
   }
-  const relayed = agent === 'opencode' || agent === 'pi' ? Object.keys(relays) : [];
+  const relayed = Object.keys(relays);
+  if (relays[COPILOT_BYOK] && agent === 'copilot') env.COPILOT_PROVIDER_BASE_URL = relayUrl(port, token, COPILOT_BYOK);
   if (relayed.length && agent === 'opencode') env.OPENCODE_CONFIG_CONTENT = opencodeRelayContent(baseEnv.OPENCODE_CONFIG_CONTENT, relayed, { port, token });
   if (relayed.length && agent === 'pi') env.GLASS_PI_RELAYS = JSON.stringify(Object.fromEntries(relayed.map((id) => [id, relayUrl(port, token, id)])));
   return { env, wired: true, note: `${agent} → glass (intercepting model hosts${relayed.length ? `; relaying ${relayed.join(', ')}` : ''})` };
