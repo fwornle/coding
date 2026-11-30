@@ -25,10 +25,18 @@ agents, and compare what each cost, how fast it answered and whether it got the 
       --prompt "Fix the failing test in cart.py" --check "python -m pytest -q" --repeats 3
     ```
 
-    A variant can be any model the agent can already use with your setup. The examples on
-    this page that compare a model you serve yourself (a local llama-server, a LoRA
-    fine-tune) use pi or opencode, whose provider configs take any OpenAI-compatible
-    endpoint.
+    A variant can be any model the agent can already use with your setup. For a model you
+    serve yourself (a local llama-server, Ollama, a LoRA fine-tune), the agent decides
+    whether glass sees the calls:
+
+    | Agent | How it reaches your server | Measured |
+    |---|---|---|
+    | pi, opencode | a provider with a plain-HTTP base URL; glass relays it | every call |
+    | claude | `ANTHROPIC_BASE_URL` set to an Anthropic-compatible server (Ollama ≥ 0.14, for example) before `glass ab` starts; glass forwards there | every call |
+    | copilot | a BYOK provider (`COPILOT_PROVIDER_BASE_URL`) on plain HTTP | no: the calls bypass glass, the trials count as **unmeasured**; pass rate and wall time still hold |
+
+    Claude Code's first request is over 10,000 tokens: give the server a context
+    window large enough for it (Ollama: `OLLAMA_CONTEXT_LENGTH`), or the prompt is cut.
 
     glass runs every variant once per round, in a random order, each
     trial in a fresh copy of the repository (your uncommitted changes included), then runs
