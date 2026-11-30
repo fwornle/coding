@@ -54,7 +54,7 @@ With only `harness` features on, the launcher never starts Docker.
 
 ---
 
-## Install
+## Install and its flags
 
 ```bash
 curl -fsSL https://github.com/fwornle/coding/releases/latest/download/coding-install.sh | bash
