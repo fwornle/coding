@@ -780,8 +780,8 @@ test('status line: facts of a live session — tokens, the last turn against the
   const s = await open('copilot');
   assert.equal((await api('GET', `/api/statusline?task_id=${s.taskId}`)).body.ctx, null, 'no turn yet');
   await intercepted({ host: 'copilot-api.acme.ghe.com', token: s.token, route: '/v1/messages', body: { model: 'claude-sonnet-5.5', max_tokens: 8, messages: msgs } });
-  await settle();
-  const d = (await api('GET', `/api/statusline?task_id=${s.taskId}`)).body;
+  // The turn's context record is written after the response: poll for it.
+  const d = await eventually(async () => (await api('GET', `/api/statusline?task_id=${s.taskId}`)).body, (b) => b.ctx != null);
   assert.equal(d.agent, 'copilot');
   assert.equal(d.tokens.calls, 1);
   assert.equal(d.tokens.prompt, d.tokens.input + d.tokens.cache_read + d.tokens.cache_write);
