@@ -5,7 +5,8 @@
 //             there, so the call is recorded twice (both counts are right, the
 //             sum is not) and the other tool files it under glass's session id
 //   opencode, providers with a plain-HTTP base URL (a local model server, another
-//   pi        tool's proxy) are relayed through the daemon for the run: measured, and
+//   pi,       tool's proxy) are relayed through the daemon for the run: measured, and
+//   copilot   (copilot: its BYOK provider, COPILOT_PROVIDER_BASE_URL)
 //             named with the glass session, so a proxy there files its copy under
 //             glass's task id and the combined usage view counts the call once. No
 //             warning: nothing is left to fix.
@@ -109,6 +110,20 @@ export function opencodeCopilotUpstream(env = process.env, home = os.homedir(), 
   return domain ? `https://copilot-api.${domain}` : 'https://api.githubcopilot.com';
 }
 
+/** The relay id of copilot's BYOK provider. */
+export const COPILOT_BYOK = 'copilot-byok';
+
+/**
+ * copilot's BYOK provider when the environment sets one on plain HTTP: { 'copilot-byok': URL },
+ * else {}. copilot reads COPILOT_PROVIDER_BASE_URL only while COPILOT_PROVIDERS_CONFIG names
+ * no file (a file named there wins over the variables), so then there is nothing to relay.
+ */
+export function copilotHttpProviders(env = process.env) {
+  const url = env.COPILOT_PROVIDER_BASE_URL;
+  if (env.COPILOT_PROVIDERS_CONFIG || typeof url !== 'string' || !/^http:\/\//i.test(url)) return {};
+  return { [COPILOT_BYOK]: url };
+}
+
 /** pi providers (models.json) with a plain-HTTP base URL: id → URL. glass relays these for a run. */
 export function piHttpProviders(env = process.env, home = os.homedir()) {
   const dir = env.PI_CODING_AGENT_DIR || path.join(home, '.pi', 'agent');
@@ -122,12 +137,14 @@ export function piHttpProviders(env = process.env, home = os.homedir()) {
 
 /**
  * The providers a `glass <agent>` session relays through the daemon: the agent's
- * plain-HTTP providers (one already on this daemon — a nested glass run — is left
+ * plain-HTTP providers (copilot: its BYOK provider; one already on this daemon — a nested glass run — is left
  * as it is), and opencode's github-copilot login, relayed to its Copilot API host
  * (that relay needs no interception, so it stays on under --no-intercept).
  */
 export function sessionRelays(agent, { env = process.env, home = os.homedir(), cwd = null, port, intercept = true }) {
-  const plainHttp = agent === 'opencode' ? opencodeHttpProviders(env, home, cwd) : agent === 'pi' ? piHttpProviders(env, home) : {};
+  const plainHttp = agent === 'opencode' ? opencodeHttpProviders(env, home, cwd)
+    : agent === 'pi' ? piHttpProviders(env, home)
+      : agent === 'copilot' ? copilotHttpProviders(env) : {};
   const relays = intercept
     ? Object.fromEntries(Object.entries(plainHttp).filter(([, url]) => !url.startsWith(`http://127.0.0.1:${port}/relay/`)))
     : {};

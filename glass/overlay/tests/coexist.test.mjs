@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const { coexistWarnings, opencodeCopilotUpstream, opencodeConfig, opencodeHttpProviders, piHttpProviders, parseLoose, sessionRelays } = await import('../lib/glass/coexist.mjs');
+const { coexistWarnings, copilotHttpProviders, opencodeCopilotUpstream, opencodeConfig, opencodeHttpProviders, piHttpProviders, parseLoose, sessionRelays } = await import('../lib/glass/coexist.mjs');
 
 const PORT = 12445;
 
@@ -105,6 +105,19 @@ test('opencode: JSONC config (comments, trailing commas) is read', () => {
   const home = fakeHome({ '.config/opencode/opencode.jsonc': jsonc });
   assert.equal(opencodeHttpProviders({}, home)['rapid-proxy'], 'http://localhost:12435/v1');
   assert.equal(parseLoose('{"u": "http://x//y"}').u, 'http://x//y', 'a // inside a string is kept');
+});
+
+test('copilot: a BYOK provider on plain HTTP is relayed; HTTPS, none, or a providers file is not', () => {
+  const url = 'http://127.0.0.1:11434/v1';
+  assert.deepEqual(copilotHttpProviders({ COPILOT_PROVIDER_BASE_URL: url }), { 'copilot-byok': url });
+  assert.deepEqual(copilotHttpProviders({ COPILOT_PROVIDER_BASE_URL: 'https://gw.example.com/v1' }), {});
+  assert.deepEqual(copilotHttpProviders({}), {});
+  assert.deepEqual(copilotHttpProviders({ COPILOT_PROVIDER_BASE_URL: url, COPILOT_PROVIDERS_CONFIG: '/x/providers.json' }), {}, 'a providers file wins over the variables in copilot');
+  const home = fakeHome({});
+  assert.deepEqual(sessionRelays('copilot', { env: { COPILOT_PROVIDER_BASE_URL: url }, home, port: PORT }), { 'copilot-byok': url });
+  assert.deepEqual(sessionRelays('copilot', { env: { COPILOT_PROVIDER_BASE_URL: url }, home, port: PORT, intercept: false }), {}, 'like the others: only while intercepting');
+  assert.deepEqual(sessionRelays('copilot', { env: { COPILOT_PROVIDER_BASE_URL: `http://127.0.0.1:${PORT}/relay/t/copilot-byok` }, home, port: PORT }), {}, 'a nested run keeps the outer relay');
+  assert.deepEqual(sessionRelays('claude', { env: { COPILOT_PROVIDER_BASE_URL: url }, home, port: PORT }), {});
 });
 
 test('pi: every plain-HTTP provider in models.json is relayed; HTTPS ones and built-ins are not', () => {
