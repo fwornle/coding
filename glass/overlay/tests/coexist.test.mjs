@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const { coexistWarnings, opencodeCopilotUpstream, opencodeConfig, opencodeHttpProviders, piHttpProviders, parseLoose } = await import('../lib/glass/coexist.mjs');
+const { coexistWarnings, opencodeCopilotUpstream, opencodeConfig, opencodeHttpProviders, piHttpProviders, parseLoose, sessionRelays } = await import('../lib/glass/coexist.mjs');
 
 const PORT = 12445;
 
@@ -61,6 +61,29 @@ test('opencode: every plain-HTTP provider is relayed, from every config layer; H
   assert.deepEqual(opencodeHttpProviders(env, home), {
     'rapid-proxy': 'http://localhost:12435/v1', qwen: 'http://127.0.0.1:8081/v1', 'github-copilot': 'http://127.0.0.1:12435/v1/opencode',
   });
+});
+
+test('opencode: a provider in the project\'s opencode.json is relayed too, nearest file winning, up to the git root', () => {
+  const home = fakeHome({ '.config/opencode/opencode.json': RAPID_OPENCODE });
+  const outer = fakeHome({
+    'opencode.json': { provider: { stray: { options: { baseURL: 'http://127.0.0.1:1/v1' } } } },
+    'repo/.git/HEAD': 'ref: refs/heads/main\n',
+    'repo/opencode.json': { provider: { ollama: { options: { baseURL: 'http://127.0.0.1:11434/v1' } }, lab: { options: { baseURL: 'http://127.0.0.1:9000/v1' } } } },
+    'repo/pkg/opencode.jsonc': '{ // nearer than the root\n "provider": { "lab": { "options": { "baseURL": "http://127.0.0.1:9001/v1", }, }, }, }',
+  });
+  const cwd = path.join(outer, 'repo', 'pkg');
+  assert.deepEqual(opencodeHttpProviders({}, home, cwd), {
+    'rapid-proxy': 'http://localhost:12435/v1', ollama: 'http://127.0.0.1:11434/v1', lab: 'http://127.0.0.1:9001/v1',
+  }, 'global, then the git root, then pkg/; nothing above the git root');
+  const inline = { OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { lab: { options: { baseURL: 'http://127.0.0.1:9002/v1' } } } }) };
+  assert.equal(opencodeHttpProviders(inline, home, cwd).lab, 'http://127.0.0.1:9002/v1', 'OPENCODE_CONFIG_CONTENT still wins over the project');
+  assert.equal(opencodeHttpProviders({}, home).ollama, undefined, 'no cwd: no project layer');
+  assert.equal(sessionRelays('opencode', { env: {}, home, cwd, port: PORT }).ollama, 'http://127.0.0.1:11434/v1', 'the run relays it');
+});
+
+test('opencode: outside a git checkout only the working directory\'s own opencode.json counts', () => {
+  const dir = fakeHome({ 'a/opencode.json': { provider: { up: { options: { baseURL: 'http://127.0.0.1:2/v1' } } } }, 'a/b/opencode.json': { provider: { here: { options: { baseURL: 'http://127.0.0.1:3/v1' } } } } });
+  assert.deepEqual(opencodeHttpProviders({}, fakeHome({}), path.join(dir, 'a', 'b')), { here: 'http://127.0.0.1:3/v1' });
 });
 
 test('opencode: github-copilot is relayed to copilot-api.<tenant>, or the public API; only with a login and no baseURL of its own', () => {

@@ -276,7 +276,7 @@ export function createTrialRunner({ port, home, bin, baseEnv, project, piExtensi
         return { task_id: null, wall_ms: null, agent_exit: null, timed_out: false, error: hook.failure, before_trial: hook.record, check: null };
       }
     }
-    const relays = sessionRelays(exp.agent, { env: baseEnv, port, intercept: true });
+    const relays = sessionRelays(exp.agent, { env: baseEnv, cwd, port, intercept: true });
     const session = await openSession(port, {
       agent: exp.agent, intercept: true, cwd, project, pid: process.pid, relays, proxyEnv: proxyEnvOf(baseEnv),
       ab: { experiment: exp.id, variant: variant.label, trial: trial.n },
