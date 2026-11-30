@@ -186,7 +186,7 @@ async function runMeasured(agent, argv) {
   // opencode and pi providers on plain HTTP never reach HTTPS_PROXY: the daemon relays
   // them. github-copilot is relayed too, to its Copilot API host: opencode then sends
   // its own login to the daemon by configuration (coexist.mjs sessionRelays).
-  const relays = sessionRelays(agent, { env: baseEnv, port, intercept });
+  const relays = sessionRelays(agent, { env: baseEnv, cwd: process.cwd(), port, intercept });
   const up = await daemonFor({ home, port, env: baseEnv });
   if (up?.update) err(`glass ${up.update} is available (this is ${VERSION}) — glass update, or click ⬆ on the status line`);
   const session = up ? await openSession(port, {
