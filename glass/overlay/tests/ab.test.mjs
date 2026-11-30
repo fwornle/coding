@@ -169,7 +169,7 @@ test('before-trial: a failing hook fails the trial — no session, no agent, no 
   assert.match(text, /^before: scale-lora$/m);
   assert.match(text, /^7\s+4\s+tuned\s+skipped\s+—/m);
   assert.match(text, /trial 7: before-trial failed \(exit 5\)/);
-  assert.match(reportCsv(r).split('\n')[1], /,5$/);
+  assert.match(reportCsv(r).split('\n')[1], /,5,$/);
 });
 
 test('orchestration: trials in plan order, saved after each; a failing trial is recorded, not dropped; abort stops between trials', async () => {
@@ -257,7 +257,7 @@ test('the report: per variant pass rate, wall mean ± sd, latency p50/p95, TTFT 
   const csv = reportCsv(r).split('\n');
   assert.equal(csv.length, 5);
   assert.match(csv[0], /^experiment,trial,round,variant,provider,model,/);
-  assert.match(csv[1], /^ab-20261115-100000-00000a,1,1,base,local-llama,qwen-base,qwen-base,t1,10000,0,false,,0,true,2,220,30,5,110,3,2,500,100,$/);
+  assert.match(csv[1], /^ab-20261115-100000-00000a,1,1,base,local-llama,qwen-base,qwen-base,t1,10000,0,false,,0,true,2,220,30,5,110,3,2,500,100,,$/);
 });
 
 test('the report on a token DB from before ttft_ms / tool_calls: those read as not measured', () => {

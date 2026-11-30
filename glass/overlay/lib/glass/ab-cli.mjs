@@ -4,6 +4,7 @@
 //                --prompt "…" | --prompt-file <f>  [--repeats N] [--check "<cmd>"] [--repo <dir>]
 //                [--label <name>] [--timeout <s>] [--check-timeout <s>] [--seed N] [--keep]
 //                [--before-trial "<cmd>"] [--before-trial-timeout <s>] [--agent-arg <arg>]…
+//                [--exclude <glob>]… [--leak-term <text>]… [--leak-file <file>]… [--confine]
 //   glass ab list [--json]
 //   glass ab report [<id>|latest] [--json|--csv]
 //
@@ -13,6 +14,13 @@
 // the agent starts), the agent run non-interactively in that copy with its output
 // kept, then the check, also in the copy. Its exit code is the trial's pass or fail.
 // The copy is removed afterwards unless --keep.
+//
+// Keeping the answer out (ab-leak.mjs, ab-confine.mjs): --exclude removes paths from
+// every copy; --leak-term/--leak-file name what must not reach the model, which
+// makes the copy history-free, refuses a run whose copy still contains it, and scans
+// every model call of every trial (a hit marks the trial contaminated, outside the
+// pass rate); --confine runs the agent in the platform's file-system sandbox. Every
+// trial's agent gets PWD pinned to its copy and git stopped at the copy's edge.
 //
 // The daemon measures every call as for `glass <agent>`; the report joins the
 // experiment file to the token DB by task id, through the daemon (GET /api/ab/<id>),
@@ -27,6 +35,8 @@ import { sessionEnv } from './wiring.mjs';
 import { sessionRelays } from './coexist.mjs';
 import { proxyEnvOf } from './egress.mjs';
 import { cmdLine } from './spawn.mjs';
+import { WINDOW, buildLeakSpec, describeHits, removeExcluded, scanTree } from './ab-leak.mjs';
+import { confineSupport, confinedCommand } from './ab-confine.mjs';
 import {
   AB_AGENTS, agentArgs, experimentId, formatReport, parseVariant, reportCsv, runExperiment, saveExperiment, schedule,
   seededRandom, trialDir,
@@ -57,17 +67,36 @@ run options
                        weights. Non-zero exit or timeout fails the trial: no agent, no check
   --before-trial-timeout <s>  per hook run (default 60)
   --keep               keep each trial's copy (default: removed after its check)
-  --agent-arg <arg>    one more argument for the agent (repeatable)`;
+  --agent-arg <arg>    one more argument for the agent (repeatable)
+
+keeping the answer out of the trial
+  --exclude <glob>     remove matching paths from every copy (repeatable; ** spans directories,
+                       a pattern without / matches a name at any depth)
+  --leak-term <text>   text the model must not be sent: a class name from the answer, the
+                       answer file's name (repeatable)
+  --leak-file <file>   a file whose content must not reach the model, e.g. the answer key
+                       (repeatable; matched by ${WINDOW}-word passages, minus those in the prompt)
+                       With either: copies have no git history, a copy that still contains
+                       the leak refuses the run, and every model call of every trial is
+                       scanned; a trial whose model was sent the leak counts as contaminated
+                       and stays out of the pass rate
+  --confine            run the agent in a file-system sandbox (macOS: sandbox-exec; Linux:
+                       bubblewrap): it sees its copy, its own installation and state (without
+                       its session history) and the system's directories, nothing else of
+                       the machine. Refused where no sandbox can run (Windows; containers
+                       without user namespaces)`;
 
 function parseArgs(argv) {
-  const a = { variants: [], agentArgs: [], flags: new Set() };
+  const a = { variants: [], agentArgs: [], exclude: [], leakTerms: [], leakFiles: [], flags: new Set() };
+  const lists = { '--variant': 'variants', '--agent-arg': 'agentArgs', '--exclude': 'exclude', '--leak-term': 'leakTerms', '--leak-file': 'leakFiles' };
   const value = ['--agent', '--prompt', '--prompt-file', '--repeats', '--check', '--repo', '--label', '--timeout', '--check-timeout', '--seed',
     '--before-trial', '--before-trial-timeout'];
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k === '--variant') a.variants.push(argv[++i]);
-    else if (k === '--agent-arg') a.agentArgs.push(argv[++i]);
-    else if (value.includes(k)) {
+    if (lists[k]) {
+      if (argv[i + 1] === undefined) throw new Error(`${k} needs a value`);
+      a[lists[k]].push(argv[++i]);
+    } else if (value.includes(k)) {
       if (argv[i + 1] === undefined) throw new Error(`${k} needs a value`);
       a[k.slice(2)] = argv[++i];
     } else if (k.startsWith('--')) a.flags.add(k);
@@ -98,14 +127,22 @@ export function experimentFromArgs(argv, { cwd = process.cwd(), now = new Date()
   const repeats = positiveInt(a.repeats, '--repeats', 1);
   const seed = a.seed === undefined ? Math.floor(random() * 2 ** 31) : Number(a.seed);
   if (!Number.isInteger(seed)) throw new Error('--seed must be an integer');
-  return {
+  const leakFiles = a.leakFiles.map((f) => path.resolve(cwd, f));
+  // The spec is hashes only; the terms themselves are not kept anywhere the agent could read.
+  const leakSpec = a.leakTerms.length || leakFiles.length ? buildLeakSpec({ terms: a.leakTerms, files: leakFiles, prompt }) : null;
+  const exp = {
     id: experimentId(now), label: a.label || '', agent: a.agent, prompt, check: a.check || null, repo,
     repeats, seed, timeout_s: positiveInt(a.timeout, '--timeout', 1800), check_timeout_s: positiveInt(a['check-timeout'], '--check-timeout', 600),
     before_trial: a['before-trial'] || null, before_trial_timeout_s: positiveInt(a['before-trial-timeout'], '--before-trial-timeout', 60),
     keep: a.flags.has('--keep'), agent_args: a.agentArgs,
+    exclude: a.exclude, confine: a.flags.has('--confine'),
+    leak: leakSpec ? { terms: leakSpec.terms.length, files: leakFiles } : null,
     variants, plan: schedule(variants, repeats, seededRandom(seed)), trials: [],
     status: 'planned', pid: process.pid, created_at: now.toISOString(), finished_at: null,
   };
+  // Not part of the saved experiment (JSON.stringify skips it): runCmd writes it next to it.
+  if (leakSpec) Object.defineProperty(exp, 'leakSpec', { value: leakSpec, enumerable: false });
+  return exp;
 }
 
 // ── the working copy ──
@@ -124,11 +161,12 @@ const zlist = (s) => (s || '').split('\0').filter(Boolean);
  * copied. Anything else: a plain recursive copy.
  * @returns {string} the directory the agent starts in (the repo's place in the copy)
  */
-export function prepareWorkspace(repo, dest) {
+export function prepareWorkspace(repo, dest, { exclude = [], history = true } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const top = git(['rev-parse', '--show-toplevel'], repo)?.trim();
   if (!top) {
     fs.cpSync(repo, dest, { recursive: true, verbatimSymlinks: true });
+    removeExcluded(dest, exclude);
     return dest;
   }
   const head = git(['rev-parse', '--verify', '-q', 'HEAD'], top)?.trim();
@@ -150,11 +188,27 @@ export function prepareWorkspace(repo, dest) {
       fs.rmSync(to, { force: true, recursive: true });
     }
   }
+  removeExcluded(dest, exclude);
+  if (!history) withoutHistory(dest);
   // git names the top by its real path (/private/var/… on macOS for /var/…), and on
   // Windows by its long name where the temp dir may arrive as 8.3 (RUNNER~1). Only the
   // native realpath expands short names; the JS one leaves them, and the relative
   // path then climbs out of the copy back into the original.
   return path.join(dest, path.relative(fs.realpathSync.native(top), fs.realpathSync.native(repo)));
+}
+
+/**
+ * Replace a copy's repository by a new one with a single commit of its files: no
+ * history to `git show` an excluded file from, no objects shared with the original,
+ * no remote pointing back at it.
+ */
+function withoutHistory(dest) {
+  fs.rmSync(path.join(dest, '.git'), { recursive: true, force: true });
+  const id = ['-c', 'user.name=glass ab', '-c', 'user.email=glass-ab@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null'];
+  if (git(['init', '--quiet'], dest) === null || git([...id, 'add', '--all'], dest) === null
+    || git([...id, 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'glass ab trial copy'], dest) === null) {
+    throw new Error(`the trial copy's history could not be replaced in ${dest}`);
+  }
 }
 
 function isLink(p) {
@@ -250,18 +304,35 @@ export async function runBeforeTrial(exp, trial, variant, { cwd, dir, baseEnv, s
 
 // ── one trial, for real ──
 
+/** How a trial's copy is made: excluded paths out, and no history when anything is kept out. */
+export function copyOptions(exp) {
+  const exclude = exp.exclude || [];
+  return { exclude, history: !exclude.length && !exp.leak };
+}
+
+/**
+ * What every trial's processes get: PWD is the copy (an inherited PWD names the
+ * directory glass ab was started in, and an agent that trusts it works there), and
+ * git stops at the trial's directory instead of finding a repository above it.
+ */
+export function trialEnv(cwd, dir) {
+  return { PWD: cwd, GIT_CEILING_DIRECTORIES: dir };
+}
+
 /**
  * The trial runner `runExperiment` calls: everything here has a side effect —
  * the copy, the session, the agent, the check. `run` (runCaptured) is
  * injectable so the orchestration can be tested with a stand-in agent.
  */
-export function createTrialRunner({ port, home, bin, baseEnv, project, piExtension, signal, run = runCaptured, log = () => {} }) {
+export function createTrialRunner({
+  port, home, bin, baseEnv, project, piExtension, signal, run = runCaptured, log = () => {}, leakPath = null, confine = null,
+}) {
   const data = glassPaths(home).data;
   return async function runTrial(trial, variant, exp) {
     const dir = trialDir(data, exp.id, trial);
     const work = path.join(dir, 'work');
     try {
-      return await runIn(prepareWorkspace(exp.repo, work), dir, trial, variant, exp);
+      return await runIn(prepareWorkspace(exp.repo, work, copyOptions(exp)), dir, trial, variant, exp);
     } finally {
       if (!exp.keep) fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
@@ -280,28 +351,51 @@ export function createTrialRunner({ port, home, bin, baseEnv, project, piExtensi
     const session = await openSession(port, {
       agent: exp.agent, intercept: true, cwd, project, pid: process.pid, relays, proxyEnv: proxyEnvOf(baseEnv),
       ab: { experiment: exp.id, variant: variant.label, trial: trial.n },
+      ...(leakPath ? { leak: leakPath } : {}),
     });
     if (!session) throw new Error(`the glass daemon on 127.0.0.1:${port} did not open a session`);
     const { env } = sessionEnv(exp.agent, baseEnv, {
       port, taskId: session.taskId, token: session.token, caPath: session.caPath, project, intercept: true, relays,
     });
+    Object.assign(env, trialEnv(cwd, dir));
+    delete env.OLDPWD;
     let args = agentArgs(exp.agent, variant, exp.prompt, exp.agent_args);
     if (env.GLASS_PI_RELAYS) args = ['-e', piExtension, ...args];
-    let agent;
-    try {
-      agent = await run(bin, args, { cwd, env, logFile: path.join(dir, 'agent.log'), timeoutMs: exp.timeout_s * 1000, signal });
-    } finally {
-      await closeSession(port, session.token);
+    let command = { bin, args, env };
+    if (confine) {
+      const tmp = path.join(dir, 'tmp');
+      fs.mkdirSync(tmp, { recursive: true });
+      command = confinedCommand({
+        tool: confine.tool, agent: exp.agent, bin, args, env, work: path.join(dir, 'work'), tmp, home: baseEnv.HOME || undefined,
+        // what the session's environment names: the CA (or its bundle), the pi relay
+        // extension, a config file the user points the agent at
+        read: [session.caPath, env.NODE_EXTRA_CA_CERTS, env.GLASS_PI_RELAYS ? piExtension : null, env.OPENCODE_CONFIG, env.COPILOT_PROVIDERS_CONFIG]
+          .filter((p) => typeof p === 'string' && path.isAbsolute(p)),
+      });
     }
+    let agent;
+    let span = null;
+    try {
+      agent = await run(command.bin, command.args, { cwd, env: command.env, logFile: path.join(dir, 'agent.log'), timeoutMs: exp.timeout_s * 1000, signal });
+    } finally {
+      span = await closeSession(port, session.token);
+    }
+    const leak = leakPath ? span?.meta?.leak || { contaminated: null, hits: [], error: 'the daemon returned no leak verdict' } : null;
     const result = {
       task_id: session.taskId, wall_ms: agent.wall_ms, agent_exit: agent.exit, timed_out: agent.timed_out,
       ...(agent.error ? { error: agent.error } : agent.aborted ? { error: 'aborted' } : {}),
       check: null,
       ...(hook ? { before_trial: hook.record } : {}),
+      ...(leak ? { leak } : {}),
     };
     log(`  agent ${agent.error ? agent.error : agent.timed_out ? `timed out after ${exp.timeout_s} s` : `exit ${agent.exit}`} in ${(agent.wall_ms / 1000).toFixed(1)} s · ${session.taskId}`);
+    if (leak) {
+      log(leak.contaminated ? `  leak: CONTAMINATED — the model was sent ${describeHits(leak.hits.filter((h) => !h.weak))}; this trial stays out of the pass rate`
+        : leak.contaminated === false ? `  leak: clean (${leak.requests} model call(s) scanned${leak.unscanned ? `, ${leak.unscanned} unreadable` : ''}${leak.hits.length ? `; weak: ${describeHits(leak.hits)}` : ''})`
+          : `  leak: no verdict (${leak.error})`);
+    }
     if (exp.check && !agent.aborted) {
-      const c = await run(exp.check, [], { cwd, env: baseEnv, logFile: path.join(dir, 'check.log'), timeoutMs: exp.check_timeout_s * 1000, signal, shell: true });
+      const c = await run(exp.check, [], { cwd, env: { ...baseEnv, ...trialEnv(cwd, dir) }, logFile: path.join(dir, 'check.log'), timeoutMs: exp.check_timeout_s * 1000, signal, shell: true });
       result.check = { exit: c.exit, passed: c.exit === 0 && !c.timed_out, wall_ms: c.wall_ms, timed_out: c.timed_out, ...(c.error ? { error: c.error } : {}) };
       log(`  check ${result.check.passed ? 'pass' : c.timed_out ? 'timed out' : `fail (exit ${c.exit})`}`);
     }
@@ -369,6 +463,16 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
   const bin = whichBin(agentBin(exp.agent));
   if (!bin) throw new Error(`${exp.agent} is not on PATH (or GLASS_${exp.agent.toUpperCase()}_BIN)`);
   const baseEnv = { ...process.env };
+  delete baseEnv.OLDPWD;
+  let confine = null;
+  if (exp.confine) {
+    const support = confineSupport({ env: baseEnv });
+    if (!support.ok) {
+      err(`glass ab: --confine cannot run here: ${support.reason}. Without it, --leak-term/--leak-file still scan every model call.`);
+      return 2;
+    }
+    confine = support;
+  }
   // Unmeasured trials would compare nothing: no daemon, no experiment.
   if (!(await daemonFor({ home, port, env: baseEnv }))) {
     err(`glass: daemon not reachable on 127.0.0.1:${port} — an A/B run needs it (log: ${path.join(glassPaths(home).logs, 'daemon.log')})`);
@@ -376,9 +480,35 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
   }
   const data = glassPaths(home).data;
   const save = (e) => saveExperiment(data, e);
+  // Containment, verified before any trial: a copy the way trials get it, scanned.
+  if (exp.leakSpec) {
+    const probe = path.join(data, 'ab', exp.id, 'preflight');
+    try {
+      const found = scanTree(prepareWorkspace(exp.repo, path.join(probe, 'work'), copyOptions(exp)), exp.leakSpec);
+      if (found.length) {
+        err(`glass ab: the trial copy still contains what must not reach the model — not starting:`);
+        for (const f of found.slice(0, 20)) err(`  ${f.file}: ${describeHits(f.hits)}`);
+        if (found.length > 20) err(`  … and ${found.length - 20} more`);
+        err('Remove them from every copy with --exclude <glob>.');
+        fs.rmSync(path.join(data, 'ab', exp.id), { recursive: true, force: true });
+        return 2;
+      }
+    } finally {
+      fs.rmSync(probe, { recursive: true, force: true });
+    }
+  }
   save(exp);
+  const leakPath = exp.leakSpec ? path.join(data, 'ab', exp.id, 'leak.json') : null;
+  if (leakPath) fs.writeFileSync(leakPath, `${JSON.stringify(exp.leakSpec)}\n`, { mode: 0o600 });
   out(`glass ab ${exp.id}: ${exp.agent}, ${exp.variants.map((v) => v.label).join(' vs ')}, ${exp.repeats} round(s), seed ${exp.seed}`);
   out(`  live: http://127.0.0.1:${port}/#/ab?id=${exp.id}`);
+  if (exp.leak || exp.exclude.length || confine) {
+    out(`  kept out: ${[
+      exp.exclude.length ? `${exp.exclude.length} --exclude pattern(s)` : '',
+      exp.leak ? `${exp.leak.terms} leak term(s), ${exp.leak.files.length} leak file(s); copies without history; every model call scanned` : '',
+      confine ? `agent confined (${path.basename(confine.tool)})` : '',
+    ].filter(Boolean).join('; ')}`);
+  }
 
   const controller = new AbortController();
   let interrupts = 0;
@@ -393,7 +523,7 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
     await runExperiment(exp, {
       save, signal: controller.signal, log: out,
       runTrial: createTrialRunner({
-        port, home, bin, baseEnv, project: projectOf(exp.repo), piExtension, signal: controller.signal, log: out,
+        port, home, bin, baseEnv, project: projectOf(exp.repo), piExtension, signal: controller.signal, log: out, leakPath, confine,
       }),
     });
   } finally {

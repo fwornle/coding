@@ -34,6 +34,7 @@ interface VariantRow extends VariantSpec {
   planned: number
   agent_failures: number
   unmeasured: number
+  contaminated?: number
   checked: number
   passed: number
   pass_rate: number | null
@@ -56,6 +57,8 @@ interface Trial {
   agent_failed: boolean
   before_trial?: { exit: number | null; wall_ms: number | null; timed_out: boolean; passed: boolean } | null
   check: { exit: number | null; passed: boolean; timed_out: boolean } | null
+  contaminated?: boolean | null
+  leak_hits?: { kind: 'term' | 'file'; term?: number; file?: string; windows?: number; weak?: boolean }[]
   calls: number
   models: string[]
   input: number
@@ -73,6 +76,7 @@ interface Report {
   prompt: string
   check: string | null
   before_trial?: string | null
+  kept_out?: { exclude: string[]; confine: boolean; leak_terms: number; leak_files: string[] } | null
   repo: string
   repeats: number
   seed: number
@@ -150,6 +154,7 @@ function Comparison({ report }: { report: Report }) {
             <TableCell key={v.label} className="text-right font-mono text-xs">
               {v.trials}{v.trials < v.planned ? ` of ${v.planned}` : ''}
               {v.unmeasured ? <span className="text-destructive" title="trials with no measured call"> · {v.unmeasured} unmeasured</span> : null}
+              {v.contaminated ? <span className="text-destructive" title="trials whose model was sent what --leak-term/--leak-file name; not in the pass rate"> · {v.contaminated} contaminated</span> : null}
             </TableCell>
           ))}
         </TableRow>
@@ -179,7 +184,12 @@ function agentCell(t: Trial) {
   return <span className={cn(t.agent_exit !== 0 && 'text-destructive')}>exit {t.agent_exit}</span>
 }
 
+function leakHits(t: Trial): string {
+  return (t.leak_hits ?? []).filter((h) => !h.weak).map((h) => (h.kind === 'term' ? `leak term ${h.term}` : `${h.file} (${h.windows} passages)`)).join(', ')
+}
+
 function checkCell(t: Trial) {
+  if (t.contaminated) return <Badge variant="destructive" className="text-xs" title={`its model was sent ${leakHits(t)} — not in the pass rate`}>void (leak)</Badge>
   if (!t.check) return dash
   if (t.check.passed) return <Badge variant="secondary" className="text-xs">pass</Badge>
   return <Badge variant="destructive" className="text-xs">{t.check.timed_out ? 'timeout' : `fail ${t.check.exit ?? ''}`}</Badge>
@@ -272,6 +282,14 @@ function Experiment({ id }: { id: string }) {
             <span className="block text-xs">check: <span className="font-mono">{report.check || 'none — no pass rate'}</span></span>
             {report.before_trial ? (
               <span className="block text-xs" data-testid="ab-before-trial">before each trial: <span className="font-mono">{report.before_trial}</span></span>
+            ) : null}
+            {report.kept_out ? (
+              <span className="block text-xs" data-testid="ab-kept-out">kept out: {[
+                report.kept_out.exclude.length ? `--exclude ${report.kept_out.exclude.join(' ')}` : '',
+                report.kept_out.leak_terms ? `${report.kept_out.leak_terms} leak term(s)` : '',
+                report.kept_out.leak_files.length ? `leak file(s) ${report.kept_out.leak_files.join(', ')}` : '',
+                report.kept_out.confine ? 'agent confined' : '',
+              ].filter(Boolean).join(' · ')}{report.kept_out.leak_terms || report.kept_out.leak_files.length ? ' — contaminated trials are not in the pass rate' : ''}</span>
             ) : null}
           </CardDescription>
         </CardHeader>

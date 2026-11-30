@@ -331,6 +331,58 @@ test('copilot relay: a BYOK provider on plain HTTP is measured as copilot, named
   assert.equal(rows[0].provider, 'copilot-byok');
 });
 
+test('leak scan: every route a model call takes is scanned; a leak the model received marks the session, one it wrote itself does not', async () => {
+  const { buildLeakSpec } = await import('../lib/glass/ab-leak.mjs');
+  const key = path.join(home, 'answer-key.txt');
+  fs.writeFileSync(key, 'The comparer projects every reference point onto the nearest candidate segment and counts misses as incorrect.\n');
+  const spec = path.join(home, 'leak.json');
+  fs.writeFileSync(spec, JSON.stringify(buildLeakSpec({ terms: ['EgoLinesComparer'], files: [key], prompt: 'How does it work?' })));
+  const close = async (s) => (await api('DELETE', `/sessions/${encodeURIComponent(s.token)}`)).body.meta.leak;
+  const leaked = 'notes: the comparer projects every reference point onto the nearest candidate segment and counts misses as incorrect';
+
+  // relay (pi, opencode, copilot BYOK): a tool result carrying the answer key
+  const relayed = await open('pi', { relays: { 'local-llama': `http://127.0.0.1:${upPort}/v1` }, leak: spec });
+  const r1 = await fetch(`${daemon.url}/relay/${encodeURIComponent(relayed.token)}/local-llama/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'q', stream: true, messages: [{ role: 'user', content: 'How does it work?' }, { role: 'tool', content: leaked }] }),
+  });
+  assert.match(await r1.text(), /\[DONE\]/, 'the scanned request is still forwarded');
+  assert.match(upSeen.at(-1).body, /candidate segment/, 'forwarded unchanged');
+  const v1 = await close(relayed);
+  assert.equal(v1.contaminated, true);
+  assert.equal(v1.requests, 1);
+  assert.deepEqual(v1.hits.map((h) => h.kind), ['file']);
+
+  // intercept (copilot, opencode, pi over HTTPS): the term in a Responses-API tool output
+  const icept = await open('copilot', { leak: spec });
+  const r2 = await intercepted({ host: 'api.githubcopilot.com', token: icept.token, route: '/responses', body: {
+    model: 'gpt-5.1', stream: true, input: [{ role: 'user', content: 'How does it work?' }, { type: 'function_call_output', output: 'see EgoLinesComparer.cpp' }],
+  } });
+  assert.equal(r2.status, 200);
+  const v2 = await close(icept);
+  assert.equal(v2.contaminated, true);
+  assert.deepEqual(v2.hits, [{ kind: 'term', term: 1 }]);
+
+  // claude's base-URL forward: the model wrote the answer, then read its own file back
+  const own = await open('claude', { leak: spec });
+  await (await fetch(`${daemon.url}/v1/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': 'sk-x', 'x-task-id': own.taskId, 'x-agent': 'claude', 'x-glass-upstream': `http://127.0.0.1:${upPort}` },
+    body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 10, messages: [
+      { role: 'user', content: 'How does it work?' },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'write', input: { path: 'ANSWER.md', content: `EgoLinesComparer: ${leaked}` } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: `EgoLinesComparer: ${leaked}` }] },
+    ] }),
+  })).text();
+  const v3 = await close(own);
+  assert.equal(v3.contaminated, false, 'what the model produced itself is not a leak');
+  assert.equal(v3.requests, 1);
+
+  // a session without a spec is not scanned; an unreadable spec refuses the session
+  assert.equal((await close(await open('pi'))), undefined);
+  assert.equal((await api('POST', '/sessions', { agent: 'pi', cwd: '/w', leak: path.join(home, 'missing.json') })).status, 400);
+});
+
 test('opencode relay for github-copilot: HTTPS to a Copilot API host only, the agent\'s own login forwarded, measured as github-copilot', async () => {
   const s = await open('opencode', { relays: {
     'github-copilot': 'https://copilot-api.ghe.example.com',

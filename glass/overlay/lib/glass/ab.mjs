@@ -244,6 +244,10 @@ export function trialFacts(t, calls = []) {
     agent_failed: agentFailed(t),
     before_trial: t.before_trial ? { exit: t.before_trial.exit ?? null, wall_ms: t.before_trial.wall_ms ?? null, timed_out: Boolean(t.before_trial.timed_out), passed: t.before_trial.exit === 0 && !t.before_trial.timed_out } : null,
     check: t.check ? { exit: t.check.exit ?? null, passed: t.check.passed === true, wall_ms: t.check.wall_ms ?? null, timed_out: Boolean(t.check.timed_out) } : null,
+    // The leak scan's verdict (ab-leak.mjs): true, false, or null when there was no scan
+    // or it gave no verdict. A contaminated trial's check result is kept but not counted.
+    contaminated: t.leak ? (typeof t.leak.contaminated === 'boolean' ? t.leak.contaminated : null) : null,
+    leak_hits: t.leak?.hits || [],
     calls: calls.length,
     models: [...new Set(calls.map((c) => c.model))],
     input: sum(calls, 'input'), output: sum(calls, 'output'), reasoning: sum(calls, 'reasoning'), cache_read: sum(calls, 'cache_read'),
@@ -265,7 +269,7 @@ export function experimentReport(exp, callsOf = new Map()) {
   const variants = exp.variants.map((v) => {
     const mine = trials.filter((t) => t.variant === v.label);
     const calls = mine.flatMap((t) => callsOf.get(t.task_id) || []);
-    const checked = mine.filter((t) => t.check);
+    const checked = mine.filter((t) => t.check && t.contaminated !== true);
     const passed = checked.filter((t) => t.check.passed).length;
     const per = (k) => mean(mine.map((t) => t[k]));
     return {
@@ -275,6 +279,7 @@ export function experimentReport(exp, callsOf = new Map()) {
       planned: exp.plan.filter((p) => p.variant === v.label).length,
       agent_failures: mine.filter((t) => t.agent_failed).length,
       unmeasured: mine.filter((t) => !t.calls).length,
+      contaminated: mine.filter((t) => t.contaminated === true).length,
       checked: checked.length, passed,
       pass_rate: checked.length ? passed / checked.length : null,
       wall_ms: { mean: mean(mine.map((t) => t.wall_ms)), sd: stddev(mine.map((t) => t.wall_ms)) },
@@ -293,9 +298,20 @@ export function experimentReport(exp, callsOf = new Map()) {
   return {
     id: exp.id, label: exp.label || '', agent: exp.agent, prompt: exp.prompt, check: exp.check || null,
     before_trial: exp.before_trial || null,
+    kept_out: keptOut(exp),
     repo: exp.repo, repeats: exp.repeats, seed: exp.seed, status: exp.status,
     created_at: exp.created_at, finished_at: exp.finished_at || null,
     variants, trials,
+  };
+}
+
+/** What the experiment kept away from its trials (null: nothing). */
+export function keptOut(exp) {
+  const exclude = exp.exclude || [];
+  if (!exp.leak && !exclude.length && !exp.confine) return null;
+  return {
+    exclude, confine: Boolean(exp.confine),
+    leak_terms: exp.leak?.terms ?? 0, leak_files: (exp.leak?.files || []).map((f) => path.basename(f)),
   };
 }
 
@@ -323,6 +339,7 @@ export const METRICS = Object.freeze([
   ['trials', (v) => `${v.trials}${v.trials < v.planned ? ` of ${v.planned}` : ''}`],
   ['agent failures', (v) => String(v.agent_failures)],
   ['unmeasured trials', (v) => String(v.unmeasured)],
+  ['contaminated trials', (v) => String(v.contaminated), (r) => Boolean(r.kept_out && (r.kept_out.leak_terms || r.kept_out.leak_files.length))],
   ['pass rate (--check)', (v) => (v.checked ? `${fmtPct(v.pass_rate)} (${v.passed}/${v.checked})` : dash)],
   ['wall time mean ± sd', (v) => (v.wall_ms.mean === null ? dash : `${fmtMs(v.wall_ms.mean)}${v.wall_ms.sd === null ? '' : ` ± ${fmtMs(v.wall_ms.sd)}`}`)],
   ['call latency p50 / p95', (v) => `${fmtMs(v.latency_ms.p50)} / ${fmtMs(v.latency_ms.p95)}`],
@@ -348,22 +365,35 @@ export function formatReport(r) {
     `prompt: ${r.prompt.length > 100 ? `${r.prompt.slice(0, 97)}…` : r.prompt}`,
     `check:  ${r.check || '(none — no pass rate)'}`,
     ...(r.before_trial ? [`before: ${r.before_trial}`] : []),
+    ...(r.kept_out ? [`kept out: ${keptOutLine(r.kept_out)}`] : []),
     '',
-    table([['', ...r.variants.map((v) => v.label)], ...METRICS.map(([name, f]) => [name, ...r.variants.map(f)])]),
+    table([['', ...r.variants.map((v) => v.label)], ...METRICS.filter(([, , when]) => !when || when(r)).map(([name, f]) => [name, ...r.variants.map(f)])]),
     '',
     table([
       ['trial', 'round', 'variant', 'agent', 'check', 'wall', 'calls', 'in', 'out', 'tools', 'task'],
       ...r.trials.map((t) => [
         t.n, t.round, t.variant,
         t.before_trial && !t.before_trial.passed ? 'skipped' : t.error ? 'error' : t.timed_out ? 'timeout' : t.agent_exit === null ? dash : `exit ${t.agent_exit}`,
-        t.check ? (t.check.passed ? 'pass' : t.check.timed_out ? 'timeout' : `fail ${t.check.exit}`) : dash,
+        t.contaminated ? 'void (leak)' : t.check ? (t.check.passed ? 'pass' : t.check.timed_out ? 'timeout' : `fail ${t.check.exit}`) : dash,
         fmtMs(t.wall_ms), t.calls, fmtN(t.input), fmtN(t.output), t.tool_calls ?? dash, t.task_id || dash,
       ]),
     ]),
   ];
   for (const t of r.trials.filter((x) => x.error)) lines.push(`  trial ${t.n}: ${t.error}`);
-  lines.push('', 'Quality is the --check exit code only (no LLM judge). Means are per trial; latency and TTFT over all calls.');
+  for (const t of r.trials.filter((x) => x.contaminated)) {
+    lines.push(`  trial ${t.n}: contaminated — its model was sent ${t.leak_hits.filter((h) => !h.weak).map((h) => (h.kind === 'term' ? `leak term ${h.term}` : `${h.file} (${h.windows} passages)`)).join(', ')}`);
+  }
+  lines.push('', `Quality is the --check exit code only (no LLM judge)${r.kept_out?.leak_terms || r.kept_out?.leak_files?.length ? ', without contaminated trials' : ''}. Means are per trial; latency and TTFT over all calls.`);
   return lines.join('\n');
+}
+
+function keptOutLine(k) {
+  return [
+    k.exclude.length ? `--exclude ${k.exclude.join(' ')}` : '',
+    k.leak_terms ? `${k.leak_terms} leak term(s)` : '',
+    k.leak_files.length ? `leak file(s) ${k.leak_files.join(', ')}` : '',
+    k.confine ? 'agent confined' : '',
+  ].filter(Boolean).join(' · ');
 }
 
 const csvCell = (v) => {
@@ -375,13 +405,13 @@ const csvCell = (v) => {
 export function reportCsv(r) {
   const head = ['experiment', 'trial', 'round', 'variant', 'provider', 'model', 'answered_by', 'task_id', 'wall_ms', 'agent_exit',
     'timed_out', 'error', 'check_exit', 'check_passed', 'calls', 'input', 'output', 'reasoning', 'cache_read', 'tool_calls',
-    'turns', 'latency_p50_ms', 'ttft_p50_ms', 'before_trial_exit'];
+    'turns', 'latency_p50_ms', 'ttft_p50_ms', 'before_trial_exit', 'contaminated'];
   const byLabel = new Map(r.variants.map((v) => [v.label, v]));
   const rows = r.trials.map((t) => {
     const v = byLabel.get(t.variant) || {};
     return [r.id, t.n, t.round, t.variant, v.provider, v.model, t.models.join(' '), t.task_id, t.wall_ms, t.agent_exit,
       t.timed_out, t.error, t.check?.exit, t.check ? t.check.passed : '', t.calls, t.input, t.output, t.reasoning,
-      t.cache_read, t.tool_calls, t.turns, t.latency_p50_ms, t.ttft_p50_ms, t.before_trial?.exit];
+      t.cache_read, t.tool_calls, t.turns, t.latency_p50_ms, t.ttft_p50_ms, t.before_trial?.exit, t.contaminated];
   });
   return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
 }
