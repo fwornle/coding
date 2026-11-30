@@ -23,7 +23,9 @@ glass ab report [<id>|latest] [--json|--csv]
 ### What one trial is
 
 1. **A fresh copy of the repository.** For a git checkout: a clone at your `HEAD` (it
-   shares the object store, so it is quick), with every path that differs from `HEAD`
+   shares the object store, so it is quick; with `--exclude`, `--leak-term` or
+   `--leak-file` it is a new repository with one commit instead — see
+   [Keeping the answer out](#keeping-the-answer-out)), with every path that differs from `HEAD`
    laid over it — staged, unstaged, deleted — and every untracked file that is not
    ignored. Ignored files (`node_modules`, `.venv`, build output) are **not** copied: a
    `--check` that needs installed dependencies must find them outside the repository.
@@ -59,8 +61,10 @@ glass ab report [<id>|latest] [--json|--csv]
     | claude | `claude -p <prompt> --model <m> --permission-mode acceptEdits` |
     | copilot | `copilot -p <prompt> --model <m> --allow-all-tools --no-ask-user` |
 
-    The copy is a scratch directory, but the agent's tools still run on your machine
-    with your rights. `--agent-arg` adds arguments (repeatable). The prompt is passed
+    `PWD` is set to the copy and `GIT_CEILING_DIRECTORIES` to the trial's directory, so
+    an agent that reads `PWD` or runs git finds the copy, not the directory `glass ab`
+    was started in. The copy is a scratch directory, but the agent's tools still run on
+    your machine with your rights unless `--confine` is given. `--agent-arg` adds arguments (repeatable). The prompt is passed
     exactly as given: single-turn modes (`opencode run`, `copilot -p`) may stop after a
     plan without editing anything — ask for the change explicitly in the prompt.
 5. **The check**, in the same copy, through the system shell: exit code 0 = pass. Its
@@ -72,6 +76,66 @@ A trial whose agent exits non-zero, times out (`--timeout`, default 1800 s) or c
 start is an **agent failure**: recorded on the trial, counted per variant, never left
 out. A trial with no measured call is counted as **unmeasured** — usually a provider
 that did not go through glass (an HTTPS host glass does not intercept).
+
+### Keeping the answer out
+
+An agent with tools reaches whatever it can read. If the answer to the task exists
+anywhere it can get to — an answer key in the repository, a questions file with golden
+answers in `~/Downloads`, the training data a fine-tune was made from, a session log
+from the day the questions were written — some trials will find it. A leaked answer is
+a correct answer, so the pass rate goes up and looks exactly like a model that knows.
+Three options keep it out, and the scan tells you when they did not.
+
+**`--exclude <glob>`** (repeatable) removes paths from every trial's copy. `**` spans
+directories; a pattern without `/` matches a name at any depth, as in `.gitignore`.
+
+**`--leak-term <text>`** and **`--leak-file <file>`** (both repeatable) name what must
+not reach the model: a term is matched as a sequence of words (case and punctuation
+ignored), a file by its 6-word passages. Passages the prompt contains are dropped — a
+questions file holds the question, and the agent is meant to see that — and a term
+that is in the prompt is refused. With either option:
+
+- **The copy has no history.** It is a new repository with one commit of its files:
+  nothing to `git show` an excluded file from, no objects shared with your
+  repository, no remote pointing back at it.
+- **Containment is verified before the first trial.** A copy is made the way trials get
+  it and scanned; if a file in it still contains a leak term or 3 or more passages of a
+  leak file, `glass ab run` names the files and does not start.
+- **Every model call is scanned.** The daemon reads each request of the trial's session
+  before forwarding it — on every route: claude's base URL, the HTTPS interception,
+  the relays — and splits it into what the model **received** (system prompt, user
+  turns, tool results) and what it **produced** (its own turns and tool calls). A leak
+  term, or 3 or more passages of a leak file, in received text that the model had not
+  written itself makes the trial **contaminated**. A model that knows the answer,
+  writes it to a file and reads the file back is not contaminated. Fewer passages are
+  recorded as *weak* and do not count.
+- **A contaminated trial stays out of the pass rate.** Its check result is kept; the
+  report counts it per variant (*contaminated trials*), marks it `void (leak)` in the
+  trial table and names what reached the model.
+
+The spec the daemon scans with holds hashes only (`data/ab/<id>/leak.json`): the terms
+and passages themselves are not written anywhere the agent could read them, and the
+experiment file records how many terms and which files, not their content.
+
+**`--confine`** runs the agent in the platform's file-system sandbox. The agent sees:
+
+| | |
+|---|---|
+| read | the system's directories (`/usr`, `/bin`, `/etc`, `/opt`, `/System`, `/Library`, …) and the agent's installation (with node, for an agent that is a node script) |
+| read and write | the trial's copy, a temp directory of its own (`TMPDIR`), and the agent's own state — login, settings — with its session history hidden |
+| nothing | the home directory, `/tmp`, mounted volumes and every other top-level directory (`/workspace`, `/app`, `/mnt`, …) |
+
+| Platform | Sandbox | Session history hidden |
+|---|---|---|
+| macOS | `sandbox-exec` with a generated profile | pi `sessions`; claude `projects`, `sessions`, `todos`, `shell-snapshots`, `file-history` and the like; copilot `history-session-state`, `logs`; opencode `storage`, `snapshot`, `log`. copilot's `session-state` stays readable: copilot reads its new session back from there |
+| Linux | bubblewrap (`bwrap`): an empty tmpfs over what is hidden | as on macOS, and copilot's `session-state` too |
+| Windows | none: `--confine` is refused | — |
+
+bubblewrap needs user namespaces. Many containers (a default Docker container among
+them) do not allow them; there `--confine` says so and does not start — it never runs
+a trial unconfined. The network is not confined: the agent must reach glass and its
+model. What the sandbox cannot see — a hook that adds to the prompt, a page a tool
+fetches — the scan of every model call still does, on every platform.
 
 ### One server, two weights
 
@@ -146,7 +210,8 @@ Per variant:
 |---|---|
 | answered by | the model the calls' rows name — check that each variant really ran where you pointed it |
 | trials, agent failures, unmeasured | as above |
-| pass rate | trials whose `--check` passed ÷ trials checked. Without `--check`: none |
+| contaminated trials | with `--leak-term` or `--leak-file`: trials whose model was sent what they name. Not in the pass rate |
+| pass rate | trials whose `--check` passed ÷ trials checked, contaminated trials left out. Without `--check`: none |
 | wall time mean ± sd | the agent run of each trial, start to exit (sample standard deviation) |
 | call latency p50 / p95 | request to the last byte of the response, over all calls of the variant |
 | TTFT p50 | time to first token: request to the first generated token — content, reasoning or a tool call — of a **streamed** response, over the streamed calls (their number in brackets). A buffered response has none |
@@ -172,7 +237,8 @@ and every trial; `--csv` is one row per trial.
 ### Where it lives
 
 `~/.glass/data/ab/<id>/experiment.json` — the experiment, rewritten after every trial —
-and `trials/<n>-<variant>/agent.log`, `check.log` (and `before.log` with `--before-trial`). The UI reads it through the daemon
+and `trials/<n>-<variant>/agent.log`, `check.log` (and `before.log` with `--before-trial`),
+`leak.json` with `--leak-term`/`--leak-file`. The UI reads it through the daemon
 (`/api/ab`, `/api/ab/<id>`), so **A/B** updates while `glass ab run` is still going.
 Ctrl-C stops the running agent and ends the experiment as `aborted`; its trials so far
 stay in the report. An experiment whose `glass ab run` died shows as `interrupted`.

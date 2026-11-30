@@ -58,6 +58,33 @@ agents, and compare what each cost, how fast it answered and whether it got the 
 
     The pass rate is only as good as your `--check`: glass has no judge of its own.
 
+    ## When the answer exists somewhere
+
+    An agent with tools reads whatever it can reach, and a leaked answer is a correct
+    answer: the pass rate cannot tell it from a model that knows. When the answer
+    exists somewhere — an answer key, a questions file with golden answers, the
+    training data — name it:
+
+    ```sh
+    glass ab run --agent pi --variant base=local-llama/qwen --variant tuned=local-llama/qwen \
+      --prompt "How does the polyline comparer match points? Write ANSWER.md." \
+      --check "grep -q EgoLinesComparer ANSWER.md" \
+      --exclude "configs/qa_*.yaml" --leak-file ~/Downloads/qa_answers.yaml --leak-term EgoLinesComparer \
+      --confine
+    ```
+
+    | Option | What it does |
+    |---|---|
+    | `--exclude <glob>` | removes matching paths from every trial's copy |
+    | `--leak-file <file>`, `--leak-term <text>` | what must not reach the model. The copies get no git history, a copy that still contains it refuses the run, and every model call of every trial is scanned: a trial whose model was **sent** it is **contaminated** and stays out of the pass rate |
+    | `--confine` | runs the agent in a file-system sandbox (macOS, Linux with bubblewrap): it sees its copy, its own installation and login, and nothing else of the machine |
+
+    The scan watches what the model receives, not what it writes: a model that knows the
+    answer, writes it and reads its file back is not contaminated. It works the same for
+    every agent, because every call passes through glass. `--confine` refuses to run
+    where no sandbox can (Windows, containers without user namespaces); the scan still
+    works there. [The deep dive](#keeping-the-answer-out) has the details.
+
     ## One server, two weights: `--before-trial`
 
     A base model and its LoRA fine-tune can share one llama-server: load the adapter

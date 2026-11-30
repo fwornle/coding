@@ -42,7 +42,7 @@ import crypto from 'node:crypto';
 import { accountClause, initTokenDb, resolveTokenDbPath } from '../../proxy/dist/token-usage.js';
 import { sanitizeTaskId } from '../../proxy/dist/measurement-span.js';
 import { createMeasurement } from '../../proxy/proxy-bridge/measurement.mjs';
-import { handleAnthropicMessages } from '../../proxy/proxy-bridge/anthropic-forward.mjs';
+import { handleAnthropicMessages, parseRequestJson, readRequestBody } from '../../proxy/proxy-bridge/anthropic-forward.mjs';
 import { handleOpenAIPassthrough, forwardPlain, openAIWireOf } from '../../proxy/proxy-bridge/openai-passthrough.mjs';
 import { createUsageApi } from '../../proxy/proxy-bridge/usage-api.mjs';
 import { listTrials, readTrial, readSamples, effectiveStatus, summarize } from '../../proxy/proxy-bridge/model-trials.mjs';
@@ -55,6 +55,7 @@ import { sweepVscodeTokenRows } from '../lsl/token/vscode-token-rows.mjs';
 import { glassPaths, PKG_ROOT } from './home.mjs';
 import { createEgressFetch, upstreamProxy, proxyEnvOf, noProxyOf, egressEnvFor } from './egress.mjs';
 import { createUiApi, abTagOf } from './ui-api.mjs';
+import { createLeakScanner } from './ab-leak.mjs';
 import { statuslineData, renderReport, TAGS } from './statusline.mjs';
 import { createUsageSource, codingTokenDb, VSCODE_AGENT } from './combined.mjs';
 import { loadCostDefaults, saveExcludedAccounts, saveSources } from './cost.mjs';
@@ -363,7 +364,9 @@ export async function startDaemon({
       cwd: typeof body.cwd === 'string' ? body.cwd : '', project: typeof body.project === 'string' ? body.project : '',
       pid: Number(body.pid) || null, started_at: new Date().toISOString(), relays: relaysOf(body.relays),
       ...abTagOf(body.ab),
+      ...(typeof body.leak === 'string' && path.isAbsolute(body.leak) ? { leak: body.leak } : {}),
     };
+    if (s.leak && !leakScannerOf(s)) throw new Error(`leak spec ${s.leak} could not be read`);
     sessions.set(token, s);
     saveSessions();
     netMonitor.tick(); // the first status line should not wait a whole interval
@@ -378,8 +381,12 @@ export async function startDaemon({
     saveSessions();
     const span = {
       task_id: s.taskId, agent: s.agent, started_at: s.started_at, ended_at: new Date().toISOString(),
-      meta: { source: 'glass', cwd: s.cwd, project: s.project, intercept: s.intercept, ...(s.ab ? { ab: s.ab } : {}) },
+      meta: {
+        source: 'glass', cwd: s.cwd, project: s.project, intercept: s.intercept, ...(s.ab ? { ab: s.ab } : {}),
+        ...(s.leak ? { leak: leakVerdict(s) } : {}),
+      },
     };
+    leakScanners.delete(s.token);
     try {
       const dir = path.join(p.data, 'measurements');
       fs.mkdirSync(dir, { recursive: true });
@@ -415,6 +422,38 @@ export async function startDaemon({
   // else — for a client that sent none — the only live intercepting session. A
   // token this daemon does not know is never guessed: filed under the only live
   // session, an orphaned agent's calls would count as another agent's.
+  // ── leak scanning (ab-leak.mjs) ──
+  // A session opened with a leak spec (glass ab --leak-term/--leak-file) has every model
+  // request scanned before it is forwarded: the body is read here, scanned, and handed
+  // on unchanged (the forwarders read it with one async iteration, which the replay
+  // serves). The verdict goes into the session's span when it closes.
+  const leakScanners = new Map();
+  function leakScannerOf(s) {
+    if (!s?.leak) return null;
+    let sc = leakScanners.get(s.token);
+    if (!sc) {
+      try { sc = { scanner: createLeakScanner(JSON.parse(fs.readFileSync(s.leak, 'utf8'))), unscanned: 0 }; } catch { return null; }
+      leakScanners.set(s.token, sc);
+    }
+    return sc;
+  }
+  async function scanForLeaks(s, req) {
+    const sc = leakScannerOf(s);
+    if (!sc || req.method !== 'POST') return;
+    const raw = await readRequestBody(req);
+    req[Symbol.asyncIterator] = async function* replay() { yield raw; };
+    const body = parseRequestJson(raw, req.headers['content-encoding']);
+    if (body) sc.scanner.scan(body);
+    else sc.unscanned += 1;
+  }
+  const pathIsModelCall = (req) => req.method === 'POST'
+    && ((req.url || '').split('?')[0].startsWith('/v1/messages') || Boolean(openAIWireOf(req.url)));
+  function leakVerdict(s) {
+    const sc = leakScannerOf(s);
+    if (!sc) return { error: `leak spec ${s.leak} could not be read`, contaminated: null, hits: [] };
+    return { ...sc.scanner.result(), unscanned: sc.unscanned };
+  }
+
   function sessionForBinding(binding) {
     if (binding) return sessions.get(binding) || null;
     const live = [...sessions.values()].filter((s) => s.intercept && s.agent !== 'claude');
@@ -426,6 +465,7 @@ export async function startDaemon({
     const s = sessionForBinding(binding);
     const agent = s?.agent || 'unknown';
     const taskId = s?.taskId || '';
+    if (s && pathIsModelCall(req)) await scanForLeaks(s, req);
     const upstreamBase = `https://${host}`;
     const provider = providerFor(host);
     if (provider === 'github-copilot') copilotQuota.noteApiHost(host);
@@ -453,6 +493,7 @@ export async function startDaemon({
     if (!relay) return json(res, 404, { error: 'no such relay' });
     const provider = decodeURIComponent(m[2]);
     req.url = `${relay.path}${m[3]}` || '/';
+    await scanForLeaks(s, req);
     const upstreamBase = relay.origin;
     const via = relay.loopback ? direct : egress;
     // Another local proxy (coding's, on 12435) records the call too. Named with this
@@ -495,7 +536,8 @@ export async function startDaemon({
         const body = await readJson(req);
         if (!body || !['claude', 'copilot', 'opencode', 'pi'].includes(body.agent)) return json(res, 400, { error: 'agent must be claude, copilot, opencode or pi' });
         adoptProxyEnv(body.proxyEnv);
-        const s = openSession(body);
+        let s;
+        try { s = openSession(body); } catch (err) { return json(res, 400, { error: err.message }); }
         return json(res, 200, { taskId: s.taskId, token: s.token, caPath: intercept.caPath });
       }
       if (url === '/sessions' && req.method === 'GET') {
@@ -543,6 +585,9 @@ export async function startDaemon({
       if (req.method === 'POST' && url.split('?')[0].startsWith('/v1/messages')) {
         const upstreamBase = safeUpstream(req.headers['x-glass-upstream']) || 'https://api.anthropic.com';
         delete req.headers['x-glass-upstream'];
+        const taskOf = typeof req.headers['x-task-id'] === 'string' ? req.headers['x-task-id'].trim() : '';
+        const bound = taskOf && [...sessions.values()].find((x) => x.taskId === taskOf);
+        if (bound) await scanForLeaks(bound, req);
         // Which account a direct call bills is the login's KIND, read from which
         // header carries it — never from the credential: an x-api-key is a metered
         // API key, an Authorization bearer is a Claude subscription (Max or Pro,
