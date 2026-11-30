@@ -17,11 +17,43 @@ on:
   #   branches: [ main ]   # ← uncomment to also run on every push to main
 
 jobs:
+  # Which runners the OS matrices below use. A pull request that changes only glass
+  # (glass/, scripts/glass/, the glass UI page) skips macOS here: nothing these jobs
+  # test is in it, the glass repositories' own CI runs its tests on macOS, and hosted
+  # macOS runners can queue for hours. Every other trigger keeps all three.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.os.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+      - id: os
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          all='["ubuntu-latest","macos-latest","windows-latest"]'
+          os="$all"
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --name-only "$BASE...$HEAD")" || changed=''
+            if [ -n "$changed" ] && ! printf '%s\n' "$changed" \
+                | grep -qvE '^(glass/|scripts/glass/|integrations/system-health-dashboard/glass-ui/)'; then
+              os='["ubuntu-latest","windows-latest"]'
+              echo "glass-only change: macOS skipped"
+            fi
+          fi
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+
   portability:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -89,10 +121,11 @@ jobs:
   # contract tier still gates the PR — so a skip never means "unchecked".
   # ───────────────────────────────────────────────────────────────────────────
   daemon-backends:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -169,10 +202,11 @@ jobs:
   #              browser rather than merely selecting a name.
   # ───────────────────────────────────────────────────────────────────────────
   browser-openers:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:

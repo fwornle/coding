@@ -77,8 +77,8 @@ test('scanner: a received leak contaminates; the model\'s own words read back do
 });
 
 test('excludes: globs like .gitignore, ** across directories', () => {
-  assert.ok(globToRegExp('qa_*.yaml').test('configs/qa_bmw.yaml'));
-  assert.ok(globToRegExp('qa_*.yaml').test('qa_bmw.yaml'));
+  assert.ok(globToRegExp('qa_*.yaml').test('configs/qa_tool.yaml'));
+  assert.ok(globToRegExp('qa_*.yaml').test('qa_tool.yaml'));
   assert.ok(!globToRegExp('configs/*.yaml').test('a/configs/x.yaml'));
   assert.ok(globToRegExp('**/data/*.jsonl').test('x/y/data/train.jsonl'));
   assert.ok(globToRegExp('**/data/*.jsonl').test('data/train.jsonl'));
@@ -86,10 +86,10 @@ test('excludes: globs like .gitignore, ** across directories', () => {
   const d = path.join(tmp, 'ex');
   fs.mkdirSync(path.join(d, 'configs'), { recursive: true });
   fs.mkdirSync(path.join(d, 'data'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'configs', 'qa_bmw.yaml'), 'x');
+  fs.writeFileSync(path.join(d, 'configs', 'qa_tool.yaml'), 'x');
   fs.writeFileSync(path.join(d, 'data', 'train.jsonl'), 'x');
   fs.writeFileSync(path.join(d, 'keep.txt'), 'x');
-  assert.deepEqual(removeExcluded(d, ['qa_*.yaml', 'data']).sort(), ['configs/qa_bmw.yaml', 'data']);
+  assert.deepEqual(removeExcluded(d, ['qa_*.yaml', 'data']).sort(), ['configs/qa_tool.yaml', 'data']);
   assert.deepEqual(fs.readdirSync(d).sort(), ['configs', 'keep.txt']);
 });
 
