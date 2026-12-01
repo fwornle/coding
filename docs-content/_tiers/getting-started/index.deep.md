@@ -48,8 +48,9 @@ With only `harness` features on, the launcher never starts Docker.
 
 === "Windows (WSL2)"
 
-    Install inside a WSL2 distribution with systemd enabled (`/etc/wsl.conf`:
-    `[boot]` `systemd=true`), then as on Linux. Docker Desktop's WSL integration provides
+    Install inside a WSL2 distribution, preferably with systemd enabled (`/etc/wsl.conf`:
+    `[boot]` `systemd=true`), then as on Linux. Without systemd the background services
+    run under the coding supervisor, which `coding` restarts at every launch. Docker Desktop's WSL integration provides
     Docker for the learning tiers. There is no native Windows installer.
 
 ---

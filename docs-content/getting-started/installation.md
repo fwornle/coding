@@ -156,8 +156,10 @@ Prerequisites, the install itself, and what it puts on your machine.
     lists all options. Changing the tier later needs no re-install: `coding-features profile <tier>`.
 
     Background services are installed per platform — launchd on macOS, systemd user units on
-    Linux and WSL — and only for the features of the chosen tier. WSL without systemd gets no
-    services and the `/etc/wsl.conf` fix printed instead.
+    Linux and WSL — and only for the features of the chosen tier. WSL without systemd runs the
+    same units under the coding supervisor (`scripts/coding-supervisor.mjs`), which the
+    installer starts and every `coding` launch restarts; the `/etc/wsl.conf` fix is printed
+    too, because only systemd starts them at login.
 
     ## What the installer is careful about
 

@@ -22,7 +22,6 @@
  * (~/.coding/guard/approver.token); inside the agent box they fail by design.
  */
 
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 
 import { guardPaths, guardPort, readToken } from '../lib/guard/home.mjs';
 import { appendAudit, readAudit, verifyAudit } from '../lib/guard/audit.mjs';
+import { openUrl } from '../lib/platform/open-url.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 export function guardUrl(env = process.env) {
   return (env.CODING_GUARD_URL || `http://127.0.0.1:${guardPort(env)}`).replace(/\/$/, '');
@@ -65,18 +66,17 @@ export function pageUrl(route, env = process.env) {
   return `http://localhost:${guardPort(env)}${route}`;
 }
 
-/** Open a URL in the user's browser; true when a browser was launched. */
-function openBrowser(url) {
-  if (process.env.CODING_BOX === '1') return false; // no browser in the box
-  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
-      : ['xdg-open', [url]];
-  try {
-    spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * Open `url` in the user's browser (lib/platform/open-url.mjs) and always
+ * print it whole, so the user can open it by hand when no browser came up —
+ * on WSL, a headless Linux, or inside the box.
+ */
+async function showPage(url, what) {
+  const opened = process.env.CODING_BOX === '1' ? { ok: false, tried: [] } : await openUrl(url);
+  if (opened.ok) out(`opened ${what} in your browser (${opened.via}).`);
+  else out(`could not open a browser here${opened.tried.length ? ` (tried: ${opened.tried.join(', ')})` : ''}.`);
+  out(`${opened.ok ? 'If it did not appear, open' : 'Open'} this link in your browser:\n\n  ${url}\n`);
+  return opened.ok;
 }
 
 function fmtRequest(r) {
@@ -133,8 +133,8 @@ async function main(argv) {
     case 'approve': {
       const id = args[0];
       if (!id) { err('usage: coding guard approve <id>'); return 64; }
-      const url = pageUrl(`/approve/${encodeURIComponent(id)}`);
-      out(openBrowser(url) ? `opened ${url} — approve there with Touch ID, your phone, a key or your password` : `open in your browser: ${url}`);
+      await showPage(pageUrl(`/approve/${encodeURIComponent(id)}`), 'the approval page');
+      out('Approve there with Touch ID / Windows Hello, your phone, a security key or your password.');
       return 0;
     }
     case 'deny': {
@@ -146,10 +146,13 @@ async function main(argv) {
       return 0;
     }
     case 'enroll': {
-      // The token rides in the URL fragment: the browser keeps it, no server log sees it.
-      const url = pageUrl(`/enroll#t=${token()}`);
-      if (!openBrowser(url)) { out(`open in your browser: ${url}`); return 0; }
-      out(`opened the factor page at ${pageUrl('/enroll')} — enrol Touch ID, your phone (QR), a security key and/or a password`);
+      // The token rides in the URL fragment: the browser keeps it, no server
+      // log sees it. Printing it is fine — this is the user's own terminal,
+      // and without it the link is useless.
+      await showPage(pageUrl(`/enroll#t=${token()}`), 'the factor page');
+      out('Enrol Touch ID / Windows Hello, your phone (QR code), a security key and/or a password there.');
+      out('The page must be opened as http://localhost:… (passkeys refuse IP addresses). On WSL, if it does not load in');
+      out(`your Windows browser, check from Windows: curl.exe ${pageUrl('/health')} (WSL localhost forwarding).`);
       return 0;
     }
     case 'factors': {
@@ -224,7 +227,7 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (e) => {
     err(`coding guard: ${e.cause?.code === 'ECONNREFUSED' ? `daemon not reachable at ${guardUrl()}` : e.message}`);
     process.exit(1);

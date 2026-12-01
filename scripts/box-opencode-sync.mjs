@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const DEFAULT_EVERY_MS = 3000;
 
@@ -136,7 +137,7 @@ function signalNumber(name) {
   return { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[name];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (isMainEntry(import.meta.url)) {
   let opts;
   try {
     opts = parseArgs(process.argv.slice(2));

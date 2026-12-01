@@ -9,6 +9,19 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.coding-services
+      # The host's web proxy for RUN steps (npm, apt, curl) — docker never takes
+      # it from the shell. Docker's predefined proxy args: not stored in the
+      # image; unset ones stay unset. install.sh (_docker_build_proxy_env)
+      # rewrites a loopback proxy for the build and, on a native engine, sets
+      # CODING_BUILD_NETWORK=host so the build can reach it.
+      network: ${CODING_BUILD_NETWORK:-default}
+      args:
+        - HTTP_PROXY
+        - HTTPS_PROXY
+        - NO_PROXY
+        - http_proxy
+        - https_proxy
+        - no_proxy
     container_name: coding-services
     restart: unless-stopped
     depends_on:

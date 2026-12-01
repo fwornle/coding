@@ -39,6 +39,7 @@ import { buildNormalizedTrace } from '../lib/lsl/route/build-trace.mjs';
 import { computeHeuristics, ALL_NULL_HEURISTICS } from '../lib/experiments/route-heuristics.mjs';
 import { normalizeAgent, buildTraceSeam } from '../lib/experiments/route-trace-resolve.mjs';
 import { proxyDataDir } from '../lib/paths/index.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 
 const out = (s) => process.stdout.write(s + '\n');
@@ -192,7 +193,7 @@ async function main() {
 // tests (mirrors scripts/backfill-task-id-by-timestamp.mjs:281-287).
 const isMain = (() => {
   try {
-    return import.meta.url === pathToFileURL(process.argv[1]).href;
+    return isMainEntry(import.meta.url);
   } catch {
     return false;
   }

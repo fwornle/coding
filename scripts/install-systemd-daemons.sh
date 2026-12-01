@@ -18,9 +18,18 @@
 #      then poll until systemd reports it active
 #
 # Every id is attempted even when an earlier one fails; the exit status is
-# non-zero if any did. Exit 3 means "no user service manager here" (WSL without
-# systemd, a login without one) — install.sh turns that into a warning with the
-# fix, rather than a failure of each daemon in turn.
+# non-zero if any did.
+#
+# NO USER SERVICE MANAGER (WSL without systemd, a login nothing started one
+# for): the same rendered units go to ~/.coding/supervisor/units and run under
+# scripts/coding-supervisor.mjs instead, which `coding` re-starts at every
+# launch. Exit 4 says so, and install.sh records that the daemons come back
+# with the first `coding` session after a restart rather than at login.
+# CODING_NO_SUPERVISOR=1 keeps the old behaviour: install nothing, exit 3.
+#
+# With a user manager, any of these ids still installed under the supervisor
+# (systemd was enabled since the last install) are moved over: removed there
+# first, so two copies never fight over a port.
 set -euo pipefail
 
 # shellcheck source=scripts/lib/systemd-unit.sh
@@ -36,10 +45,15 @@ if [[ $# -eq 0 ]]; then
   log "usage: $0 <daemon-id>...   (e.g. obs-api health-coordinator)"
   exit 2
 fi
+MODE=systemd
 if ! systemd_user_available; then
-  log "no systemd user manager — daemons NOT installed: $*"
-  systemd_user_unavailable_hint >&2
-  exit 3
+  if [[ "${CODING_NO_SUPERVISOR:-0}" == "1" ]]; then
+    log "no systemd user manager — daemons NOT installed: $*"
+    systemd_user_unavailable_hint >&2
+    exit 3
+  fi
+  MODE=supervisor
+  log "no systemd user manager — installing under the coding supervisor instead"
 fi
 
 # shellcheck source=scripts/lib/code-root.sh
@@ -55,7 +69,13 @@ else
 fi
 RENDER_DIR="$(mktemp -d)"
 trap 'rm -rf "${RENDER_DIR}"' EXIT
-DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+SUPERVISOR=(node "${REPO_ROOT}/scripts/coding-supervisor.mjs")
+SUPERVISOR_UNITS="${CODING_HOME:-$HOME}/.coding/supervisor/units"
+if [[ "$MODE" == supervisor ]]; then
+  DEST_DIR="${SUPERVISOR_UNITS}"
+else
+  DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+fi
 # The units log under both, like the plists; systemd's append: does not create
 # the directory.
 mkdir -p "${DEST_DIR}" "${REPO_ROOT}/.data" "${REPO_ROOT}/.logs"
@@ -100,6 +120,39 @@ for id in "$@"; do
   fi
   ids+=("${id}")
 done
+
+if [[ "$MODE" == supervisor ]]; then
+  if [[ ${#ids[@]} -gt 0 ]]; then
+    # enable starts the supervisor if needed and makes it re-read the units; a
+    # changed unit restarts its daemon, an unchanged running one is left alone.
+    if ! "${SUPERVISOR[@]}" enable "${ids[@]}" >&2; then
+      log "the coding supervisor did not start — see ${CODING_HOME:-$HOME}/.coding/supervisor/supervisor.log"
+      failed+=("${ids[@]}")
+    else
+      sleep 2
+      "${SUPERVISOR[@]}" status >&2 || true
+    fi
+  fi
+  log "these daemons run while the supervisor does: it is started by install.sh and"
+  log "by every \`coding\` launch, NOT at login or boot. For that, enable systemd:"
+  systemd_user_unavailable_hint >&2
+  if [[ ${#failed[@]} -gt 0 ]]; then
+    log "FAILED: ${failed[*]}"
+    exit 1
+  fi
+  exit 4
+fi
+
+# Moving to systemd: take these ids away from the supervisor first.
+moved=()
+for id in ${ids[@]+"${ids[@]}"}; do
+  [[ -f "${SUPERVISOR_UNITS}/${id}.service" ]] && moved+=("${id}")
+done
+if [[ ${#moved[@]} -gt 0 ]]; then
+  log "moving from the coding supervisor to systemd: ${moved[*]}"
+  "${SUPERVISOR[@]}" remove "${moved[@]}" >&2 || true
+  sleep 2
+fi
 
 if [[ ${#CHANGED[@]} -gt 0 ]]; then
   systemctl --user daemon-reload

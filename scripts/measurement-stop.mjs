@@ -84,6 +84,7 @@ import { recordHarnessFixtures } from '../lib/repro/fixtures/harness-record.mjs'
 import { sanitizeTaskId } from '../lib/repro/capture-snapshot.mjs';
 import { proxyDataDir, observationExportDir } from '../lib/paths/index.mjs';
 import { proxyDistDir } from '../lib/proxy/proxy-paths.cjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = process.env.CODING_REPO || path.resolve(import.meta.dirname, '..');
 
@@ -1002,7 +1003,7 @@ async function main() {
 // tests import buildRunTags/parseTerminalState as pure helpers and must not archive a
 // span on module load). Mirrors scripts/measurement-start.mjs's isDirectRun guard.
 const isDirectRun = process.argv[1]
-  && import.meta.url === pathToFileURL(process.argv[1]).href;
+  && isMainEntry(import.meta.url);
 if (isDirectRun) {
   main().catch((err) => {
     process.stderr.write(`FATAL: ${err.stack || err.message}\n`);

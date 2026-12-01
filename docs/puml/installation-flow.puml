@@ -83,7 +83,9 @@ partition "install.sh" {
     :systemd --user units + timers
     (only the tier's daemons);
   else (WSL without systemd)
-    #FFFACD:no daemons + the /etc/wsl.conf fix;
+    #FFFACD:the same units under the coding supervisor
+    (started by install + every coding launch)
+    + the /etc/wsl.conf fix;
   endif
 
   if (constraints on (everything)?) then (yes)

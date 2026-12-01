@@ -145,6 +145,15 @@ if [[ "$_units_removed" == true ]]; then
     systemctl --user daemon-reload 2>/dev/null || true
 fi
 
+# The same daemons where no systemd ran them (WSL without systemd): stop the
+# coding supervisor and drop its units. Its state and logs are kept with the data.
+_sup_units="${CODING_HOME:-$HOME}/.coding/supervisor/units"
+if compgen -G "$_sup_units/*.service" >/dev/null 2>&1; then
+    echo "  Stopping the coding supervisor and removing its units..."
+    node "$CODING_REPO/scripts/coding-supervisor.mjs" shutdown 2>/dev/null || true
+    rm -f "$_sup_units"/*.service "$_sup_units"/*.timer
+fi
+
 _proxy_dir="${RAPID_LLM_PROXY_DIR:-$(cd "$CODING_REPO/.." && pwd)/_work/rapid-llm-proxy}"
 if [[ -d "$_proxy_dir" ]]; then
     echo "  KEPT the LLM proxy checkout at $_proxy_dir (its .env holds your provider keys)"

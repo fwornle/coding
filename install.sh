@@ -1227,8 +1227,37 @@ install_semantic_analysis() {
         # (no better-sqlite3, no node-gyp build). The one platform-specific
         # binary that does matter, fastembed's tokenizer, is installed
         # explicitly by install_fastembed_native().
-        npm install --legacy-peer-deps --ignore-scripts || warning "Failed to install semantic analysis dependencies"
-        npm run build || warning "Failed to build semantic analysis server"
+        #
+        # The lock pins that km-core tarball with an integrity hash, but the
+        # tarball is packed just above from the local build, so its hash
+        # changes with every km-core build: npm ci/install then fails with
+        # EINTEGRITY ("wrong integrity value in package-lock"). Drop the hash of
+        # file: entries only — every registry dependency stays pinned. Same trap
+        # docker/Dockerfile.coding-services documents.
+        node -e '
+          const fs = require("fs"); const f = "package-lock.json";
+          if (!fs.existsSync(f)) process.exit(0);
+          const lock = JSON.parse(fs.readFileSync(f, "utf8")); let n = 0;
+          for (const p of Object.values(lock.packages || {})) {
+            if (String(p.resolved || "").startsWith("file:") && p.integrity) { delete p.integrity; n++; }
+          }
+          if (n) fs.writeFileSync(f, JSON.stringify(lock, null, 2) + "\n");
+        ' || warning "Could not relax the semantic-analysis lock's local tarball hash"
+
+        # A failure here leaves the knowledge feature without its server, so it
+        # is a FAILURE of the install, not a warning the summary forgets.
+        if ! npm install --legacy-peer-deps --ignore-scripts; then
+            warning "Failed to install semantic analysis dependencies"
+            INSTALLATION_FAILURES+=("semantic-analysis: npm install failed (see the npm error above)")
+            cd "$CODING_REPO"
+            return 1
+        fi
+        if ! npm run build; then
+            warning "Failed to build semantic analysis server"
+            INSTALLATION_FAILURES+=("semantic-analysis: build failed (see the build error above)")
+            cd "$CODING_REPO"
+            return 1
+        fi
 
         # Make built server executable
         if [[ -f "dist/index.js" ]]; then
@@ -2470,18 +2499,25 @@ detect_agents() {
         warning "Claude Code not found"
     fi
     
-    # Check for GitHub CoPilot
-    if command -v gh >/dev/null 2>&1; then
-        if gh extension list 2>/dev/null | grep -q copilot; then
-            agents_found+=("copilot")
-            success "✓ GitHub CoPilot detected"
-        else
-            warning "GitHub CLI found but CoPilot extension not installed"
-            info "  Install with: gh extension install github/gh-copilot"
-        fi
+    # Check for the GitHub Copilot CLI — the standalone `copilot` binary
+    # (npm @github/copilot), which is what config/agents/copilot.sh launches.
+    # The old `gh copilot` extension is retired by GitHub; looking for it made
+    # the installer miss a correctly installed Copilot CLI. Bounded for the
+    # same reason as setup_llm_cli_proxy(): a VS Code Copilot Chat shim named
+    # `copilot` can hang on --version.
+    local copilot_version=""
+    if command -v copilot >/dev/null 2>&1; then
+        copilot_version=$(run_with_timeout 5 copilot --version 2>/dev/null | head -1 || true)
+    fi
+    if [[ -n "$copilot_version" ]]; then
+        agents_found+=("copilot")
+        success "✓ GitHub Copilot CLI detected ($copilot_version)"
+    elif command -v copilot >/dev/null 2>&1; then
+        warning "A 'copilot' on PATH did not answer --version within 5s ($(command -v copilot))"
+        info "  If that is the VS Code Copilot Chat shim, install the CLI: npm install -g @github/copilot"
     else
-        warning "GitHub CLI not found"
-        info "  Install from: https://cli.github.com/"
+        warning "GitHub Copilot CLI not found"
+        info "  Install with: npm install -g @github/copilot"
     fi
     
     if [ ${#agents_found[@]} -eq 0 ]; then
@@ -2490,7 +2526,7 @@ detect_agents() {
             INSTALLATION_FAILURES+=("No coding agent CLI found")
             return 0
         fi
-        error_exit "No supported coding agents found. Please install Claude Code or GitHub CoPilot."
+        error_exit "No supported coding agents found. Please install Claude Code (npm install -g @anthropic-ai/claude-code) or the GitHub Copilot CLI (npm install -g @github/copilot)."
         return 1
     fi
     
@@ -2560,16 +2596,20 @@ configure_docker_mode() {
             INSTALLATION_FAILURES+=("Docker not installed (image build skipped)")
             return 0
         fi
+        if [[ "$PLATFORM" == "wsl" ]]; then
+            error_exit "No docker command in this WSL shell. With Docker Desktop: enable Settings → Resources → WSL integration for this distro, then open a NEW terminal and re-run install.sh. (Or install docker-ce inside WSL.)"
+        fi
         error_exit "Docker is required but not installed. Install Docker Desktop first: https://www.docker.com/products/docker-desktop"
     fi
 
-    if ! docker info &>/dev/null; then
+    local docker_err=""
+    if ! docker_err=$(docker info 2>&1 >/dev/null); then
         if [[ "$CI_LITE" == "true" ]]; then
-            warning "Docker daemon not running — skipping Docker setup (CI-lite portability run)"
-            INSTALLATION_FAILURES+=("Docker daemon not running (image build skipped)")
+            warning "Docker daemon not reachable — skipping Docker setup (CI-lite portability run)"
+            INSTALLATION_FAILURES+=("Docker daemon not reachable (image build skipped)")
             return 0
         fi
-        error_exit "Docker daemon is not running. Start Docker Desktop, then re-run install.sh."
+        error_exit "$(_docker_unreachable_message "$docker_err")"
     fi
 
     # The .docker-mode marker is kept for backwards compatibility — older
@@ -2584,17 +2624,28 @@ configure_docker_mode() {
         # warning that named the wrong cause and left no image behind.
         if ! CODING_DATA_HOME="$("$CODING_REPO/bin/coding-data-home" --ensure 2>/dev/null)"            || ! CODING_SCOPE="$("$CODING_REPO/bin/coding-data-home" --scope 2>/dev/null)"; then
             warning "Could not resolve the data root/scope — skipping image build"
-            INSTALLATION_WARNINGS+=("Docker: data root unresolved, image not built")
+            INSTALLATION_FAILURES+=("Docker: data root unresolved, no image built — $(_docker_features_label) unusable")
             return 0
         fi
         export CODING_DATA_HOME CODING_SCOPE
 
+        # Build the services image AND pull the two stock images (qdrant,
+        # redis) now: they used to be pulled first at launch, so a proxy
+        # problem surfaced only then. The output is kept to classify a failure.
+        # A failure is an install FAILURE naming what is lost: the dockerized
+        # features are on, and without their images they cannot run.
+        local compose_file="$CODING_REPO/docker/docker-compose.yml" build_log rc=0
+        build_log="$(mktemp "${TMPDIR:-/tmp}/coding-docker-build.XXXXXX")"
         info "Building Docker images (this may take a few minutes)..."
-        if docker compose -f "$CODING_REPO/docker/docker-compose.yml" build; then
+        ( _docker_build_proxy_env
+          docker compose -f "$compose_file" build && docker compose -f "$compose_file" pull qdrant redis
+        ) 2>&1 | tee "$build_log" || rc=$?
+        if [[ $rc -eq 0 ]]; then
             success "Docker images built"
         else
-            warning "Docker build had issues — you may need to rebuild manually"
-            INSTALLATION_WARNINGS+=("Docker: Build had warnings")
+            warning "Docker image build/pull failed — $(_docker_features_label) will not run"
+            _docker_network_hint "$build_log" || info "  Build output: $build_log"
+            INSTALLATION_FAILURES+=("Docker images not built — $(_docker_features_label) unusable (see the hint above; output: $build_log)")
         fi
     fi
 
@@ -2605,6 +2656,91 @@ configure_docker_mode() {
 
     success "Docker setup complete"
     info "  Use 'coding --claude' or 'coding --copilot' to launch the agent against the dockerized stack"
+}
+
+# ── Docker helpers for configure_docker_mode ─────────────────────────────────
+
+# Why `docker info` failed, as an actionable message. "Docker is not running"
+# for every failure sent people to restart a daemon that was fine: on Linux and
+# WSL the usual cause right after installing Docker is a user just added to the
+# `docker` group, which only takes effect in a NEW login shell.
+_docker_unreachable_message() {
+    local err="$1"
+    if grep -qi 'permission denied' <<<"$err"; then
+        if id -nG 2>/dev/null | grep -qw docker || getent group docker 2>/dev/null | grep -qw "${USER:-$(id -un)}"; then
+            echo "Docker is running, but this shell cannot use it yet: you are in the 'docker' group, and the membership only takes effect in a new login shell.
+  → open a NEW terminal (or run: newgrp docker), then re-run install.sh"
+        else
+            echo "Docker is running, but ${USER:-this user} may not use its socket.
+  → sudo usermod -aG docker \$USER, then open a NEW terminal and re-run install.sh"
+        fi
+    elif [[ "$PLATFORM" == "wsl" ]] && grep -qiE 'cannot connect|is the docker daemon running|no such file' <<<"$err"; then
+        echo "The docker CLI cannot reach a daemon from WSL.
+  → Docker Desktop: start it, and enable Settings → Resources → WSL integration for this distro; then open a NEW terminal
+  → docker-ce inside WSL: sudo service docker start
+  docker said: ${err:0:200}"
+    elif grep -qiE 'cannot connect|is the docker daemon running' <<<"$err"; then
+        echo "The Docker daemon is not running. Start Docker (Docker Desktop, or: sudo systemctl start docker), then re-run install.sh.
+  docker said: ${err:0:200}"
+    else
+        echo "Docker is not responding: ${err:0:300}"
+    fi
+}
+
+# Run in the SUBSHELL that builds images: the host proxy as docker build args
+# (docker/docker-compose.yml passes HTTP(S)_PROXY / NO_PROXY through, and docker
+# never takes them from the shell). A proxy on the host's loopback — the usual
+# corporate setup (proxydetox / cntlm on 127.0.0.1:3128) — is the container's
+# own loopback inside a build: Docker Desktop reaches the host as
+# host.docker.internal; a native engine (Linux, docker-ce in WSL) has no such
+# name in builds, so there the build runs on the host network instead. Never
+# call this in the installer's own shell: its host-side steps need 127.0.0.1.
+_docker_build_proxy_env() {
+    local desktop=false name value
+    [[ "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" == *"Docker Desktop"* ]] && desktop=true
+    local loopback=false
+    for name in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy; do
+        value="${!name:-}"
+        [[ -z "$value" ]] && continue
+        if [[ "$value" =~ ^([A-Za-z][A-Za-z0-9+.-]*://([^@/]*@)?)(127\.0\.0\.1|localhost|\[::1\])([:/].*)?$ ]]; then
+            loopback=true
+            if $desktop; then export "$name=${BASH_REMATCH[1]}host.docker.internal${BASH_REMATCH[4]}"; fi
+        fi
+    done
+    if $loopback && ! $desktop; then export CODING_BUILD_NETWORK=host; fi
+    return 0
+}
+
+# The Docker-backed features this install has switched on, for messages.
+_docker_features_label() {
+    local f out=()
+    for f in knowledge codegraph constraints; do
+        feature_on "$f" 2>/dev/null && out+=("$f")
+    done
+    if [[ ${#out[@]} -eq 0 ]]; then echo "the dockerized services"; else (IFS=,; echo "${out[*]}" | sed 's/,/, /g'); fi
+}
+
+# A failed image build/pull that looks like the network: say how to give
+# Docker the proxy. Instructions only — the installer never changes machine-wide
+# network settings itself.
+_docker_network_hint() {
+    local log="$1"
+    grep -qiE 'proxyconnect|dial tcp|i/o timeout|TLS handshake timeout|x509|no such host|Could not resolve|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|connection refused|temporary failure in name resolution' "$log" 2>/dev/null || return 1
+    local proxy="${HTTPS_PROXY:-${https_proxy:-${HTTP_PROXY:-${http_proxy:-}}}}"
+    warning "This looks like a network problem: Docker could not reach the registry or a package mirror."
+    info "  Behind a corporate proxy, Docker needs the proxy itself (the shell's HTTP(S)_PROXY is not enough):"
+    if [[ "$PLATFORM" == "linux" ]] || { [[ "$PLATFORM" == "wsl" ]] && [[ "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" != *"Docker Desktop"* ]]; }; then
+        info "  • dockerd: create /etc/systemd/system/docker.service.d/http-proxy.conf with"
+        info "      [Service]"
+        info "      Environment=\"HTTP_PROXY=${proxy:-http://proxy:port}\" \"HTTPS_PROXY=${proxy:-http://proxy:port}\" \"NO_PROXY=localhost,127.0.0.1\""
+        info "    then: sudo systemctl daemon-reload && sudo systemctl restart docker"
+        info "    (WSL without systemd: export the same variables in /etc/default/docker, then sudo service docker restart)"
+    else
+        info "  • Docker Desktop → Settings → Resources → Proxies → Manual: HTTP and HTTPS = ${proxy:-your proxy},"
+        info "    bypass = localhost,127.0.0.1,host.docker.internal — then Apply & restart"
+    fi
+    info "  Then re-run: install.sh (or: docker compose -f \"$CODING_REPO/docker/docker-compose.yml\" build)"
+    return 0
 }
 
 # Install PlantUML for diagram generation
@@ -3343,9 +3479,10 @@ create_llm_proxy_launchd() {
 # it, including the systemd unit on Linux.
 #
 # Templates: launchd/com.coding.<id>.plist, systemd/<id>.service (+ <id>.timer for
-# an interval job). WSL without systemd gets none, and is told how to enable it —
-# decided over a launcher-run supervisor, which would be a third service manager
-# to keep alive, while systemd is the default for every WSL distribution since 2023.
+# an interval job). WSL without systemd (and a Linux login without a user manager)
+# runs the same units under scripts/coding-supervisor.mjs, which install.sh starts
+# and every `coding` launch re-starts — it does not survive a WSL restart on its own,
+# so the user is still told how to enable systemd, which would start them at login.
 # ─────────────────────────────────────────────────────────────────────────────
 # Override factors for the agent box (feature: constraints).
 #
@@ -3428,8 +3565,14 @@ install_feature_daemons() {
     local rc=0
     # shellcheck disable=SC2086  # word-splitting the id list is the point
     CODING_REPO="$CODING_REPO" bash "$installer" $ids || rc=$?
+    if [[ $rc -eq 4 ]]; then
+        # No systemd user manager: running under the coding supervisor (the
+        # installer printed how to enable systemd).
+        INSTALLATION_WARNINGS+=("Host daemons run under the coding supervisor (no systemd): they restart with each 'coding' launch, not at login — enable systemd and re-run ./install.sh for that")
+        return 0
+    fi
     if [[ $rc -eq 3 ]]; then
-        # No systemd user manager (the installer printed the fix).
+        # CODING_NO_SUPERVISOR=1 and no systemd user manager.
         INSTALLATION_WARNINGS+=("Host daemons NOT installed: no systemd user manager (enable systemd, then re-run ./install.sh)")
         return 0
     fi
@@ -5062,7 +5205,6 @@ main() {
     initialize_shared_memory
     create_example_configs
     setup_mcp_config
-    install_enhanced_lsl
     run_step install_compaction_guard
     run_step install_knowledge_injection
     run_step install_copilot_file_hooks
@@ -5149,20 +5291,6 @@ show_installation_status() {
 }
 
 # Install Enhanced Live Session Logging system
-install_enhanced_lsl() {
-    skip_unless_feature lsl "live session logging" || return 0
-    echo -e "\n${CYAN}📝 Installing Enhanced LSL system...${NC}"
-
-    # Run LSL deployment script
-    if [[ -x "$CODING_REPO/scripts/deploy-enhanced-lsl.sh" ]]; then
-        info "Running Enhanced LSL deployment..."
-        "$CODING_REPO/scripts/deploy-enhanced-lsl.sh" --skip-tests || warning "Enhanced LSL installation had warnings"
-        success "Enhanced LSL system installed"
-    else
-        warning "Enhanced LSL deployment script not found or not executable"
-    fi
-}
-
 # Install compaction-guard plugin to prevent "Bad Request" during OpenCode compaction.
 # When sessions grow too large (many tool calls, base64 images, large outputs),
 # the compaction request itself can exceed API proxy limits. This plugin truncates

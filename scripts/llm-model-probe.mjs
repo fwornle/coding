@@ -44,6 +44,7 @@
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.LLM_PROXY_PORT || '12435';
@@ -254,7 +255,7 @@ function render(results) {
 // Run ONLY when invoked as a script. Without this guard, `import`ing the module to reuse
 // canonicalModel() fires the whole probe matrix as a side effect — which it did, costing 42
 // live model calls and, by accident, revealing that the results are not deterministic.
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedDirectly = isMainEntry(import.meta.url);
 if (invokedDirectly) {
   main().catch((err) => { console.error(`llm-model-probe: ${err.message}`); clearProbe().finally(() => process.exit(1)); });
 }

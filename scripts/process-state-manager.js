@@ -16,6 +16,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import lockfile from 'proper-lockfile';
 import { runIfMain } from '../lib/utils/esm-cli.js';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -874,7 +875,7 @@ class ProcessStateManager {
 }
 
 // CLI support
-const isMainModule = import.meta.url === `file://${process.argv[1]}`;
+const isMainModule = isMainEntry(import.meta.url);
 
 if (isMainModule) {
   const manager = new ProcessStateManager();

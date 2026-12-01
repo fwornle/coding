@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { isMainModule as isMainEntry } from '../../lib/utils/esm-cli.js';
 
 const require = createRequire(import.meta.url);
 const { compareVersions, VERSION_RE } = require('../../lib/install/layout.cjs');
@@ -142,7 +143,7 @@ export function buildNotes({ repo, version, since } = {}) {
   return renderNotes({ version, since, sinceIsMilestone, commits: commitsSince(repo, since) });
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (isMainEntry(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (n) => {
     const i = args.indexOf(`--${n}`);

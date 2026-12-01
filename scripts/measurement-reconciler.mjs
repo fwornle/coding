@@ -60,6 +60,7 @@ import {
   AUTO_MEASURE_AGENTS,
   detectForegroundSession,
 } from '../lib/measurement/foreground-sessions.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = process.env.CODING_REPO || path.resolve(import.meta.dirname, '..');
 // proxyDataDir() honours LLM_PROXY_DATA_DIR and otherwise resolves the data
@@ -213,7 +214,7 @@ async function main() {
   timer = setInterval(run, cfg0.pollMs);
 }
 
-const isMain = import.meta.url === pathToFileURL(process.argv[1] || '').href;
+const isMain = isMainEntry(import.meta.url);
 if (isMain) {
   main().catch((err) => {
     process.stderr.write(`[reconciler] fatal: ${err.message}\n`);

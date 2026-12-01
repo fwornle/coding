@@ -19,7 +19,7 @@ import path from 'node:path';
 import {
   boxRunArgs, boxPath, toBoxUrl, guardSource, staleReport, configRoots, prepareCopilotConfig, stageBoxPiDir, boxOpencodeConfig, opencodeConfigFile, PROXY_NO_AUTH,
   boxClaudeSettings, claudeMcpConfigPath, stageClaudeSession, hostGitIdentity, gitIdentityEnv, boxCodingHooks, BOX_CODING_HOOKS,
-  IMAGE, HOME_VOLUME, BOX_HOME, BOX_GUARD_KEYS, BOX_PI_DIR, BOX_CLAUDE_SESSION, HOST_COMMAND_SETTINGS,
+  IMAGE, HOME_VOLUME, BOX_HOME, BOX_GUARD_KEYS, BOX_PI_DIR, BOX_CLAUDE_SESSION, HOST_COMMAND_SETTINGS, proxyBuildArgs,
 } from '../../scripts/agent-box.mjs';
 import { hookScript, HOOK_SCRIPTS } from '../../docker/agent-box/coding-hook.mjs';
 
@@ -34,6 +34,37 @@ const base = {
 
 const volumes = (argv) => argv.flatMap((a, i) => (a === '-v' ? [argv[i + 1]] : []));
 const envs = (argv) => Object.fromEntries(argv.flatMap((a, i) => (a === '-e' ? [argv[i + 1].split(/=(.*)/s).slice(0, 2)] : [])));
+
+describe('proxyBuildArgs — the build reaches the network the host does', () => {
+  test('a loopback proxy is reached as host.docker.internal; others and NO_PROXY pass unchanged', () => {
+    const args = proxyBuildArgs({
+      HTTP_PROXY: 'http://127.0.0.1:3128', https_proxy: 'http://u:p@localhost:3128/',
+      HTTPS_PROXY: 'http://proxy.example:8080', NO_PROXY: 'localhost,.example', PATH: '/bin',
+    });
+    assert.deepStrictEqual(args, [
+      '--build-arg', 'HTTPS_PROXY=http://proxy.example:8080',
+      '--build-arg', 'HTTP_PROXY=http://host.docker.internal:3128',
+      '--build-arg', 'https_proxy=http://u:p@host.docker.internal:3128/',
+      '--build-arg', 'NO_PROXY=localhost,.example',
+    ]);
+  });
+
+  test('no proxy in the environment → no build args', () => {
+    assert.deepStrictEqual(proxyBuildArgs({ PATH: '/bin' }), []);
+  });
+
+  test('a native engine (no host.docker.internal in builds) keeps the loopback proxy and builds on the host network', () => {
+    assert.deepStrictEqual(proxyBuildArgs({ HTTP_PROXY: 'http://127.0.0.1:3128', NO_PROXY: 'localhost' }, { desktop: false }), [
+      '--build-arg', 'HTTP_PROXY=http://127.0.0.1:3128', '--build-arg', 'NO_PROXY=localhost', '--network', 'host',
+    ]);
+    assert.deepStrictEqual(proxyBuildArgs({ HTTP_PROXY: 'http://proxy.example:8080' }, { desktop: false }),
+      ['--build-arg', 'HTTP_PROXY=http://proxy.example:8080'], 'a remote proxy needs no host network');
+  });
+
+  test('a host merely starting with "localhost" is not rewritten', () => {
+    assert.deepStrictEqual(proxyBuildArgs({ HTTP_PROXY: 'http://localhost.corp:3128' }), ['--build-arg', 'HTTP_PROXY=http://localhost.corp:3128']);
+  });
+});
 
 describe('boxRunArgs — boundary', () => {
   const argv = boxRunArgs(base);

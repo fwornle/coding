@@ -31,13 +31,20 @@ Before installing, ensure you have these tools:
 
     1. Install [WSL2](https://docs.microsoft.com/en-us/windows/wsl/install) and enable systemd
        in the distribution (`/etc/wsl.conf`: `[boot]` / `systemd=true`) — the host services
-       run as systemd user units
+       run as systemd user units and start at login. Without systemd they run under the
+       coding supervisor instead (see below), which starts with `coding`, not at login
     2. Learning tiers: install [Docker Desktop](https://www.docker.com/products/docker-desktop)
        with WSL integration
     3. In WSL2:
        ```bash
        sudo apt update && sudo apt install -y git nodejs npm jq tmux
        ```
+    4. Optional: `sudo apt install -y wslu` gives WSL `wslview`, which opens links in your
+       Windows browser. Without it, coding falls back to `cmd.exe /c start`.
+
+At least one agent CLI is required: Claude Code (`npm install -g @anthropic-ai/claude-code`)
+or the GitHub Copilot CLI (`npm install -g @github/copilot`, the standalone `copilot`
+command). The retired `gh copilot` extension is not used.
 
 ### Version Requirements
 
@@ -216,12 +223,49 @@ docker info
 # On macOS, ensure Docker Desktop is running
 ```
 
+### "Docker is running, but this shell cannot use it yet"
+
+On Linux and WSL, being added to the `docker` group only takes effect in a new login
+shell. Open a new terminal, or run `newgrp docker`, then re-run the installer. If you are
+not in the group yet, run `sudo usermod -aG docker $USER` first. With Docker Desktop on
+WSL, also enable Settings → Resources → WSL integration for your distribution.
+
+### Docker cannot pull or build behind a corporate proxy
+
+The installer passes your shell's `HTTP(S)_PROXY` into image builds. A proxy on
+`127.0.0.1` is reached as `host.docker.internal` under Docker Desktop, and through the
+host network on a native engine. Docker itself also needs the proxy to pull images, and
+the installer does not change that for you. When a build or pull fails with
+`no such host`, `dial tcp` or `i/o timeout`, the installer reports it as a failure and
+prints these steps:
+
+- **Docker Desktop** (macOS, Windows/WSL): Settings → Resources → Proxies → Manual. Set
+  HTTP and HTTPS to your proxy, and the bypass to `localhost,127.0.0.1,host.docker.internal`.
+- **dockerd** (Linux, docker-ce in WSL): create
+  `/etc/systemd/system/docker.service.d/http-proxy.conf`:
+  ```ini
+  [Service]
+  Environment="HTTP_PROXY=http://proxy:port" "HTTPS_PROXY=http://proxy:port" "NO_PROXY=localhost,127.0.0.1"
+  ```
+  then run `sudo systemctl daemon-reload && sudo systemctl restart docker`.
+
+Then re-run the installer. Without the images, the knowledge, code-graph and constraint
+features cannot run, and the installer says so in its summary.
+
+### No browser opens for `coding guard enroll`
+
+`coding guard enroll` and `coding guard approve` always print the full link. Open it
+yourself if no browser came up. On WSL the page has to be opened as
+`http://localhost:3035/…` in your Windows browser, because passkeys refuse IP addresses.
+If it does not load there, check WSL's localhost forwarding with
+`curl.exe http://localhost:3035/health` from Windows.
+
 ### Permission Denied
 
 ```bash
 # Fix Docker socket permissions (Linux)
 sudo usermod -aG docker $USER
-# Log out and back in
+# Open a new terminal (or: newgrp docker)
 
 # Fix directory permissions
 chmod -R 755 ~/Agentic/coding
