@@ -79,7 +79,7 @@ interface Report {
   prompt: string
   check: string | null
   before_trial?: string | null
-  kept_out?: { exclude: string[]; confine: boolean; confine_unavailable?: string | null; leak_terms: number; leak_files: string[] } | null
+  kept_out?: { exclude: string[]; confine: boolean; confine_unavailable?: string | null; box?: { image: string; volume: string | null } | null; leak_terms: number; leak_files: string[] } | null
   repo: string
   repeats: number
   seed: number
@@ -483,6 +483,7 @@ function Experiment({ id }: { id: string }) {
                 report.kept_out.leak_files.length ? `leak file(s) ${report.kept_out.leak_files.join(', ')}` : '',
                 report.kept_out.confine ? 'agent confined' : '',
                 report.kept_out.confine_unavailable ? `not confined (${report.kept_out.confine_unavailable})` : '',
+                report.kept_out.box ? `agent in a box (${report.kept_out.box.image})` : '',
               ].filter(Boolean).join(' · ')}{report.kept_out.leak_terms || report.kept_out.leak_files.length ? ' — contaminated trials are not in the pass rate' : ''}</span>
             ) : null}
           </CardDescription>

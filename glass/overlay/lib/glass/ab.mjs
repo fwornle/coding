@@ -417,9 +417,10 @@ export function speedAdvice(exp, trials, calls) {
 /** What the experiment kept away from its trials (null: nothing). */
 export function keptOut(exp) {
   const exclude = exp.exclude || [];
-  if (!exp.leak && !exclude.length && !exp.confine && !exp.confine_unavailable) return null;
+  if (!exp.leak && !exclude.length && !exp.confine && !exp.confine_unavailable && !exp.box) return null;
   return {
     exclude, confine: Boolean(exp.confine), confine_unavailable: exp.confine_unavailable || null,
+    box: exp.box ? { image: exp.box.image, volume: exp.box.volume || null } : null,
     leak_terms: exp.leak?.terms ?? 0, leak_files: (exp.leak?.files || []).map((f) => path.basename(f)),
   };
 }
@@ -507,6 +508,7 @@ function keptOutLine(k) {
     k.leak_files.length ? `leak file(s) ${k.leak_files.join(', ')}` : '',
     k.confine ? 'agent confined' : '',
     k.confine_unavailable ? `not confined (${k.confine_unavailable})` : '',
+    k.box ? `agent in a box (${k.box.image})` : '',
   ].filter(Boolean).join(' · ');
 }
 

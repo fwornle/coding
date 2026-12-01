@@ -26,6 +26,7 @@
 // experiment file to the token DB by task id, through the daemon (GET /api/ab/<id>),
 // so the CLI and the UI's A/B page read one computation.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -37,6 +38,7 @@ import { proxyEnvOf } from './egress.mjs';
 import { cmdLine } from './spawn.mjs';
 import { WINDOW, buildLeakSpec, describeHits, removeExcluded, scanTree } from './ab-leak.mjs';
 import { confineSupport, confinedCommand } from './ab-confine.mjs';
+import { BOX_HOME_VOLUME, BOX_IMAGE, boxSupport, boxedCommand, stageHostConfig, startBoxNet } from './ab-box.mjs';
 import {
   AB_AGENTS, agentArgs, experimentId, formatReport, parseVariant, reportCsv, runExperiment, saveExperiment, schedule,
   seededRandom, trialDir,
@@ -85,13 +87,20 @@ keeping the answer out of the trial
                        its session history) and the system's directories, nothing else of
                        the machine. Where no sandbox can run (Windows; containers without
                        user namespaces) the agent runs unconfined, with a warning: the scan
-                       of --leak-term/--leak-file is what holds on every platform`;
+                       of --leak-term/--leak-file is what holds on every platform
+  --box                run the agent in a container instead: coding's agent box (coding box
+                       build), the same on macOS, Windows and Linux. It sees its copy and a
+                       fresh home with its login only — no history — on a network whose only
+                       way out is glass. Needs Docker; claude and copilot need a login made
+                       inside the box once (coding --<agent> --box). Refused where it cannot run
+  --box-image <image>  the box image (default ${BOX_IMAGE})
+  --box-home <volume>  the volume the agents' logins are copied from (default ${BOX_HOME_VOLUME})`;
 
 function parseArgs(argv) {
   const a = { variants: [], agentArgs: [], exclude: [], leakTerms: [], leakFiles: [], flags: new Set() };
   const lists = { '--variant': 'variants', '--agent-arg': 'agentArgs', '--exclude': 'exclude', '--leak-term': 'leakTerms', '--leak-file': 'leakFiles' };
   const value = ['--agent', '--prompt', '--prompt-file', '--repeats', '--check', '--repo', '--label', '--timeout', '--check-timeout', '--seed',
-    '--before-trial', '--before-trial-timeout'];
+    '--before-trial', '--before-trial-timeout', '--box-image', '--box-home'];
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (lists[k]) {
@@ -137,10 +146,12 @@ export function experimentFromArgs(argv, { cwd = process.cwd(), now = new Date()
     before_trial: a['before-trial'] || null, before_trial_timeout_s: positiveInt(a['before-trial-timeout'], '--before-trial-timeout', 60),
     keep: a.flags.has('--keep'), agent_args: a.agentArgs,
     exclude: a.exclude, confine: a.flags.has('--confine'),
+    box: a.flags.has('--box') || a['box-image'] || a['box-home'] ? { image: a['box-image'] || BOX_IMAGE, volume: a['box-home'] || BOX_HOME_VOLUME } : null,
     leak: leakSpec ? { terms: leakSpec.terms.length, files: leakFiles } : null,
     variants, plan: schedule(variants, repeats, seededRandom(seed)), trials: [],
     status: 'planned', pid: process.pid, created_at: now.toISOString(), finished_at: null,
   };
+  if (exp.box && exp.confine) throw new Error('--box and --confine are two ways to confine the agent: give one');
   // Not part of the saved experiment (JSON.stringify skips it): runCmd writes it next to it.
   if (leakSpec) Object.defineProperty(exp, 'leakSpec', { value: leakSpec, enumerable: false });
   return exp;
@@ -162,7 +173,7 @@ const zlist = (s) => (s || '').split('\0').filter(Boolean);
  * copied. Anything else: a plain recursive copy.
  * @returns {string} the directory the agent starts in (the repo's place in the copy)
  */
-export function prepareWorkspace(repo, dest, { exclude = [], history = true } = {}) {
+export function prepareWorkspace(repo, dest, { exclude = [], history = true, standalone = false } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const top = git(['rev-parse', '--show-toplevel'], repo)?.trim();
   if (!top) {
@@ -191,6 +202,7 @@ export function prepareWorkspace(repo, dest, { exclude = [], history = true } = 
   }
   removeExcluded(dest, exclude);
   if (!history) withoutHistory(dest);
+  else if (standalone) ownObjects(dest);
   // git names the top by its real path (/private/var/… on macOS for /var/…), and on
   // Windows by its long name where the temp dir may arrive as 8.3 (RUNNER~1). Only the
   // native realpath expands short names; the JS one leaves them, and the relative
@@ -210,6 +222,14 @@ function withoutHistory(dest) {
     || git([...id, 'commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'glass ab trial copy'], dest) === null) {
     throw new Error(`the trial copy's history could not be replaced in ${dest}`);
   }
+}
+
+/** A shared clone borrows the original's objects by path; a container sees no such path. */
+function ownObjects(dest) {
+  const alternates = path.join(dest, '.git', 'objects', 'info', 'alternates');
+  if (!fs.existsSync(alternates)) return;
+  if (git(['repack', '-a', '-d', '-q'], dest) === null) throw new Error(`the trial copy's objects could not be made its own in ${dest}`);
+  fs.rmSync(alternates, { force: true });
 }
 
 function isLink(p) {
@@ -308,7 +328,7 @@ export async function runBeforeTrial(exp, trial, variant, { cwd, dir, baseEnv, s
 /** How a trial's copy is made: excluded paths out, and no history when anything is kept out. */
 export function copyOptions(exp) {
   const exclude = exp.exclude || [];
-  return { exclude, history: !exclude.length && !exp.leak };
+  return { exclude, history: !exclude.length && !exp.leak, standalone: Boolean(exp.box) };
 }
 
 /**
@@ -326,7 +346,8 @@ export function trialEnv(cwd, dir) {
  * injectable so the orchestration can be tested with a stand-in agent.
  */
 export function createTrialRunner({
-  port, home, bin, baseEnv, project, piExtension, signal, run = runCaptured, log = () => {}, leakPath = null, confine = null,
+  port, home, bin, baseEnv, project, piExtension, signal, run = runCaptured, log = () => {}, leakPath = null, confine = null, box = null,
+  docker = (args) => spawnSync('docker', args, { stdio: 'ignore', timeout: 60_000 }),
 }) {
   const data = glassPaths(home).data;
   return async function runTrial(trial, variant, exp, progress = () => {}) {
@@ -376,12 +397,26 @@ export function createTrialRunner({
           .filter((p) => typeof p === 'string' && path.isAbsolute(p)),
       });
     }
+    let boxName = null;
+    if (box) {
+      // a container instead: its own copy of the host config, the trial copy mounted
+      boxName = `glass-ab-${exp.id}-${trial.n}`;
+      const staged = stageHostConfig(exp.agent, { env, home: baseEnv.HOME || baseEnv.USERPROFILE || os.homedir(), dir });
+      command = boxedCommand({
+        agent: exp.agent, args, env, baseEnv, work: path.join(dir, 'work'), cwd, dir, box: box.support, net: box.net, name: boxName,
+        read: [session.caPath].filter((p) => typeof p === 'string' && path.isAbsolute(p)),
+        argFiles: env.GLASS_PI_RELAYS && piExtension ? [piExtension] : [],
+        piDir: staged.piDir,
+      });
+    }
     let agent;
     let span = null;
     progress('agent', { task_id: session.taskId });
     try {
       agent = await run(command.bin, command.args, { cwd, env: command.env, logFile: path.join(dir, 'agent.log'), timeoutMs: exp.timeout_s * 1000, signal });
     } finally {
+      // stopping the docker client does not stop its container: a timed-out agent would run on
+      if (boxName) docker(['rm', '-f', boxName]);
       span = await closeSession(port, session.token);
     }
     const leak = leakPath ? span?.meta?.leak || { contaminated: null, hits: [], error: 'the daemon returned no leak verdict' } : null;
@@ -482,12 +517,24 @@ export async function abCmd(argv, deps) {
 
 async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBin, projectOf, piExtension }) {
   const exp = experimentFromArgs(argv);
-  const bin = whichBin(agentBin(exp.agent));
+  // In the box the agent is the image's; on the host, the one on PATH.
+  const bin = exp.box ? exp.agent : whichBin(agentBin(exp.agent));
   if (!bin) throw new Error(`${exp.agent} is not on PATH (or GLASS_${exp.agent.toUpperCase()}_BIN)`);
   const baseEnv = { ...process.env };
   delete baseEnv.OLDPWD;
   const { confine, warning } = exp.confine ? confinePlan(exp, confineSupport({ env: baseEnv })) : { confine: null };
   if (warning) err(warning);
+  let boxSup = null;
+  if (exp.box) {
+    // Unlike --confine, --box names a setup (Docker, the image, a login in the box): where
+    // it is missing that is a step to take, not a platform's limit — so the run waits for it.
+    boxSup = boxSupport({ agent: exp.agent, image: exp.box.image, volume: exp.box.volume });
+    if (!boxSup.ok) {
+      err(`glass ab: --box cannot run: ${boxSup.reason}`);
+      return 2;
+    }
+    if (!boxSup.volume) exp.box.volume = null;
+  }
   // Unmeasured trials would compare nothing: no daemon, no experiment.
   if (!(await daemonFor({ home, port, env: baseEnv }))) {
     err(`glass: daemon not reachable on 127.0.0.1:${port} — an A/B run needs it (log: ${path.join(glassPaths(home).logs, 'daemon.log')})`);
@@ -517,12 +564,23 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
   if (leakPath) fs.writeFileSync(leakPath, `${JSON.stringify(exp.leakSpec)}\n`, { mode: 0o600 });
   out(`glass ab ${exp.id}: ${exp.agent}, ${exp.variants.map((v) => v.label).join(' vs ')}, ${exp.repeats} round(s), seed ${exp.seed}`);
   out(`  live: http://127.0.0.1:${port}/#/ab?id=${exp.id}`);
-  if (exp.leak || exp.exclude.length || confine) {
+  if (exp.leak || exp.exclude.length || confine || exp.box) {
     out(`  kept out: ${[
       exp.exclude.length ? `${exp.exclude.length} --exclude pattern(s)` : '',
       exp.leak ? `${exp.leak.terms} leak term(s), ${exp.leak.files.length} leak file(s); copies without history; every model call scanned` : '',
       confine ? `agent confined (${path.basename(confine.tool)})` : '',
+      exp.box ? `agent in a box (${exp.box.image}; login from ${exp.box.volume || 'nowhere'})` : '',
     ].filter(Boolean).join('; ')}`);
+  }
+  let boxNet = null;
+  if (exp.box) {
+    try {
+      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, port, env: baseEnv });
+    } catch (e) {
+      err(`glass ab: --box: ${e.message}`);
+      fs.rmSync(path.join(data, 'ab', exp.id), { recursive: true, force: true });
+      return 2;
+    }
   }
 
   const controller = new AbortController();
@@ -539,9 +597,11 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
       save, signal: controller.signal, log: out,
       runTrial: createTrialRunner({
         port, home, bin, baseEnv, project: projectOf(exp.repo), piExtension, signal: controller.signal, log: out, leakPath, confine,
+        box: boxNet ? { support: boxSup, net: boxNet } : null,
       }),
     });
   } finally {
+    boxNet?.stop();
     process.off('SIGINT', onSigint);
   }
   out('');
