@@ -52,11 +52,15 @@ agents, and compare what each cost, how fast it answered and whether it got the 
     …
     ```
 
-    `glass ui` → **A/B** shows the same table, live while it runs, with every trial linked
-    to its session. `glass ab report latest --csv` gives one row per trial for a
-    spreadsheet.
+    `glass ui` → **A/B** shows where the run is while it runs: trials done of planned and
+    the time left at the pace so far, the running trial's step (copy → switch model →
+    agent → check) with its model calls so far, a bar per trial with each step to scale,
+    and — from what was measured — where the time goes and what would shorten it. Below,
+    the same table, every trial linked to its session. `glass ab report latest --csv`
+    gives one row per trial for a spreadsheet.
 
-    The pass rate is only as good as your `--check`: glass has no judge of its own.
+    The pass rate is only as good as your `--check`. glass grades nothing itself; the
+    check can run tests, or call a model that grades the answer against a reference.
 
     ## When the answer exists somewhere
 
@@ -77,13 +81,15 @@ agents, and compare what each cost, how fast it answered and whether it got the 
     |---|---|
     | `--exclude <glob>` | removes matching paths from every trial's copy |
     | `--leak-file <file>`, `--leak-term <text>` | what must not reach the model. The copies get no git history, a copy that still contains it refuses the run, and every model call of every trial is scanned: a trial whose model was **sent** it is **contaminated** and stays out of the pass rate |
-    | `--confine` | runs the agent in a file-system sandbox (macOS, Linux with bubblewrap): it sees its copy, its own installation and login, and nothing else of the machine |
+    | `--confine` | also runs the agent in a file-system sandbox (macOS, Linux with bubblewrap): it sees its copy, its own installation and login, and nothing else of the machine |
 
     The scan watches what the model receives, not what it writes: a model that knows the
     answer, writes it and reads its file back is not contaminated. It works the same for
-    every agent, because every call passes through glass. `--confine` refuses to run
-    where no sandbox can (Windows, containers without user namespaces); the scan still
-    works there. [The deep dive](#keeping-the-answer-out) has the details.
+    every agent and on every platform, because every call passes through glass: it is
+    what makes the pass rate trustworthy. `--confine` adds prevention where the platform
+    has a sandbox; where it has none (Windows, containers without user namespaces) the
+    agent runs unconfined, with a warning, and the scan still holds.
+    [The deep dive](#keeping-the-answer-out) has the details.
 
     ## One server, two weights: `--before-trial`
 

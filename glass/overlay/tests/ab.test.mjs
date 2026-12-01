@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import {
-  agentArgs, callsByTask, effectiveStatus, experimentId, experimentReport, formatReport, isExperimentId, listExperiments,
+  agentArgs, callsByTask, effectiveStatus, outputRate, speedAdvice, experimentId, experimentReport, formatReport, isExperimentId, listExperiments,
   mean, parseVariant, percentile, readExperiment, reportCsv, runExperiment, saveExperiment, schedule, seededRandom, stddev, trialDir,
 } from '../lib/glass/ab.mjs';
 import { createTrialRunner, experimentFromArgs, prepareWorkspace, runBeforeTrial } from '../lib/glass/ab-cli.mjs';
@@ -187,7 +187,9 @@ test('orchestration: trials in plan order, saved after each; a failing trial is 
     },
   });
   assert.deepEqual(ran, [1, 2, 3, 4]);
-  assert.deepEqual(saves, [0, 1, 2, 3, 4, 4]);
+  // saved when it starts, when each trial starts (its `current`) and ends, and when it is done
+  assert.deepEqual(saves, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.equal(exp.current, undefined);
   assert.equal(exp.status, 'done');
   const failed = exp.trials.find((t) => t.error);
   assert.equal(failed.error, 'model not loaded');
@@ -202,6 +204,63 @@ test('orchestration: trials in plan order, saved after each; a failing trial is 
   assert.equal(stopped.status, 'aborted');
   assert.equal(effectiveStatus({ status: 'running', pid: 0 }), 'interrupted');
   assert.equal(effectiveStatus({ status: 'running', pid: process.pid }), 'running');
+});
+
+test('progress: the running trial and its step are saved as they change, and the report shows its calls so far', async () => {
+  const variants = [{ label: 'base', provider: 'local-llama', model: 'm' }, { label: 'tuned', provider: 'local-llama', model: 'm' }];
+  const exp = { id: 'ab-20261115-100000-000003', agent: 'pi', prompt: 'x', repeats: 1, timeout_s: 1800, variants, plan: schedule(variants, 1, seededRandom(1)), trials: [], created_at: '2026-11-15T10:00:00Z' };
+  const seen = [];
+  let mid = null;
+  await runExperiment(exp, {
+    save: (e) => { if (e.current) seen.push(`${e.current.n}:${e.current.phase}`); },
+    runTrial: async (t, v, e, progress) => {
+      progress('before-trial');
+      progress('agent', { task_id: `task-${t.n}` });
+      if (t.n === 1) mid = experimentReport(structuredClone(e), new Map([['task-1', [{ model: 'm', output: 300, latency_ms: 31_000, ttft_ms: 1000, timestamp: '2026-11-15T10:00:30Z' }]]]));
+      progress('check');
+      return { task_id: `task-${t.n}`, wall_ms: 1000, agent_exit: 0, timed_out: false, check: { exit: 0, passed: true } };
+    },
+  });
+  assert.deepEqual(seen, ['1:preparing', '1:before-trial', '1:agent', '1:check', '2:preparing', '2:before-trial', '2:agent', '2:check']);
+  assert.equal(mid.current.n, 1);
+  assert.equal(mid.current.phase, 'agent');
+  assert.equal(mid.current.calls, 1);
+  assert.equal(mid.current.output, 300);
+  assert.equal(mid.current.output_tps, 10);
+  assert.deepEqual([mid.progress.done, mid.progress.planned], [0, 2]);
+  assert.deepEqual(mid.advice, [], '300 tokens are too few to call the speed');
+  const done = experimentReport(exp);
+  assert.equal(done.current, null);
+  assert.equal(done.progress.done, 2);
+  assert.equal(done.progress.remaining_ms, null);
+});
+
+test('where the time goes: advice only where the data shows the cause', () => {
+  const variants = [{ label: 'base', provider: 'local-llama', model: 'm' }, { label: 'tuned', provider: 'local-llama', model: 'm' }];
+  const exp = { timeout_s: 1800, variants };
+  const at = (n, ms) => ({ started_at: new Date(Date.UTC(2026, 10, 15, 10, n)).toISOString(), ended_at: new Date(Date.UTC(2026, 10, 15, 10, n) + ms).toISOString() });
+  const facts = (t) => ({ ...t, total_ms: Date.parse(t.ended_at) - Date.parse(t.started_at) });
+  const slow = [{ output: 2000, latency_ms: 201_000, ttft_ms: 1000 }];
+  assert.equal(outputRate(slow), 10);
+  assert.equal(outputRate([{ output: 5, latency_ms: 1000 }]), null, 'too few tokens to tell');
+
+  const trials = [
+    facts({ n: 1, ...at(0, 1_810_000), wall_ms: 1_800_000, timed_out: true, calls: 40, before_trial: { wall_ms: 7000 } }),
+    facts({ n: 2, ...at(31, 60_000), wall_ms: 50_000, calls: 3, before_trial: { wall_ms: 7000 }, check: { wall_ms: 3000 } }),
+    facts({ n: 3, ...at(33, 70_000), wall_ms: 60_000, calls: 4, before_trial: { wall_ms: 7000 }, check: { wall_ms: 3000 } }),
+  ];
+  const keys = speedAdvice(exp, trials, slow).map((a) => a.key);
+  assert.deepEqual(keys, ['generation', 'timeouts', 'loops']);
+  const text = speedAdvice(exp, trials, slow).map((a) => a.text).join('\n');
+  assert.match(text, /≈10\.0 tokens\/s/);
+  assert.match(text, /quantised GGUF/);
+  assert.match(text, /1 trial\(s\) ran until --timeout \(1800 s\)/);
+  assert.match(text, /Trial 1 made 40 calls/);
+
+  const quick = [facts({ n: 1, ...at(0, 20_000), wall_ms: 10_000, calls: 2, before_trial: { wall_ms: 8000 } })];
+  assert.deepEqual(speedAdvice(exp, quick, [{ output: 900, latency_ms: 10_000, ttft_ms: 500 }]).map((a) => a.key), ['before-trial']);
+  assert.deepEqual(speedAdvice(exp, [], slow).map((a) => a.key), ['generation'], 'known from the running trial alone');
+  assert.deepEqual(speedAdvice(exp, [], []), []);
 });
 
 function tokenDb(withNewColumns) {
@@ -253,7 +312,7 @@ test('the report: per variant pass rate, wall mean ± sd, latency p50/p95, TTFT 
   const text = formatReport(r);
   assert.match(text, /pass rate \(--check\)\s+100 % \(2\/2\)\s+0 % \(0\/2\)/);
   assert.match(text, /wall time mean ± sd\s+12\.0 s ± 2828 ms/);
-  assert.match(text, /no LLM judge/);
+  assert.match(text, /glass grades nothing itself/);
   const csv = reportCsv(r).split('\n');
   assert.equal(csv.length, 5);
   assert.match(csv[0], /^experiment,trial,round,variant,provider,model,/);

@@ -150,7 +150,9 @@ export function effectiveStatus(exp, alive = pidAlive) {
  * workspace, session, agent, check — and resolves to its result; what it throws
  * is recorded on the trial as `error` (and logged), never dropped: a variant
  * whose agent cannot start must show up as failures, not as fewer trials.
- * The experiment is saved after every trial. An aborted signal stops the loop
+ * The experiment is saved after every trial, and `current` names the running trial and
+ * its step (`progress(phase, extra)`, the runner's fourth argument, moves it on).
+ * An aborted signal stops the loop
  * between trials (the running one is the runner's to stop).
  */
 export async function runExperiment(exp, { runTrial, save, signal = null, log = () => {}, now = () => new Date() }) {
@@ -163,16 +165,25 @@ export async function runExperiment(exp, { runTrial, save, signal = null, log = 
     const variant = byLabel.get(planned.variant);
     const started = now().toISOString();
     log(`trial ${planned.n}/${exp.plan.length} · round ${planned.round} · ${variant.label} (${variant.provider ? `${variant.provider}/` : ''}${variant.model})`);
+    // What runs now, for a reader of the experiment (the A/B page): the trial and its step.
+    exp.current = { n: planned.n, round: planned.round, variant: planned.variant, started_at: started, phase: 'preparing', phase_at: started };
+    save(exp);
+    const progress = (phase, extra = {}) => {
+      exp.current = { ...exp.current, ...extra, phase, phase_at: now().toISOString() };
+      save(exp);
+    };
     let result;
     try {
-      result = await runTrial(planned, variant, exp);
+      result = await runTrial(planned, variant, exp, progress);
     } catch (err) {
       result = { error: String(err?.message || err) };
       log(`  ✗ ${result.error}`);
     }
+    delete exp.current;
     exp.trials.push({ ...planned, started_at: started, ended_at: now().toISOString(), ...result });
     save(exp);
   }
+  delete exp.current;
   exp.status = signal?.aborted ? 'aborted' : 'done';
   exp.finished_at = now().toISOString();
   save(exp);
@@ -220,7 +231,7 @@ export function callsByTask(db, taskIds) {
   const col = (name, fallback = 'NULL') => (has(db, name) ? name : fallback);
   const marks = taskIds.map(() => '?').join(',');
   const rows = db.prepare(`
-    SELECT task_id, model, provider, input_tokens AS input, output_tokens AS output,
+    SELECT task_id, timestamp, model, provider, input_tokens AS input, output_tokens AS output,
            ${col('cache_read_tokens', '0')} AS cache_read, ${col('reasoning_tokens', '0')} AS reasoning,
            latency_ms, ${col('ttft_ms')} AS ttft_ms, ${col('tool_calls')} AS tool_calls,
            ${col('call_kind', "''")} AS call_kind
@@ -239,11 +250,13 @@ const agentFailed = (t) => Boolean(t.error) || t.timed_out === true || (typeof t
 export function trialFacts(t, calls = []) {
   return {
     n: t.n, round: t.round, variant: t.variant, task_id: t.task_id || null,
-    started_at: t.started_at || null, wall_ms: t.wall_ms ?? null,
+    started_at: t.started_at || null, ended_at: t.ended_at || null, wall_ms: t.wall_ms ?? null,
+    total_ms: t.started_at && t.ended_at ? Date.parse(t.ended_at) - Date.parse(t.started_at) : null,
     agent_exit: t.agent_exit ?? null, timed_out: Boolean(t.timed_out), error: t.error || null,
     agent_failed: agentFailed(t),
     before_trial: t.before_trial ? { exit: t.before_trial.exit ?? null, wall_ms: t.before_trial.wall_ms ?? null, timed_out: Boolean(t.before_trial.timed_out), passed: t.before_trial.exit === 0 && !t.before_trial.timed_out } : null,
     check: t.check ? { exit: t.check.exit ?? null, passed: t.check.passed === true, wall_ms: t.check.wall_ms ?? null, timed_out: Boolean(t.check.timed_out) } : null,
+    output_tps: outputRate(calls),
     // The leak scan's verdict (ab-leak.mjs): true, false, or null when there was no scan
     // or it gave no verdict. A contaminated trial's check result is kept but not counted.
     contaminated: t.leak ? (typeof t.leak.contaminated === 'boolean' ? t.leak.contaminated : null) : null,
@@ -295,22 +308,118 @@ export function experimentReport(exp, callsOf = new Map()) {
       },
     };
   });
+  // the running trial's calls count too: its generation speed is known before it ends
+  const allCalls = [...exp.trials.map((t) => t.task_id), exp.current?.task_id].flatMap((id) => (id && callsOf.get(id)) || []);
   return {
     id: exp.id, label: exp.label || '', agent: exp.agent, prompt: exp.prompt, check: exp.check || null,
     before_trial: exp.before_trial || null,
     kept_out: keptOut(exp),
     repo: exp.repo, repeats: exp.repeats, seed: exp.seed, status: exp.status,
     created_at: exp.created_at, finished_at: exp.finished_at || null,
+    timeout_s: exp.timeout_s ?? null,
     variants, trials,
+    current: exp.status === 'running' && exp.current ? currentTrial(exp.current, callsOf.get(exp.current.task_id) || []) : null,
+    progress: progressOf(exp, trials),
+    advice: speedAdvice(exp, trials, allCalls),
   };
+}
+
+/** Output tokens per second of generation (call time after the first token), over calls that report both. */
+export function outputRate(calls) {
+  let tokens = 0;
+  let ms = 0;
+  for (const c of calls) {
+    const out = Number(c.output) || 0;
+    const gen = (Number(c.latency_ms) || 0) - (Number(c.ttft_ms) || 0);
+    if (out > 0 && gen > 0) { tokens += out; ms += gen; }
+  }
+  return ms > 0 && tokens >= 20 ? tokens / (ms / 1000) : null;
+}
+
+/** The running trial: its step, and the calls its session has made so far. */
+function currentTrial(cur, calls) {
+  return {
+    n: cur.n, round: cur.round, variant: cur.variant, phase: cur.phase,
+    started_at: cur.started_at, phase_at: cur.phase_at, task_id: cur.task_id || null,
+    calls: calls.length, input: sum(calls, 'input'), output: sum(calls, 'output'),
+    last_call_at: calls.length ? calls[calls.length - 1].timestamp ?? null : null,
+    output_tps: outputRate(calls),
+  };
+}
+
+/** Trials done of planned, the mean trial time, and what remains at that pace. */
+function progressOf(exp, trials) {
+  const done = trials.length;
+  const planned = exp.plan.length;
+  const trialMs = mean(trials.map((t) => t.total_ms));
+  let remainingMs = null;
+  if (trialMs !== null && exp.status === 'running') {
+    const elapsed = exp.current?.started_at ? Math.max(0, Date.now() - Date.parse(exp.current.started_at)) : 0;
+    const left = planned - done - (exp.current ? 1 : 0);
+    remainingMs = left * trialMs + (exp.current ? Math.max(trialMs - elapsed, 0) : 0);
+  }
+  return { done, planned, trial_ms: trialMs, remaining_ms: remainingMs };
+}
+
+const pct = (x) => `${Math.round(x * 100)} %`;
+const secs = (ms) => (ms >= 120_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`);
+
+/**
+ * Where the experiment's time goes, and what would shorten it — read from what was
+ * measured, so a hint appears only when the data shows the cause. Each: { key, text }.
+ */
+export function speedAdvice(exp, trials, calls) {
+  const advice = [];
+  const total = trials.reduce((a, t) => a + (t.total_ms || 0), 0);
+  const rate = outputRate(calls);
+  const out = sum(calls, 'output');
+  if (rate !== null && rate < 25 && out >= 500) {
+    const local = exp.variants.some((v) => /llama|local|ollama|lmstudio/i.test(`${v.provider}`));
+    advice.push({
+      key: 'generation',
+      text: `The model generates ≈${rate.toFixed(1)} tokens/s: the ${out.toLocaleString('en-US')} output tokens so far took ${secs(out / rate * 1000)} of call time. `
+        + (local
+          ? 'On a local llama.cpp server, generation speed is set by memory bandwidth: a quantised GGUF (Q8_0 ≈2×, Q4_K_M ≈3–4× faster than F16) or a GPU with more bandwidth shortens every call. Give every variant the same quantisation.'
+          : 'A faster endpoint or a smaller model shortens every call.'),
+    });
+  }
+  if (!trials.length || !total) return advice;
+  const timedOut = trials.filter((t) => t.timed_out);
+  if (timedOut.length) {
+    const lost = timedOut.reduce((a, t) => a + (t.wall_ms || 0), 0);
+    const others = trials.filter((t) => !t.timed_out && t.wall_ms).map((t) => t.wall_ms).sort((a, b) => a - b);
+    const typical = others.length ? others[Math.floor(others.length / 2)] : null;
+    advice.push({
+      key: 'timeouts',
+      text: `${timedOut.length} trial(s) ran until --timeout (${exp.timeout_s} s): ${pct(lost / total)} of the time so far. `
+        + (typical ? `The other agent runs took ${secs(typical)} at the median; an agent still going long after that is usually looping, and a --timeout of about ${secs(Math.max(4 * typical, 60_000))} bounds it.` : 'A lower --timeout bounds a looping agent.'),
+    });
+  }
+  const before = trials.reduce((a, t) => a + (t.before_trial?.wall_ms || 0), 0);
+  if (before / total >= 0.15) {
+    advice.push({ key: 'before-trial', text: `The --before-trial hook (switching the model) takes ${pct(before / total)} of the time, ${secs(before / trials.length)} per trial. It runs before every trial, so its own speed is what to shorten.` });
+  }
+  const check = trials.reduce((a, t) => a + (t.check?.wall_ms || 0), 0);
+  if (check / total >= 0.15) {
+    advice.push({ key: 'check', text: `The --check takes ${pct(check / total)} of the time, ${secs(check / trials.length)} per trial.` });
+  }
+  const perTrial = trials.map((t) => t.calls).filter((n) => n > 0).sort((a, b) => a - b);
+  if (perTrial.length >= 3) {
+    const median = perTrial[Math.floor(perTrial.length / 2)];
+    const loop = trials.filter((t) => t.calls >= Math.max(10, 3 * median));
+    if (loop.length) {
+      advice.push({ key: 'loops', text: `${loop.map((t) => `Trial ${t.n} made ${t.calls} calls`).join(', ')}, against a median of ${median}: the agent repeated itself. Its calls, not the model's speed, cost that time.` });
+    }
+  }
+  return advice;
 }
 
 /** What the experiment kept away from its trials (null: nothing). */
 export function keptOut(exp) {
   const exclude = exp.exclude || [];
-  if (!exp.leak && !exclude.length && !exp.confine) return null;
+  if (!exp.leak && !exclude.length && !exp.confine && !exp.confine_unavailable) return null;
   return {
-    exclude, confine: Boolean(exp.confine),
+    exclude, confine: Boolean(exp.confine), confine_unavailable: exp.confine_unavailable || null,
     leak_terms: exp.leak?.terms ?? 0, leak_files: (exp.leak?.files || []).map((f) => path.basename(f)),
   };
 }
@@ -383,7 +492,11 @@ export function formatReport(r) {
   for (const t of r.trials.filter((x) => x.contaminated)) {
     lines.push(`  trial ${t.n}: contaminated — its model was sent ${t.leak_hits.filter((h) => !h.weak).map((h) => (h.kind === 'term' ? `leak term ${h.term}` : `${h.file} (${h.windows} passages)`)).join(', ')}`);
   }
-  lines.push('', `Quality is the --check exit code only (no LLM judge)${r.kept_out?.leak_terms || r.kept_out?.leak_files?.length ? ', without contaminated trials' : ''}. Means are per trial; latency and TTFT over all calls.`);
+  if (r.advice?.length) {
+    lines.push('', 'where the time goes:');
+    for (const a of r.advice) lines.push(`  · ${a.text}`);
+  }
+  lines.push('', `Quality is the --check exit code (glass grades nothing itself; the check may run tests or a judge)${r.kept_out?.leak_terms || r.kept_out?.leak_files?.length ? ', without contaminated trials' : ''}. Means are per trial; latency and TTFT over all calls.`);
   return lines.join('\n');
 }
 
@@ -393,6 +506,7 @@ function keptOutLine(k) {
     k.leak_terms ? `${k.leak_terms} leak term(s)` : '',
     k.leak_files.length ? `leak file(s) ${k.leak_files.join(', ')}` : '',
     k.confine ? 'agent confined' : '',
+    k.confine_unavailable ? `not confined (${k.confine_unavailable})` : '',
   ].filter(Boolean).join(' · ');
 }
 
