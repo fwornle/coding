@@ -142,6 +142,8 @@ with `--leak-term`/`--leak-file` every model call is still scanned. The network 
 confined: the agent must reach glass and its model. What the sandbox cannot see — a
 hook that adds to the prompt, a page a tool fetches — the scan still does.
 
+![Each trial's agent runs in a box holding its copy and its login; your machine stays outside; the only way out is a gate to glass, which scans every model call.](images/glass-ab-isolation.png)
+
 **`--box`** runs each trial's agent in a container instead: coding's agent box
 (`coding box build`), an image with claude, copilot, opencode and pi in it. Inside it
 is always Linux, so it is the same on macOS, Windows (Docker Desktop) and Linux. The
@@ -171,8 +173,12 @@ setup you can make, not a platform's limit. Logins:
   by name; it never appears on a command line.
 - **opencode**, **pi** — their own login files, from the host.
 
-On Linux, glass's daemon listens on 127.0.0.1, which a container cannot reach; for the
-run, glass forwards the Docker bridge's address to it. `--box` and `--confine` are two
+What differs between platforms is only how the gate reaches glass's daemon on
+127.0.0.1, and glass picks it from the Docker engine, not the OS: a desktop engine
+(Docker Desktop on macOS, Windows or Linux, and in WSL through its integration;
+Rancher Desktop, OrbStack) reaches the host's loopback itself; a native engine (Linux,
+or dockerd inside WSL) does not, so for the run glass forwards the Docker bridge's
+address to the daemon. The agent in the box sees the same either way. `--box` and `--confine` are two
 ways to confine the agent; give one.
 
 ### One server, two weights
