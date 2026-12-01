@@ -95,6 +95,23 @@ What changes under `--parallel`:
 
 `--parallel` and **capture raw bodies** are mutually exclusive — raw-body capture is armed off the global span slot, which parallel mode never writes, so the launcher disables that checkbox while parallel is on.
 
+### Sealed cells (`--box`)
+
+An agent on the host can read its own session stores, prompt history and memory index.
+For a knowledge A/B, or for a goal an earlier run already answered, those are an answer
+key. `--box` runs each cell's agent in coding's agent box. The worktree is mounted, the home
+holds only the agent's login, and the only way out is the LLM proxy (claude can also reach
+its login hosts). The cell's wire rows are measured as usual. The transcript reconcile pass
+has no transcript to read, because the transcript stays in the box.
+
+```bash
+node scripts/experiment-run.mjs --spec config/experiments/<id>.yaml --box
+```
+
+The run is refused before its first cell when Docker, the image (`coding box build`) or an
+agent's box login is missing. `progress.json` records the box under `box`. From the
+dashboard API, pass `overrides.box: true`.
+
 ---
 
 ## The task classes (CLOSED_6)

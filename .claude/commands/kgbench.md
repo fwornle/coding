@@ -98,8 +98,34 @@ A1–A4 deepened to 10 reps is `12×4×3 + 4×4×10 = 304` cells, not 352.
 
 ```
 /kgbench run [--set coding-v1] [--arms ...] [--only L1,A4] [--reps N] [--run-id ID]
-             [--agents claude,copilot,opencode] [--models ...]
+             [--agents claude,copilot,opencode] [--models ...] [--box]
 ```
+
+**`--box` — every agent process in a sealed box.** The sandbox controls what is in the run
+tree. It cannot stop an agent on the host from bringing in its own session stores, prompt
+history, memory index or user hooks, and each of those has carried an answer into a cell
+before. With `--box`, the cells, the baselines and the tool discovery all run in coding's
+agent box (`lib/kgbench/box.mjs` over `lib/sealed-box/`):
+
+- the run tree is mounted at its own path, and the home is fresh (tmpfs) holding only the
+  agent's login, copied from the `coding-box-home` volume;
+- the network has no route out except a gate, one per agent per run, which offers:
+  - the LLM proxy's port, so model calls stay measured;
+  - graphify's `/mcp`, relayed with only the tools the arms grant;
+  - the arms' stdio MCP servers. codegraph's `docker exec … codegraph serve` runs on the
+    host, one process per connection, and the box reaches it through a TCP relay. The box
+    has no Docker socket;
+  - for claude, its login hosts only;
+- the agent is the image's build. Tool discovery asks the box's claude, so the deny lists
+  match what the cells run.
+
+Needs Docker, the image (`coding box build`) and a login made inside the box once
+(`coding --claude --box`). copilot also needs `COPILOT_GITHUB_TOKEN` (and `GH_HOST` for a
+GitHub Enterprise host); in the box it is always routed to the proxy's BYOK seam. A run
+that cannot box every agent it names is refused before anything executes. `run.json`
+records `box` (image, engine, relays), and a resume must use the same setting. On the
+dashboard, the launch body takes `box: true`. `--box-image` / `--box-home` pick another
+image or login volume.
 
 Before spending hours, do the cheap checks in this order:
 

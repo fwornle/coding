@@ -38,7 +38,7 @@ import { proxyEnvOf } from './egress.mjs';
 import { cmdLine } from './spawn.mjs';
 import { WINDOW, buildLeakSpec, describeHits, removeExcluded, scanTree } from './ab-leak.mjs';
 import { confineSupport, confinedCommand } from './ab-confine.mjs';
-import { BOX_HOME_VOLUME, BOX_IMAGE, boxSupport, boxedCommand, stageHostConfig, startBoxNet } from './ab-box.mjs';
+import { BOX_HOME_VOLUME, BOX_IMAGE, boxSupport, boxedCommand, stageHostConfig, startBoxNet } from '../sealed-box/box.mjs';
 import {
   AB_AGENTS, agentArgs, experimentId, formatReport, parseVariant, reportCsv, runExperiment, saveExperiment, schedule,
   seededRandom, trialDir,
@@ -575,7 +575,7 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
   let boxNet = null;
   if (exp.box) {
     try {
-      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, port, env: baseEnv });
+      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, ports: [port], env: baseEnv });
     } catch (e) {
       err(`glass ab: --box: ${e.message}`);
       fs.rmSync(path.join(data, 'ab', exp.id), { recursive: true, force: true });

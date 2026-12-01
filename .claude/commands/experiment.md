@@ -181,6 +181,8 @@ Parse from `$ARGUMENTS`:
 - `--task-class <c>` — the closed-taxonomy class (see Step 2). **Default `new-feature`** if omitted.
 - `--snapshot-id <id>` — the restore baseline (see Step 2). **Default `smoke-spec`** if omitted.
 - `--rank-by composite|tokens|wallclock|score` — passed through to the compare step (default `composite`).
+- `--box` — run every cell's agent in a sealed box (Step 4). Also accept plain English such as
+  "sealed", "in the box" or "isolated from my sessions".
 
 **Argv-safety (T-80-02-01, threat model).** Reject shell metacharacters in `--goal`,
 `--variants`, and `--agents` BEFORE they become the goal_sentence / spec fields. Refuse any of
@@ -301,6 +303,17 @@ node scripts/experiment-run.mjs --spec "$SPEC_FILE" \
   --repeats <N> --task-class <class> --parallel \
   --run-id "$RUN_ID" --run-dir ".data/experiments/runs/$RUN_ID"
 ```
+
+**Sealed cells (`--box`).** Add `--box` when an agent on the host could see something the
+comparison must not give it: its session stores, prompt history, memory index or user hooks.
+Use it for any knowledge A/B, or for a goal an earlier run already answered. Each cell's agent
+then runs in coding's agent box (`lib/sealed-box/session.mjs`). The worktree is mounted, the
+home holds only the agent's login, and the only way out is the LLM proxy (claude also reaches
+its login hosts). Tokens are measured as usual. Needs Docker, the image (`coding box build`)
+and a box login (`coding --claude --box`); copilot needs `COPILOT_GITHUB_TOKEN`. The run is
+refused before any cell starts when an agent cannot be boxed, so it never runs partly on the
+host. `progress.json` records `box`. From the dashboard, pass `overrides.box: true`.
+`--box-image` / `--box-home` pick another image or login volume.
 
 Pass `--task-class` through so the runner classifies the Runs (belt-and-braces with the spec field).
 `--max-parallel N` (1–8, default 4) caps concurrency if needed. Do NOT launch via a hidden/automation

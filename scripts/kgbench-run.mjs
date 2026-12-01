@@ -7,6 +7,12 @@
  *   kgbench-run.mjs --set replication --preflight-only
  *   kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,copilot,opencode
  *   kgbench-run.mjs --set coding-v1 --agents claude --models claude-sonnet-4.6,claude-opus-5
+ *   kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode --box
+ *
+ * --box runs every agent process of the run (cells, baselines, tool discovery) in a sealed
+ * box: coding's agent box with a fresh home holding only the agent's login, the run tree
+ * mounted, and no route out but the LLM proxy and the arms' MCP servers
+ * (lib/kgbench/box.mjs). --box-image and --box-home pick another image or login volume.
  *
  * Writes .data/kgbench/runs/<runId>/results.jsonl incrementally, so a run can be
  * resumed or inspected mid-flight. Full answers are stored (not truncated) so a
@@ -26,7 +32,6 @@
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { loadArms, loadQuestions, resolveArms, enabledArmIds, preflightArm, REPO_ROOT } from '../lib/kgbench/arms.mjs';
 import {
   runCell, measureBaseline, assertProxyReachable, PROXY_BASE,
@@ -37,6 +42,8 @@ import { createRunTree, indexCoverageProblems } from '../lib/kgbench/sandbox.mjs
 import { judgeAnswer, reconcile, JUDGE_MODEL, JUDGE_PROVIDER } from '../lib/kgbench/judge.mjs';
 import { resolveAgent, armIsFaithful, cellKey, KNOWN_AGENTS } from '../lib/kgbench/agents.mjs';
 import { prepareAgentMcp } from '../lib/kgbench/agent-sandbox.mjs';
+import { createKgbenchBox } from '../lib/kgbench/box.mjs';
+import { BOX_HOME_VOLUME, BOX_IMAGE } from '../lib/sealed-box/box.mjs';
 
 const argv = process.argv.slice(2);
 const out = (s) => console.log(s);
@@ -45,6 +52,7 @@ const opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[
 const die = (m) => { console.error(`kgbench: ${m}`); process.exit(2); };
 
 const setName = opt('set', 'replication');
+const boxWanted = flag('box') || Boolean(opt('box-image', null)) || Boolean(opt('box-home', null));
 const reps = parseInt(opt('reps', '3'), 10);
 const only = opt('only', null)?.split(',').map((s) => s.trim());
 const repoRoot = opt('repo', REPO_ROOT);
@@ -389,13 +397,47 @@ if (existsSync(resultsFile)) {
   if (done.size) out(`kgbench: resuming, ${done.size} cell(s) already recorded`);
 }
 
+// ---- sealed box ------------------------------------------------------------
+// After the tree (it is what the box mounts) and before the first agent process (tool
+// discovery is one). A resume keeps the setting it started with: a run whose cells ran
+// partly on the host and partly in a box measures two different things under one label.
+let box = null;
+const priorBox = (() => {
+  try { return Boolean(JSON.parse(readFileSync(path.join(runDir, 'run.json'), 'utf8')).box); } catch { return undefined; }
+})();
+if (done.size && priorBox !== undefined && priorBox !== boxWanted) {
+  die(`this run was started ${priorBox ? 'with' : 'without'} --box; resume it the same way`);
+}
+if (boxWanted) {
+  out('kgbench: --box — starting the sealed boxes\' gates and MCP relays...');
+  try {
+    const made = await createKgbenchBox({
+      runId, agents: agentIds, arms, proxyPort: new URL(PROXY_BASE).port,
+      image: opt('box-image', BOX_IMAGE), volume: opt('box-home', BOX_HOME_VOLUME), log: out,
+    });
+    box = made.box;
+    process.on('exit', () => box?.stop());
+    const byId = Object.fromEntries(made.arms.map((a) => [a.id, a]));
+    arms = made.arms;
+    for (const c of combos) c.arm = byId[c.arm.id];
+    const d = box.describe;
+    out(`  image ${d.image}, engine ${d.engine}; forwarded :${d.forwarded_ports.join(', :')}`
+      + `${d.mcp_http_relays.length ? `; MCP relayed ${d.mcp_http_relays.map((r) => `:${r.port}${r.path} [${r.tools.join(',')}]`).join(' ')}` : ''}`
+      + `${d.mcp_stdio_relays.length ? `; stdio MCP run on the host: ${d.mcp_stdio_relays.join(' | ')}` : ''}`);
+  } catch (err) { die(err.message); }
+}
+
 // ---- tool surface discovery ------------------------------------------------
 // Ask the CLI what tools exist rather than maintaining a list by hand. The hand-written
 // list missed `Skill`, and the graphify arm used it to invoke this project's /graphify
 // skill — the second escape found this way. A tool added upstream is now denied
 // automatically instead of quietly becoming a hole in the comparison.
 out('kgbench: discovering CLI tool surface...');
-const builtins = await discoverBuiltinTools({ model: arms[0].model, cwd: armCwd, env: process.env });
+// In a box, the box's claude is asked: its build is the one the cells run, and a tool it has
+// that the host's does not would otherwise be missing from every deny list.
+const builtins = await discoverBuiltinTools({
+  model: arms[0].model, cwd: armCwd, env: process.env, box: box && agentIds.includes('claude') ? box : null,
+});
 if (!builtins?.length) {
   die('could not read the CLI tool surface from the session init event.\n'
     + '  Refusing to run: without it the deny list is a guess, and an un-isolated arm\n'
@@ -469,7 +511,7 @@ if (!flag('no-baseline')) {
       continue;
     }
     const b = await measureBaseline({
-      arm: c.arm, cwd: armCwd, env: process.env, builtins,
+      arm: c.arm, cwd: armCwd, env: process.env, builtins, box,
       reps: baselineReps(c.agentId),
       agent: c.agentId === 'claude' ? null : c.agent,
       runId,
@@ -568,6 +610,8 @@ writeFileSync(runJsonPath, JSON.stringify({
   // Refusals are part of the manifest, not a log line that scrolls away. A reader comparing
   // two runs needs to see that a combination was DECLINED rather than merely absent.
   ...(refusals.length ? { refused: refusals } : {}),
+  // Where the agents ran. Absent: on the host, as every run before --box existed.
+  ...(box ? { box: { ...box.describe, sealed: true } } : {}),
   questions: questions.map((q) => q.id),
   sandbox: tree
     ? {
@@ -651,7 +695,7 @@ for (const combo of combos) {
       let res;
       try {
         res = await runCell({
-          arm, question: q, rep, cwd: armCwd, env: mcp.env,
+          arm, question: q, rep, cwd: armCwd, env: mcp.env, box,
           // Two descriptors, each authoritative about a different half. agent-sandbox knows
           // WHICH FILE restricted MCP for this cell; agents.mjs knows what tool gating is
           // possible on this CLI, and draws a distinction the generic one flattens — copilot
@@ -821,5 +865,8 @@ if (ambiguousTokenRows) {
   out(`kgbench: ${ambiguousTokenRows} cell(s) had more than one session of their agent inside the`);
   out('kgbench: measurement window — their token sums may include traffic that is not the cell.');
 }
+// The boxes' gates and the host-side MCP relays: taken down now, not left to the exit hook —
+// a relay's listening socket would keep this process alive after the last cell.
+if (box) { box.stop(); box = null; }
 out(`kgbench: done. results -> ${resultsFile}`);
 out(`kgbench: render with  node scripts/kgbench-report.mjs --run ${runId}`);

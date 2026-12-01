@@ -125,6 +125,37 @@ scale for one arm.
 `--no-sandbox` exists for debugging. It prints a warning, and any report generated from
 such a run is stamped **"these numbers are not comparable"**.
 
+### Sealed boxes (`--box`)
+
+The sandbox controls what is in the tree. It cannot control what an agent on the host
+brings with it: its session stores, prompt history, memory index and user hooks. Any of
+these can carry an earlier answer into a cell. `--box` runs every agent process of a run in
+coding's agent box: the cells, the baselines and the tool discovery.
+
+- The run tree is mounted at its own path. The home is a fresh tmpfs that holds only the
+  agent's login, copied from the `coding-box-home` volume.
+- The box's network has one way out, a gate. The gate offers the LLM proxy's port, so tokens
+  are measured as on the host, and graphify's MCP endpoint, which passes only the tools the
+  arms grant. For claude it also offers its login hosts.
+- A stdio MCP server, such as codegraph's `docker exec … codegraph serve`, runs on the host,
+  one process per connection. The box reaches it through a TCP relay; the box itself has no
+  Docker socket.
+- The agent is the image's build. Tool discovery asks the box's claude, so the deny lists
+  match the CLI the cells run.
+
+```bash
+node scripts/kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode --box
+```
+
+A run that cannot box every agent it names is refused before anything executes. Boxing
+needs Docker, the image (`coding box build`) and a login made in the box once
+(`coding --claude --box`); copilot also needs `COPILOT_GITHUB_TOKEN`. `run.json` records the
+box under `box`, and a run is resumed with the same setting it started with.
+
+Version skew is the box's own confound. The image's agent build can differ from the
+host's, and an MCP server can answer one version and not the other. Compare boxed runs with
+boxed runs.
+
 ## Scoring
 
 `score = required facts found / required facts`, from the question's `checklist`. Optional
