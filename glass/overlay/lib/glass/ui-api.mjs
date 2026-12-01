@@ -263,7 +263,7 @@ export function createUiApi({ uiDir, dataDir, tokenDb, usageDb = tokenDb, dbPath
     if (ab) {
       const exp = readExperiment(dataDir, decodeURIComponent(ab[1]));
       if (!exp) { json(res, 404, { error: `no experiment ${decodeURIComponent(ab[1])}` }); return true; }
-      const calls = callsByTask(tokenDb()?.db, exp.trials.map((t) => t.task_id).filter(Boolean));
+      const calls = callsByTask(tokenDb()?.db, [...exp.trials.map((t) => t.task_id), exp.current?.task_id].filter(Boolean));
       json(res, 200, { report: experimentReport({ ...exp, status: effectiveStatus(exp) }, calls) });
       return true;
     }

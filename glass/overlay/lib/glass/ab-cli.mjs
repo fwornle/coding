@@ -83,8 +83,9 @@ keeping the answer out of the trial
   --confine            run the agent in a file-system sandbox (macOS: sandbox-exec; Linux:
                        bubblewrap): it sees its copy, its own installation and state (without
                        its session history) and the system's directories, nothing else of
-                       the machine. Refused where no sandbox can run (Windows; containers
-                       without user namespaces)`;
+                       the machine. Where no sandbox can run (Windows; containers without
+                       user namespaces) the agent runs unconfined, with a warning: the scan
+                       of --leak-term/--leak-file is what holds on every platform`;
 
 function parseArgs(argv) {
   const a = { variants: [], agentArgs: [], exclude: [], leakTerms: [], leakFiles: [], flags: new Set() };
@@ -328,18 +329,20 @@ export function createTrialRunner({
   port, home, bin, baseEnv, project, piExtension, signal, run = runCaptured, log = () => {}, leakPath = null, confine = null,
 }) {
   const data = glassPaths(home).data;
-  return async function runTrial(trial, variant, exp) {
+  return async function runTrial(trial, variant, exp, progress = () => {}) {
     const dir = trialDir(data, exp.id, trial);
     const work = path.join(dir, 'work');
     try {
-      return await runIn(prepareWorkspace(exp.repo, work, copyOptions(exp)), dir, trial, variant, exp);
+      progress('copying');
+      return await runIn(prepareWorkspace(exp.repo, work, copyOptions(exp)), dir, trial, variant, exp, progress);
     } finally {
       if (!exp.keep) fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   };
 
-  async function runIn(cwd, dir, trial, variant, exp) {
+  async function runIn(cwd, dir, trial, variant, exp, progress) {
     // The hook before the session opens: a trial it fails has no agent run to measure.
+    if (exp.before_trial) progress('before-trial');
     const hook = await runBeforeTrial(exp, trial, variant, { cwd, dir, baseEnv, signal, run });
     if (hook) {
       log(`  before-trial ${hook.failure || 'ok'} in ${(hook.record.wall_ms / 1000).toFixed(1)} s`);
@@ -375,6 +378,7 @@ export function createTrialRunner({
     }
     let agent;
     let span = null;
+    progress('agent', { task_id: session.taskId });
     try {
       agent = await run(command.bin, command.args, { cwd, env: command.env, logFile: path.join(dir, 'agent.log'), timeoutMs: exp.timeout_s * 1000, signal });
     } finally {
@@ -395,12 +399,30 @@ export function createTrialRunner({
           : `  leak: no verdict (${leak.error})`);
     }
     if (exp.check && !agent.aborted) {
+      progress('check');
       const c = await run(exp.check, [], { cwd, env: { ...baseEnv, ...trialEnv(cwd, dir) }, logFile: path.join(dir, 'check.log'), timeoutMs: exp.check_timeout_s * 1000, signal, shell: true });
       result.check = { exit: c.exit, passed: c.exit === 0 && !c.timed_out, wall_ms: c.wall_ms, timed_out: c.timed_out, ...(c.error ? { error: c.error } : {}) };
       log(`  check ${result.check.passed ? 'pass' : c.timed_out ? 'timed out' : `fail (exit ${c.exit})`}`);
     }
     return result;
   }
+}
+
+/**
+ * What --confine does where it runs. Confinement is the extra layer; the scan of every model
+ * call is what holds on every platform. So where no sandbox can run, the experiment goes on
+ * unconfined, records why, and the warning says what still protects it.
+ */
+export function confinePlan(exp, support) {
+  if (support.ok) return { confine: support, warning: null };
+  exp.confine = false;
+  exp.confine_unavailable = support.reason;
+  return {
+    confine: null,
+    warning: `glass ab: --confine: no file-system sandbox here (${support.reason}); the agent runs unconfined. `
+      + (exp.leakSpec ? 'Every model call is still scanned, and a trial whose model was sent the leak stays out of the pass rate.'
+        : 'Name what must not reach the model with --leak-term/--leak-file to have every model call scanned.'),
+  };
 }
 
 // ── the command ──
@@ -464,15 +486,8 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
   if (!bin) throw new Error(`${exp.agent} is not on PATH (or GLASS_${exp.agent.toUpperCase()}_BIN)`);
   const baseEnv = { ...process.env };
   delete baseEnv.OLDPWD;
-  let confine = null;
-  if (exp.confine) {
-    const support = confineSupport({ env: baseEnv });
-    if (!support.ok) {
-      err(`glass ab: --confine cannot run here: ${support.reason}. Without it, --leak-term/--leak-file still scan every model call.`);
-      return 2;
-    }
-    confine = support;
-  }
+  const { confine, warning } = exp.confine ? confinePlan(exp, confineSupport({ env: baseEnv })) : { confine: null };
+  if (warning) err(warning);
   // Unmeasured trials would compare nothing: no daemon, no experiment.
   if (!(await daemonFor({ home, port, env: baseEnv }))) {
     err(`glass: daemon not reachable on 127.0.0.1:${port} — an A/B run needs it (log: ${path.join(glassPaths(home).logs, 'daemon.log')})`);
