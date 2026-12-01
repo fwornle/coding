@@ -29,10 +29,14 @@ test one, and how to override a false positive honestly.
 
     ## When it is genuinely wrong
 
-    Stop and say so: which rule, why it is wrong here. The block has already filed an override
-    request with the host guard, which opens the approval page in the user's browser; give the
-    user the link from the message. They approve it with Touch ID, phone, security key or
-    password, then the same call is repeated. Nothing typed into a prompt overrides a rule.
+    Ask the user, with a reason they can check. The block filed a draft with the host guard
+    that nobody sees. Explain it with
+    `coding guard ask <id> --need "<what the call has to do>" --why "<why the rule cannot be followed>"`.
+    `--why` must be a fact: an error you got, a missing tool, why the match is a false positive.
+    The guard refuses vague or template text. An accepted explanation opens the approval page
+    in the user's browser; give them the rule, your reason and the link. They approve it with
+    Touch ID, phone, security key or password, then the same call is repeated. Nothing typed
+    into a prompt overrides a rule.
 
     That keeps the escape hatch auditable — an override is a signed, logged decision by the
     user, a reworded command is a silent one.
