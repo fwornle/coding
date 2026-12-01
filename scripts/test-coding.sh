@@ -2404,7 +2404,7 @@ test_enhanced_lsl() {
         "scripts/enhanced-operational-logger.js"
         "scripts/user-hash-generator.js"
         "scripts/live-logging-coordinator.js"
-        "scripts/enhanced-redaction-system.js"
+        "scripts/enhanced-redaction-system.cjs"
     )
     
     for script in "${core_scripts[@]}"; do
@@ -2422,7 +2422,7 @@ test_enhanced_lsl() {
     
     # Test 3: Enhanced redaction system
     print_test "Enhanced redaction system validation"
-    if run_command "timeout 10s node '$CODING_REPO/scripts/enhanced-redaction-system.js'" "Enhanced redaction system test"; then
+    if run_command "timeout 10s node '$CODING_REPO/scripts/enhanced-redaction-system.cjs'" "Enhanced redaction system test"; then
         lsl_tests_passed=$((lsl_tests_passed + 1))
     fi
     

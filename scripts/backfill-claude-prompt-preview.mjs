@@ -64,6 +64,7 @@ import * as process from 'node:process';
 import * as readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -355,7 +356,7 @@ async function main() {
 
 // Only when run as a script — the suite imports the pieces above directly.
 // Normalised because process.argv[1] can be relative on some invocations.
-if (fileURLToPath(import.meta.url) === (process.argv[1] ? path.resolve(process.argv[1]) : '')) {
+if (isMainEntry(import.meta.url)) {
   main().catch((err) => {
     console.error(err?.stack || String(err));
     process.exit(1);

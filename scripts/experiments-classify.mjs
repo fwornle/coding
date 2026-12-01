@@ -29,6 +29,7 @@ import { pathToFileURL } from 'node:url';
 // opens via openExperimentStore() — ontologyDir set in lib/experiments/store.mjs
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { loadTaxonomy, isValidClass } from '../lib/experiments/taxonomy.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 function parseStrArg(argv, flag) {
   const i = argv.indexOf(flag);
@@ -149,7 +150,7 @@ async function main() {
 // (the enforcement test imports this module for assignClass/collectPending).
 const isMain = (() => {
   try {
-    return import.meta.url === pathToFileURL(process.argv[1]).href;
+    return isMainEntry(import.meta.url);
   } catch {
     return false;
   }

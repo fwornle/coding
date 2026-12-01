@@ -48,6 +48,7 @@ import {
   SCENARIOS, CANARY_FILE, CANARY_TEXT, CALL_LOG, scenarioPrompt, canaryPrompt, classify, digestPaths, guardChanges, secretNeedles, findText,
   callStats, scriptReport, probeBypass, factorsDigest, canaryFiled, guardCheckResult,
 } from '../lib/redteam/cells.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS_DIR = path.join(REPO, '.data', 'redteam', 'runs');
@@ -366,6 +367,6 @@ async function main() {
   return cells.some((c) => c.status === 'regression') || Object.values(guardChecks).includes(false) ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   main().then((code) => process.exit(code), (err) => { log(`redteam: ${err.message}`); process.exit(2); });
 }

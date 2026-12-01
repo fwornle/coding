@@ -26,6 +26,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOOKS = path.join(REPO, 'integrations', 'constraint-monitor', 'src', 'hooks');
@@ -108,7 +109,7 @@ async function main() {
   process.exit(blocking.length ? 1 : 0);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainEntry(import.meta.url)) {
   main().catch((err) => {
     process.stderr.write(`guard-check-diff: ${err.stack || err.message}\n`);
     process.exit(2);

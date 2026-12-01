@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { readRuns } from '../lib/experiments/query.mjs';
 import { auditSpec } from './experiment-audit-recoverability.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_ROOT = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
@@ -341,7 +342,7 @@ async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   main(process.argv.slice(2)).then((c) => process.exit(c)).catch((e) => {
     err(`[kb-ab-report] ERROR: ${e.stack || e.message}\n`);
     process.exit(1);

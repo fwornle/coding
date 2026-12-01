@@ -50,6 +50,7 @@ import { resolveExperimentSpec } from '../lib/experiments/experiment-spec.mjs';
 import { SHELL_META_RE } from '../lib/experiments/evidence-harness.mjs';
 import { proxyDataDir } from '../lib/paths/index.mjs';
 import { proxyDistDir } from '../lib/proxy/proxy-paths.cjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = process.env.CODING_REPO || path.resolve(import.meta.dirname, '..');
 
@@ -380,7 +381,7 @@ async function main() {
 // Run main() only when executed directly as a CLI — NOT when imported (the variant test
 // imports buildVariantMeta as a pure helper and must not open a span on module load).
 const isDirectRun = process.argv[1]
-  && import.meta.url === pathToFileURL(process.argv[1]).href;
+  && isMainEntry(import.meta.url);
 if (isDirectRun) {
   main().catch((err) => {
     process.stderr.write(`FATAL: ${err.stack || err.message}\n`);

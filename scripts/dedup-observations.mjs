@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const require = createRequire(import.meta.url);
 
@@ -175,7 +176,7 @@ async function main() {
   process.stdout.write(`deleted ${total.deleted} from km-core, pruned ${total.coldPruned} from the cold store, ${total.notFound} not found\n`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainEntry(import.meta.url)) {
   main().catch((err) => {
     process.stderr.write(`dedup-observations: ${err.message}\n`);
     process.exit(1);

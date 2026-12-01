@@ -229,7 +229,7 @@ check_component_dependencies() {
         "scripts/enhanced-operational-logger.js" 
         "scripts/user-hash-generator.js"
         "scripts/live-logging-coordinator.js"
-        "scripts/enhanced-redaction-system.js"
+        "scripts/enhanced-redaction-system.cjs"
     )
     
     for script in "${core_scripts[@]}"; do
@@ -271,7 +271,7 @@ install_enhanced_lsl_system() {
         "scripts/enhanced-operational-logger.js"
         "scripts/user-hash-generator.js"
         "scripts/live-logging-coordinator.js"
-        "scripts/enhanced-redaction-system.js"
+        "scripts/enhanced-redaction-system.cjs"
     )
     
     for script in "${scripts[@]}"; do
@@ -380,21 +380,12 @@ EOF
 integrate_with_existing_system() {
     print_header "Phase 4: Configuration Integration"
     
-    info "Integrating Enhanced LSL with existing system..."
-    
-    # Update install.sh to include LSL components
-    integrate_with_install_script
-    
-    # Update uninstall.sh to handle LSL cleanup
-    integrate_with_uninstall_script
-    
-    # Update test-coding.sh to include LSL tests
-    integrate_with_test_script
-    
-    # Update coding launcher to support LSL features
-    integrate_with_coding_launcher
-    
-    success "Configuration integration completed"
+    # This phase used to append functions to install.sh, uninstall.sh,
+    # test-coding.sh and bin/coding. Those files are maintained in the repo
+    # now (LSL ships with every release; .lsl/config.json is committed), and
+    # install.sh no longer runs this script — editing them from here would
+    # only re-add a step that was removed on purpose.
+    info "Skipped: install.sh, uninstall.sh, test-coding.sh and bin/coding are maintained in the repo"
 }
 
 # Integrate with install script
@@ -512,7 +503,7 @@ test_enhanced_lsl() {
         "scripts/enhanced-operational-logger.js"
         "scripts/user-hash-generator.js"
         "scripts/live-logging-coordinator.js"
-        "scripts/enhanced-redaction-system.js"
+        "scripts/enhanced-redaction-system.cjs"
     )
     
     for script in "${core_scripts[@]}"; do
@@ -530,7 +521,7 @@ test_enhanced_lsl() {
     
     # Test 3: Enhanced redaction system
     print_test "Enhanced redaction system validation"
-    if run_command "timeout 10s node '$CODING_REPO/scripts/enhanced-redaction-system.js'" "Enhanced redaction system test"; then
+    if run_command "timeout 10s node '$CODING_REPO/scripts/enhanced-redaction-system.cjs'" "Enhanced redaction system test"; then
         lsl_tests_passed=$((lsl_tests_passed + 1))
     fi
     
@@ -790,7 +781,7 @@ test_enhanced_redaction_system() {
     
     # Test redaction with various bypass attempts
     if timeout 15s node -e "
-        const EnhancedRedactionSystem = require('$CODING_REPO/scripts/enhanced-redaction-system');
+        const EnhancedRedactionSystem = require('$CODING_REPO/scripts/enhanced-redaction-system.cjs');
         const redaction = new EnhancedRedactionSystem({ debug: false });
         
         const testCases = [

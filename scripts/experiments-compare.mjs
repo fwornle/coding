@@ -80,6 +80,7 @@ import {
   withGateOutcomes,
   sanitizeTaskHash,
 } from '../lib/experiments/compare.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '..');
@@ -309,7 +310,7 @@ async function main() {
 // (the integration test imports the pure helpers without running main).
 const isMain = (() => {
   try {
-    return import.meta.url === pathToFileURL(process.argv[1]).href;
+    return isMainEntry(import.meta.url);
   } catch {
     return false;
   }
