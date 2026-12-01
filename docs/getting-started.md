@@ -83,8 +83,11 @@ default for distributions installed since late 2022; check with
 printf '[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf
 wsl.exe --shutdown       # then reopen the distribution and re-run ./install.sh
 ```
-Without systemd the installer still completes, installs no background services, and
-says so in its summary.
+Without systemd the installer runs the same services under the coding supervisor
+instead. It is started by the installer and by every `coding` launch, but not at login, so
+after `wsl --shutdown` or a reboot the services are down until you next run `coding`.
+Check them with `node ~/.coding/releases/current/scripts/coding-supervisor.mjs status`.
+Enabling systemd and re-running `./install.sh` moves them to systemd.
 
 **Linux background services.** They run under your user manager
 (`systemctl --user list-units 'obs-api*' 'health-coordinator*'`, logs in
