@@ -18,6 +18,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { isMainModule as isMainEntry } from '../../lib/utils/esm-cli.js';
 
 // The redaction rules ship with the coding tools repo (config/redaction/), not
 // with the project being logged: every writer — ETM, obs-api, the batch
@@ -423,7 +424,7 @@ ConfigurableRedactor.redactText = function(text, options = {}) {
 export default ConfigurableRedactor;
 
 // CLI usage when run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainEntry(import.meta.url)) {
   const redactor = new ConfigurableRedactor({ debug: true });
   
   console.log('=== ConfigurableRedactor Test ===');

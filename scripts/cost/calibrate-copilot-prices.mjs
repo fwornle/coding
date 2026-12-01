@@ -62,6 +62,7 @@ import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 
 import { COPILOT_PROVIDERS } from '../../lib/cost/copilot-pricing.mjs';
+import { isMainModule as isMainEntry } from '../../lib/utils/esm-cli.js';
 
 const require = createRequire(import.meta.url);
 const { tokenUsageDb } = require('../../lib/paths/data-home.cjs');
@@ -287,6 +288,6 @@ function main() {
   say(`\n${JSON.stringify({ copilotPrices: prices }, null, 2)}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainEntry(import.meta.url)) {
   try { main(); } catch (err) { process.stderr.write(`calibrate-copilot-prices: ${err.message}\n`); process.exit(1); }
 }

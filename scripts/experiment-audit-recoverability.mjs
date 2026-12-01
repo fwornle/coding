@@ -54,6 +54,7 @@ import {
   CELL_SANDBOX_ROOT,
 } from '../lib/experiments/experiment-restore.mjs';
 import { FACT_SETS } from '../lib/experiments/kb-ab-facts.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GREP_TIMEOUT_MS = 120_000;
@@ -271,6 +272,6 @@ function main(argv) {
 }
 
 // Only run main when invoked directly, so the audit functions stay unit-testable.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

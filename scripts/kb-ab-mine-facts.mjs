@@ -77,6 +77,7 @@ import {
   retrieveProbe,
 } from '../lib/experiments/kb-ab-probes.mjs';
 import { restoreForCell, neutralizeSandboxKnowledge, neutralizeSandboxRules } from '../lib/experiments/experiment-restore.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_ROOT = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
@@ -459,7 +460,7 @@ async function main(argv) {
   return derived.length >= KEEP_MIN_FACTS ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => process.exit(code)).catch((e) => {
     err(`[kb-ab-mine] ${e.stack ?? e.message}\n`);
     process.exit(1);

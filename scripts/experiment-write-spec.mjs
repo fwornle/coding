@@ -32,6 +32,7 @@ import yaml from 'js-yaml';
 import { resolveExperimentSpec } from '../lib/experiments/experiment-spec.mjs';
 import { isValidClass, loadTaxonomy } from '../lib/experiments/taxonomy.mjs';
 import { sanitizeTaskId } from '../lib/repro/capture-snapshot.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 /** Read a `--name value` argument (undefined when absent). */
 function argVal(args, name) {
@@ -120,7 +121,7 @@ export function writeExperimentSpec(spec, { repoRoot = process.cwd(), slug, pref
 }
 
 // ── CLI ──
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainEntry(import.meta.url)) {
   const args = process.argv.slice(2);
   let variants;
   try {

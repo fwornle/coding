@@ -12,6 +12,7 @@ import os from 'os';
 import { AutoInsightTrigger } from './auto-insight-trigger.js';
 import ConfigurableRedactor from '../src/live-logging/ConfigurableRedactor.js';
 import { repoHistoryDir } from '../lib/history/paths.cjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -439,7 +440,7 @@ async function main() {
   await logger.captureConversation();
 }
 
-if (import.meta.url === new URL(process.argv[1], 'file://').href) {
+if (isMainEntry(import.meta.url)) {
   main().catch(console.error);
 }
 

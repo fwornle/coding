@@ -41,6 +41,7 @@ import fs from 'node:fs';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { proxyDataDir } from '../lib/paths/index.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -280,7 +281,7 @@ async function selfTest() {
 // effect.
 const isMain = (() => {
   try {
-    return import.meta.url === pathToFileURL(process.argv[1]).href;
+    return isMainEntry(import.meta.url);
   } catch {
     return false;
   }

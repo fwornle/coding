@@ -65,6 +65,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isMainModule as isMainEntry } from '../../lib/utils/esm-cli.js';
 
 // File cache so we don't spawn `copilot --version` on every prompt. The version changes
 // rarely; a stale read at worst costs one turn of dup-tolerant fail-safe after an upgrade.
@@ -233,7 +234,7 @@ export function resolvePlan(versionStr) {
 }
 
 // CLI: `node copilot-channel-capabilities.js` prints the resolved plan (diagnostic aid).
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainEntry(import.meta.url)) {
   const plan = resolvePlan();
   process.stdout.write(JSON.stringify(plan, null, 2) + '\n');
 }

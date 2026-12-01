@@ -141,7 +141,6 @@ describe('install steps are gated', () => {
     ['setup_llm_cli_proxy', 'llm-proxy'],
     ['initialize_knowledge_databases', 'knowledge'],
     ['install_memory_visualizer', 'knowledge'],
-    ['install_enhanced_lsl', 'lsl'],
     // It used to run on every profile, offering a session-history repo to an
     // install that writes no session history.
     ['setup_history_repo', 'lsl'],

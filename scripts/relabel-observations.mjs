@@ -20,6 +20,7 @@
  *   --apply              write; without it the run only prints the plan
  */
 import { fetchRetry, getAll, waitForConsolidation } from './dedup-observations.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 function parseArgs(argv) {
   const a = { apply: false, url: 'http://localhost:12436', moves: new Map(), sets: new Map() };
@@ -101,7 +102,7 @@ async function main() {
   process.stdout.write(`relabelled ${total.cold} cold-store rows, ${total.km} km-core entities; ${total.slicePruned} removed from other projects' slices; ${total.notFound} not found\n`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainEntry(import.meta.url)) {
   main().catch((err) => {
     process.stderr.write(`relabel-observations: ${err.message}\n`);
     process.exit(1);

@@ -62,6 +62,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process';
+import { openUrl } from '../lib/platform/open-url.mjs';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -78,6 +79,7 @@ import { svcPlan, parsePrograms, SvcError, SERVICES_CONTAINER } from '../lib/gua
 import { peekClipboardImage, readClipboardImage } from '../lib/guard/clipboard.mjs';
 import { VcsError, gitRequest, ghPlan, parseRemoteUrl, parseRefs, normaliseRemotes, pinRemotes } from '../lib/guard/vcs.mjs';
 import { listenLocal, isAllowedHost } from '../lib/network/local-only.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UI_DIR = path.join(REPO, 'lib', 'guard', 'ui');
@@ -220,19 +222,17 @@ function findGh() {
  * against a temp guard home and a fake docker.
  */
 /**
- * Open an approval page in the host user's browser (macOS `open`, Windows
- * `start`, else xdg-open). Off with CODING_GUARD_OPEN_APPROVALS=off. Only the
- * daemon's main wires this in; createGuard() opens nothing by default, so
- * tests never launch a browser.
+ * Open an approval page in the host user's browser (lib/platform/open-url.mjs:
+ * macOS, Windows, WSL via wslview / cmd.exe, Linux xdg-open & co.). Off with
+ * CODING_GUARD_OPEN_APPROVALS=off. Only the daemon's main wires this in;
+ * createGuard() opens nothing by default, so tests never launch a browser.
+ * A failure is logged — the agent still relays the link from its message.
  */
-export function openApprovalPage(url, env = process.env) {
+export function openApprovalPage(url, env = process.env, open = openUrl) {
   if (env.CODING_GUARD_OPEN_APPROVALS === 'off') return false;
-  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
-      : ['xdg-open', [url]];
-  const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
-  child.on('error', () => {});
-  child.unref();
+  open(url, { env }).then((r) => {
+    if (!r.ok) process.stderr.write(`coding-guard: could not open ${url} in a browser (tried: ${r.tried.join(', ') || 'nothing for this platform'})\n`);
+  }, () => {});
   return true;
 }
 
@@ -873,7 +873,7 @@ export function createGuard({
   return { handler, fingerprint, audit, factors, ceremonies, pageOrigin };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   const port = guardPort();
   const guard = createGuard({ port, openApproval: openApprovalPage });
   const server = listenLocal(guard.handler, port, (addrs) => {

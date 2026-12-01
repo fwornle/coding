@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(REPO, 'docs-content', 'images', 'agent-box-access.svg');
@@ -219,7 +220,7 @@ export function withTable(doc) {
   return `${doc.slice(0, a + START.length)}\n${table()}\n${doc.slice(b)}`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   fs.writeFileSync(OUT, render());
   fs.writeFileSync(DOC, withTable(fs.readFileSync(DOC, 'utf8')));
   process.stdout.write(`wrote ${path.relative(REPO, OUT)} and the table in ${path.relative(REPO, DOC)}\n`);

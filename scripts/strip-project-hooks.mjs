@@ -22,6 +22,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 /** Hook scripts coding has ever registered, current and retired. */
 export const CODING_HOOK_SCRIPTS = new Set([
@@ -92,6 +93,6 @@ function main([file]) {
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

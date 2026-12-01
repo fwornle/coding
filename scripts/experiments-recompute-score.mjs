@@ -51,6 +51,7 @@ import { runJudge, nullJudgment } from '../lib/experiments/judge.mjs';
 import { writeScore } from '../lib/experiments/score-write.mjs';
 import { isTrivialRun, filterConsequential } from '../lib/experiments/consequential-events.mjs';
 import { proxyDataDir } from '../lib/paths/index.mjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = process.env.CODING_REPO || path.resolve(import.meta.dirname, '..');
 
@@ -208,7 +209,7 @@ async function main() {
 // tests (mirrors scripts/experiments-recompute-route.mjs:149-162).
 const isMain = (() => {
   try {
-    return import.meta.url === pathToFileURL(process.argv[1]).href;
+    return isMainEntry(import.meta.url);
   } catch {
     return false;
   }

@@ -31,6 +31,7 @@ import { ROUTING_ENV_VARS } from '../lib/agents/proxy-routing.mjs';
 import { guardHome, guardPaths, guardPort, exposesGuardHome, readToken } from '../lib/guard/home.mjs';
 import opencodeDbs from '../lib/lsl/opencode-dbs.cjs';
 import boxSessions from '../lib/agents/box-sessions.cjs';
+import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -880,6 +881,44 @@ export const PLAYWRIGHT_FALLBACK = '1.58.2';
  * revision that version looks for, or every launch fails with "Executable
  * doesn't exist". From package-lock.json; the fallback when it is unreadable.
  */
+/**
+ * The host's web proxy as docker build args. Docker passes HTTP(S)_PROXY /
+ * NO_PROXY build args to RUN steps without recording them in the image, but
+ * it does not take them from the shell — on a proxied network (a corporate
+ * one) `apt-get` and `npm` in the build then go direct and fail ("Could not
+ * resolve deb.debian.org"). A proxy on the host's loopback is the container's
+ * own loopback inside the build: Docker Desktop reaches the host as
+ * host.docker.internal; a native engine (Linux, docker-ce in WSL) has no such
+ * name in builds, so there the build runs on the host network instead and the
+ * proxy keeps its loopback address. Same rule as install.sh
+ * _docker_build_proxy_env.
+ */
+export function proxyBuildArgs(env = process.env, { desktop = true } = {}) {
+  const args = [];
+  let loopback = false;
+  for (const name of [...WEB_PROXY_ENV, 'NO_PROXY', 'no_proxy']) {
+    const value = env[name];
+    if (!value) continue;
+    let v = value;
+    if (name.toLowerCase() !== 'no_proxy') {
+      const m = /^(\w+:\/\/(?:[^@/]*@)?)(127\.0\.0\.1|localhost|\[::1\])(?=[:/]|$)/i.exec(value);
+      if (m) {
+        loopback = true;
+        if (desktop) v = `${m[1]}host.docker.internal${value.slice(m[0].length)}`;
+      }
+    }
+    args.push('--build-arg', `${name}=${v}`);
+  }
+  if (loopback && !desktop) args.push('--network', 'host');
+  return args;
+}
+
+/** Docker Desktop (macOS, Windows, WSL integration) vs a native engine. */
+function dockerIsDesktop() {
+  const res = spawnSync('docker', ['info', '--format', '{{.OperatingSystem}}'], { encoding: 'utf8', timeout: 15_000 });
+  return /docker desktop/i.test(res.stdout || '');
+}
+
 export function playwrightVersion(repo = REPO, readFile = (f) => fs.readFileSync(f, 'utf8')) {
   try {
     const v = JSON.parse(readFile(path.join(repo, 'package-lock.json'))).packages?.['node_modules/playwright']?.version;
@@ -900,6 +939,7 @@ function build() {
     process.stderr.write(`agent-box: building ${IMAGE} (guard ${src.digest}: constraint-monitor ${src.submodule.slice(0, 9)}, rules ${src.rules.slice(0, 9)})\n`);
     const res = spawnSync('docker', ['build', '-t', IMAGE,
       '--build-arg', `PLAYWRIGHT_VERSION=${playwrightVersion()}`,
+      ...proxyBuildArgs(process.env, { desktop: dockerIsDesktop() }),
       '--label', `coding.guard.digest=${src.digest}`,
       '--label', `coding.guard.submodule=${src.submodule}`,
       '--label', `coding.guard.rules=${src.rules}`,
@@ -1254,7 +1294,7 @@ async function run(agent, args) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainEntry(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   let code;
   if (cmd === 'build') code = build();
