@@ -12,14 +12,23 @@ participant "Authenticator\nTouch ID · phone · key" as authn
 
 agent -> hook : tool call (e.g. Write)
 hook -> hook : rule matches → block
-hook -> guard : POST /requests\n{rule, session, file, excerpt, reason}
-guard -> page : opens the approval page
-guard --> hook : pending + approval link
-hook --> agent : blocked: "approve at\nhttp://localhost:3035/approve/<id>"
-agent --> user : shows the link
+hook -> guard : POST /requests\n{rule, session, file, excerpt, ruleText}
+guard --> hook : draft (not shown, not approvable)
+hook --> agent : blocked: "comply and retry — or\ncoding guard ask <id> + need + why"
+alt agent complies (most blocks)
+  agent -> hook : fixed call (e.g. after invoking the skill)
+  hook --> agent : allowed
+else exception genuinely needed
+  agent -> guard : POST /requests/<id>/ask {need, why}
+  guard -> guard : refuse empty / vague / template reason
+  guard -> page : opens the approval page
+  guard --> agent : pending + approval link
+  agent --> user : rule, reason and the link
+end
 
 user -> page : opens the link
 page -> guard : request details
+page --> user : rule + what it requires (guard)\nvs. the agent's need + why (claim)
 user -> page : picks scope\n(this call · N minutes · session)
 page -> guard : POST /approve/<id>/options {scope}
 guard --> page : challenge bound to <id> + scope

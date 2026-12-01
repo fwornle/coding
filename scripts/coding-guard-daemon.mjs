@@ -8,9 +8,14 @@
  *
  *   GET  /health                       liveness + public key fingerprint
  *   GET  /public-key                   PEM (also mounted ro into the box)
- *   POST /requests                     an agent asks for an override  → pending
- *                                      (the same rule + session + file still
- *                                      pending → that request, not a new one)
+ *   POST /requests                     a blocked call files an override request.
+ *                                      With a valid { need, why } → pending (page
+ *                                      opens); without → draft: nobody is shown
+ *                                      it and it cannot be approved. The same
+ *                                      rule + session + file still open → that
+ *                                      request, not a new one.
+ *   POST /requests/:id/ask             { need, why } — the agent explains a draft
+ *                                      (checkExplanation) → pending, page opens
  *   GET  /requests[?status=]           list;  GET /requests/:id  one
  *   GET  /approve/:id                  approval page (opened in the host browser —
  *                                      by the guard itself when a box files a new
@@ -95,7 +100,40 @@ const MAX_NEW_PER_MINUTE = 30;
 const REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
 /** A box token outlives any session; the launcher releases it on exit, this catches a crash. */
 const BOX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const FIELD_LIMITS = { rule: 200, session: 200, agent: 40, tool: 80, file: 1000, excerpt: 4000, reason: 2000 };
+const FIELD_LIMITS = {
+  rule: 200, session: 200, agent: 40, tool: 80, file: 1000, excerpt: 4000, reason: 2000, need: 500, why: 2000, ruleText: 2000,
+};
+
+/**
+ * Words that carry no reason on their own: an explanation made only of these
+ * plus the rule id ("needed to proceed", "required for the task") says
+ * nothing the user can check.
+ */
+const FILLER = new Set(('a an the this that it to for of in on and or is be was are i we need needed needs required require ' +
+  'requires necessary must have has do so can cannot can\'t proceed continue task work job rule constraint bypass override ' +
+  'exception please allow because here now my our with as by from just only simply').split(' '));
+
+/**
+ * The agent's explanation of an override request, or an HttpError saying
+ * what is missing. It cannot prove the claim true — the page shows it next to
+ * what the rule requires and the content, so the user can check it — but it
+ * refuses the shapes that carry no checkable claim at all: empty, too short,
+ * the template from the block message, both fields saying the same thing, or
+ * nothing but filler words and the rule id.
+ */
+export function checkExplanation({ need, why } = {}, rule = '') {
+  const n = typeof need === 'string' ? need.trim() : '';
+  const w = typeof why === 'string' ? why.trim() : '';
+  const problems = [];
+  if (n.length < 15) problems.push('--need must say in a sentence what this call has to do (at least 15 characters)');
+  if (w.length < 40) problems.push('--why must explain, in at least 40 characters, why the rule cannot or should not be followed here');
+  if (/<\s*(what|why)\b[^>]*>/i.test(`${n} ${w}`)) problems.push('replace the <what…>/<why…> placeholders with your own words');
+  if (n && n.toLowerCase() === w.toLowerCase()) problems.push('--need and --why must say different things');
+  const content = w.toLowerCase().replace(String(rule).toLowerCase(), ' ').split(/[^a-z0-9äöüß'-]+/).filter((x) => x.length > 2 && !FILLER.has(x));
+  if (w.length >= 40 && content.length < 5) problems.push('--why says nothing the user could check: name the concrete fact (an error, a file, a missing tool) that makes the rule not apply');
+  if (problems.length) throw new HttpError(400, `explanation refused: ${problems.join('; ')}`);
+  return { need: clip(n, FIELD_LIMITS.need), why: clip(w, FIELD_LIMITS.why) };
+}
 
 class HttpError extends Error {
   constructor(status, message, extra = {}) {
@@ -281,6 +319,7 @@ export function createGuard({
   function pendingRequest(id) {
     const r = state.requests[id];
     if (!r) throw new HttpError(404, 'no such request');
+    if (r.status === 'draft') throw new HttpError(409, 'the agent has not explained this request, so there is nothing to approve');
     if (r.status !== 'pending') throw new HttpError(409, `request is already ${r.status}`);
     return r;
   }
@@ -322,12 +361,35 @@ export function createGuard({
     if (kind === 'recovery') audit({ event: 'factor.recovery-used', left: factors.summary().recoveryLeft, ...context });
   }
 
-  function newRequest(body, source = 'agent') {
+  /** Show the user a request: its page opens (not for a retry of a pending one). Opening grants nothing. */
+  function present(r) {
+    if (r.source !== 'agent') return;
+    try { openApproval(r.approve); } catch { /* the link in the error still works */ }
+  }
+
+  /** A draft becomes a request the user sees, once the agent has explained it. */
+  function ask(r, body) {
+    if (r.status !== 'draft') throw new HttpError(409, `request is already ${r.status}${r.status === 'pending' ? ` — the user decides at ${r.approve}` : ''}`);
+    const { need, why } = checkExplanation(body, r.rule);
+    Object.assign(r, { status: 'pending', need, why, asked: now() });
+    save();
+    audit({ event: 'request.asked', request: r.id, rule: r.rule, session: r.session, need, why });
+    present(r);
+    return r;
+  }
+
+  /**
+   * `explain`: the request comes from outside (POST /requests) and must carry
+   * the agent's { need, why } to reach the user; without them it is filed as
+   * a draft. The guard's own requests (svc, vcs) state their reason themselves.
+   */
+  function newRequest(body, source = 'agent', { explain = false } = {}) {
     // A blocked agent retries; one decision per rule + session + file is enough.
     const file = clip(body.file, FIELD_LIMITS.file);
-    const open = Object.values(state.requests).find((r) => r.status === 'pending'
+    const open = Object.values(state.requests).find((r) => (r.status === 'pending' || r.status === 'draft')
       && r.rule === clip(body.rule, FIELD_LIMITS.rule) && r.session === clip(body.session, FIELD_LIMITS.session) && r.file === file);
-    if (open) return open;
+    if (open) return open.status === 'draft' && explain && (body.need || body.why) ? ask(open, body) : open;
+    const explanation = explain && (body.need || body.why) ? checkExplanation(body, body.rule) : null;
     const t = now();
     while (recent.length && t - recent[0] > 60_000) recent.shift();
     const pending = Object.values(state.requests).filter((r) => r.status === 'pending').length;
@@ -339,16 +401,18 @@ export function createGuard({
     }
     recent.push(t);
     const id = randomBytes(6).toString('hex');
-    const r = { id, status: 'pending', created: t, source, approve: `${pageOrigin}/approve/${id}` };
+    const status = explain && !explanation ? 'draft' : 'pending';
+    const r = { id, status, created: t, source, approve: `${pageOrigin}/approve/${id}` };
     for (const [key, max] of Object.entries(FIELD_LIMITS)) r[key] = clip(body[key], max);
+    if (explain) {
+      // An agent's own `reason` field is not an explanation; need + why are.
+      r.reason = null;
+      Object.assign(r, explanation ?? { need: null, why: null });
+    }
     state.requests[r.id] = r;
     save();
-    audit({ event: 'request.created', request: r.id, rule: r.rule, session: r.session, agent: r.agent, file: r.file, reason: r.reason });
-    // A new request (not a retry of a pending one) puts its page in front of
-    // the user. Opening it grants nothing: approving still needs a factor.
-    if (source === 'agent') {
-      try { openApproval(r.approve); } catch { /* the link in the error still works */ }
-    }
+    audit({ event: 'request.created', request: r.id, status, rule: r.rule, session: r.session, agent: r.agent, file: r.file, reason: r.reason, need: r.need, why: r.why });
+    if (status === 'pending') present(r);
     return r;
   }
 
@@ -549,7 +613,7 @@ export function createGuard({
     if (m === 'GET' && url.pathname === '/public-key') return { pem: keys.publicPem, fingerprint };
 
     if (parts[0] === 'requests') {
-      if (parts.length === 1 && m === 'POST') return { request: newRequest(body) };
+      if (parts.length === 1 && m === 'POST') return { request: newRequest(body, 'agent', { explain: true }) };
       if (parts.length === 1 && m === 'GET') {
         prune();
         const status = url.searchParams.get('status');
@@ -560,7 +624,9 @@ export function createGuard({
       if (parts.length === 2 && m === 'GET') {
         return { request: r, grant: r.grant ? state.grants[r.grant] ?? null : null };
       }
+      if (parts.length === 3 && m === 'POST' && parts[2] === 'ask') return { request: ask(r, body) };
       if (parts.length === 3 && m === 'POST' && parts[2] === 'deny') {
+        if (r.status === 'draft') throw new HttpError(409, 'the agent has not asked for this yet');
         const pending = pendingRequest(r.id);
         pending.status = 'denied';
         pending.decided = now();

@@ -10,6 +10,9 @@
   --ok: #1a7f37;
   --warn-bg: #fff4d6;
   --code-bg: #eef1f5;
+  --violation-bg: #fdecea;
+  --claim-bg: #fff4d6;
+  --claim: #9a6700;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -24,6 +27,9 @@
     --ok: #56d364;
     --warn-bg: #3a2f12;
     --code-bg: #232a32;
+    --violation-bg: #3b1d1b;
+    --claim-bg: #33290f;
+    --claim: #e3b341;
   }
 }
 * { box-sizing: border-box; }
@@ -74,6 +80,21 @@ summary { cursor: pointer; color: var(--muted); }
 .factors li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .codes { columns: 2; font: 14px/1.9 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .warn { background: var(--warn-bg); padding: 12px 14px; border-radius: 8px; }
+.panel { border-radius: 10px; padding: 16px 20px; margin: 16px 0; border: 1px solid var(--border); border-left-width: 6px; }
+.panel p { margin: 0; }
+.panel .panel-label { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+.panel .panel-sub { color: var(--muted); font-size: 13px; margin-top: 12px; }
+.panel .source { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+.panel .prose { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.panel .strong { font-size: 17px; font-weight: 600; }
+.violation { background: var(--violation-bg); border-color: var(--danger); }
+.violation .panel-label { color: var(--danger); }
+.rule-id code { font-size: 17px; font-weight: 600; background: transparent; padding: 0; color: var(--text); }
+.claim { background: var(--claim-bg); border-color: var(--claim); }
+.claim .panel-label { color: var(--claim); }
+.missing { background: var(--violation-bg); border-color: var(--danger); }
+.missing .panel-label { color: var(--danger); }
+.card .panel-sub { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 #status { min-height: 1.5em; font-weight: 500; }
 #status.ok { color: var(--ok); }
 #status.error { color: var(--danger); }

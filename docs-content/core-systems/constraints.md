@@ -40,9 +40,12 @@ Read-only tools stay allowed so the problem can be diagnosed.
 
 There is one way to override a rule, in the agent box and on the host
 (`--no-box`) alike: **you approve it in your browser with an enrolled factor**
-(Touch ID, phone, security key or password). A blocked call files the request
-with the host guard, which opens the approval page; the agent also shows you the
-link. See [Approving an override](agent-box.md#approving-an-override).
+(Touch ID, phone, security key or password). A blocked call files a *draft*
+with the host guard. Nobody sees a draft and nobody can approve it. You get a
+page only once the agent explains the draft with
+`coding guard ask <id> --need "…" --why "…"`. The guard refuses an empty, vague
+or template explanation. See
+[Approving an override](agent-box.md#approving-an-override).
 
 - Nothing typed into a prompt overrides a rule. The guard reads no keyword from
   the transcript.
@@ -55,8 +58,8 @@ link. See [Approving an override](agent-box.md#approving-an-override).
 
 **An agent must never reword, split, encode or relocate content just so a
 pattern stops matching.** That is working around the rule. It either fixes what
-the rule is about, or it stops, says why it needs the exception (including "this
-is a false positive") and gives you the link.
+the rule is about, or it asks with a reason you can check (an error it got, a
+missing tool, why the match is a false positive) and gives you the link.
 
 On the host the agent runs as you, so the guard is a decision point for an agent
 that follows the rules, not a wall against one that does not. The box is the

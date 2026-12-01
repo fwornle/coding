@@ -13,18 +13,36 @@
     <header>
       <p class="eyebrow">coding guard</p>
       <h1>An agent asks to bypass a rule</h1>
-      <p class="muted">Approve only if you expected this. The agent wrote the reason and excerpt below — read them as a claim, not a fact.</p>
+      <p class="muted">Approve only if the reason is true and convincing. Check the agent's claim against what the rule requires and what the call would do.</p>
     </header>
+
+    <section class="panel violation" aria-labelledby="h-violation">
+      <p class="panel-label" id="h-violation">Rule it would break</p>
+      <p class="rule-id"><code id="r-rule">…</code></p>
+      <p class="panel-sub">What the rule requires <span class="source">— from the guard</span></p>
+      <p id="r-rule-text" class="prose">—</p>
+    </section>
+
+    <section class="panel claim" id="claim" aria-labelledby="h-claim">
+      <p class="panel-label" id="h-claim">The agent's reason <span class="source">— a claim, check it</span></p>
+      <p class="panel-sub">Needs to</p>
+      <p id="r-need" class="prose strong">—</p>
+      <p class="panel-sub" id="h-why">Why the rule cannot be followed</p>
+      <p id="r-why" class="prose strong">—</p>
+    </section>
+    <section class="panel missing" id="no-reason" hidden>
+      <p class="panel-label">No reason given</p>
+      <p class="prose">The agent did not say why it needs this exception. Deny it unless you know why yourself.</p>
+    </section>
 
     <section class="card" id="request">
       <dl>
-        <dt>Rule</dt><dd><code id="r-rule">…</code></dd>
         <dt>Agent</dt><dd id="r-agent">…</dd>
         <dt>Session</dt><dd><code id="r-session">…</code></dd>
         <dt>File</dt><dd><code id="r-file">—</code></dd>
-        <dt>Reason</dt><dd id="r-reason">—</dd>
         <dt>Asked</dt><dd id="r-created">…</dd>
       </dl>
+      <p class="panel-sub" id="h-excerpt" hidden>What the call would write or run</p>
       <pre id="r-excerpt" hidden></pre>
     </section>
 

@@ -370,8 +370,8 @@ minutes; authenticators are not guessable and keep working.
 
 ![Override flow](../images/agent-box-override-flow.png)
 
-When an agent is blocked and asks for an exception, the guard opens a request
-and answers with a link:
+When an agent is blocked and explains why it needs an exception, the guard
+opens a request and answers with a link:
 
 ```bash
 coding guard pending        # what is waiting
@@ -379,9 +379,16 @@ coding guard approve <id>   # opens http://localhost:3035/approve/<id>
 coding guard deny <id>
 ```
 
-The page shows the rule, the file, the agent's reason and an excerpt. All of it
-was written by the agent, so read it as a claim, not a fact. You pick a scope,
-then confirm with a factor:
+The page puts two panels side by side:
+
+- **Rule it would break**: the rule id and what the rule requires, in the
+  rule's own words. This comes from the guard.
+- **The agent's reason**: what the call needs to do and why the rule can't be
+  followed. This is a claim; check it against the rule text and the excerpt
+  of what the call would write or run.
+
+A request that reaches you without a reason, such as one from an older box
+image, says so in red. You pick a scope, then confirm with a factor:
 
 | Scope | Lasts |
 |-------|-------|
@@ -396,22 +403,32 @@ so a proof given for "this one call" cannot be turned into "this whole session".
 
 ### What the agent sees
 
-A blocked tool call, in the box or on the host, files the request itself. The
-guard opens the approval page in your browser, and the agent is told where to
-send you:
+A blocked tool call, in the box or on the host, files a **draft**. The guard
+doesn't open a draft, and nobody can approve it. The agent is told to comply
+first. Most blocks end there: it invokes the skill the rule names or changes
+the content.
 
 ```text
-🔐 Only the user can override this. Override requested (the page opens in their browser):
-   no-incremental-documentation: http://localhost:3035/approve/3f9c0a1b2d4e
-Either fix what the rule is about, or stop and tell the user which rule blocked you,
-why you need the exception, and give them the link. ...
-Never reword, split, encode or relocate the content just so the pattern stops matching
+🔐 Comply with the rule above and repeat the call — that is what almost every block needs
+(e.g. invoke the skill the rule names, or change the content). Nobody has been asked anything.
+
+Only if following the rule is impossible or wrong for THIS call, ask the user for an exception:
+   coding guard ask 3f9c0a1b2d4e --need "<what this call has to do>" --why "<why the rule cannot or should not be followed here>"
+--why must name a fact the user can check (an error message you got, a file or tool that is
+missing, why the matched text is a false positive) — not an intention. ...
 ```
+
+`coding guard ask` turns the draft into a request and opens the approval page.
+The guard refuses an explanation that is missing, too short, still the
+template, the same in both fields, or only filler words and the rule id
+("needed to proceed"). The guard can't prove a reason is true. It makes sure
+there is a concrete claim and shows it next to the rule text, so you can check
+it.
 
 The agent relays the link and the reason. After you approve, it repeats the
 same call; the hook fetches the grant, checks the signature with the public key
-and lets the call through. Retrying before you decide doesn't pile up requests:
-the same rule, session and file share one pending request.
+and lets the call through. Retrying doesn't pile up requests: the same rule,
+session and file share one open draft or request.
 
 **Only a signed grant overrides a rule**, in the box and on the host:
 

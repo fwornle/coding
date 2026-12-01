@@ -219,6 +219,7 @@ Client of the host guard daemon: override requests, approvals and the audit log.
 ```bash
 coding guard status                 # daemon up? key fingerprint, pending count
 coding guard pending [--all]        # override requests
+coding guard ask <id> --need "…" --why "…"   # (agent) explain a blocked call's draft; only then is the page opened
 coding guard approve <id>           # open the approval page in your browser
 coding guard deny <id>
 coding guard enroll                 # enrol / manage factors (Touch ID, phone, key, password)
