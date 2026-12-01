@@ -387,8 +387,15 @@ The page puts two panels side by side:
   followed. This is a claim; check it against the rule text and the excerpt
   of what the call would write or run.
 
+![Approval page: the rule it would break above the agent's reason](../images/guard-approval-page.png)
+
 A request that reaches you without a reason, such as one from an older box
-image, says so in red. You pick a scope, then confirm with a factor:
+image, says so in red. A draft the agent never explained can be opened by its
+link, but it has nothing to approve:
+
+![A draft without a reason: nothing to approve](../images/guard-approval-draft.png)
+
+You pick a scope, then confirm with a factor:
 
 | Scope | Lasts |
 |-------|-------|

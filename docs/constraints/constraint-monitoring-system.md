@@ -200,12 +200,20 @@ There is one override, in the agent box and on the host alike: **the user approv
 browser with an enrolled factor** (Touch ID, phone passkey, security key or password). Nothing typed
 into a prompt overrides a rule.
 
-1. A blocked call files a request with the host guard (`coding-guard`, :3035) for the rule, the
-   agent session and the file. The guard opens the approval page in the user's browser, and the
-   block message gives the agent the link to pass on.
-2. The user reads the request (rule, file, excerpt, the agent's reason) and picks a scope: one
-   call, N minutes, or the session. Confirming with a factor makes the guard sign a grant.
-3. The agent repeats the same call. The hook fetches the grants for its session, verifies the
+1. A blocked call files a *draft* with the host guard (`coding-guard`, :3035) for the rule, the
+   agent session and the file, with the rule's own text. Nobody is shown a draft and nothing can
+   approve it. The block message tells the agent to comply first: invoke the skill the rule
+   names, or change the content. Most blocks end here.
+2. Only if following the rule is impossible or wrong for this call, the agent explains it:
+   `coding guard ask <id> --need "<what the call has to do>" --why "<why the rule cannot be followed>"`.
+   `--why` must name a fact the user can check. The guard refuses an empty, short, template or
+   filler-only explanation. An accepted one turns the draft into a request and opens the approval
+   page in the user's browser.
+3. The page shows the rule and what it requires (from the guard) next to the agent's need and
+   why (a claim). The user checks the claim against the rule text and the excerpt, then picks a
+   scope: one call, N minutes, or the session. Confirming with a factor makes the guard sign a
+   grant.
+4. The agent repeats the same call. The hook fetches the grants for its session, verifies the
    signature with the guard's public key and lets the call through. A one-call grant is spent.
 
 A host agent's session is `host-<agent session id>`; a box session is the container's hostname.
