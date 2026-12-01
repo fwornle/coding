@@ -3479,9 +3479,10 @@ create_llm_proxy_launchd() {
 # it, including the systemd unit on Linux.
 #
 # Templates: launchd/com.coding.<id>.plist, systemd/<id>.service (+ <id>.timer for
-# an interval job). WSL without systemd gets none, and is told how to enable it —
-# decided over a launcher-run supervisor, which would be a third service manager
-# to keep alive, while systemd is the default for every WSL distribution since 2023.
+# an interval job). WSL without systemd (and a Linux login without a user manager)
+# runs the same units under scripts/coding-supervisor.mjs, which install.sh starts
+# and every `coding` launch re-starts — it does not survive a WSL restart on its own,
+# so the user is still told how to enable systemd, which would start them at login.
 # ─────────────────────────────────────────────────────────────────────────────
 # Override factors for the agent box (feature: constraints).
 #
@@ -3564,8 +3565,14 @@ install_feature_daemons() {
     local rc=0
     # shellcheck disable=SC2086  # word-splitting the id list is the point
     CODING_REPO="$CODING_REPO" bash "$installer" $ids || rc=$?
+    if [[ $rc -eq 4 ]]; then
+        # No systemd user manager: running under the coding supervisor (the
+        # installer printed how to enable systemd).
+        INSTALLATION_WARNINGS+=("Host daemons run under the coding supervisor (no systemd): they restart with each 'coding' launch, not at login — enable systemd and re-run ./install.sh for that")
+        return 0
+    fi
     if [[ $rc -eq 3 ]]; then
-        # No systemd user manager (the installer printed the fix).
+        # CODING_NO_SUPERVISOR=1 and no systemd user manager.
         INSTALLATION_WARNINGS+=("Host daemons NOT installed: no systemd user manager (enable systemd, then re-run ./install.sh)")
         return 0
     fi

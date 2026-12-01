@@ -318,7 +318,9 @@ describe('host daemons follow DAEMONS', () => {
   test('Linux and WSL install the same daemons through systemd', () => {
     assert.match(fnBody, /linux\|wsl\)/);
     assert.match(fnBody, /install-systemd-daemons\.sh/);
-    // exit 3 = no user manager: a warning with the fix, not one failure per daemon.
+    // exit 4 = no user manager, so the coding supervisor runs them: a warning that
+    // says they come back with `coding`, not at login. exit 3 = CODING_NO_SUPERVISOR.
+    assert.match(fnBody, /rc -eq 4/);
     assert.match(fnBody, /rc -eq 3/);
   });
 

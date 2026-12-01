@@ -516,6 +516,22 @@ _start_services() {
   sleep 2
 }
 
+# Host daemons installed under the coding supervisor (Linux/WSL without a
+# systemd user manager — see lib/platform/supervisor.mjs). Nothing starts it at
+# login or boot there, so every launch makes sure it runs; with systemd, or on
+# macOS, there are no supervisor units and this does nothing.
+_ensure_host_supervisor() {
+  local units="${CODING_HOME:-$HOME}/.coding/supervisor/units"
+  [ "$(uname -s)" = "Linux" ] || return 0
+  compgen -G "$units/*.service" >/dev/null || return 0
+  local out
+  if out="$(node "$CODING_REPO/scripts/coding-supervisor.mjs" ensure 2>&1)"; then
+    case "$out" in *started*) _agent_log "🔁 Host daemons: $out" ;; esac
+  else
+    _agent_log "⚠️  Host daemons: the coding supervisor did not start — $out"
+  fi
+}
+
 # Set standard agent environment variables
 _set_agent_env_vars() {
   export CODING_AGENT="$AGENT_NAME"
@@ -703,7 +719,8 @@ launch_agent() {
   # 10. Ensure Docker running
   _ensure_docker
 
-  # 11. Start services
+  # 11. Start services (the host daemons first when no systemd runs them)
+  _ensure_host_supervisor
   _start_services
 
   # 12. Verify monitoring

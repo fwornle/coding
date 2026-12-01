@@ -31,7 +31,8 @@ Before installing, ensure you have these tools:
 
     1. Install [WSL2](https://docs.microsoft.com/en-us/windows/wsl/install) and enable systemd
        in the distribution (`/etc/wsl.conf`: `[boot]` / `systemd=true`) — the host services
-       run as systemd user units
+       run as systemd user units and start at login. Without systemd they run under the
+       coding supervisor instead (see below), which starts with `coding`, not at login
     2. Learning tiers: install [Docker Desktop](https://www.docker.com/products/docker-desktop)
        with WSL integration
     3. In WSL2:

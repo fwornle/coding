@@ -21,6 +21,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DAEMONS, platform, listRunning, start, stop, restart, restartHint, reconcile } from '../../lib/features/daemons.mjs';
+import { SUPERVISOR_CLI } from '../../lib/platform/supervisor.mjs';
 
 /** An executor that records calls and replays canned output. */
 function recorder(responses = {}) {
@@ -171,6 +172,51 @@ describe('linux — systemd --user', () => {
       assert.match(call, /sub-agent-live-claude\.service$/);
       assert.doesNotMatch(call, /com\.coding/);
     }
+  });
+});
+
+describe('linux — the coding supervisor (no systemd user manager)', () => {
+  // Only the supervisor's unit exists: WSL without systemd, after install.sh.
+  const supOnly = (r) => ({
+    platform: 'linux', exec: r.exec, home: HOME,
+    exists: (p) => p === `${HOME}/.coding/supervisor/units/obs-api.service`,
+  });
+  const cli = (...args) => [process.execPath, SUPERVISOR_CLI, ...args].join(' ');
+
+  test('start, stop and restart go to the supervisor CLI, never to systemctl', async () => {
+    const r = recorder();
+    await start('obs-api', supOnly(r));
+    await stop('obs-api', supOnly(r));
+    await restart('obs-api', supOnly(r));
+    assert.deepEqual(r.joined(), [cli('enable', 'obs-api'), cli('disable', 'obs-api'), cli('restart', 'obs-api')]);
+    assert.equal(restartHint('obs-api', supOnly(r)), `node ${SUPERVISOR_CLI} restart obs-api`);
+  });
+
+  test('listRunning reads the supervisor status, minus disabled and failed daemons', async () => {
+    const r = recorder({
+      'status --json': JSON.stringify({
+        running: true,
+        state: { disabled: ['guard'], restart: {} },
+        status: { daemons: {
+          'obs-api': { state: 'running' }, 'lsl-lock-sweeper': { state: 'scheduled' },
+          guard: { state: 'stopped' }, 'prompt-classifier': { state: 'failed' }, stranger: { state: 'running' },
+        } },
+      }),
+    });
+    const running = await listRunning(supOnly(r));
+    assert.deepEqual([...running].sort(), ['lsl-lock-sweeper', 'obs-api']);
+  });
+
+  test('a dead supervisor counts nothing as running', async () => {
+    const r = recorder({ 'status --json': JSON.stringify({ running: false, state: { disabled: [] }, status: { daemons: { 'obs-api': { state: 'running' } } } }) });
+    assert.deepEqual([...(await listRunning(supOnly(r)))], []);
+  });
+
+  test('a systemd unit wins over a supervisor one, and a systemd-only machine never asks the supervisor', async () => {
+    const r = recorder();
+    await start('obs-api', { platform: 'linux', exec: r.exec, home: HOME, exists: () => true });
+    await listRunning({ platform: 'linux', exec: r.exec, home: HOME, exists: (p) => p.includes('/.config/systemd/') });
+    assert.ok(r.joined().every((c) => c.startsWith('systemctl ')), r.joined().join('\n'));
   });
 });
 

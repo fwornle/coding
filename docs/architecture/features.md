@@ -179,13 +179,24 @@ installed by `setup_llm_cli_proxy` (opt-in, `CODING_INSTALL_SYSTEM_SERVICES=1`).
 `uninstall.sh` removes every installed job that has a template, and leaves hand-made
 ones alone.
 
-**WSL needs systemd.** A WSL distribution without `systemd=true` in `/etc/wsl.conf` has
-no user service manager: the installer installs no daemons there, says how to enable it,
-and records a warning. There is deliberately no fallback supervisor — it would be a third
-service manager to keep alive, and systemd is the default for new WSL distributions.
+**WSL without systemd: the coding supervisor.** A WSL distribution without
+`systemd=true` in `/etc/wsl.conf` has no user service manager. Installing no daemons
+there (the earlier behaviour) left obs-api, the guard and the health coordinator down and
+every feature built on them looking broken, so `install-systemd-daemons.sh` now renders
+the SAME units into `~/.coding/supervisor/units/` and runs them under
+`scripts/coding-supervisor.mjs` (`lib/platform/supervisor.mjs`). It honours the directives
+coding's units use — `ExecStart`, `Environment`, `WorkingDirectory`, `Restart`/`RestartSec`,
+`StandardOutput=append:`, and timers' `OnActiveSec`/`OnUnitActiveSec` — and
+`lib/features/daemons.mjs` drives it as a fourth backend, so feature toggles and the
+health coordinator's restarts work unchanged. Its limit: nothing starts it at boot, so
+install.sh starts it and every `coding` launch re-starts it (`_ensure_host_supervisor`);
+the installer still prints the `/etc/wsl.conf` fix and records a warning. Enabling
+systemd and re-running install.sh moves each daemon over (removed from the supervisor
+first, so two copies never fight over a port). `CODING_NO_SUPERVISOR=1` restores the old
+install-nothing behaviour. `coding-supervisor status` shows what runs.
 A Linux account without a running user manager (ssh-only, no lingering) gets the same
-treatment with `sudo loginctl enable-linger $USER` as the fix; with lingering off the
-daemons stop at logout, which the installer points out. Native Windows is not supported
+supervisor, with `sudo loginctl enable-linger $USER` as the fix; with lingering off
+systemd's daemons stop at logout, which the installer points out. Native Windows is not supported
 (`bin/coding.bat` points to WSL).
 
 `auto-measure-foreground` is not a daemon: nothing ever ran it as one, so it has no unit.
