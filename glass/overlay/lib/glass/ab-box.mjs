@@ -23,6 +23,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -207,13 +208,26 @@ export function boxedCommand({ agent, args, env, baseEnv, work, cwd = work, dir,
 }
 
 /**
+ * How a container reaches the host's 127.0.0.1, by the engine, not the OS: a desktop
+ * engine (Docker Desktop on macOS, Windows or Linux, and in WSL through its integration;
+ * Rancher Desktop, OrbStack) answers host.docker.internal with the host's loopback. A
+ * native engine (Linux, or dockerd inside WSL) does not: its host-gateway is the Docker
+ * bridge's address, where the daemon on 127.0.0.1 is not listening — glass forwards it.
+ */
+export function engineReach({ run = spawnSync } = {}) {
+  const r = docker(run, ['info', '--format', '{{.OperatingSystem}}']);
+  const os = `${r.stdout || ''}`.trim();
+  return { engine: os || 'unknown', forward: !/Docker Desktop|Rancher Desktop|OrbStack/i.test(os) };
+}
+
+/**
  * The experiment's network: an --internal network whose only other member is the gate,
  * forwarding the glass daemon's port (and, for claude, a CONNECT proxy to its login
- * hosts through your web proxy, if you have one). On Linux the daemon's 127.0.0.1 is not
- * reachable from a container, so a forwarder on the Docker bridge's address carries the
- * gate's connections to it for the run's duration.
+ * hosts through your web proxy, if you have one). On a native engine (engineReach) a
+ * forwarder on the Docker bridge's address carries the gate's connections to the
+ * daemon's 127.0.0.1 for the run's duration. The agent sees the same either way.
  */
-export async function startBoxNet({ id, agent, image, port, env = process.env, run = spawnSync, platform = process.platform }) {
+export async function startBoxNet({ id, agent, image, port, env = process.env, run = spawnSync, reach = engineReach({ run }), interfaces = os.networkInterfaces }) {
   const network = `glass-ab-${id}`;
   const gateName = `${network}-gate`;
   const cleanup = [];
@@ -233,10 +247,9 @@ export async function startBoxNet({ id, agent, image, port, env = process.env, r
   const upstreamRaw = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy || '';
   const upstream = upstreamRaw ? toBoxUrls(upstreamRaw) : '';
   const forwardPorts = [port];
-  if (platform === 'linux') {
-    const bridge = docker(run, ['network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}']);
-    const ip = (bridge.stdout || '').trim();
-    if (bridge.status !== 0 || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) fail('reading the Docker bridge address', bridge);
+  if (reach.forward) {
+    const ip = bridgeAddress({ run, interfaces });
+    if (!ip) fail('reading the Docker bridge address', { stderr: 'neither the bridge network nor its interface names one' });
     const ports = [port];
     const up = /^https?:\/\/(?:[^@/]*@)?(?:127\.0\.0\.1|localhost):(\d+)/.exec(upstreamRaw);
     if (up) ports.push(Number(up[1]));
@@ -249,7 +262,7 @@ export async function startBoxNet({ id, agent, image, port, env = process.env, r
   }
   const gateArgs = ['run', '-d', '--name', gateName, '--label', 'glass.ab.box=1', '--network', 'bridge',
     '--user', '65534:65534', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--entrypoint', 'node'];
-  if (platform === 'linux') gateArgs.push('--add-host', 'host.docker.internal:host-gateway');
+  if (reach.forward) gateArgs.push('--add-host', 'host.docker.internal:host-gateway');
   gateArgs.push(image, `${GATE}/gate.mjs`, '--target', 'host.docker.internal');
   for (const p of forwardPorts) gateArgs.push('--forward', String(p));
   gateArgs.push('--connect', String(GATE_CONNECT_PORT), '--allow-file', `${GATE}/egress-allow.json`, '--agent', agent);
@@ -263,12 +276,32 @@ export async function startBoxNet({ id, agent, image, port, env = process.env, r
   if (res.status !== 0 || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) fail('reading the gate address', res);
   for (let i = 0; i < 100; i++) {
     const logs = docker(run, ['logs', gateName]);
-    if (/"ready":true/.test(`${logs.stdout}`)) return { network, ip, gateName, stop };
+    if (/"ready":true/.test(`${logs.stdout}`)) return { network, ip, gateName, stop, engine: reach.engine, forwarded: reach.forward };
     if (/"fatal"/.test(`${logs.stderr}${logs.stdout}`)) fail('the gate', logs);
     await new Promise((r) => setTimeout(r, 100));
   }
   fail('waiting for the gate', { stderr: 'not ready after 10 s' });
   return null;
+}
+
+/**
+ * The host's address on the Docker bridge — where host-gateway points. The bridge network's
+ * IPAM names it on some engines and not on others (only the subnet); the bridge interface
+ * (docker0) always has it, and on a native engine glass runs on that same host.
+ */
+export function bridgeAddress({ run = spawnSync, interfaces = os.networkInterfaces } = {}) {
+  const ipv4 = (s) => (/^\d+\.\d+\.\d+\.\d+$/.test(s) ? s : null);
+  const r = docker(run, ['network', 'inspect', 'bridge', '--format', '{{range .IPAM.Config}}{{.Gateway}},{{.Subnet}} {{end}}|{{index .Options "com.docker.network.bridge.name"}}']);
+  const [configs = '', name = ''] = `${r.stdout || ''}`.trim().split('|');
+  const pairs = configs.trim().split(/\s+/).filter(Boolean).map((c) => c.split(','));
+  const fromIpam = pairs.map(([gw]) => ipv4(gw)).find(Boolean);
+  if (fromIpam) return fromIpam;
+  // listed only while the bridge has a container on it (Node skips a link that is down)
+  const nic = (interfaces()[name.trim() || 'docker0'] || []).find((a) => a.family === 'IPv4' || a.family === 4);
+  if (nic) return nic.address;
+  // Docker gives the bridge the first host address of its subnet
+  const subnet = pairs.map(([, sn]) => /^(\d+)\.(\d+)\.(\d+)\.(\d+)\/\d+$/.exec(sn || '')).find(Boolean);
+  return subnet ? `${subnet[1]}.${subnet[2]}.${subnet[3]}.${Number(subnet[4]) + 1}` : null;
 }
 
 /** A TCP forwarder: <ip>:<port> → 127.0.0.1:<port>. Resolves once listening. */

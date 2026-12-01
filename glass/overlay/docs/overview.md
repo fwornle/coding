@@ -459,7 +459,7 @@ glass ab run --agent pi \
 **A/B** in `glass ui` puts the variants side by side: pass rate, wall time, latency, time
 to first token, tokens, calls and tool calls, each trial linked to its session.
 
-`--check` decides pass or fail: glass has no judge of its own.
+`--check` decides pass or fail. glass grades nothing itself: the check runs your tests, or a judge.
 
 </div>
 <figure class="overview-figure" markdown="1">
@@ -475,7 +475,41 @@ Find out on your own task whether a fine-tuned model is worth serving.
 </section>
 
 
-<section class="overview-slide" id="slide-15" aria-labelledby="overview-built" markdown="1">
+<section class="overview-slide" id="slide-15" aria-labelledby="overview-sealed" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Question 4 / Can I trust the pass rate?</p>
+
+## The answer stays out of the trial {#overview-sealed}
+
+An agent reads whatever it can reach, and a leaked answer is a *correct* answer: the
+pass rate cannot tell it from a model that knows.
+
+```sh
+glass ab run … --leak-file answers.yaml --box
+```
+
+**`--box`** runs each trial's agent in a container: its copy and its login, nothing
+else of your machine. The same on macOS, Windows, WSL and Linux.
+
+**`--leak-file`** has glass scan every model call. A trial whose model was *sent* the
+answer is void: kept, but out of the pass rate.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![Each trial's agent runs in a box that holds its trial copy and its login; your machine, with the answer key, home, other repositories and session history, stays outside; the box's only way out is a gate to glass, which scans every model call before the model server.](images/glass-ab-isolation.png)](images/glass-ab-isolation.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+
+<figcaption>The box keeps the answer out of reach; the scan proves it stayed out.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+A pass is the model's, not the answer key's.
+[Comparing Runs → When the answer exists somewhere](comparing-runs.md#when-the-answer-exists-somewhere)
+</p>
+</section>
+
+
+<section class="overview-slide" id="slide-16" aria-labelledby="overview-built" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Behind the scenes / How glass is made</p>

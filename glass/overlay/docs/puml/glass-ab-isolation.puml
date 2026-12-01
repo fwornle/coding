@@ -1,0 +1,38 @@
+@startuml glass-ab-isolation
+!include _standard-style.puml
+top to bottom direction
+skinparam defaultFontSize 18
+skinparam componentFontSize 18
+skinparam rectangleFontSize 18
+skinparam arrowFontSize 16
+skinparam nodesep 60
+skinparam ranksep 60
+skinparam shadowing false
+skinparam componentStyle rectangle
+hide stereotype
+
+rectangle "The box — one per trial\nthe same on macOS, Windows, WSL and Linux" as box #EEF7EE {
+  component "**Agent**\nclaude · copilot · opencode · pi\n\nsees: its trial copy (read-write)\nand a fresh home with its login" as agent <<agent>>
+}
+
+rectangle "Your machine — not in the box" as host #FFF0F0 {
+  component "the answer key\nyour home, other repositories\n/tmp, Downloads\nsession history: earlier trials' answers" as rest <<storage>>
+}
+
+rectangle "The box's only way out" as out {
+  component "Gate" as gate <<infra>>
+  component "**glass**\nscans every model call" as glass <<core>>
+  component "Model server\nbase · tuned" as model <<external>>
+}
+
+agent -[#B71C1C,dashed,thickness=3]right-> rest : ✗ cannot see
+agent -[#E53935,thickness=2]down-> gate : model calls
+gate -[#E53935,thickness=2]right-> glass
+glass -[#E53935,thickness=2]right-> model
+
+note bottom of glass
+  A trial whose model was **sent**
+  the answer is **void**:
+  kept, but out of the pass rate.
+end note
+@enduml

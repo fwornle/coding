@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { BOX_HOME, boxPath, boxSupport, boxedCommand, stageHostConfig, toBoxUrls } from '../lib/glass/ab-box.mjs';
+import { BOX_HOME, boxPath, boxSupport, boxedCommand, bridgeAddress, engineReach, stageHostConfig, toBoxUrls } from '../lib/glass/ab-box.mjs';
 import { claudeAccount, stage, writeBack } from '../lib/glass/ab-box-stage.mjs';
 import { experimentFromArgs } from '../lib/glass/ab-cli.mjs';
 
@@ -115,7 +115,7 @@ test('staging: the login only — never history, sessions or project state — a
 
   assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), [], 'unchanged: nothing written');
   fs.writeFileSync(path.join(home, '.claude/.credentials.json'), '{"token":"b"}');
-  assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), [path.join('.claude', '.credentials.json')]);
+  assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), ['.claude/.credentials.json'], 'the box-side path, on every host');
   assert.equal(fs.readFileSync(path.join(login, '.claude/.credentials.json'), 'utf8'), '{"token":"b"}');
   fs.writeFileSync(path.join(home, '.claude/.credentials.json'), '{"tok');
   assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), [], 'never a half-written file');
@@ -162,4 +162,19 @@ test('the command line: --box with its image and volume; not together with --con
   assert.deepEqual(experimentFromArgs([...base, '--box']).box, { image: 'coding-agent-box:latest', volume: 'coding-box-home' });
   assert.deepEqual(experimentFromArgs([...base, '--box-image', 'i:2', '--box-home', 'v2']).box, { image: 'i:2', volume: 'v2' });
   assert.throws(() => experimentFromArgs([...base, '--box', '--confine']), /give one/);
+});
+
+test('reaching the host: by the engine, not the OS — a desktop engine reaches its loopback, a native one gets a forwarder', () => {
+  const said = (os) => () => ({ status: 0, stdout: `${os}\n` });
+  for (const os of ['Docker Desktop', 'Rancher Desktop WSL Distribution', 'OrbStack']) assert.equal(engineReach({ run: said(os) }).forward, false, os);
+  for (const os of ['Ubuntu 24.04.1 LTS', 'Debian GNU/Linux 12 (bookworm)', '']) assert.equal(engineReach({ run: said(os) }).forward, true, os || 'unknown');
+});
+
+test("the bridge's address: from the network when it names one, else from its interface", () => {
+  const nics = () => ({ docker0: [{ family: 'IPv4', address: '172.18.0.1' }], br0: [{ family: 'IPv6', address: 'fe80::1' }, { family: 'IPv4', address: '10.9.0.1' }] });
+  assert.equal(bridgeAddress({ run: () => ({ status: 0, stdout: '172.17.0.1,172.17.0.0/16 |docker0' }), interfaces: nics }), '172.17.0.1');
+  assert.equal(bridgeAddress({ run: () => ({ status: 0, stdout: ',172.18.0.0/16 |docker0' }), interfaces: nics }), '172.18.0.1', 'IPAM with a subnet only: the interface');
+  assert.equal(bridgeAddress({ run: () => ({ status: 0, stdout: ',10.9.0.0/16 |br0' }), interfaces: nics }), '10.9.0.1');
+  assert.equal(bridgeAddress({ run: () => ({ status: 0, stdout: ',172.18.0.0/16 |docker0' }), interfaces: () => ({ lo: [] }) }), '172.18.0.1', 'a bridge with no container yet: the subnet\'s first host');
+  assert.equal(bridgeAddress({ run: () => ({ status: 1, stdout: '' }), interfaces: () => ({}) }), null);
 });
