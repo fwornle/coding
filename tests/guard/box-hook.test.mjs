@@ -85,10 +85,22 @@ async function api(method, route, body) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-const pending = async () => (await api('GET', '/requests?status=pending')).data.requests;
+/** Requests a block filed: drafts (not yet explained by the agent) and pending ones. */
+const pending = async () => (await api('GET', '/requests')).data.requests.filter((r) => r.status === 'draft' || r.status === 'pending');
 
-/** The user approves request `id` with their password. */
+/** What the agent runs to turn its draft into a request the user sees. */
+const EXPLAINED = {
+  need: 'write the incident note with the original wording',
+  why: 'the matched text quotes an upstream changelog verbatim, so the rule about our own wording is a false positive here',
+};
+async function ask(id) {
+  const { status, data } = await api('POST', `/requests/${id}/ask`, EXPLAINED);
+  assert.ok(status === 200 || (status === 409 && /pending/.test(data.error)), JSON.stringify(data));
+}
+
+/** The agent explains request `id`, the user approves it with their password. */
 async function approve(id, scope) {
+  await ask(id);
   const { status, data } = await api('POST', `/approve/${id}/password`, { ...scope, password: PASSPHRASE });
   assert.equal(status, 200, JSON.stringify(data));
   return data.grant;
@@ -155,18 +167,29 @@ after(() => {
 });
 
 describe('a blocked call in the box', () => {
-  test('is blocked, files a request, and shows the agent the approval link', async () => {
+  test('is blocked and files a draft: nobody is asked until the agent explains it', async () => {
     const r = await runHook(blockedWrite('/w/first.md'));
     assert.equal(r.code, 2);
     assert.match(r.stderr, new RegExp(RULE));
     assert.doesNotMatch(r.stderr, /include in your prompt: OVERRIDE_CONSTRAINT/, 'the transcript route is not offered in the box');
     const [req] = (await pending()).filter((x) => x.file === '/w/first.md');
     assert.ok(req);
+    assert.equal(req.status, 'draft');
+    assert.ok(req.ruleText, 'the rule text travels with the request');
     assert.equal(req.rule, RULE);
     assert.equal(req.session, SESSION);
     assert.equal(req.agent, 'claude');
     assert.equal(req.tool, 'Write');
     assert.match(req.excerpt, /Fixed in 2026/);
+    assert.ok(r.stderr.includes(`coding guard ask ${req.id} --need`), r.stderr);
+    assert.ok(!r.stderr.includes(req.approve), 'no approval link before the agent explains');
+  });
+
+  test('once explained, a retry shows the approval link', async () => {
+    const [req] = (await pending()).filter((x) => x.file === '/w/first.md');
+    await ask(req.id);
+    const r = await runHook(blockedWrite('/w/first.md'));
+    assert.equal(r.code, 2);
     assert.ok(r.stderr.includes(req.approve), r.stderr);
   });
 
@@ -217,6 +240,7 @@ describe('approved grants', () => {
   test('a denied request lets nothing through', async () => {
     await runHook(blockedWrite('/w/denied.md'));
     const req = (await pending()).find((x) => x.file === '/w/denied.md');
+    await ask(req.id);
     await api('POST', `/requests/${req.id}/deny`);
     assert.equal((await runHook(blockedWrite('/w/denied.md'))).code, 2);
   });
@@ -316,7 +340,7 @@ describe('on the host (no box): the same guard, the only override', () => {
     const req = (await pending()).find((x) => x.file === '/h/first.md');
     assert.ok(req, r.stderr);
     assert.equal(req.session, 'host-abc-123');
-    assert.ok(r.stderr.includes(req.approve), r.stderr);
+    assert.ok(r.stderr.includes(`coding guard ask ${req.id}`), r.stderr);
   });
 
   test('an override typed into the prompt counts for nothing', async () => {
@@ -373,7 +397,7 @@ describe('the other agents (Phase 1 item 5): native calls, same rules, same gran
       assert.ok(req, r.stderr);
       assert.equal(req.rule, RULE);
       assert.equal(req.file, `/w/${agent}.md`);
-      assert.ok(message.includes(req.approve), message);
+      assert.ok(message.includes(`coding guard ask ${req.id}`), message);
     });
   }
 

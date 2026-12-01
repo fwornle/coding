@@ -5,6 +5,9 @@
  *
  *   coding guard status                   daemon up? key fingerprint, pending count
  *   coding guard pending [--all]          override requests
+ *   coding guard ask <id> --need "…" --why "…"
+ *                                         (agent) explain a blocked call's draft request;
+ *                                         only then is the user shown the approval page
  *   coding guard approve <id>             open the approval page in your browser
  *   coding guard deny <id>
  *   coding guard enroll                   enrol / manage factors (Touch ID, phone, key, password)
@@ -80,6 +83,8 @@ function fmtRequest(r) {
   const when = new Date(r.created).toISOString().replace('T', ' ').slice(0, 19);
   return `${r.id}  ${r.status.padEnd(8)} ${when}  ${r.rule}  [${r.agent || '?'} ${r.session}]` +
     (r.file ? `\n    file:   ${r.file}` : '') +
+    (r.need ? `\n    need:   ${r.need}` : '') +
+    (r.why ? `\n    why:    ${r.why}` : '') +
     (r.reason ? `\n    reason: ${r.reason}` : '') +
     (r.excerpt ? `\n    excerpt: ${r.excerpt.split('\n').slice(0, 6).join('\n             ')}` : '');
 }
@@ -105,6 +110,24 @@ async function main(argv) {
       const { data } = await call('GET', args.includes('--all') ? '/requests' : '/requests?status=pending');
       if (!data.requests.length) out('no requests');
       for (const r of data.requests) out(fmtRequest(r));
+      return 0;
+    }
+    case 'ask': {
+      const id = args[0];
+      const flag = (name) => {
+        const i = args.indexOf(name);
+        return i === -1 ? undefined : args[i + 1];
+      };
+      const need = flag('--need');
+      const why = flag('--why');
+      if (!id || id.startsWith('-') || need === undefined || why === undefined) {
+        err('usage: coding guard ask <id> --need "<what this call has to do>" --why "<why the rule cannot or should not be followed here>"');
+        return 64;
+      }
+      const { status, data } = await call('POST', `/requests/${encodeURIComponent(id)}/ask`, { body: { need, why } });
+      if (status !== 200) { err(`coding guard: ${data.error || status}`); return 1; }
+      out(`asked — the user decides at ${data.request.approve}`);
+      out('Tell them which rule blocked you, your reason and this link; repeat the same call once they approve.');
       return 0;
     }
     case 'approve': {
@@ -196,7 +219,7 @@ async function main(argv) {
       return data.code;
     }
     default:
-      err('usage: coding guard <status|pending|approve|deny|enroll|factors|audit|note> …   |   coding svc <verb> …');
+      err('usage: coding guard <status|pending|ask|approve|deny|enroll|factors|audit|note> …   |   coding svc <verb> …');
       return 64;
   }
 }

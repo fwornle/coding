@@ -52,7 +52,14 @@ async function api(method, route, { body, auth, headers = {} } = {}) {
   return { status: res.status, data: await res.json().catch(() => ({})), headers: res.headers };
 }
 
-const newRequest = async (extra = {}) => (await api('POST', '/requests', { body: { rule: 'no-console-log', session: SESSION, ...extra } })).data.request;
+/** An agent's explanation the guard accepts (checkExplanation). */
+const EXPLAINED = {
+  need: 'print the parsed config while debugging the loader',
+  why: 'the project logger is not initialised before the config loader runs, so Logger.debug throws a TypeError here',
+};
+/** Approval pages the guard opened in the user's browser. */
+const openedPages = [];
+const newRequest = async (extra = {}) => (await api('POST', '/requests', { body: { rule: 'no-console-log', session: SESSION, ...EXPLAINED, ...extra } })).data.request;
 
 /** Approve request `id` with an authenticator; returns the verify response. */
 async function approveWith(authenticator, id, scope = { scope: 'call' }, opts = {}) {
@@ -76,6 +83,7 @@ before(async () => {
   ({ handler } = createGuard({
     paths,
     port,
+    openApproval: (url) => openedPages.push(url),
     codingRepo: '/repo',
     composeEnv: async () => COMPOSE_ENV,
     runDocker: async (argv, opts = {}) => {
@@ -149,9 +157,48 @@ describe('enrolment', () => {
 });
 
 describe('approving', () => {
+  test('a blocked call without an explanation files a draft: not shown, not approvable', async () => {
+    const before = openedPages.length;
+    const { status, data } = await api('POST', '/requests', { body: { rule: 'r-draft', session: SESSION, file: '/w/d.md', reason: 'Write file', ruleText: 'Invoke the skill first' } });
+    assert.equal(status, 201);
+    const r = data.request;
+    assert.equal(r.status, 'draft');
+    assert.equal(r.reason, null, "a tool's own description is not a reason");
+    assert.equal(r.ruleText, 'Invoke the skill first');
+    assert.equal((await api('GET', '/requests?status=pending')).data.requests.some((x) => x.id === r.id), false);
+    assert.equal((await api('POST', `/approve/${r.id}/password`, { body: { scope: 'call', password: 'x' } })).status, 409);
+    assert.equal((await api('POST', `/approve/${r.id}/options`, { body: { scope: 'call' } })).status, 409);
+    assert.equal(openedPages.length, before, 'no page for a draft');
+    // a retry of the same call reuses the draft
+    assert.equal((await api('POST', '/requests', { body: { rule: 'r-draft', session: SESSION, file: '/w/d.md' } })).data.request.id, r.id);
+  });
+
+  test('ask: a vague or template explanation is refused, a concrete one makes the draft pending', async () => {
+    const { data } = await api('POST', '/requests', { body: { rule: 'r-ask', session: SESSION, file: '/w/e.md' } });
+    const id = data.request.id;
+    for (const body of [
+      {},
+      { need: 'write it', why: 'needed' },
+      { need: 'write the runai page', why: 'it is needed to proceed with the task because the rule requires this here' },
+      { need: '<what this call has to do>', why: '<why the rule cannot or should not be followed here, a checkable fact>' },
+    ]) {
+      const res = await api('POST', `/requests/${id}/ask`, { body });
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.match(res.data.error, /explanation refused/);
+    }
+    assert.equal((await api('GET', `/requests/${id}`)).data.request.status, 'draft');
+    const ok = await api('POST', `/requests/${id}/ask`, { body: EXPLAINED });
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    assert.equal(ok.data.request.status, 'pending');
+    assert.equal(ok.data.request.why, EXPLAINED.why);
+    assert.equal(openedPages.at(-1), ok.data.request.approve, 'asking opens the page');
+    assert.equal((await api('POST', `/requests/${id}/ask`, { body: EXPLAINED })).status, 409, 'asked once');
+  });
+
   test('box asks → pending; a token is not a factor', async () => {
-    const r = await newRequest({ agent: 'claude', file: '/w/a.js', reason: 'debug output', excerpt: 'print(x)' });
+    const r = await newRequest({ agent: 'claude', file: '/w/a.js', excerpt: 'print(x)' });
     assert.equal(r.status, 'pending');
+    assert.equal(r.need, EXPLAINED.need);
     assert.equal(r.approve, `${origin}/approve/${r.id}`);
     assert.equal((await api('POST', `/requests/${r.id}/approve`, { body: { scope: 'session' }, auth: token })).status, 404);
     assert.equal((await api('GET', `/requests/${r.id}`)).data.request.status, 'pending');
