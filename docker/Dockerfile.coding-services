@@ -55,31 +55,35 @@ COPY package.json package-lock.json ./
 # sibling rapid-llm-proxy checkout, and the integrations reach it over HTTP at LLM_CLI_PROXY_URL.)
 RUN npm ci --ignore-scripts || npm install --ignore-scripts
 
+# NO `2>/dev/null || true` ON ANY npm STEP IN THIS FILE. Every one used to have
+# it, so a network failure behind a corporate proxy, a bad lockfile or a type
+# error produced an image that BUILT, installed "successfully", and then lacked
+# the code graph, the dashboards or the MCP servers at runtime, with the cause
+# thrown away. A step that may legitimately fail says so and why, inline.
+# tests/install/dockerfile-failures.test.mjs keeps it that way.
+
 # Install platform-specific native binaries for fastembed tokenizers
 # npm ci --ignore-scripts skips downloading the correct platform binary,
-# so we install it explicitly for the Docker build platform (linux-arm64 or linux-x64)
+# so we install it explicitly for the Docker build platform (linux-arm64 or linux-x64).
+# Without it the embedding listener cannot start, so a failure here fails the build.
 RUN ARCH=$(uname -m) && \
     if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then \
-      npm install @anush008/tokenizers-linux-arm64-gnu --no-save 2>/dev/null || true; \
+      npm install @anush008/tokenizers-linux-arm64-gnu --no-save; \
     else \
-      npm install @anush008/tokenizers-linux-x64-gnu --no-save 2>/dev/null || true; \
+      npm install @anush008/tokenizers-linux-x64-gnu --no-save; \
     fi
 
-# Copy and install each integration's dependencies separately
-COPY integrations/semantic-analysis/package*.json ./integrations/semantic-analysis/
-# --no-package-lock matches the final-stage install below; see the rationale
-# comment there. The cache-warming intent of this stage is preserved without
-# the EINTEGRITY trap on file: deps.
-RUN cd integrations/semantic-analysis && npm install --ignore-scripts --legacy-peer-deps --no-package-lock 2>/dev/null || true
-
+# Copy and install each integration's dependencies separately. Not
+# semantic-analysis: it depends on the km-core tarball the builder stage packs,
+# so an install here could only ever fail (it used to, silently, every build).
 COPY integrations/constraint-monitor/package*.json ./integrations/constraint-monitor/
-RUN cd integrations/constraint-monitor && npm install --ignore-scripts 2>/dev/null || true
+RUN cd integrations/constraint-monitor && npm install --ignore-scripts
 
 COPY integrations/constraint-monitor/dashboard/package*.json ./integrations/constraint-monitor/dashboard/
-RUN cd integrations/constraint-monitor/dashboard && npm install 2>/dev/null || true
+RUN cd integrations/constraint-monitor/dashboard && npm install
 
 COPY integrations/system-health-dashboard/package*.json ./integrations/system-health-dashboard/
-RUN cd integrations/system-health-dashboard && npm install --ignore-scripts 2>/dev/null || true
+RUN cd integrations/system-health-dashboard && npm install --ignore-scripts
 
 # ============================================================
 # Stage 3: Python dependencies
@@ -118,13 +122,10 @@ COPY tsconfig.json ./
 
 # Install VKB server dependencies
 
-# Install LLM service dependencies
-RUN cd lib/llm && npm install --ignore-scripts 2>/dev/null || true
-
 # Install KM-Core dependencies (Phase 37)
 # devDeps required for in-image fallback build (typescript). Primary delivery
 # path is the dist/ bind-mount; this RUN is the CI/fresh-image safety net.
-RUN cd lib/km-core && npm install --ignore-scripts 2>/dev/null || true
+RUN cd lib/km-core && npm install --ignore-scripts
 
 # Build km-core BEFORE packing — km-core/package.json `files` is ["dist",
 # "README.md", "LICENSE"], so a pack without dist produces an empty effective
@@ -145,15 +146,12 @@ RUN cd lib/km-core && npm pack && \
     f=$(ls fwornle-km-core-*.tgz | head -1) && \
     if [ "$f" != "fwornle-km-core-0.1.0.tgz" ]; then mv "$f" fwornle-km-core-0.1.0.tgz; fi
 
-# Re-install integration deps after source COPY (node-deps stage installs may
-# have been overwritten by COPY integrations/ since .dockerignore excludes node_modules)
-RUN cd integrations/constraint-monitor && npm install --ignore-scripts 2>/dev/null || true
-RUN cd integrations/constraint-monitor/dashboard && npm install 2>/dev/null || true
-# `2>/dev/null || true` REMOVED for semantic-analysis: a silent
-# failure here leaves the SSE server FATAL at runtime (sse-server.js can't
-# resolve `@modelcontextprotocol/sdk`). If this step fails the image build
-# must fail loudly so the operator sees the cause instead of hitting it as
-# a "service stopped" violation on the dashboard hours later.
+# The constraint-monitor deps installed in node-deps survive `COPY integrations/`
+# (.dockerignore excludes node_modules), so they are not installed a second time.
+#
+# semantic-analysis: a failure here leaves the SSE server FATAL at runtime
+# (sse-server.js can't resolve `@modelcontextprotocol/sdk`), so it fails the
+# build instead of surfacing as a "service stopped" violation hours later.
 #
 # --no-package-lock bypasses the lockfile during this install. Required because
 # `@fwornle/km-core` is a file: dep pointing at the locally-packed
@@ -164,20 +162,23 @@ RUN cd integrations/constraint-monitor/dashboard && npm install 2>/dev/null || t
 # integrity against the stale pinned hash.
 RUN cd integrations/semantic-analysis && npm install --ignore-scripts --legacy-peer-deps --no-package-lock
 
-# Rebuild native bindings for the container's architecture
-RUN npm rebuild better-sqlite3 classic-level 2>/dev/null || true
+# Rebuild native bindings for the container's architecture. The packages were
+# installed with --ignore-scripts, so without this they have no Linux binary and
+# the knowledge store fails at its first open.
+RUN npm rebuild better-sqlite3 classic-level
 
-# Defensive rebuild of km-core's classic-level binding (Pitfall 1: dedupe may fail across arch)
-RUN cd lib/km-core && npm rebuild classic-level 2>/dev/null || true
+# Rebuild of km-core's classic-level binding (Pitfall 1: dedupe may fail across arch)
+RUN cd lib/km-core && npm rebuild classic-level
 
-# Build TypeScript projects (run build in each directory)
-RUN cd lib/llm && npm run build 2>/dev/null || true
+# Build TypeScript projects (run build in each directory). There is no lib/llm
+# any more (it became the standalone rapid-llm-proxy package, 1fabe970); its two
+# steps here failed on every build since, unseen behind `|| true`.
 # NOTE: km-core's `npm run build` moved earlier (immediately before the
 # `npm pack` step that produces the tarball for the integration's npm install).
 # Same fallback-build intent — failures propagate, no `|| true` — just at the
 # correct point in the dependency chain.
-RUN cd integrations/semantic-analysis && npm run build 2>/dev/null || true
-RUN cd integrations/system-health-dashboard && npm run build 2>/dev/null || true
+RUN cd integrations/semantic-analysis && npm run build
+RUN cd integrations/system-health-dashboard && npm run build
 # The knowledge viewer, served by the dashboard frontend under /viewer/
 # (lib/viewer/mount.mjs; bin/vkb opens it) — built here so the host needs no
 # npm and no dev server. vite only: a type error must not cost anyone the
@@ -190,16 +191,21 @@ RUN cd integrations/unified-viewer && npm ci --no-audit --no-fund \
 # Build Constraint Dashboard (Next.js on port 3030)
 RUN cd integrations/constraint-monitor/dashboard && \
     CONSTRAINT_DASHBOARD_PORT=3030 CONSTRAINT_API_PORT=3031 \
-    ./node_modules/.bin/next build 2>/dev/null || true
+    ./node_modules/.bin/next build
 
 # Pre-warm Node fastembed cache so embedding-listener doesn't need to fetch
 # from storage.googleapis.com on first boot. fastembed pings the bucket on
 # every init() — without proxy egress (NO_PROXY=qdrant,redis,...) the lookup
 # fails ENOTFOUND and the listener crashes into supervisord FATAL.
 # Use HTTP_PROXY from the build env if present so this works on networks
-# requiring a corporate proxy.
+# requiring a corporate proxy. Node's fetch ignores HTTPS_PROXY unless
+# NODE_USE_ENV_PROXY=1 (Node >= 22.21), so without it this step failed behind
+# every proxy ("fetch failed") and the image shipped an empty cache.
+# Still allowed to fail: with no network at all the image is otherwise fine,
+# and the compose file mounts the host's cache over this one.
 WORKDIR /coding
-RUN mkdir -p /coding/local_cache && \
+RUN export NODE_USE_ENV_PROXY=1 && \
+    mkdir -p /coding/local_cache && \
     cd integrations/semantic-analysis && \
     node --input-type=module -e "import('fastembed').then(m=>m.FlagEmbedding.init({model:m.EmbeddingModel.AllMiniLML6V2,cacheDir:'/coding/local_cache'})).then(()=>process.stderr.write('[Dockerfile] fastembed cache warmed\n')).catch(e=>{process.stderr.write('[Dockerfile] fastembed pre-warm failed: '+e.message+'\n');process.exit(0)})"
 
