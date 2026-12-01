@@ -133,7 +133,7 @@ the agent in the platform's file-system sandbox. The agent sees:
 |---|---|---|
 | macOS | `sandbox-exec` with a generated profile | pi `sessions`; claude `projects`, `sessions`, `todos`, `shell-snapshots`, `file-history` and the like; copilot `history-session-state`, `logs`; opencode `storage`, `snapshot`, `log`. copilot's `session-state` stays readable: copilot reads its new session back from there |
 | Linux | bubblewrap (`bwrap`): an empty tmpfs over what is hidden | as on macOS, and copilot's `session-state` too |
-| Windows | none: the agent runs unconfined | — |
+| Windows | none: the agent runs unconfined (`--box` runs there) | — |
 
 bubblewrap needs user namespaces. Many containers (a default Docker container among
 them) do not allow them. Where no sandbox can run, `glass ab run` says so, runs the
@@ -141,6 +141,39 @@ agent unconfined and records why (the report's *kept out* line: `not confined (�
 with `--leak-term`/`--leak-file` every model call is still scanned. The network is not
 confined: the agent must reach glass and its model. What the sandbox cannot see — a
 hook that adds to the prompt, a page a tool fetches — the scan still does.
+
+**`--box`** runs each trial's agent in a container instead: coding's agent box
+(`coding box build`), an image with claude, copilot, opencode and pi in it. Inside it
+is always Linux, so it is the same on macOS, Windows (Docker Desktop) and Linux. The
+agent gets:
+
+| | |
+|---|---|
+| its trial copy | read-write, at the same path (on Windows `C:\x` is `/c/x`); a copy that shares git objects with your repository gets its own first |
+| a home of its own | an empty tmpfs, holding the agent's **login** and nothing else: claude's credentials and account (copied from the box home volume, `--box-home`, default `coding-box-home`; its project state left out), opencode's and pi's from the host. Never a session store, a prompt history or a file history — they hold earlier trials' answers. A login token the agent refreshes is written back to the volume |
+| the host's provider config | pi's agent dir without its sessions, opencode's config — copies in the trial directory |
+| the network | an `--internal` network whose only other member is the box's gate. The gate forwards the glass daemon's port, so every model call passes glass and its scan, and for claude runs a proxy limited to its login hosts. Nothing else of the host or the internet is reachable |
+| the environment | what the session sets (glass routing, loopback URLs pointed at the gate) and a login given by env; not the host's own |
+
+The agent is the image's build of it, so both variants run the same one, and claude
+runs under the box's built-in guard. Its version is the image's, not the host's, and
+so is its model catalog: a model id the host's opencode knows may be missing in the
+box's, or reached by another API. `docker run --rm --entrypoint <agent> coding-agent-box
+--version` says which. A path in `--agent-arg` is passed as it is but not mounted: the
+box sees its copy and nothing else. Where the box cannot start — no Docker, no image —
+`glass ab run --box` says what to do and does not start: unlike `--confine`, it names a
+setup you can make, not a platform's limit. Logins:
+
+- **claude** — a login made inside the box once (`coding --claude --box`), or
+  `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`.
+- **copilot** — its login lives in the OS keychain, which no container can read: export
+  `COPILOT_GITHUB_TOKEN` (`GH_HOST` too for a GitHub Enterprise host). glass passes it in
+  by name; it never appears on a command line.
+- **opencode**, **pi** — their own login files, from the host.
+
+On Linux, glass's daemon listens on 127.0.0.1, which a container cannot reach; for the
+run, glass forwards the Docker bridge's address to it. `--box` and `--confine` are two
+ways to confine the agent; give one.
 
 ### One server, two weights
 

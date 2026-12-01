@@ -82,13 +82,15 @@ agents, and compare what each cost, how fast it answered and whether it got the 
     | `--exclude <glob>` | removes matching paths from every trial's copy |
     | `--leak-file <file>`, `--leak-term <text>` | what must not reach the model. The copies get no git history, a copy that still contains it refuses the run, and every model call of every trial is scanned: a trial whose model was **sent** it is **contaminated** and stays out of the pass rate |
     | `--confine` | also runs the agent in a file-system sandbox (macOS, Linux with bubblewrap): it sees its copy, its own installation and login, and nothing else of the machine |
+    | `--box` | runs the agent in a container instead — coding's agent box, the same on macOS, Windows and Linux: its copy, a fresh home with its login only, and a network whose only way out is glass. Needs Docker and the box image (`coding box build`) |
 
     The scan watches what the model receives, not what it writes: a model that knows the
     answer, writes it and reads its file back is not contaminated. It works the same for
     every agent and on every platform, because every call passes through glass: it is
     what makes the pass rate trustworthy. `--confine` adds prevention where the platform
     has a sandbox; where it has none (Windows, containers without user namespaces) the
-    agent runs unconfined, with a warning, and the scan still holds.
+    agent runs unconfined, with a warning, and the scan still holds. `--box` is the
+    sandbox that runs everywhere Docker does.
     [The deep dive](#keeping-the-answer-out) has the details.
 
     ## One server, two weights: `--before-trial`
