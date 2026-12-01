@@ -115,7 +115,7 @@ test('staging: the login only — never history, sessions or project state — a
 
   assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), [], 'unchanged: nothing written');
   fs.writeFileSync(path.join(home, '.claude/.credentials.json'), '{"token":"b"}');
-  assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), [path.join('.claude', '.credentials.json')]);
+  assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), ['.claude/.credentials.json'], 'the box-side path, on every host');
   assert.equal(fs.readFileSync(path.join(login, '.claude/.credentials.json'), 'utf8'), '{"token":"b"}');
   fs.writeFileSync(path.join(home, '.claude/.credentials.json'), '{"tok');
   assert.deepEqual(writeBack({ agent: 'claude', login, home, copied }), [], 'never a half-written file');
