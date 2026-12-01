@@ -744,6 +744,25 @@ without writing its end line is closed when its process is gone, so it never
 marks later host sessions as boxed. A session that was already running when
 this was installed is marked from its next launch.
 
+## Measured runs in the box
+
+`glass ab run --box` runs each trial of an A/B experiment in this image, so a
+measured agent is contained the same way on macOS, Windows, WSL and Linux. A
+trial box differs from a session box in what it leaves out:
+
+![Each trial's agent runs in a box holding its copy and its login; your machine — the answer key, your home, other repositories, session history — stays outside; the only way out is a gate to glass, which scans every model call.](../images/glass-ab-isolation.png)
+
+| | session box (`coding --<agent> --box`) | trial box (`glass ab run --box`) |
+|---|---|---|
+| project | your workspace, read-write | the trial's copy, read-write; nothing else |
+| home | the `coding-box-home` volume | an empty tmpfs with the agent's login only, copied from that volume (claude) or the host (opencode, pi); copilot logs in with `COPILOT_GITHUB_TOKEN` |
+| transcripts | mounted from the host, for session logging | none: earlier sessions hold earlier trials' answers |
+| network | the gate: LLM proxy, guard, view-only UIs, the agent's login | the gate: the glass daemon's port, so every model call passes glass and its leak scan; claude's login hosts |
+
+The image's guard still applies to claude. What glass checks on top, and how a
+trial whose model was sent the answer is kept out of the pass rate, is in glass's
+*Comparing Runs* page.
+
 ## What is not in the box yet
 
 - A boxed Claude runs the coding project's own hooks as the host does: the
@@ -763,6 +782,11 @@ this was installed is marked from its next launch.
   [Session logs from the box](#session-logs-from-the-box).
 - Copilot needs a login in the box unless it is routed through the proxy
   (the launcher does that whenever the proxy is healthy).
+- kgbench cells and `/experiment` cells run on the host. Their containment is
+  the run tree they search (an export without the answer key, verified by a
+  leak scan) and scoring that discards a leaked answer — see
+  [kgbench](../measurement/kgbench.md). Only `glass ab --box` runs measured
+  trials in the box.
 - Plugins or extensions the agent writes itself (an opencode project plugin,
   a pi extension in its agent directory, a Copilot extension) run inside the
   agent's own process and could change a call after it was checked. For the

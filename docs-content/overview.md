@@ -249,7 +249,38 @@ Your keys, Docker and the guard stay out of the agent's reach.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-8" aria-labelledby="overview-measure" markdown="1">
+<section class="overview-slide" id="slide-8" aria-labelledby="overview-sealed" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Contain / Measure</p>
+
+## A measured trial gets the box too {#overview-sealed}
+
+When you compare a base model with a fine-tuned one, an agent that can reach the
+answer key passes for the wrong reason. `glass ab run --box` starts each trial in
+the agent box:
+
+- its own **copy** of the repository, and nothing else of your machine;
+- a **fresh home** holding only the agent's login, never earlier trials' sessions;
+- one way out: the gate to **glass**, which scans every model call. A trial whose
+  model was sent the answer is void.
+
+The same on macOS, Windows, WSL and Linux, because the box is always Linux.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![Each trial's agent runs in a box holding its copy and its login; your machine — the answer key, your home, other repositories, session history — stays outside; the only way out is a gate to glass, which scans every model call.](images/glass-ab-isolation.png)](images/glass-ab-isolation.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+
+<figcaption>The box keeps the answer out of reach; glass's scan proves it stayed out.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+A pass is the model's, not the answer key's.
+[Agent Box → Measured runs in the box](core-systems/agent-box.md#measured-runs-in-the-box)
+</p>
+</section>
+
+<section class="overview-slide" id="slide-9" aria-labelledby="overview-measure" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Measure</p>
@@ -275,7 +306,7 @@ Know what a change saved before you keep it.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-9" aria-labelledby="overview-route" markdown="1">
+<section class="overview-slide" id="slide-10" aria-labelledby="overview-route" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Route</p>
@@ -312,7 +343,7 @@ One place to count, route and fall back.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-10" aria-labelledby="overview-connect" markdown="1">
+<section class="overview-slide" id="slide-11" aria-labelledby="overview-connect" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Stay connected</p>
@@ -342,7 +373,7 @@ Move between networks. The agent keeps working.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-11" aria-labelledby="overview-compose" markdown="1">
+<section class="overview-slide" id="slide-12" aria-labelledby="overview-compose" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Compose</p>

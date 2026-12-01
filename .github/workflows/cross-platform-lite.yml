@@ -18,7 +18,7 @@ on:
 
 jobs:
   # Which runners the OS matrices below use. A pull request that changes only glass
-  # (glass/, scripts/glass/, the glass UI page) skips macOS here: nothing these jobs
+  # (glass/, scripts/glass/, the glass UI page) or the docs site (docs-content/) skips macOS here: nothing these jobs
   # test is in it, the glass repositories' own CI runs its tests on macOS, and hosted
   # macOS runners can queue for hours. Every other trigger keeps all three.
   changes:
@@ -41,9 +41,9 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed="$(git diff --name-only "$BASE...$HEAD")" || changed=''
             if [ -n "$changed" ] && ! printf '%s\n' "$changed" \
-                | grep -qvE '^(glass/|scripts/glass/|integrations/system-health-dashboard/glass-ui/)'; then
+                | grep -qvE '^(glass/|scripts/glass/|integrations/system-health-dashboard/glass-ui/|docs-content/)'; then
               os='["ubuntu-latest","windows-latest"]'
-              echo "glass-only change: macOS skipped"
+              echo "glass or docs change only: macOS skipped"
             fi
           fi
           echo "os=$os" >> "$GITHUB_OUTPUT"
