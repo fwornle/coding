@@ -1,15 +1,15 @@
-// glass ab --box: the container's command line, the login it gets, and nothing more.
+// the sealed box (glass ab --box, kgbench --box, experiment-run --box): the container's command line, the login it gets, and nothing more.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { BOX_HOME, boxPath, boxSupport, boxedCommand, bridgeAddress, engineReach, stageHostConfig, toBoxUrls } from '../lib/glass/ab-box.mjs';
-import { claudeAccount, stage, writeBack } from '../lib/glass/ab-box-stage.mjs';
+import { BOX_HOME, MCP_RELAY_IN_BOX, boxPath, boxSupport, boxedCommand, bridgeAddress, engineReach, stageHostConfig, startBoxNet, toBoxUrls } from '../lib/sealed-box/box.mjs';
+import { claudeAccount, stage, writeBack } from '../lib/sealed-box/stage.mjs';
 import { experimentFromArgs } from '../lib/glass/ab-cli.mjs';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-ab-box-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sealed-box-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 test('host paths and loopback URLs as the box sees them', () => {
@@ -49,7 +49,7 @@ test('the command line: the copy, a fresh home, the login volume, the gate — a
   const { bin, args, env: dockerEnv } = boxedCommand({
     agent: 'pi', args: ['-e', ext, '--add-dir', tmp, '-p', 'hello'], env, baseEnv, work, cwd: path.join(work, 'sub'), dir, name: 'glass-ab-x-1', argFiles: [ext],
     box: { image: 'img:1', volume: 'vol', uid: 501, gid: 20 }, net: { network: 'net1', ip: '10.0.0.2' }, read: [ca], piDir: path.join(dir, 'pi-agent'),
-    platform: 'darwin', stager: '/glass/lib/glass/ab-box-stage.mjs',
+    platform: 'darwin', stager: '/glass/lib/sealed-box/stage.mjs',
   });
   assert.equal(bin, 'docker');
   const s = args.join(' ');
@@ -130,7 +130,7 @@ test("the host's provider config: pi's agent dir without its sessions, opencode'
   const pi = path.join(home, '.pi', 'agent');
   fs.mkdirSync(path.join(pi, 'sessions', 'x'), { recursive: true });
   fs.writeFileSync(path.join(pi, 'sessions', 'x', 's.jsonl'), 'the answer');
-  fs.writeFileSync(path.join(pi, 'models.json'), '{}');
+  fs.writeFileSync(path.join(pi, 'models.json'), '{"providers":{"rapid-proxy-pi":{"baseUrl":"http://127.0.0.1:12435/v1"}}}');
   fs.writeFileSync(path.join(pi, 'auth.json'), '{}');
   fs.mkdirSync(path.join(pi, 'install', 'node_modules'), { recursive: true });
   fs.writeFileSync(path.join(pi, 'install', 'node_modules', 'big.node'), 'host binary');
@@ -140,6 +140,7 @@ test("the host's provider config: pi's agent dir without its sessions, opencode'
   const { piDir } = stageHostConfig('pi', { env: {}, home, dir });
   assert.deepEqual(fs.readdirSync(piDir).sort(), ['auth.json', 'extensions', 'models.json'], 'no sessions, no installation');
   assert.deepEqual(fs.readdirSync(path.join(piDir, 'extensions')), ['a.ts']);
+  assert.match(fs.readFileSync(path.join(piDir, 'models.json'), 'utf8'), /http:\/\/host\.docker\.internal:12435\/v1/, "pi's providers: the box's way to the host");
   fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true });
   fs.writeFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), '{"provider":{"p":{"options":{"baseURL":"http://127.0.0.1:12435/v1"}}}}');
   fs.mkdirSync(path.join(home, '.local', 'share', 'opencode'), { recursive: true });
@@ -177,4 +178,33 @@ test("the bridge's address: from the network when it names one, else from its in
   assert.equal(bridgeAddress({ run: () => ({ status: 0, stdout: ',10.9.0.0/16 |br0' }), interfaces: nics }), '10.9.0.1');
   assert.equal(bridgeAddress({ run: () => ({ status: 0, stdout: ',172.18.0.0/16 |docker0' }), interfaces: () => ({ lo: [] }) }), '172.18.0.1', 'a bridge with no container yet: the subnet\'s first host');
   assert.equal(bridgeAddress({ run: () => ({ status: 1, stdout: '' }), interfaces: () => ({}) }), null);
+});
+
+test('the gate: the ports, MCP relays and stdio relay ports the caller names — and the relay client mounted only then', async () => {
+  const calls = [];
+  const run = (bin, args) => {
+    calls.push(args);
+    if (args[0] === 'inspect') return { status: 0, stdout: '10.1.0.2\n' };
+    if (args[0] === 'logs') return { status: 0, stdout: '{"ready":true}\n', stderr: '' };
+    return { status: 0, stdout: '' };
+  };
+  const net = await startBoxNet({
+    id: 'kg-1', agent: 'claude', image: 'img', ports: [12435], mcp: [{ port: 3851, path: '/mcp', tools: ['get_node', 'query_graph'] }], stdio: [40001],
+    env: {}, run, reach: { engine: 'Docker Desktop', forward: false },
+  });
+  const gate = calls.find((a) => a[0] === 'run').join(' ');
+  assert.match(gate, /--forward 12435 --forward 40001 --mcp 3851:\/mcp:get_node,query_graph --connect 3128/);
+  assert.deepEqual(net.mcpPorts, [40001]);
+
+  const dir = path.join(tmp, 'gate-trial');
+  const work = path.join(dir, 'work');
+  fs.mkdirSync(work, { recursive: true });
+  const box = { image: 'img', volume: null, uid: 1, gid: 1 };
+  const host = { PATH: '/usr/bin', ANTHROPIC_BASE_URL: 'http://127.0.0.1:12435' };
+  const withRelay = boxedCommand({ agent: 'claude', args: [], env: host, baseEnv: host, work, dir, name: 'n', box, net, keep: ['ANTHROPIC_BASE_URL'], mcpRelay: '/x/mcp-relay.mjs' });
+  assert.ok(withRelay.args.includes(`/x/mcp-relay.mjs:${MCP_RELAY_IN_BOX}:ro`));
+  assert.ok(withRelay.args.includes('ANTHROPIC_BASE_URL'), 'kept: the host has the same value, the harness set it on purpose');
+  const plain = boxedCommand({ agent: 'claude', args: [], env: host, baseEnv: host, work, dir, name: 'n', box, net: { network: 'n', ip: '1.2.3.4' }, mcpRelay: '/x/mcp-relay.mjs' });
+  assert.ok(!plain.args.some((a) => a.includes(MCP_RELAY_IN_BOX)), 'no stdio relay: no client mounted');
+  assert.ok(!plain.args.includes('ANTHROPIC_BASE_URL'), 'not kept: the host\'s own value stays out');
 });

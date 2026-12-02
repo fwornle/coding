@@ -123,7 +123,12 @@ function usage() {
     '  --parallel        run cells through a bounded worker pool (slotless spans; background activity shared)\n' +
     '  --max-parallel N  worker-pool size for --parallel (1-8, default 4)\n' +
     '  --avenue          run the matrix as an AVENUE fork (restore onto avenue/<task_id>, commit on close; presence flag, off by default)\n' +
-    '  --origin-span-id <id>  the forked origin span task_id linked onto each avenue Run (AVN-01; run-write stamps origin_span_id)\n',
+    '  --origin-span-id <id>  the forked origin span task_id linked onto each avenue Run (AVN-01; run-write stamps origin_span_id)\n' +
+    '  --box             run every cell\'s agent in a sealed box: coding\'s agent box (coding box build), the worktree\n' +
+    '                    mounted, a fresh home holding only the agent\'s login, no route out but the LLM proxy.\n' +
+    '                    Refused, before any cell runs, where Docker, the image or an agent\'s login is missing\n' +
+    '  --box-image <img> the box image (default coding-agent-box:latest; implies --box)\n' +
+    '  --box-home <vol>  the volume the agents\' logins are copied from (default coding-box-home; implies --box)\n',
   );
 }
 
@@ -177,6 +182,13 @@ async function main() {
   // mode spans are SLOTLESS (per-cell pending files; token attribution is per-request) and the
   // dashboard overlays the shared background activity on every cell timeline with a disclaimer.
   const parallel = args.includes('--parallel');
+  // --box: every cell's agent in a sealed box (lib/sealed-box/session.mjs). --box-image and
+  // --box-home name another image or login volume, and imply --box.
+  const boxImage = parseStrArg(args, '--box-image');
+  const boxHome = parseStrArg(args, '--box-home');
+  const box = args.includes('--box') || boxImage || boxHome
+    ? { ...(boxImage ? { image: boxImage } : {}), ...(boxHome ? { volume: boxHome } : {}) }
+    : null;
   const maxParallelArg = parseStrArg(args, '--max-parallel');
   let maxParallel;
   if (maxParallelArg != null) {
@@ -336,6 +348,8 @@ async function main() {
     originSpanId,
     // Parallel worker-pool mode (default OFF → serial path byte-identical).
     parallel,
+    // --box (default null → every cell on the host, as before).
+    box,
   };
   if (maxParallel != null) opts.maxParallel = maxParallel;
   if (timeoutMs != null) opts.timeoutMs = timeoutMs;
