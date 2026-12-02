@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { MCP_RELAY_IN_BOX } from '../../lib/sealed-box/box.mjs';
 import { startStdioRelay, connectStdio } from '../../lib/sealed-box/mcp-relay.mjs';
@@ -220,4 +222,34 @@ test('launchers: --box reaches the runner only when asked for, as a switch', () 
   assert.ok(!buildSuperviseArgv({ ...base, box: false }, 's').includes('--box'));
   assert.ok(!buildRunArgv('spec.yaml', 'r1', '/d', {}, 's').includes('--box'));
   assert.ok(buildRunArgv('spec.yaml', 'r1', '/d', { box: true }, 's').includes('--box'));
+});
+
+test('kgbench-supervise.sh: --box, --box-image and --box-home reach every pass and survive the detach re-exec', { skip: process.platform === 'win32' }, () => {
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const script = path.join(repo, 'scripts', 'kgbench-supervise.sh');
+  const bin = path.join(tmp, 'fakebin');
+  const argsFile = path.join(tmp, 'node-args');
+  fs.mkdirSync(bin, { recursive: true });
+  // stands in for node: records what the supervisor ran, succeeds
+  fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${JSON.stringify(argsFile)}\nexit 0\n`, { mode: 0o755 });
+  const runId = `boxtest-${process.pid}`;
+  try {
+    const r = spawnSync(script, ['--run-id', runId, '--set', 'coding-v1', '--reps', '1', '--agents', 'claude,opencode', '--box', '--box-image', 'img:2', '--box-home', 'vol2'], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, KGBENCH_SUPERVISED: '1' }, timeout: 30_000,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const args = fs.readFileSync(argsFile, 'utf8').trim().split('\n');
+    assert.equal(args[0], 'scripts/kgbench-run.mjs');
+    assert.ok(args.includes('--box'));
+    assert.equal(args[args.indexOf('--box-image') + 1], 'img:2');
+    assert.equal(args[args.indexOf('--box-home') + 1], 'vol2');
+    // the detach re-exec (not run here: it backgrounds) must carry the same flags
+    const text = fs.readFileSync(script, 'utf8');
+    const start = text.indexOf('KGBENCH_SUPERVISED=1 nohup');
+    const reexec = text.slice(start, text.indexOf('disown', start));
+    assert.match(reexec, /\$\{BOX:\+--box\}/);
+    assert.match(reexec, /--box-image "\$BOX_IMAGE"/);
+  } finally {
+    fs.rmSync(path.join(repo, '.data', 'kgbench', 'runs', runId), { recursive: true, force: true });
+  }
 });
