@@ -435,8 +435,10 @@ if (boxWanted) {
 out('kgbench: discovering CLI tool surface...');
 // In a box, the box's claude is asked: its build is the one the cells run, and a tool it has
 // that the host's does not would otherwise be missing from every deny list.
+// With every MCP server the arms name: some built-ins appear only when MCP is configured.
 const builtins = await discoverBuiltinTools({
   model: arms[0].model, cwd: armCwd, env: process.env, box: box && agentIds.includes('claude') ? box : null,
+  mcpConfig: { mcpServers: Object.assign({}, ...arms.map((a) => a.mcpConfig?.mcpServers ?? {})) },
 });
 if (!builtins?.length) {
   die('could not read the CLI tool surface from the session init event.\n'

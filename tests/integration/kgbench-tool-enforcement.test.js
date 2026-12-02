@@ -72,6 +72,15 @@ describe('denyListFor', () => {
     expect(denied).not.toContain('Read');
   });
 
+  it('denies ToolSearch and ListAgents, which the CLI lists only when MCP servers are configured', () => {
+    // A discovery probe without MCP never saw them; in run coding-v1-box1 every graph arm
+    // called ToolSearch to load its MCP schemas and 93 cells ended tool_escape.
+    for (const arm of [grepArm, graphArm]) {
+      expect(denyListFor(arm)).toContain('ToolSearch');
+      expect(denyListFor(arm)).toContain('ListAgents');
+    }
+  });
+
   it('covers the tools actually observed escaping', () => {
     for (const t of ['Bash', 'Agent', 'SendMessage', 'TaskStop', 'ScheduleWakeup']) {
       expect(DENYABLE_BUILTINS).toContain(t);
