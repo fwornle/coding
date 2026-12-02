@@ -32,6 +32,13 @@
  * questions that carry one. Re-running 168 agent cells to fix a prompt bug would change
  * the measurement in order to repair the scoring of it.
  *
+ * `--judged-by <model>` narrows `--rejudge` to the rows a given judge model scored
+ * (`judge_model_served`). It is how a run whose judge route drifted mid-run is made
+ * uniform: re-judging every row instead would regenerate the correctly-judged scores
+ * with a non-deterministic model, for nothing.
+ *
+ *   kgbench-regrade.mjs --run coding-v1-box1 --rejudge --judged-by claude-opus-5
+ *
  * The pre-regrade file is kept beside the results, because "the scores changed after the
  * fact" is exactly the claim a reader is entitled to audit.
  */
@@ -61,6 +68,8 @@ const { questions } = loadQuestions(meta.set, repoRoot);
 const byId = Object.fromEntries(questions.map((q) => [q.id, q]));
 
 const only = opt('only', null)?.split(',').map((x) => x.trim());
+const judgedBy = opt('judged-by', null);
+if (judgedBy && !flag('rejudge')) die('--judged-by selects rows to re-judge: it needs --rejudge');
 const rows = readFileSync(resultsFile, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
 
 /**
@@ -161,9 +170,13 @@ out(`kgbench-regrade: ${changes.length} of ${rows.length} row(s) change`);
 
 // ---- optional judge pass ---------------------------------------------------
 const judgeChanges = [];
+// Rows re-judged at all — written back even when the score came out the same, because the
+// judge fields (which model, by which provider) changed with them.
+let rejudged = 0;
 let judgeServed = null;
 if (flag('rejudge')) {
   const targets = regraded.filter((r) => r.outcome === 'ok' && byId[r.id] && inScope(r)
+    && (!judgedBy || r.judge_model_served === judgedBy)
     && (byId[r.id].checklist?.length || byId[r.id].grader?.type === 'llm'));
   out(`kgbench-regrade: re-judging ${targets.length} row(s) — answers are NOT re-run, only re-scored`);
   let n = 0;
@@ -182,6 +195,7 @@ if (flag('rejudge')) {
     r.judge_model_requested = j.requested_model ?? null;
     r.judge_served_as_requested = j.served_as_requested ?? null;
     if (r.score != null) r.judge_agreement = reconcile(r.score, j.score);
+    rejudged += 1;
     if (before !== j.score) judgeChanges.push({ arm: r.arm, id: r.id, rep: r.rep, judge: [before, j.score] });
     // A re-judge that silently swaps the model changes what the scores MEAN, not just
     // their values. Surface it the first time, and again if it changes mid-pass.
@@ -197,7 +211,7 @@ if (flag('rejudge')) {
 }
 
 if (flag('dry-run')) { out('kgbench-regrade: --dry-run, nothing written'); process.exit(0); }
-if (!changes.length && !judgeChanges.length) { out('kgbench-regrade: nothing to write'); process.exit(0); }
+if (!changes.length && !rejudged) { out('kgbench-regrade: nothing to write'); process.exit(0); }
 
 const backup = path.join(runDir, 'results.pre-regrade.jsonl');
 if (!existsSync(backup)) copyFileSync(resultsFile, backup);
@@ -205,7 +219,8 @@ writeFileSync(resultsFile, regraded.map((r) => JSON.stringify(r)).join('\n') + '
 writeFileSync(path.join(runDir, 'regrade.json'), JSON.stringify({
   runId, at: new Date().toISOString(), rows: rows.length,
   changed: changes.length, changes,
-  judgeChanged: judgeChanges.length, judgeChanges,
+  rejudged, judgeChanged: judgeChanges.length, judgeChanges,
+  ...(judgedBy ? { judgedBy } : {}),
 }, null, 2) + '\n');
 out(`kgbench-regrade: wrote ${resultsFile}`);
 out(`kgbench-regrade: original preserved at ${backup}, change log at ${path.join(runDir, 'regrade.json')}`);
