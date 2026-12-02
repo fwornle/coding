@@ -263,9 +263,12 @@ the agent box:
 - its own **copy** of the repository, and nothing else of your machine;
 - a **fresh home** holding only the agent's login, never earlier trials' sessions;
 - one way out: the gate to **glass**, which scans every model call. A trial whose
-  model was sent the answer is void.
+  model was sent the answer is void;
+- the **same share** for every trial: 2 CPUs, 4g and 4096 processes, recorded with
+  the run, so timings compare. kgbench and experiment-run use the same box.
 
-The same on macOS, Windows, WSL and Linux, because the box is always Linux.
+Every box runs without capabilities or a way to gain privileges, on Docker or Podman
+(rootless on Linux), the same on macOS, Windows, WSL and Linux.
 
 </div>
 <figure class="overview-figure" markdown="1">
