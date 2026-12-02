@@ -260,7 +260,13 @@ pass over a file, never a re-run.
 node scripts/kgbench-regrade.mjs --run <runId> --dry-run                    # ALWAYS first
 node scripts/kgbench-regrade.mjs --run <runId>                              # checklist only
 node scripts/kgbench-regrade.mjs --run <runId> --rejudge --only L2          # key changed
+node scripts/kgbench-regrade.mjs --run <runId> --rejudge --judged-by claude-opus-5   # judge route drifted
 ```
+
+`--judged-by <model>` re-judges only the rows that model scored (`judge_model_served`). Use it
+when the judge route moved partway through a run: it makes the run's judge uniform without
+regenerating the scores that were already judged by the right model. Every re-judged row is
+written back, even when its score is unchanged, because its judge fields changed.
 
 Three rules, each learned by breaking it:
 
