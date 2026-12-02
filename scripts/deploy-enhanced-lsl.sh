@@ -39,29 +39,6 @@ VALIDATION_RESULTS=()
 DEPLOYMENT_WARNINGS=()
 DEPLOYMENT_ERRORS=()
 
-# Parse command line arguments
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        --skip-tests)
-            SKIP_TESTS=true
-            shift
-            ;;
-        --production)
-            PRODUCTION_MODE=true
-            shift
-            ;;
-        --help|-h)
-            show_help
-            exit 0
-            ;;
-        *)
-            echo "Unknown option: $1"
-            show_help
-            exit 1
-            ;;
-    esac
-done
-
 show_help() {
     cat << 'EOF'
 Enhanced LSL System Deployment Script
@@ -90,6 +67,29 @@ DEPLOYMENT PHASES:
 
 EOF
 }
+
+# Parse command line arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --skip-tests)
+            SKIP_TESTS=true
+            shift
+            ;;
+        --production)
+            PRODUCTION_MODE=true
+            shift
+            ;;
+        --help|-h)
+            show_help
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1"
+            show_help
+            exit 1
+            ;;
+    esac
+done
 
 # Logging functions
 log() {

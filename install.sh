@@ -5290,7 +5290,6 @@ show_installation_status() {
     fi
 }
 
-# Install Enhanced Live Session Logging system
 # Install compaction-guard plugin to prevent "Bad Request" during OpenCode compaction.
 # When sessions grow too large (many tool calls, base64 images, large outputs),
 # the compaction request itself can exceed API proxy limits. This plugin truncates
