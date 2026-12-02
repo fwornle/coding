@@ -72,7 +72,13 @@ describe('boxRunArgs — boundary', () => {
   test('never mounts the Docker socket or runs privileged', () => {
     assert.ok(!argv.some((a) => /docker\.sock/.test(a)));
     assert.ok(!argv.includes('--privileged'));
-    assert.ok(!argv.some((a) => a.startsWith('--cap-add')));
+    // Capabilities: all dropped first; only the entrypoint's four come back (fewer than
+    // Docker's default set), and nothing that reaches past the container.
+    assert.ok(argv.indexOf('--cap-drop') >= 0 && argv[argv.indexOf('--cap-drop') + 1] === 'ALL');
+    const added = argv.flatMap((a, i) => (a === '--cap-add' ? [argv[i + 1]] : []));
+    assert.deepStrictEqual(added, ['CHOWN', 'SETUID', 'SETGID', 'DAC_READ_SEARCH']);
+    assert.ok(argv.indexOf('--cap-add') > argv.indexOf('--cap-drop'), 'added back only after dropping all');
+    assert.ok(argv.join(' ').includes('--security-opt no-new-privileges'));
   });
 
   test('runs as the host user, never root', () => {
