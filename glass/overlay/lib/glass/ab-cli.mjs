@@ -38,7 +38,7 @@ import { proxyEnvOf } from './egress.mjs';
 import { cmdLine } from './spawn.mjs';
 import { WINDOW, buildLeakSpec, describeHits, removeExcluded, scanTree } from './ab-leak.mjs';
 import { confineSupport, confinedCommand } from './ab-confine.mjs';
-import { BOX_HOME_VOLUME, BOX_IMAGE, boxSupport, boxedCommand, stageHostConfig, startBoxNet } from '../sealed-box/box.mjs';
+import { BOX_HOME_VOLUME, BOX_IMAGE, boxSupport, boxedCommand, describeBoxEngine, stageHostConfig, startBoxNet } from '../sealed-box/box.mjs';
 import {
   AB_AGENTS, agentArgs, experimentId, formatReport, parseVariant, reportCsv, runExperiment, saveExperiment, schedule,
   seededRandom, trialDir,
@@ -326,6 +326,17 @@ export async function runBeforeTrial(exp, trial, variant, { cwd, dir, baseEnv, s
 // ── one trial, for real ──
 
 /** How a trial's copy is made: excluded paths out, and no history when anything is kept out. */
+/** "; podman, 2 CPUs, 4g, 4096 processes" — the box's engine and limits for the run's header. */
+export function boxLimitText(runtime) {
+  if (!runtime) return '';
+  const l = runtime.limits || {};
+  const parts = [runtime.engine + (runtime.rootless ? ' rootless' : '')];
+  if (l.cpus) parts.push(`${l.cpus} CPUs`);
+  if (l.memory) parts.push(l.memory);
+  if (l.pids) parts.push(`${l.pids} processes`);
+  return `; ${parts.join(', ')}`;
+}
+
 export function copyOptions(exp) {
   const exclude = exp.exclude || [];
   return { exclude, history: !exclude.length && !exp.leak, standalone: Boolean(exp.box) };
@@ -347,7 +358,7 @@ export function trialEnv(cwd, dir) {
  */
 export function createTrialRunner({
   port, home, bin, baseEnv, project, piExtension, signal, run = runCaptured, log = () => {}, leakPath = null, confine = null, box = null,
-  docker = (args) => spawnSync('docker', args, { stdio: 'ignore', timeout: 60_000 }),
+  docker = (args) => spawnSync(box?.support?.engine?.bin || 'docker', args, { stdio: 'ignore', timeout: 60_000 }),
 }) {
   const data = glassPaths(home).data;
   return async function runTrial(trial, variant, exp, progress = () => {}) {
@@ -534,6 +545,10 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
       return 2;
     }
     if (!boxSup.volume) exp.box.volume = null;
+    // the engine and the limits every trial runs under, on the record: compare like with like
+    const runtime = describeBoxEngine(boxSup);
+    if (runtime) exp.box.runtime = runtime;
+    for (const note of boxSup.limits?.notes || []) err(`glass ab: --box: ${note}`);
   }
   // Unmeasured trials would compare nothing: no daemon, no experiment.
   if (!(await daemonFor({ home, port, env: baseEnv }))) {
@@ -569,13 +584,13 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
       exp.exclude.length ? `${exp.exclude.length} --exclude pattern(s)` : '',
       exp.leak ? `${exp.leak.terms} leak term(s), ${exp.leak.files.length} leak file(s); copies without history; every model call scanned` : '',
       confine ? `agent confined (${path.basename(confine.tool)})` : '',
-      exp.box ? `agent in a box (${exp.box.image}; login from ${exp.box.volume || 'nowhere'})` : '',
+      exp.box ? `agent in a box (${exp.box.image}; login from ${exp.box.volume || 'nowhere'}${boxLimitText(exp.box.runtime)})` : '',
     ].filter(Boolean).join('; ')}`);
   }
   let boxNet = null;
   if (exp.box) {
     try {
-      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, ports: [port], env: baseEnv });
+      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, ports: [port], env: baseEnv, ...(boxSup.engine ? { engine: boxSup.engine } : {}) });
     } catch (e) {
       err(`glass ab: --box: ${e.message}`);
       fs.rmSync(path.join(data, 'ab', exp.id), { recursive: true, force: true });

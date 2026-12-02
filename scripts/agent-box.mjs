@@ -32,6 +32,7 @@ import { guardHome, guardPaths, guardPort, exposesGuardHome, readToken } from '.
 import opencodeDbs from '../lib/lsl/opencode-dbs.cjs';
 import boxSessions from '../lib/agents/box-sessions.cjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
+import { boxLimits, boxSecurityArgs, containerEngine, engineIsDesktop, gateHostArgs, gateSecurityArgs } from '../lib/sealed-box/engine.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -230,13 +231,12 @@ export function boxCodingHooks(isEnabled) {
  * --rm: a gate that dies keeps its log (why it died) and can be restarted in
  * place (watchGate); stopGate and the orphan sweep remove it.
  */
-export function gateRunArgs({ name, agent, ports, network, upstream = null, relays = [], mcpRelays = [], views = [], platform = process.platform, image = IMAGE, pid = process.pid }) {
+export function gateRunArgs({ name, agent, ports, network, upstream = null, relays = [], mcpRelays = [], views = [], platform = process.platform, image = IMAGE, pid = process.pid, engine = platformEngine(platform) }) {
   const argv = ['run', '-d', '--name', `${name}-gate`,
     '--label', 'coding.box.gate=1', '--label', `coding.box.gate.for=${name}`, '--label', `coding.box.gate.network=${network}`, '--label', `coding.box.gate.pid=${pid}`,
-    '--network', 'bridge', '--user', '65534:65534', '--read-only', '--cap-drop', 'ALL',
-    '--security-opt', 'no-new-privileges', '--entrypoint', 'node'];
-  if (platform === 'linux') argv.push('--add-host', 'host.docker.internal:host-gateway');
-  argv.push(image, `${GATE_DIR}/gate.mjs`, '--target', 'host.docker.internal');
+    '--network', 'bridge', ...gateSecurityArgs(engine), '--entrypoint', 'node'];
+  argv.push(...gateHostArgs(engine));
+  argv.push(image, `${GATE_DIR}/gate.mjs`, '--target', engine.hostName);
   for (const p of ports) argv.push('--forward', String(p));
   for (const r of relays) argv.push('--http-get', `${r.port}:${r.paths.join(',')}`);
   for (const r of mcpRelays) argv.push('--mcp', `${r.port}:${r.path}:${r.tools.join(',')}`);
@@ -442,7 +442,7 @@ export function staleReport(labels, src, log = () => []) {
 
 /** The coding.guard.* labels of the built image ({} when there is none). */
 export function imageLabels(image = IMAGE) {
-  const res = spawnSync('docker', ['image', 'inspect', image, '--format', '{{json .Config.Labels}}'], { encoding: 'utf8' });
+  const res = spawnSync(hostEngine().bin, ['image', 'inspect', image, '--format', '{{json .Config.Labels}}'], { encoding: 'utf8' });
   if (res.status !== 0) return {};
   try { return JSON.parse(res.stdout) || {}; } catch { return {}; }
 }
@@ -486,7 +486,7 @@ export function stageContext(dir, src = guardSource(), repo = REPO) {
 
 /** The digest label of the built image, or null when there is no image. */
 export function imageDigest(image = IMAGE) {
-  const res = spawnSync('docker', ['image', 'inspect', image, '--format', '{{index .Config.Labels "coding.guard.digest"}}'],
+  const res = spawnSync(hostEngine().bin, ['image', 'inspect', image, '--format', '{{index .Config.Labels "coding.guard.digest"}}'],
     { encoding: 'utf8' });
   return res.status === 0 ? res.stdout.trim() || null : null;
 }
@@ -501,7 +501,7 @@ export function boxRunArgs({
   image = IMAGE, name = `coding-box-${agent}-${process.pid}`, exists = fs.existsSync,
   guardDir = guardHome(env, home), guardPortNum = guardPort(env), boxToken = null,
   piAgentDir = null, gate = null, claudeSessionDir = null, gitIdentity = null, codingHooks = [],
-  hostViews = [], strict = false, opencodeExport = null,
+  hostViews = [], strict = false, opencodeExport = null, engine = platformEngine(platform), limits = null,
 }) {
   const command = AGENT_COMMANDS[agent];
   if (!command) throw new Error(`unknown agent '${agent}' (one of: ${Object.keys(AGENT_COMMANDS).join(', ')})`);
@@ -514,11 +514,14 @@ export function boxRunArgs({
   // process cannot change it (an env var could be set by a nested agent).
   argv.push('--name', name, '--hostname', name, '--label', 'coding.box=1', '--label', `coding.box.agent=${agent}`);
   argv.push('-e', `CODING_BOX_UID=${uid ?? 1000}`, '-e', `CODING_BOX_GID=${gid ?? 1000}`, '-e', 'CODING_BOX=1');
+  // No capability beyond what the entrypoint needs to hand over the home and drop to the
+  // user; no-new-privileges; rootless podman keeps your uid (lib/sealed-box/engine.mjs).
+  argv.push(...boxSecurityArgs(engine), ...(limits?.args || []));
   if (gate) {
     // Locked network: an --internal network with no route out; the gate is the
     // only other container on it, and host.docker.internal IS the gate.
     argv.push('--network', gate.network, '--add-host', `host.docker.internal:${gate.ip}`);
-  } else if (platform === 'linux') {
+  } else if (!engineIsDesktop(engine)) {
     argv.push('--add-host', 'host.docker.internal:host-gateway');
   }
 
@@ -913,10 +916,17 @@ export function proxyBuildArgs(env = process.env, { desktop = true } = {}) {
   return args;
 }
 
-/** Docker Desktop (macOS, Windows, WSL integration) vs a native engine. */
-function dockerIsDesktop() {
-  const res = spawnSync('docker', ['info', '--format', '{{.OperatingSystem}}'], { encoding: 'utf8', timeout: 15_000 });
-  return /docker desktop/i.test(res.stdout || '');
+/** The engine on this host (docker or podman; CODING_CONTAINER_ENGINE picks one). */
+function hostEngine() {
+  return containerEngine();
+}
+
+/**
+ * What the pure argv builders assume when no engine is passed: Docker, desktop everywhere but
+ * Linux — the behaviour they had before an engine was detected.
+ */
+function platformEngine(platform) {
+  return { ok: true, bin: 'docker', kind: 'docker', rootless: false, remote: false, os: platform === 'linux' ? 'linux' : 'Docker Desktop', hostName: 'host.docker.internal', controllers: null };
 }
 
 export function playwrightVersion(repo = REPO, readFile = (f) => fs.readFileSync(f, 'utf8')) {
@@ -937,9 +947,14 @@ function build() {
   try {
     stageContext(dir, src);
     process.stderr.write(`agent-box: building ${IMAGE} (guard ${src.digest}: constraint-monitor ${src.submodule.slice(0, 9)}, rules ${src.rules.slice(0, 9)})\n`);
-    const res = spawnSync('docker', ['build', '-t', IMAGE,
+    const engine = hostEngine();
+    if (!engine.ok) {
+      process.stderr.write(`agent-box: no container engine to build with — install and start Docker or Podman (${engine.reason})\n`);
+      return 1;
+    }
+    const res = spawnSync(engine.bin, ['build', '-t', IMAGE,
       '--build-arg', `PLAYWRIGHT_VERSION=${playwrightVersion()}`,
-      ...proxyBuildArgs(process.env, { desktop: dockerIsDesktop() }),
+      ...proxyBuildArgs(process.env, { desktop: engineIsDesktop(engine) }),
       '--label', `coding.guard.digest=${src.digest}`,
       '--label', `coding.guard.submodule=${src.submodule}`,
       '--label', `coding.guard.rules=${src.rules}`,
@@ -991,7 +1006,7 @@ export async function registerBox(session, { env = process.env, release = false,
 }
 
 function docker(args, opts = {}) {
-  return spawnSync('docker', args, { encoding: 'utf8', ...opts });
+  return spawnSync(hostEngine().bin, args, { encoding: 'utf8', ...opts });
 }
 
 /** Is the launcher that owns a gate still running (on this host)? */
@@ -1041,7 +1056,7 @@ export function startGate({ name, agent, env = process.env, platform = process.p
   const relays = gateRelays(env);
   const mcpRelays = gateMcpRelays(env);
   const taken = [...ports, ...relays.map((r) => r.port), ...mcpRelays.map((r) => r.port), GATE_CONNECT_PORT];
-  res = docker(gateRunArgs({ name, agent, ports, network, upstream: gateUpstream(env), relays, mcpRelays, views: hostViewPorts(env, taken), platform }));
+  res = docker(gateRunArgs({ name, agent, ports, network, upstream: gateUpstream(env), relays, mcpRelays, views: hostViewPorts(env, taken), platform, engine: hostEngine() }));
   if (res.status !== 0) fail('starting the gate', res);
   res = docker(['network', 'connect', network, gateName]);
   if (res.status !== 0) fail('connecting the gate', res);
@@ -1125,7 +1140,7 @@ export function watchGate(gate, { write = (s) => process.stderr.write(s), maxRes
 function gateOps({ network }) {
   return {
     wait(name) {
-      const child = spawn('docker', ['wait', name], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const child = spawn(hostEngine().bin, ['wait', name], { stdio: ['ignore', 'pipe', 'ignore'] });
       let out = '';
       child.stdout.on('data', (d) => { out += d; });
       const done = new Promise((resolve) => {
@@ -1157,6 +1172,14 @@ export function stopGate({ network, gateName }) {
 }
 
 async function run(agent, args) {
+  const engine = hostEngine();
+  if (!engine.ok) {
+    process.stderr.write(`agent-box: no container engine — install and start Docker or Podman (${engine.reason})\n`);
+    return 1;
+  }
+  // interactive profile: a memory ceiling and a process cap (CODING_BOX_CPUS/_MEMORY/_PIDS)
+  const limits = boxLimits(engine, { profile: 'interactive' });
+  for (const note of limits.notes) process.stderr.write(`agent-box: ${note}\n`);
   const built = imageDigest();
   if (!built) {
     process.stderr.write(`agent-box: no ${IMAGE} image — run: coding box build\n`);
@@ -1268,12 +1291,13 @@ async function run(agent, args) {
       hostViews, strict,
       uid: process.getuid?.(), gid: process.getgid?.(),
       tty: Boolean(process.stdin.isTTY),
+      engine, limits,
     });
     // Async, so the gate can be watched while the box runs.
-    const box = spawn('docker', argv, { stdio: 'inherit' });
+    const box = spawn(engine.bin, argv, { stdio: 'inherit' });
     const watcher = gate ? watchGate(gate) : null;
     const status = await new Promise((resolve) => {
-      box.on('error', (err) => { process.stderr.write(`agent-box: docker: ${err.message}\n`); resolve(1); });
+      box.on('error', (err) => { process.stderr.write(`agent-box: ${engine.bin}: ${err.message}\n`); resolve(1); });
       box.on('exit', (code) => resolve(code ?? 1));
     });
     watcher?.stop();

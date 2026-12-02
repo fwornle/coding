@@ -82,7 +82,7 @@ agents, and compare what each cost, how fast it answered and whether it got the 
     | `--exclude <glob>` | removes matching paths from every trial's copy |
     | `--leak-file <file>`, `--leak-term <text>` | what must not reach the model. The copies get no git history, a copy that still contains it refuses the run, and every model call of every trial is scanned: a trial whose model was **sent** it is **contaminated** and stays out of the pass rate |
     | `--confine` | also runs the agent in a file-system sandbox (macOS, Linux with bubblewrap): it sees its copy, its own installation and login, and nothing else of the machine |
-    | `--box` | runs the agent in a container instead — coding's agent box, the same on macOS, Windows and Linux: its copy, a fresh home with its login only, and a network whose only way out is glass. Needs Docker and the box image (`coding box build`) |
+    | `--box` | runs the agent in a container instead — coding's agent box, the same on macOS, Windows and Linux: its copy, a fresh home with its login only, and a network whose only way out is glass. Needs Docker or Podman and the box image (`coding box build`). Each trial gets 2 CPUs, 4g and 4096 processes (`CODING_BOX_CPUS`/`_MEMORY`/`_PIDS`), recorded with the experiment |
 
     ![Each trial's agent runs in a box holding its copy and its login; your machine — the answer key, your home, other repositories, session history — stays outside; the only way out is a gate to glass, which scans every model call.](images/glass-ab-isolation.png)
 

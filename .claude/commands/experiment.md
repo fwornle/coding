@@ -309,7 +309,7 @@ comparison must not give it: its session stores, prompt history, memory index or
 Use it for any knowledge A/B, or for a goal an earlier run already answered. Each cell's agent
 then runs in coding's agent box (`lib/sealed-box/session.mjs`). The worktree is mounted, the
 home holds only the agent's login, and the only way out is the LLM proxy (claude also reaches
-its login hosts). Tokens are measured as usual. Needs Docker, the image (`coding box build`)
+its login hosts). Tokens are measured as usual. Needs Docker or Podman, the image (`coding box build`)
 and a box login (`coding --claude --box`); copilot needs `COPILOT_GITHUB_TOKEN`. The run is
 refused before any cell starts when an agent cannot be boxed, so it never runs partly on the
 host. `progress.json` records `box`. From the dashboard, pass `overrides.box: true`.

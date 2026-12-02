@@ -148,13 +148,18 @@ node scripts/kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,
 ```
 
 A run that cannot box every agent it names is refused before anything executes. Boxing
-needs Docker, the image (`coding box build`) and a login made in the box once
+needs Docker or Podman, the image (`coding box build`) and a login made in the box once
 (`coding --claude --box`); copilot also needs `COPILOT_GITHUB_TOKEN`. `run.json` records the
 box under `box`, and a run is resumed with the same setting it started with.
 
+Every cell's box gets the same share: 2 CPUs, 4g of memory and 4096 processes
+(`CODING_BOX_CPUS` / `CODING_BOX_MEMORY` / `CODING_BOX_PIDS`, `off` lifts one). `run.json`
+records the engine and the limits actually applied under `box.runtime` (see
+[the agent box](../core-systems/agent-box.md#docker-or-podman-and-the-boxs-limits)).
+
 Version skew is the box's own confound. The image's agent build can differ from the
 host's, and an MCP server can answer one version and not the other. Compare boxed runs with
-boxed runs.
+boxed runs, made under the same engine and limits.
 
 ## Scoring
 

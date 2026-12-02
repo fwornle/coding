@@ -119,7 +119,7 @@ agent box (`lib/kgbench/box.mjs` over `lib/sealed-box/`):
 - the agent is the image's build. Tool discovery asks the box's claude, so the deny lists
   match what the cells run.
 
-Needs Docker, the image (`coding box build`) and a login made inside the box once
+Needs Docker or Podman (`CODING_CONTAINER_ENGINE`), the image (`coding box build`) and a login made inside the box once
 (`coding --claude --box`). copilot also needs `COPILOT_GITHUB_TOKEN` (and `GH_HOST` for a
 GitHub Enterprise host); in the box it is always routed to the proxy's BYOK seam. A run
 that cannot box every agent it names is refused before anything executes. `run.json`

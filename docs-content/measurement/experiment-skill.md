@@ -108,7 +108,7 @@ has no transcript to read, because the transcript stays in the box.
 node scripts/experiment-run.mjs --spec config/experiments/<id>.yaml --box
 ```
 
-The run is refused before its first cell when Docker, the image (`coding box build`) or an
+The run is refused before its first cell when Docker or Podman, the image (`coding box build`) or an
 agent's box login is missing. `progress.json` records the box under `box`. From the
 dashboard API, pass `overrides.box: true`.
 

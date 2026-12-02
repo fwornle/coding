@@ -24,13 +24,42 @@ test('host paths and loopback URLs as the box sees them', () => {
 test('support: docker, the image, and a login volume for the agents that need one', () => {
   const answers = (map) => (bin, args) => map[args.slice(0, 2).join(' ')] ?? { status: 0, stdout: '' };
   assert.match(boxSupport({ agent: 'copilot', env: {}, run: answers({}) }).reason, /COPILOT_GITHUB_TOKEN/);
-  assert.match(boxSupport({ agent: 'pi', run: () => ({ error: new Error('spawn docker ENOENT') }) }).reason, /docker is not running or not installed/);
+  const none = boxSupport({ agent: 'pi', run: () => ({ error: new Error('spawn ENOENT') }) }).reason;
+  assert.match(none, /no container engine is running or installed — install and start Docker or Podman/);
+  assert.match(none, /docker: not installed.*podman: not installed/, 'both engines tried, both named');
   assert.match(boxSupport({ agent: 'pi', run: answers({ 'image inspect': { status: 1 } }) }).reason, /coding box build/);
   assert.match(boxSupport({ agent: 'claude', env: {}, run: answers({ 'volume inspect': { status: 1 } }) }).reason, /coding --claude --box/);
   const pi = boxSupport({ agent: 'pi', run: answers({ 'volume inspect': { status: 1 } }) });
   assert.equal(pi.ok, true);
   assert.equal(pi.volume, null, 'pi needs no login from the volume');
   assert.equal(boxSupport({ agent: 'copilot', env: { COPILOT_GITHUB_TOKEN: 't' }, run: answers({}) }).volume, 'coding-box-home');
+  // the engine detected, and the sealed limits it will apply
+  assert.equal(pi.engine.bin, 'docker');
+  assert.deepEqual(pi.limits.applied, { cpus: 2, memory: '4g', pids: 4096 });
+});
+
+test('support on podman: the engine is podman, rootless keeps your uid, limits follow its controllers', () => {
+  const podman = (bin, args) => {
+    if (bin === 'docker') return { error: new Error('spawn docker ENOENT') };
+    if (args[0] === '--version') return { status: 0, stdout: 'podman version 6.2.1\n' };
+    if (args[0] === 'info') return { status: 0, stdout: 'linux|8|16000000000|true|false|[memory pids]\n' };
+    return { status: 0, stdout: '' };
+  };
+  const s = boxSupport({ agent: 'pi', run: podman, env: {} });
+  assert.equal(s.ok, true);
+  assert.equal(s.engine.bin, 'podman');
+  assert.equal(s.engine.rootless, true);
+  assert.deepEqual(s.limits.applied, { cpus: null, memory: '4g', pids: 4096 }, 'no cpu controller delegated: no CPU limit');
+  assert.match(s.limits.notes.join(' '), /no cpu cgroup controller/);
+  const dir = path.join(tmp, 'podman-trial');
+  const work = path.join(dir, 'work');
+  fs.mkdirSync(work, { recursive: true });
+  const cmd = boxedCommand({
+    agent: 'pi', args: [], env: {}, baseEnv: {}, work, dir, name: 'n', box: s, net: { network: 'n', ip: '1.2.3.4' }, platform: 'linux',
+  });
+  assert.equal(cmd.bin, 'podman');
+  assert.match(cmd.args.join(' '), /--userns keep-id --user 0:0/);
+  assert.match(cmd.args.join(' '), /--memory 4g --memory-swap 4g --pids-limit 4096/);
 });
 
 test('the command line: the copy, a fresh home, the login volume, the gate — and none of the host env', () => {
@@ -53,6 +82,9 @@ test('the command line: the copy, a fresh home, the login volume, the gate — a
   });
   assert.equal(bin, 'docker');
   const s = args.join(' ');
+  // no capability beyond the entrypoint's, no new privileges (a support built by hand: Docker, no limits)
+  assert.match(s, /--cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add DAC_READ_SEARCH --security-opt no-new-privileges/);
+  assert.ok(!s.includes('--userns'), 'docker: no user namespace flag');
   assert.match(s, /--network net1 --add-host host\.docker\.internal:10\.0\.0\.2/);
   assert.match(s, new RegExp(`--tmpfs ${BOX_HOME}:rw,exec,mode=0700`));
   assert.match(s, /-e CODING_BOX_UID=501 -e CODING_BOX_GID=20/);

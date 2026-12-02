@@ -20,8 +20,10 @@ rules, `~/.claude/settings.json`, the override mechanism) is a file you own, so
 the agent can edit, disable or re-point it. The box puts a privilege boundary
 in between:
 
-- The agent runs as your user id with `no_new_privs`. There is no `sudo` and no
-  Docker socket.
+- The agent runs as your user id with `no_new_privs` and no capabilities. The
+  container itself starts with every capability dropped except the four its
+  entrypoint needs to hand over the home and switch to your user. There is no
+  `sudo` and no Docker socket.
 - The constraint hook and its rules are baked into the image under
   `/opt/coding-guard`, owned by root. Every agent loads it from a place its
   user or project settings cannot remove (see [Each agent's guard](#each-agents-guard)).
@@ -29,6 +31,62 @@ in between:
   mounted, apart from the agents' transcript folders (for session logging).
 - It works the same on macOS, Linux, WSL and Windows, because inside the box it
   is always Linux.
+
+## Docker or Podman, and the box's limits
+
+The box runs on Docker or Podman. `CODING_CONTAINER_ENGINE=docker|podman`
+picks one. By default it is Docker if it answers, else Podman. A `docker` that
+is really Podman (the `podman-docker` shim) is treated as Podman. On macOS and
+Windows both engines run in a VM, so the choice changes nothing about the
+boundary. On native Linux, **rootless Podman** is the stronger one: the Docker
+daemon runs as root, and so does anyone in the `docker` group. Under rootless
+Podman, root in the container is not root on the host. The box keeps your uid
+there (`--userns=keep-id`), so files written to the workspace stay yours.
+
+Every box, interactive or sealed, runs with:
+
+| Flag | Why |
+|---|---|
+| `--cap-drop ALL`, then `CHOWN`, `SETUID`, `SETGID`, `DAC_READ_SEARCH` back | What the entrypoint needs as root to give the home to your user and switch to it. The agent itself ends up with none. |
+| `--security-opt no-new-privileges` | No setuid binary or file capability can raise the agent's privileges. |
+| `--pids-limit 4096` | A runaway or fork-bombing agent stops at a ceiling. |
+| `--memory`, `--cpus` | See below. |
+
+The gate is stricter still: it runs as nobody, read-only, with no
+capabilities and at most 256 processes.
+
+The limits depend on what the box is for:
+
+| | CPUs | Memory | Processes |
+|---|---|---|---|
+| Interactive (`coding --<agent> --box`) | not limited | 75% of the engine's memory | 4096 |
+| Sealed (`kgbench`, `experiment-run`, `glass ab` with `--box`) | 2 | 4g | 4096 |
+
+The interactive memory ceiling protects the services that share the engine
+(`coding-services` runs in the same VM). The sealed CPU and memory share is the
+same for every cell, so timings compare across cells and one cell cannot
+starve the rest. `CODING_BOX_CPUS`, `CODING_BOX_MEMORY` (a size such as `6g`,
+or a fraction of the engine's memory such as `0.5`) and `CODING_BOX_PIDS`
+override a limit, and `off` lifts it. Asking for more CPUs than the engine has
+is clamped to what it has.
+
+A sealed run records its engine and the limits it actually applied (`run.json`
+`box.runtime`, and the experiment record for `glass ab`). Compare runs only
+with runs made under the same engine and limits.
+
+Podman specifics, all handled by the box:
+
+- Rootless Podman can apply a limit only when systemd delegates the cgroup
+  controller (the usual case on a systemd host). Without delegation (cgroupfs
+  manager), the box runs without that limit and says so, and a sealed run
+  records that in `limit_notes`.
+- The gate writes its "ready" line to a file log (`--log-driver k8s-file`).
+  With Podman's default journald driver, `podman logs` returns nothing to a
+  user without journal access.
+- On rootless Podman the gate reaches the host through pasta's
+  `host.containers.internal`, which lands on the host's primary address, not
+  its loopback. A sealed run's forwarders listen there and drop every
+  connection that does not come from this machine.
 
 ## What the box allows, and what it does not
 

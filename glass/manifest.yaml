@@ -40,6 +40,7 @@ select:
       # glass ab --box: the sealed box (shared with kgbench and experiment-run). stage.mjs
       # and mcp-relay.mjs are mounted into the box by path, not imported: listed here
       - lib/sealed-box/box.mjs
+      - lib/sealed-box/engine.mjs
       - lib/sealed-box/stage.mjs
       - lib/sealed-box/mcp-relay.mjs
       # the UI's per-session timeline read (lib/glass/ui-api.mjs)
