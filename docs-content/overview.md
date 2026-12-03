@@ -257,15 +257,15 @@ Your keys, Docker and the guard stay out of the agent's reach.
 ## A measured trial gets the box too {#overview-sealed}
 
 When you compare a base model with a fine-tuned one, an agent that can reach the
-answer key passes for the wrong reason. `glass ab run` and kgbench start each trial
-in the agent box by default:
+answer key passes for the wrong reason. kgbench runs every cell in the agent box by
+default; `glass ab run --box` does the same for each trial:
 
 - its own **copy** of the repository, and nothing else of your machine;
 - a **fresh home** holding only the agent's login, never earlier trials' sessions;
 - one way out: the gate to **glass**, which scans every model call. A trial whose
   model was sent the answer is void;
 - the **same share** for every trial: 2 CPUs, 4g and 4096 processes, recorded with
-  the run, so timings compare. experiment-run uses the same box with `--box`.
+  the run, so timings compare. experiment-run takes the same `--box`.
 
 Every box runs without capabilities or a way to gain privileges, on Docker or Podman
 (rootless on Linux), the same on macOS, Windows, WSL and Linux.
