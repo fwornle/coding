@@ -15,9 +15,9 @@ models `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5` · 16 questions × 3 rep
 claude on 4 arms, opencode on 2 = **288 cells**, 288 scored, 0 tool escapes,
 0 host stalls · continuation budget 2 · judge `claude-sonnet-5` on every judged cell.
 
-> **The generated tables live in [`RESULTS.md`](RESULTS.md)** and `report.json`, rendered
+> **The generated tables live in [`results.md`](results.md)** and `report.json`, rendered
 > from `.data/kgbench/runs/coding-v1-box1/results.jsonl`. This page is hand-written around
-> those numbers. RESULTS.md reports **medians**, and every arm's median correctness is 1.00
+> those numbers. results.md reports **medians**, and every arm's median correctness is 1.00
 > here. The means and judge scores below are what separate the arms.
 
 ---
@@ -93,7 +93,7 @@ and each has an identified cause:
   and the question itself contains both words. `f1` matches "abort" and "exits" whatever
   they apply to. So answers that say kgbench *continues unrouted* still score 1.00. The judge
   reads the claim and is right in every case checked.
-  - The B2 rows in RESULTS.md and in the table above overstate every arm. hybrid is affected
+  - The B2 rows in results.md and in the table above overstate every arm. hybrid is affected
     most: all three of its claude reps contradict the key.
 - **A4: 5 cells, all with the checklist higher. Generic needles.** `f3` (index must run with
   stdin closed) matches "prompt", "hang" or "interactive" in any sense. `f2` matches the
@@ -117,7 +117,7 @@ Fixing B2 and A4 means changing their keys and then re-judging those questions o
   always denies ToolSearch and ListAgents, so each arm's grant is exactly what the cell can use.
   - An earlier pass of this run that lacked this was discarded: claude's graphify, codegraph
     and hybrid cells were re-run in full, so every cell of an arm ran under one deny list.
-- **Commits.** The corpus is `a283534a6` for every cell. RESULTS.md lists two harness commits
+- **Commits.** The corpus is `a283534a6` for every cell. results.md lists two harness commits
   because the re-run passes ran on a later checkout. The cells kept from the first pass
   (claude grep, opencode grep and hybrid) do not use MCP, so the deny-list change does not
   touch them.
@@ -142,6 +142,6 @@ Fixing B2 and A4 means changing their keys and then re-judging those questions o
 node scripts/kgbench-run.mjs --set coding-v1 --preflight-only
 scripts/kgbench-supervise.sh --run-id coding-v1-box1 --set coding-v1 --reps 3 \
                              --agents claude,opencode --box --commit a283534a
-node scripts/kgbench-report.mjs --run coding-v1-box1 --out docs/benchmarks/coding-v1-box/RESULTS.md
+node scripts/kgbench-report.mjs --run coding-v1-box1 --out docs/benchmarks/coding-v1-box/results.md
 node scripts/kgbench-charts.mjs --run coding-v1-box1 --agent claude --out docs/images/coding-v1-box
 ```
