@@ -3,6 +3,7 @@
  * Render the kgbench report figures as SVG, straight from results.jsonl.
  *
  *   node scripts/kgbench-charts.mjs --run coding-v1-r5 --out docs/images
+ *   node scripts/kgbench-charts.mjs --run coding-v1-box1 --agent claude --out docs/images/coding-v1-box
  *
  * Two files per figure, light and dark, because GitHub renders markdown on either
  * surface and a single SVG cannot adapt (its <style> is sanitised away). The report
@@ -334,11 +335,19 @@ const figures = {
  * from makes drift the default and correctness the manual step. So the mirror is derived from
  * `--out` rather than requested: ask for one tree and get the matching path in the other.
  */
-const MIRROR = { 'docs/images': 'docs-content/images', 'docs-content/images': 'docs/images' };
-const outDirs = [...new Set([outDir, MIRROR[outDir]].filter(Boolean))];
+// A subdirectory mirrors too (docs/images/<benchmark> <-> docs-content/images/<benchmark>), so
+// a second benchmark can keep its figures apart from the first's: the file names are fixed.
+const mirrorOf = (dir) => {
+  const d = path.normalize(dir).replace(/\/$/, '');
+  for (const [a, b] of [['docs/images', 'docs-content/images'], ['docs-content/images', 'docs/images']]) {
+    if (d === a || d.startsWith(`${a}/`)) return b + d.slice(a.length);
+  }
+  return null;
+};
+const outDirs = [...new Set([outDir, mirrorOf(outDir)].filter(Boolean))];
 if (outDirs.length === 1) {
   console.error(`kgbench-charts: NOTE — ${outDir} has no docs-content mirror, so these figures `
-    + 'will not reach the published site. Use --out docs/images for anything published.');
+    + 'will not reach the published site. Use --out docs/images (or a directory under it) for anything published.');
 }
 
 for (const dir of outDirs) mkdirSync(path.join(repoRoot, dir), { recursive: true });

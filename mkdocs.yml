@@ -136,6 +136,7 @@ nav:
     - Retrieval Benchmark (kgbench): measurement/kgbench.md
     - 'Results: Knowledge Injection A/B': measurement/knowledge-injection-ab.md
     - 'Results: Retrieval Benchmark (coding-v1)': benchmarks/coding-v1/README.md
+    - 'Results: Retrieval Benchmark in the Sealed Box (coding-v1-box)': benchmarks/coding-v1-box/README.md
     - Measurement & Judging Lessons: benchmarks/measurement-lessons.md
   - Integrations:
     - Overview: integrations/index.md
