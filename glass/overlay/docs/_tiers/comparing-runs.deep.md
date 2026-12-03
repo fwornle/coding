@@ -144,7 +144,7 @@ hook that adds to the prompt, a page a tool fetches — the scan still does.
 
 ![Each trial's agent runs in a box holding its copy and its login; your machine stays outside; the only way out is a gate to glass, which scans every model call.](images/glass-ab-isolation.png)
 
-**`--box`** runs each trial's agent in a container instead: coding's agent box
+**The box** (the default; `--no-box` or `--confine` turns it off) runs each trial's agent in a container: coding's agent box
 (`coding box build`), an image with claude, copilot, opencode and pi in it. Inside it
 is always Linux, so it is the same on macOS, Windows (Docker Desktop) and Linux. The
 agent gets:
@@ -162,9 +162,10 @@ runs under the box's built-in guard. Its version is the image's, not the host's,
 so is its model catalog: a model id the host's opencode knows may be missing in the
 box's, or reached by another API. `docker run --rm --entrypoint <agent> coding-agent-box
 --version` says which. A path in `--agent-arg` is passed as it is but not mounted: the
-box sees its copy and nothing else. Where the box cannot start — no Docker, no image —
-`glass ab run --box` says what to do and does not start: unlike `--confine`, it names a
-setup you can make, not a platform's limit. Logins:
+box sees its copy and nothing else. Where the box cannot start — no Docker or Podman, no
+image — `glass ab run` says what to do and does not start: unlike `--confine`, it names a
+setup you can make, not a platform's limit. `--no-box` runs the trials on this machine
+instead. Logins:
 
 - **claude** — a login made inside the box once (`coding --claude --box`), or
   `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`.

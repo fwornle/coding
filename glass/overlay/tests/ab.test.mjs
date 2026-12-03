@@ -433,7 +433,7 @@ test('CLI: glass ab run → interleaved measured trials, checked; report and lis
   };
   try {
     const run = await runCli([
-      'ab', 'run', '--agent', 'claude', '--variant', 'base=model-tools', '--variant', 'tuned=model-lazy',
+      'ab', 'run', '--no-box', '--agent', 'claude', '--variant', 'base=model-tools', '--variant', 'tuned=model-lazy',
       '--prompt', 'do the task', '--repeats', '2', '--seed', '5', '--label', 'smoke',
       '--check', `node -e "process.exit(require('fs').existsSync('done.txt') ? 0 : 1)"`,
     ], env, work);
@@ -493,7 +493,7 @@ test('CLI: same model under two labels, a before-trial hook per trial; the one i
   const hook = "const e=process.env;require('fs').appendFileSync(e.AB_HOOK_LOG,[e.GLASS_AB_TRIAL,e.GLASS_AB_VARIANT,e.GLASS_AB_MODEL].join(' ')+String.fromCharCode(10));process.exit(e.GLASS_AB_VARIANT==='tuned'?7:0)";
   try {
     const run = await runCli([
-      'ab', 'run', '--agent', 'claude', '--variant', 'base=model-tools', '--variant', 'tuned=model-tools',
+      'ab', 'run', '--no-box', '--agent', 'claude', '--variant', 'base=model-tools', '--variant', 'tuned=model-tools',
       '--prompt', 'do the task', '--repeats', '2', '--seed', '5', '--before-trial', `node -e "${hook}"`,
       '--check', `node -e "process.exit(require('fs').existsSync('done.txt') ? 0 : 1)"`,
     ], env, work);

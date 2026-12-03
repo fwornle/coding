@@ -191,10 +191,15 @@ test("the host's provider config: pi's agent dir without its sessions, opencode'
 
 test('the command line: --box with its image and volume; not together with --confine', () => {
   const base = ['--agent', 'pi', '--variant', 'a=p/m', '--variant', 'b=p/n', '--prompt', 'x'];
-  assert.equal(experimentFromArgs(base).box, null);
-  assert.deepEqual(experimentFromArgs([...base, '--box']).box, { image: 'coding-agent-box:latest', volume: 'coding-box-home' });
+  const dflt = { image: 'coding-agent-box:latest', volume: 'coding-box-home' };
+  assert.deepEqual(experimentFromArgs(base).box, dflt, 'the box is the default');
+  assert.deepEqual(experimentFromArgs([...base, '--box']).box, dflt);
+  assert.equal(experimentFromArgs([...base, '--no-box']).box, null, '--no-box: on this machine');
+  assert.equal(experimentFromArgs([...base, '--confine']).box, null, '--confine is the other confinement: no box');
   assert.deepEqual(experimentFromArgs([...base, '--box-image', 'i:2', '--box-home', 'v2']).box, { image: 'i:2', volume: 'v2' });
   assert.throws(() => experimentFromArgs([...base, '--box', '--confine']), /give one/);
+  assert.throws(() => experimentFromArgs([...base, '--box-image', 'i:2', '--confine']), /give one/);
+  assert.throws(() => experimentFromArgs([...base, '--box', '--no-box']), /give one/);
 });
 
 test('reaching the host: by the engine, not the OS — a desktop engine reaches its loopback, a native one gets a forwarder', () => {

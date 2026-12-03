@@ -215,10 +215,12 @@ test('experiment runCell: in a box the agent is launched through the box command
   assert.equal(cleaned, 2, 'removed although the launch threw');
 });
 
-test('launchers: --box reaches the runner only when asked for, as a switch', () => {
+test('launchers: kgbench boxes by default; box:false asks for the host, as a switch', () => {
   const base = { run_id: 'r1', set: 'coding-v1' };
-  assert.ok(!buildSuperviseArgv(base, 's').includes('--box'));
+  // no flag: kgbench-run's default (the box), or the setting a resumed run started with
+  assert.ok(!buildSuperviseArgv(base, 's').includes('--box') && !buildSuperviseArgv(base, 's').includes('--no-box'));
   assert.ok(buildSuperviseArgv({ ...base, box: true }, 's').includes('--box'));
+  assert.ok(buildSuperviseArgv({ ...base, box: false }, 's').includes('--no-box'));
   assert.ok(!buildSuperviseArgv({ ...base, box: false }, 's').includes('--box'));
   assert.ok(!buildRunArgv('spec.yaml', 'r1', '/d', {}, 's').includes('--box'));
   assert.ok(buildRunArgv('spec.yaml', 'r1', '/d', { box: true }, 's').includes('--box'));

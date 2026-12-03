@@ -51,9 +51,11 @@ CONTINUATIONS=""
 # the comparison has two moving parts and neither can be attributed. Empty = HEAD, as before.
 AT_COMMIT=""
 MAX_RESTARTS="8"
-# --box: every agent process of the run in a sealed box (lib/kgbench/box.mjs). Carried
-# into every pass, so a resumed pass keeps the setting the run started with.
+# The box is the default for every agent process of the run (lib/kgbench/box.mjs); --no-box
+# runs them on the host. Either flag is carried into every pass; with neither, a resumed pass
+# keeps the setting the run started with (kgbench-run.mjs reads run.json).
 BOX=""
+NO_BOX=""
 BOX_IMAGE=""
 BOX_HOME=""
 
@@ -73,6 +75,7 @@ while [ $# -gt 0 ]; do
     --deepen-reps) DEEPEN_REPS="$2"; shift 2 ;;
     --max-restarts) MAX_RESTARTS="$2"; shift 2 ;;
     --box)         BOX=1; shift ;;
+    --no-box)      NO_BOX=1; shift ;;
     --box-image)   BOX_IMAGE="$2"; shift 2 ;;
     --box-home)    BOX_HOME="$2"; shift 2 ;;
     *) echo "kgbench-supervise: unknown argument '$1'" >&2; exit 2 ;;
@@ -102,7 +105,7 @@ if [ -z "${KGBENCH_SUPERVISED:-}" ]; then
     ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} \
     ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} \
     ${DEEPEN:+--deepen "$DEEPEN"} --deepen-reps "$DEEPEN_REPS" \
-    ${BOX:+--box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} \
+    ${BOX:+--box} ${NO_BOX:+--no-box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} \
     --max-restarts "$MAX_RESTARTS" >>"$LOG" 2>&1 &
   disown
   echo "kgbench-supervise: detached (pid $!)"
@@ -154,13 +157,13 @@ say "supervising run '$RUN_ID' (set=$SET_NAME reps=$REPS arms='${ARMS:-all enabl
 set_status "running"
 
 if [ -n "$ONLY" ]; then
-  run_pass "only:$ONLY" --set "$SET_NAME" --reps "$REPS" --only "$ONLY" ${ARMS:+--arms "$ARMS"} ${AGENTS:+--agents "$AGENTS"} ${MODELS:+--models "$MODELS"} ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} ${BOX:+--box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} --run-id "$RUN_ID" || exit $?
+  run_pass "only:$ONLY" --set "$SET_NAME" --reps "$REPS" --only "$ONLY" ${ARMS:+--arms "$ARMS"} ${AGENTS:+--agents "$AGENTS"} ${MODELS:+--models "$MODELS"} ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} ${BOX:+--box} ${NO_BOX:+--no-box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} --run-id "$RUN_ID" || exit $?
 else
-  run_pass "matrix" --set "$SET_NAME" --reps "$REPS" ${ARMS:+--arms "$ARMS"} ${AGENTS:+--agents "$AGENTS"} ${MODELS:+--models "$MODELS"} ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} ${BOX:+--box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} --run-id "$RUN_ID" || exit $?
+  run_pass "matrix" --set "$SET_NAME" --reps "$REPS" ${ARMS:+--arms "$ARMS"} ${AGENTS:+--agents "$AGENTS"} ${MODELS:+--models "$MODELS"} ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} ${BOX:+--box} ${NO_BOX:+--no-box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} --run-id "$RUN_ID" || exit $?
   if [ -n "$DEEPEN" ]; then
     # The axes travel to the deepen pass too: adding reps under a different agent set would
     # deepen a different experiment than the one the matrix measured.
-    run_pass "deepen:$DEEPEN" --set "$SET_NAME" --reps "$DEEPEN_REPS" --only "$DEEPEN" ${ARMS:+--arms "$ARMS"} ${AGENTS:+--agents "$AGENTS"} ${MODELS:+--models "$MODELS"} ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} ${BOX:+--box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} --run-id "$RUN_ID" || exit $?
+    run_pass "deepen:$DEEPEN" --set "$SET_NAME" --reps "$DEEPEN_REPS" --only "$DEEPEN" ${ARMS:+--arms "$ARMS"} ${AGENTS:+--agents "$AGENTS"} ${MODELS:+--models "$MODELS"} ${BASELINE_WAIT:+--baseline-token-wait-s "$BASELINE_WAIT"} ${CONTINUATIONS:+--continuations "$CONTINUATIONS"} ${AT_COMMIT:+--commit "$AT_COMMIT"} ${BOX:+--box} ${NO_BOX:+--no-box} ${BOX_IMAGE:+--box-image "$BOX_IMAGE"} ${BOX_HOME:+--box-home "$BOX_HOME"} --run-id "$RUN_ID" || exit $?
   fi
 fi
 

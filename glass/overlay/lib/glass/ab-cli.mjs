@@ -88,11 +88,13 @@ keeping the answer out of the trial
                        the machine. Where no sandbox can run (Windows; containers without
                        user namespaces) the agent runs unconfined, with a warning: the scan
                        of --leak-term/--leak-file is what holds on every platform
-  --box                run the agent in a container instead: coding's agent box (coding box
-                       build), the same on macOS, Windows and Linux. It sees its copy and a
+  --box                (the default) run the agent in a container: coding's agent box (coding
+                       box build), the same on macOS, Windows and Linux. It sees its copy and a
                        fresh home with its login only — no history — on a network whose only
-                       way out is glass. Needs Docker; claude and copilot need a login made
-                       inside the box once (coding --<agent> --box). Refused where it cannot run
+                       way out is glass, with the same CPU and memory share every trial. Needs
+                       Docker or Podman; claude and copilot need a login made inside the box
+                       once (coding --<agent> --box). Refused where it cannot run
+  --no-box             run the agent on this machine instead (what --confine also means)
   --box-image <image>  the box image (default ${BOX_IMAGE})
   --box-home <volume>  the volume the agents' logins are copied from (default ${BOX_HOME_VOLUME})`;
 
@@ -122,6 +124,13 @@ const positiveInt = (raw, name, fallback) => {
   return n;
 };
 
+/** The box a command line asks for: the default, unless --no-box or --confine says otherwise. */
+function boxChoice(a) {
+  const explicit = a.flags.has('--box') || a['box-image'] || a['box-home'];
+  if (!explicit && (a.flags.has('--no-box') || a.flags.has('--confine'))) return null;
+  return { image: a['box-image'] || BOX_IMAGE, volume: a['box-home'] || BOX_HOME_VOLUME };
+}
+
 /** The experiment a `glass ab run` command line describes (validated; throws a usage error). */
 export function experimentFromArgs(argv, { cwd = process.cwd(), now = new Date(), random = Math.random } = {}) {
   const a = parseArgs(argv);
@@ -146,12 +155,16 @@ export function experimentFromArgs(argv, { cwd = process.cwd(), now = new Date()
     before_trial: a['before-trial'] || null, before_trial_timeout_s: positiveInt(a['before-trial-timeout'], '--before-trial-timeout', 60),
     keep: a.flags.has('--keep'), agent_args: a.agentArgs,
     exclude: a.exclude, confine: a.flags.has('--confine'),
-    box: a.flags.has('--box') || a['box-image'] || a['box-home'] ? { image: a['box-image'] || BOX_IMAGE, volume: a['box-home'] || BOX_HOME_VOLUME } : null,
+    // The box is the default: a trial on the host can bring its own session history (an
+    // earlier trial's answer) into the run. --no-box, or --confine (the other confinement),
+    // runs the agent on this machine.
+    box: boxChoice(a),
     leak: leakSpec ? { terms: leakSpec.terms.length, files: leakFiles } : null,
     variants, plan: schedule(variants, repeats, seededRandom(seed)), trials: [],
     status: 'planned', pid: process.pid, created_at: now.toISOString(), finished_at: null,
   };
-  if (exp.box && exp.confine) throw new Error('--box and --confine are two ways to confine the agent: give one');
+  if (a.flags.has('--box') && a.flags.has('--no-box')) throw new Error('--box and --no-box: give one');
+  if (exp.confine && (a.flags.has('--box') || a['box-image'] || a['box-home'])) throw new Error('--box and --confine are two ways to confine the agent: give one');
   // Not part of the saved experiment (JSON.stringify skips it): runCmd writes it next to it.
   if (leakSpec) Object.defineProperty(exp, 'leakSpec', { value: leakSpec, enumerable: false });
   return exp;

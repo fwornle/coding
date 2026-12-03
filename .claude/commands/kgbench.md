@@ -98,14 +98,14 @@ A1–A4 deepened to 10 reps is `12×4×3 + 4×4×10 = 304` cells, not 352.
 
 ```
 /kgbench run [--set coding-v1] [--arms ...] [--only L1,A4] [--reps N] [--run-id ID]
-             [--agents claude,copilot,opencode] [--models ...] [--box]
+             [--agents claude,copilot,opencode] [--models ...] [--no-box]
 ```
 
-**`--box` — every agent process in a sealed box.** The sandbox controls what is in the run
-tree. It cannot stop an agent on the host from bringing in its own session stores, prompt
+**Every agent process in a sealed box — the default.** The sandbox controls what is in the
+run tree. It cannot stop an agent on the host from bringing in its own session stores, prompt
 history, memory index or user hooks, and each of those has carried an answer into a cell
-before. With `--box`, the cells, the baselines and the tool discovery all run in coding's
-agent box (`lib/kgbench/box.mjs` over `lib/sealed-box/`):
+before. So the cells, the baselines and the tool discovery all run in coding's agent box
+unless you pass `--no-box` (`lib/kgbench/box.mjs` over `lib/sealed-box/`):
 
 - the run tree is mounted at its own path, and the home is fresh (tmpfs) holding only the
   agent's login, copied from the `coding-box-home` volume;
@@ -123,9 +123,10 @@ Needs Docker or Podman (`CODING_CONTAINER_ENGINE`), the image (`coding box build
 (`coding --claude --box`). copilot also needs `COPILOT_GITHUB_TOKEN` (and `GH_HOST` for a
 GitHub Enterprise host); in the box it is always routed to the proxy's BYOK seam. A run
 that cannot box every agent it names is refused before anything executes. `run.json`
-records `box` (image, engine, relays), and a resume must use the same setting. On the
-dashboard, the launch body takes `box: true`. `--box-image` / `--box-home` pick another
-image or login volume.
+records `box` (image, engine, relays, limits). A resume without `--box`/`--no-box` keeps
+the setting the run started with (a run started before the box became the default resumes on
+the host); naming the other one is refused. On the dashboard, the launch body's `box: false`
+runs on the host. `--box-image` / `--box-home` pick another image or login volume.
 
 Before spending hours, do the cheap checks in this order:
 

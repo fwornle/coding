@@ -125,12 +125,13 @@ scale for one arm.
 `--no-sandbox` exists for debugging. It prints a warning, and any report generated from
 such a run is stamped **"these numbers are not comparable"**.
 
-### Sealed boxes (`--box`)
+### Sealed boxes (the default)
 
 The sandbox controls what is in the tree. It cannot control what an agent on the host
 brings with it: its session stores, prompt history, memory index and user hooks. Any of
-these can carry an earlier answer into a cell. `--box` runs every agent process of a run in
-coding's agent box: the cells, the baselines and the tool discovery.
+these can carry an earlier answer into a cell. So every agent process of a run — the cells,
+the baselines and the tool discovery — runs in coding's agent box by default. `--no-box` runs
+them on the host instead.
 
 - The run tree is mounted at its own path. The home is a fresh tmpfs that holds only the
   agent's login, copied from the `coding-box-home` volume.
@@ -144,13 +145,15 @@ coding's agent box: the cells, the baselines and the tool discovery.
   match the CLI the cells run.
 
 ```bash
-node scripts/kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode --box
+node scripts/kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode           # boxed
+node scripts/kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode --no-box  # on the host
 ```
 
 A run that cannot box every agent it names is refused before anything executes. Boxing
 needs Docker or Podman, the image (`coding box build`) and a login made in the box once
 (`coding --claude --box`); copilot also needs `COPILOT_GITHUB_TOKEN`. `run.json` records the
-box under `box`, and a run is resumed with the same setting it started with.
+box under `box`, and a run is resumed with the same setting it started with: without either
+flag a resume takes it from `run.json`, and naming the other one is refused.
 
 Every cell's box gets the same share: 2 CPUs, 4g of memory and 4096 processes
 (`CODING_BOX_CPUS` / `CODING_BOX_MEMORY` / `CODING_BOX_PIDS`, `off` lifts one). `run.json`

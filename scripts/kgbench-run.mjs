@@ -7,10 +7,10 @@
  *   kgbench-run.mjs --set replication --preflight-only
  *   kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,copilot,opencode
  *   kgbench-run.mjs --set coding-v1 --agents claude --models claude-sonnet-4.6,claude-opus-5
- *   kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode --box
+ *   kgbench-run.mjs --set coding-v1 --arms grep,hybrid --agents claude,opencode --no-box
  *
- * --box runs every agent process of the run (cells, baselines, tool discovery) in a sealed
- * box: coding's agent box with a fresh home holding only the agent's login, the run tree
+ * By default every agent process of the run (cells, baselines, tool discovery) runs in a sealed
+ * box (--no-box: on the host; a resume keeps the setting the run started with): coding's agent box with a fresh home holding only the agent's login, the run tree
  * mounted, and no route out but the LLM proxy and the arms' MCP servers
  * (lib/kgbench/box.mjs). --box-image and --box-home pick another image or login volume.
  *
@@ -52,7 +52,12 @@ const opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[
 const die = (m) => { console.error(`kgbench: ${m}`); process.exit(2); };
 
 const setName = opt('set', 'replication');
-const boxWanted = flag('box') || Boolean(opt('box-image', null)) || Boolean(opt('box-home', null));
+// The box is the default (--no-box runs every agent on the host): a host agent brings its own
+// session stores, prompt history and hooks into a cell. A resume without either flag keeps the
+// setting the run started with (see the sealed-box section).
+const boxExplicit = flag('box') || Boolean(opt('box-image', null)) || Boolean(opt('box-home', null));
+if (boxExplicit && flag('no-box')) die('--box and --no-box: give one');
+let boxWanted = !flag('no-box');
 const reps = parseInt(opt('reps', '3'), 10);
 const only = opt('only', null)?.split(',').map((s) => s.trim());
 const repoRoot = opt('repo', REPO_ROOT);
@@ -405,11 +410,12 @@ let box = null;
 const priorBox = (() => {
   try { return Boolean(JSON.parse(readFileSync(path.join(runDir, 'run.json'), 'utf8')).box); } catch { return undefined; }
 })();
+if (done.size && priorBox !== undefined && !boxExplicit && !flag('no-box')) boxWanted = priorBox; // a resume keeps its setting
 if (done.size && priorBox !== undefined && priorBox !== boxWanted) {
-  die(`this run was started ${priorBox ? 'with' : 'without'} --box; resume it the same way`);
+  die(`this run was started ${priorBox ? 'in the box' : 'on the host (--no-box)'}; resume it the same way`);
 }
 if (boxWanted) {
-  out('kgbench: --box — starting the sealed boxes\' gates and MCP relays...');
+  out('kgbench: sealed box (the default; --no-box runs on the host) — starting the gates and MCP relays...');
   try {
     const made = await createKgbenchBox({
       runId, agents: agentIds, arms, proxyPort: new URL(PROXY_BASE).port,
@@ -424,7 +430,7 @@ if (boxWanted) {
     out(`  image ${d.image}, engine ${d.engine}; forwarded :${d.forwarded_ports.join(', :')}`
       + `${d.mcp_http_relays.length ? `; MCP relayed ${d.mcp_http_relays.map((r) => `:${r.port}${r.path} [${r.tools.join(',')}]`).join(' ')}` : ''}`
       + `${d.mcp_stdio_relays.length ? `; stdio MCP run on the host: ${d.mcp_stdio_relays.join(' | ')}` : ''}`);
-  } catch (err) { die(err.message); }
+  } catch (err) { die(`${err.message}\n  (the box is the default; --no-box runs every agent on the host)`); }
 }
 
 // ---- tool surface discovery ------------------------------------------------

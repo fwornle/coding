@@ -486,11 +486,11 @@ An agent reads whatever it can reach, and a leaked answer is a *correct* answer:
 pass rate cannot tell it from a model that knows.
 
 ```sh
-glass ab run … --leak-file answers.yaml --box
+glass ab run … --leak-file answers.yaml
 ```
 
-**`--box`** runs each trial's agent in a container: its copy and its login, nothing
-else of your machine, and the same CPU and memory share for every trial. Docker or
+**The box** (the default) runs each trial's agent in a container: its copy and its login,
+nothing else of your machine, and the same CPU and memory share for every trial. Docker or
 Podman, the same on macOS, Windows, WSL and Linux.
 
 **`--leak-file`** has glass scan every model call. A trial whose model was *sent* the
