@@ -112,17 +112,18 @@ the arm takes all of them, and its median tool calls on L2 drop from **12 to 2**
 flailing against a tool that returned nothing. **The cleanest result on the page was the
 cleanest measurement of a defect.**
 
-**And two questions tip the other way — by one cell each, which is not a finding and is
-reported as such.** On **B3** and on **T1** (an abstain probe) grep drops a single cell of
-three while all three graph-bearing arms drop none. **Every median involved is 1.00**, so this
-is invisible in the headline table and would be invisible in any per-question median: it shows
-up only by counting cells, which is the discipline this page adopted after B3 was once
-misread the other way. Two single cells are noise. What is worth recording is only that the
-sign has changed — for four runs no graph arm was ahead of grep anywhere, and the reason was
-partly that one of them was broken.
+**And three questions tip the other way — by one or two cells each, which is not a finding
+and is reported as such.** On **B3** and on **T1** (an abstain probe) grep drops a single cell
+of three while all three graph-bearing arms drop none; **every median involved is 1.00**, so
+those two show up only by counting cells, which is the discipline this page adopted after B3
+was once misread the other way. On **B2** grep drops two of three cells (median 0.65) and
+graphify one, while codegraph and hybrid drop none. Each of those answers says kgbench carries
+on unrouted, or that the agent launch falls back, when both refuse to start.
+Cells this few are noise. What is worth recording is only that the sign has changed — for four runs no graph arm
+was ahead of grep anywhere, and the reason was partly that one of them was broken.
 
-**CodeGraph also collapses on A4**, missing all three cells for a median of 0.33 where every
-other arm lands on 0.82 or 1.00. That reproduces the same collapse the r5/r6 re-measurements
+**CodeGraph also collapses on A4**, missing all three cells for a median of 0.00 where every
+other arm's median is 0.82. That reproduces the same collapse the r5/r6 re-measurements
 found at two older corpus commits, so it is now seen in three independent trees. A4 asks what
 pins CodeGraph's own environment variables and what owns index freshness.
 
@@ -1187,28 +1188,37 @@ copilot figure on this page moved.**
 
 ## Where the disagreements went
 
-Twenty cells out of 384, and **every one of them `checklist_higher`** — the deterministic
-checklist scored the answer above the judge, never once below. They fall on five questions:
+Ten cells out of 384. Nine are `checklist_higher`, where the deterministic checklist scored the
+answer above the judge; one is `judge_higher`. They fall on four questions:
 
 | Question | grep | graphify | codegraph | hybrid | total |
 |---|--:|--:|--:|--:|--:|
-| A4 | 2 | 1 | 1 | 2 | 6 |
-| B2 | 2 | — | 1 | 3 | 6 |
-| B3 | 2 | — | — | 2 | 4 |
-| A1 | — | — | 3 | — | 3 |
+| B3 | 3 | — | — | 1 | 4 |
+| A4 | 2 | 1 | — | — | 3 |
+| A1 | 1 | — | 1 | — | 2 |
 | A2 | — | — | 1 | — | 1 |
-| **by arm** | **6** | **1** | **6** | **7** | **20** |
+| **by arm** | **6** | **1** | **2** | **1** | **10** |
 
 **This table is an alarm, not a diagnosis.** It says two graders differ; it does not say which
 is wrong, and across every investigation on this set the cause has been a judge rubric, a false
 answer key, a regex, a shared match token, or a matcher too loose and too narrow at once —
 *never* a badly written question. Twice the arms were right and the key was wrong.
 
-**Read the by-arm row first.** The disagreements are spread across all four arms — 6, 1, 6, 7 —
-and every single one points the same direction. A defect that moves every arm alike is a grader
-property, not an arm property: this is the judge applying a stricter reading of B2, B3, A1, A2
-and A4 than the checklist does, on whoever answers them. It is a calibration gap between the
-two scorers, and the questions it concentrates on are the ones worth re-reading.
+Each of the ten has been read:
+
+- **B3 (4).** Three answers name the missing mountpoint but never say the container fails to
+  start, which is the required fact; the checklist credits the mount wording. The fourth,
+  grep/claude, is the `judge_higher` cell: it states both facts in words the matcher misses.
+- **A4 (3).** All three say freshness is owned by `codegraph-index.sh`. The judge wants the
+  reindex dispatcher and marks them down. It accepts the same claim in other cells, because the
+  dispatcher runs that script. The disagreement is the judge's inconsistency, not the key's.
+- **A1 (2), A2 (1).** The answers state the general mechanism (concurrent openers, cache
+  tokens) without the specific fact the key asks for, and the checklist's needles match the
+  general words.
+
+**B2 has none.** Its key credits "kgbench refuses to start" and "the launch aborts" only when
+the answer does not assert the opposite, so an answer saying kgbench carries on unrouted scores
+what the judge gives it.
 
 The detector is also blind to the most common defect of all: because the judge's prompt is
 built from the same checklist, a **wrong key makes both graders agree** and produces zero
