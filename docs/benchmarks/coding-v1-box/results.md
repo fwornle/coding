@@ -3,15 +3,15 @@
 # Code-retrieval benchmark: coding-v1
 
 Question set `coding-v1` (16 questions, 3 reps/arm) against 4 arms.
-Repo at `43ce7a73`, model `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5`, generated 2026-12-04T06:14:21.586Z.
+Repo at `ff37495b`, model `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5`, generated 2026-12-04T15:14:37.683Z.
 
 Continuation budget: **2** turn(s) per answer-file agent (inert for `claude`, whose loop is unbounded). Runs at different budgets are not comparable.
 
-Secondary scorer: `claude-sonnet-5` via `gh-copilot`.
+Secondary scorer: `claude-sonnet-5` via `copilot`.
 
-Arms searched a sandboxed export (no git history) of `a283534a6` with 36 path(s) removed (answer key, telemetry exports, agent rule files), verified to contain no question prompt or provenance note.
+Arms searched a sandboxed export (no git history) of `7d009c68c` with 37 path(s) removed (answer key, telemetry exports, agent rule files), verified to contain no question prompt or provenance note.
 
-Assembled across 2 commits, in 3 pass(es): `a283534a` (claude, opencode), `43ce7a73` (claude, opencode), `43ce7a73` (claude, opencode). Cells are not all from one tree state.
+Assembled across 2 commits, in 2 pass(es): `7d009c68` (claude, opencode), `ff37495b` (claude). Cells are not all from one tree state.
 
 ## Overall
 
@@ -19,10 +19,10 @@ Assembled across 2 commits, in 3 pass(es): `a283534a` (claude, opencode), `43ce7
 
 | Arm | ranked | correctness (median) | content tokens (median) | total tokens (median) | tool calls | latency s | hard-fail | hallucination |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| grep † | 96/96 | 1.00 | 46574 | 68404 | 4.0 | 17.1 | 0% | 1% |
-| graphify | 48/48 | 1.00 | 140137 | 151507 | 10.0 | 46.3 | 0% | 0% |
-| codegraph | 48/48 | 1.00 | 88790 | 101328 | 3.0 | 19.3 | 0% | 0% |
-| hybrid † | 96/96 | 1.00 | 51352 | 68156 | 3.0 | 14.9 | 0% | 0% |
+| grep † | 96/96 | 1.00 | 47528 | 70536 | 4.0 | 16.8 | 0% | 0% |
+| graphify | 48/48 | 1.00 | 165463 | 176831 | 9.5 | 38.2 | 0% | 0% |
+| codegraph | 48/48 | 1.00 | 96832 | 109368 | 3.0 | 18.3 | 0% | 0% |
+| hybrid † | 96/96 | 1.00 | 51291 | 69124 | 3.0 | 17.9 | 0% | 0% |
 
 **content tokens** = total minus that arm's measured empty-run baseline. Whole-session totals are dominated by a fixed floor of system prompt + tool schemas, which compresses every ratio; content tokens are what separate retrieval strategies.
 
@@ -34,12 +34,12 @@ These are the numbers the run actually produced. The `Overall` table above pools
 
 | Arm | Agent | ranked | correctness | content tokens | total tokens | tool calls | latency s | hard-fail | built-ins | answer via | tokens from |
 |---|---|--:|--:|--:|--:|--:|--:|--:|---|---|---|
-| grep | claude | 48/48 | 1.00 | 60656 | 72914 | 4.0 | 17.1 | 0% | enforced | stream-json | stream-json×48 |
-| grep | opencode | 48/48 | 1.00 | 40395 | 64673 | 4.0 | 17.3 | 0% | ungated | answer-file | stream-json×48 |
-| graphify | claude | 48/48 | 1.00 | 140137 | 151507 | 10.0 | 46.3 | 0% | enforced | stream-json | stream-json×48 |
-| codegraph | claude | 48/48 | 1.00 | 88790 | 101328 | 3.0 | 19.3 | 0% | enforced | stream-json | stream-json×48 |
-| hybrid | claude | 48/48 | 1.00 | 52922 | 68156 | 2.0 | 14.8 | 0% | enforced | stream-json | stream-json×48 |
-| hybrid | opencode | 48/48 | 1.00 | 45683 | 69960 | 3.0 | 15.1 | 0% | ungated | answer-file | stream-json×48 |
+| grep | claude | 48/48 | 1.00 | 59411 | 71667 | 4.0 | 16.4 | 0% | enforced | stream-json | stream-json×48 |
+| grep | opencode | 48/48 | 1.00 | 46261 | 70536 | 4.0 | 17.4 | 0% | ungated | answer-file | stream-json×48 |
+| graphify | claude | 48/48 | 1.00 | 165463 | 176831 | 9.5 | 38.2 | 0% | enforced | stream-json | stream-json×48 |
+| codegraph | claude | 48/48 | 1.00 | 96832 | 109368 | 3.0 | 18.3 | 0% | enforced | stream-json | stream-json×48 |
+| hybrid | claude | 48/48 | 1.00 | 59067 | 74299 | 3.0 | 18.3 | 0% | enforced | stream-json | stream-json×48 |
+| hybrid | opencode | 48/48 | 1.00 | 44325 | 68600 | 3.0 | 17.2 | 0% | ungated | answer-file | stream-json×48 |
 
 `tool calls` is a dash only where the cell produced no tool trace at all — a dash means **not measured**, never zero. claude reports one via stream-json; copilot and opencode now report one parsed from their own JSON event streams. Their counts are in THEIR OWN tool vocabulary (`view`/`create`, `read`/`write`) rather than the arm's, which is why those cells carry `tool_audit: observed` — what ran is recorded, but conformance to the arm is not decidable from it. copilot's count includes one `task_complete` autopilot sentinel per cell, reported separately as control calls; claude has no equivalent, so subtract it before comparing tool counts across agents.
 
@@ -49,7 +49,7 @@ These are the numbers the run actually produced. The `Overall` table above pools
 |---|--:|--:|--:|--:|---|
 | abstain | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | arch | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
-| blast | 1.00 | 1.00 | 0.65 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
+| blast | 1.00 | 1.00 | 0.50 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | lookup | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | structural | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 
@@ -78,13 +78,15 @@ Agents in this run: `claude`, `opencode`.
 
 | Question | Arm | checklist | judge | note |
 |---|---|--:|--:|---|
-| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
-| A4 | hybrid | 1.00 | 0.67 | checklist_higher |
-| A1 | graphify | 0.65 | 1.00 | judge_higher |
+| B2 | grep | 0.50 | 0.00 | checklist_higher |
 | B2 | codegraph | 0.50 | 0.00 | checklist_higher |
-| A1 | codegraph | 1.00 | 0.50 | checklist_higher |
-| A2 | codegraph | 0.65 | 0.00 | checklist_higher |
-| B2 | hybrid | 1.00 | 0.00 | checklist_higher |
+| A4 | codegraph | 0.33 | 0.67 | judge_higher |
+| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
+| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
+| A4 | hybrid | 0.82 | 0.33 | checklist_higher |
+| A4 | hybrid | 0.82 | 0.33 | checklist_higher |
+| B3 | hybrid | 0.50 | 0.00 | checklist_higher |
+| B3 | hybrid | 0.00 | 0.50 | judge_higher |
 
 `judge_higher` usually means the checklist matcher is too strict (the answer paraphrased a path) — fix the matcher and re-grade offline. `checklist_higher` usually means correct strings were padded into a wrong narrative, which is a real quality signal.
 
