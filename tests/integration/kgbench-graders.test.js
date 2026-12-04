@@ -269,6 +269,29 @@ describe('near matcher — claims, not shapes', () => {
   });
 });
 
+describe('coding-graph G1 f2 — the runIfMain count, wherever the sentence puts it', () => {
+  // The live key. f2's window was 120 characters at first and missed 9 of 18 G1 cells in
+  // coding-graph-box1 whose count came one sentence after runIfMain was named.
+  const set = JSON.parse(readFileSync(path.join(process.cwd(), 'config/kgbench/questions/coding-graph.json'), 'utf8'));
+  const g1 = set.questions.find((x) => x.id === 'G1');
+  const f2 = (answer) => gradeQuestion(g1, answer).perFact.f2;
+
+  it('credits a count given for "that route" in the next sentence', () => {
+    // Verbatim from coding-graph-box1 grep/claude rep 3, which scored 0.80 on the 120 window.
+    expect(f2('they import the wrapper `runIfMain(importMetaUrl, fn)`, which is defined in `esm-cli.js` itself '
+      + 'and calls `isMainModule` internally, so changing its behavior affects those files too even though the '
+      + 'string `isMainModule` never appears in them. That route accounts for roughly two dozen files.')).toBe(true);
+  });
+
+  it('does not credit the direct-import count, however close it sits to runIfMain', () => {
+    expect(f2('48 files import isMainModule directly; others go through runIfMain.')).toBe(false);
+  });
+
+  it("does not credit the pre-rewrite key's ~31", () => {
+    expect(f2('About 31 files depend on runIfMain and never name the helper.')).toBe(false);
+  });
+});
+
 describe('coding-v1 B2/A4 keys — a word from the question is not a fact', () => {
   // The live keys, not copies: these tests fail if the question set drifts back.
   const set = JSON.parse(readFileSync(path.join(process.cwd(), 'config/kgbench/questions/coding-v1.json'), 'utf8'));

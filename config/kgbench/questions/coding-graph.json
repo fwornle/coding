@@ -75,14 +75,14 @@
           "id": "f2",
           "must": true,
           "desc": "gives the scale of the runIfMain route (25 files)",
-          "_note": "tied to runIfMain so the direct-import count (48) cannot satisfy it. 20-29 only: the pre-rewrite key's '~31' must not pass.",
+          "_note": "tied to runIfMain so the direct-import count (48) cannot satisfy it. 20-29 only: the pre-rewrite key's '~31' must not pass. The window was 120 in the first key, which missed 9 of 18 G1 cells in coding-graph-box1 that gave a right count for the runIfMain route one sentence later ('That indirect route covers roughly 25-28 files'). 300 credits all 9 and matches no other number in any answer; the 20-29 range, not the window, is what keeps 48 out.",
           "match": {
             "type": "near",
             "value": [
               "runIfMain",
               "\\b2[0-9]\\b|two dozen|two-dozen|couple (of )?dozen"
             ],
-            "within": 120
+            "within": 300
           }
         },
         {
