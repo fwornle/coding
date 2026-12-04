@@ -74,8 +74,8 @@
         {
           "id": "f2",
           "must": true,
-          "desc": "gives the scale of the runIfMain route (25 files)",
-          "_note": "tied to runIfMain so the direct-import count (48) cannot satisfy it. 20-29 only: the pre-rewrite key's '~31' must not pass. The window was 120 in the first key, which missed 8 of 18 G1 cells in coding-graph-box1 that gave a right count for the runIfMain route one sentence later ('That indirect route covers roughly 25-28 files'). 300 credits all 8 and matches no other number in any answer; the 20-29 range, not the window, is what keeps 48 out.",
+          "desc": "gives the scale of the runIfMain route: about 25 files (any figure from 20 to 29, or \"two dozen\", is right)",
+          "_note": "tied to runIfMain so the direct-import count (48) cannot satisfy it. 20-29 only: the pre-rewrite key's '~31' must not pass. The window was 120 in the first key, which missed 8 of 18 G1 cells in coding-graph-box1 that gave a right count for the runIfMain route one sentence later ('That indirect route covers roughly 25-28 files'). 300 credits all 8 and matches no other number in any answer; the 20-29 range, not the window, is what keeps 48 out. The desc said '(25 files)' at first, and the judge read it as exact: it marked '23', '24' and 'two dozen' as the wrong scale in 3 cells the checklist credited.",
           "match": {
             "type": "near",
             "value": [
