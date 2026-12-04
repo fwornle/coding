@@ -12,6 +12,8 @@
 #                 `coding update` from it to a next-patch tarball and back
 #   lite          cross-platform-lite on ubuntu / macOS / Windows
 #   images        both architectures build
+# A run that fails only because GitHub cancelled a job no runner picked up (the
+# macOS pool, 15 minutes) is re-run by release-retry.yml; a real failure is not.
 # The images are pushed UNTAGGED (by digest) while building; only the publish job,
 # after the gates, gives them the version and `latest` tags. An image no tag
 # names is unreachable for an installer.
