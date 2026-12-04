@@ -2725,7 +2725,10 @@ _docker_features_label() {
 # network settings itself.
 _docker_network_hint() {
     local log="$1"
-    grep -qiE 'proxyconnect|dial tcp|i/o timeout|TLS handshake timeout|x509|no such host|Could not resolve|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|connection refused|temporary failure in name resolution' "$log" 2>/dev/null || return 1
+    # ECONNRESET / "network aborted" / "socket hang up": npm's words when a connection that
+    # was working is cut mid-download, the usual way a corporate proxy fails a build. They
+    # were missing, so that failure printed the bare warning and no hint at all.
+    grep -qiE 'proxyconnect|dial tcp|i/o timeout|TLS handshake timeout|x509|no such host|Could not resolve|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|connection refused|connection reset|network aborted|socket hang up|temporary failure in name resolution' "$log" 2>/dev/null || return 1
     local proxy="${HTTPS_PROXY:-${https_proxy:-${HTTP_PROXY:-${http_proxy:-}}}}"
     warning "This looks like a network problem: Docker could not reach the registry or a package mirror."
     info "  Behind a corporate proxy, Docker needs the proxy itself (the shell's HTTP(S)_PROXY is not enough):"

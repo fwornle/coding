@@ -43,6 +43,14 @@ RUN uv python install 3.12
 
 WORKDIR /coding
 
+# npm retries a failed download twice, 10-60 s apart, by default. Behind a corporate proxy
+# that drops connections mid-transfer (ECONNRESET 15 s into `npm ci`, after packages had
+# already arrived), two short retries fail the whole build, and every re-run starts the
+# download again from zero. Every npm step in this file builds on this stage.
+ENV npm_config_fetch_retries=6 \
+    npm_config_fetch_retry_mintimeout=20000 \
+    npm_config_fetch_retry_maxtimeout=120000
+
 # ============================================================
 # Stage 2: Node.js dependencies
 # ============================================================
