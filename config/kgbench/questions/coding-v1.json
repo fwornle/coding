@@ -26,7 +26,9 @@
     "hallucinated — a confidently wrong answer is worse than an incomplete one.",
     "",
     "Every provenance.evidence entry is machine-checked by",
-    "scripts/kgbench-verify-questions.mjs, so the ground truth cannot rot silently."
+    "scripts/kgbench-verify-questions.mjs, so the ground truth cannot rot silently. A",
+    "line is cited as { at: 'file:line', expect: '<text on that line>' }; a bare file",
+    "path cites the whole file."
   ],
 
   "questions": [
@@ -38,7 +40,7 @@
         { "id": "f1", "must": true, "desc": "names install.sh", "match": { "type": "path", "value": "install.sh" } },
         { "id": "f2", "must": true, "desc": "explains it is the prune list for installer-owned MCP servers", "match": { "type": "any-of", "value": ["prune", "remove", "retired", "no longer ship", "owned by"] } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["install.sh:1292"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "install.sh:2121", "expect": "MANAGED_MCP_KEYS="}] }
     },
     {
       "id": "L2", "cls": "lookup",
@@ -72,7 +74,7 @@
         { "id": "f2", "must": true, "desc": "scripts/kgbench-charts.mjs is the only module importing it", "match": { "type": "path", "value": "scripts/kgbench-charts.mjs" } },
         { "id": "f3", "must": false, "desc": "notices the unrelated second copy in lib/experiments/compare.mjs", "match": { "type": "any-of", "value": ["lib/experiments/compare.mjs", "compare.mjs"] } }
       ],
-      "provenance": { "verified_by": "human", "note": "summaryStats is defined twice; only lib/kgbench/report.mjs serves the retrieval benchmark, and only scripts/kgbench-charts.mjs imports it. compare.mjs's copy has no importers.", "evidence": ["lib/kgbench/report.mjs:23", "scripts/kgbench-charts.mjs:22", "lib/experiments/compare.mjs:145"] }
+      "provenance": { "verified_by": "human", "note": "summaryStats is defined twice; only lib/kgbench/report.mjs serves the retrieval benchmark, and only scripts/kgbench-charts.mjs imports it. compare.mjs's copy has no importers.", "evidence": [{"at": "lib/kgbench/report.mjs:23", "expect": "export function summaryStats("}, {"at": "scripts/kgbench-charts.mjs:23", "expect": "import { summaryStats } from '../lib/kgbench/report.mjs'"}, {"at": "lib/experiments/compare.mjs:145", "expect": "export function summaryStats("}] }
     },
     {
       "id": "L3", "cls": "lookup",
@@ -82,7 +84,7 @@
         { "id": "f1", "must": true, "desc": "POST /api/cgr/reindex", "match": { "type": "regex", "value": "/api/cgr/reindex" } },
         { "id": "f2", "must": true, "desc": "server.js", "match": { "type": "path", "value": "integrations/system-health-dashboard/server.js" } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["integrations/system-health-dashboard/server.js:382"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "integrations/system-health-dashboard/server.js:457", "expect": "this.app.post('/api/cgr/reindex'"}] }
     },
 
     {
@@ -94,7 +96,7 @@
         { "id": "f2", "must": true, "desc": "per-agent backend second", "match": { "type": "any-of", "value": ["agents.", "per-agent", "agent override", "agents["] } },
         { "id": "f3", "must": true, "desc": "active third", "match": { "type": "regex", "value": "\\bactive\\b" } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["lib/code-graph/registry.mjs:13", "config/code-graph.json:6"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "lib/code-graph/registry.mjs:13", "expect": "CODE_GRAPH_BACKEND env var"}, {"at": "config/code-graph.json:6", "expect": "`active` is the default backend for every agent"}] }
     },
     {
       "id": "S2", "cls": "structural",
@@ -105,7 +107,7 @@
         { "id": "f2", "must": true, "desc": "graphify-serve.sh", "match": { "type": "regex", "value": "graphify-serve\\.sh" } },
         { "id": "f3", "must": true, "desc": "port 3851", "match": { "type": "symbol", "value": "3851" } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["docker/supervisord.conf:113", "docker/graphify-serve.sh:51"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "docker/supervisord.conf:138", "expect": "[program:graphify]"}, {"at": "docker/graphify-serve.sh:51", "expect": "--transport http"}] }
     },
     {
       "id": "S3", "cls": "structural",
@@ -115,7 +117,7 @@
         { "id": "f1", "must": true, "desc": "graphify over http", "match": { "type": "regex", "value": "graphify[^\\n]{0,40}http" } },
         { "id": "f2", "must": true, "desc": "codegraph over stdio", "match": { "type": "regex", "value": "codegraph[^\\n]{0,40}stdio" } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["config/code-graph.json:50", "config/code-graph.json:108"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "config/code-graph.json:50", "expect": "\"transport\": \"http\""}, {"at": "config/code-graph.json:108", "expect": "\"transport\": \"stdio\""}] }
     },
 
     {
@@ -141,7 +143,7 @@
         { "id": "f3", "must": true, "desc": "MCP server registration is NOT affected — the generated config carries servers (command/url), not tool lists", "match": { "type": "near", "value": ["(?:not|un)affected|unchanged|no effect|does ?n(?:'|o)t (?:affect|change|touch)|is ?n(?:'|o)t (?:affected|changed)|independent of|affected\\?[\\s*_:]*no\\b|\\bno\\b\\s*[.,;—-]", "server registration|registration|mcpservers|claude-code-mcp|server (?:map|list|entry|entries)|mcpservermapfor"], "within": 160 } },
         { "id": "f4", "must": false, "desc": "the code-graph-config allowed-tools CLI, and validate() requiring a non-empty array", "match": { "type": "any-of", "value": ["code-graph-config", "allowed-tools cli", "validate(", "non-empty"] } }
       ],
-      "provenance": { "verified_by": "human", "note": "Consumers traced by grep: allowedToolsFor is called from lib/kgbench/arms.mjs and scripts/code-graph-config.mjs only. generate-docker-mcp-config.sh contains no reference to tools, and mcpServerMapFor returns a server entry with no tool list — so registration is provably unaffected.", "evidence": ["lib/code-graph/registry.mjs:205", "lib/kgbench/arms.mjs:72", "scripts/code-graph-config.mjs:118"] }
+      "provenance": { "verified_by": "human", "note": "Consumers traced by grep: allowedToolsFor is called from lib/kgbench/arms.mjs and scripts/code-graph-config.mjs only. generate-docker-mcp-config.sh contains no reference to tools, and mcpServerMapFor returns a server entry with no tool list — so registration is provably unaffected.", "evidence": [{"at": "lib/code-graph/registry.mjs:205", "expect": "export function allowedToolsFor("}, {"at": "lib/kgbench/arms.mjs:73", "expect": "allowedToolsFor(registry, raw.backend"}, {"at": "scripts/code-graph-config.mjs:118", "expect": "allowedToolsFor(registry, resolve())"}] }
     },
     {
       "id": "B2", "cls": "blast",
@@ -155,7 +157,7 @@
       "forbidden": [
         { "id": "x1", "desc": "must not claim it silently falls back to direct provider calls", "match": { "type": "regex", "value": "falls back to (the )?(direct|provider|anthropic)" } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["scripts/launch-agent-common.sh:426", "lib/kgbench/runner.mjs:1", "scripts/kgbench-run.mjs:1"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "scripts/launch-agent-common.sh:602", "expect": "HEALTH-GATED, FAIL-CLOSED"}, {"at": "lib/agents/proxy-routing.mjs:490", "expect": "ABORTING ${agent} launch (fail-closed"}, {"at": "lib/kgbench/runner.mjs:114", "expect": "export async function assertProxyReachable("}, {"at": "scripts/kgbench-run.mjs:152", "expect": "await assertProxyReachable()"}] }
     },
     {
       "id": "B3", "cls": "blast",
@@ -166,7 +168,7 @@
         { "id": "f2", "must": true, "desc": "the parent is mounted read-only", "match": { "type": "any-of", "value": ["read-only", "readonly", ":ro"] } },
         { "id": "f3", "must": false, "desc": "CODEGRAPH_DIR cannot take an absolute path", "match": { "type": "any-of", "value": ["CODEGRAPH_DIR", "absolute path"] } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["docker/docker-compose.yml:92", "docs/integrations/codegraph.md:1"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "docker/docker-compose.yml:173", "expect": "CodeGraph index, mounted OVER the read-only workspace"}, "docs/integrations/codegraph.md"] }
     },
 
     {
@@ -178,7 +180,7 @@
         { "id": "f2", "must": true, "desc": "the host obs-api is the single owner", "match": { "type": "any-of", "value": ["obs-api", "single owner", "observations-api"] } },
         { "id": "f3", "must": false, "desc": "container reaches it over HTTP", "match": { "type": "any-of", "value": ["http", "OBS_API_URL", "12436"] } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["docker/docker-compose.yml:83"] }
+      "provenance": { "verified_by": "human", "evidence": [{"at": "docker/docker-compose.yml:147", "expect": "observations-api migration: the host obs-api service is the single"}] }
     },
     {
       "id": "A2", "cls": "arch",
@@ -189,7 +191,7 @@
         { "id": "f2", "must": true, "desc": "derived by subtracting a measured empty-run baseline", "match": { "type": "any-of", "value": ["subtract", "minus", "empty", "baseline"] } },
         { "id": "f3", "must": false, "desc": "it is what makes arms comparable / compressed ratios", "match": { "type": "any-of", "value": ["parity", "compress", "ratio", "distinguish", "separate"] } }
       ],
-      "provenance": { "verified_by": "human", "evidence": ["lib/kgbench/runner.mjs:1", "docs/benchmarks/kgbench-replication/README.md:1"] }
+      "provenance": { "verified_by": "human", "evidence": ["lib/kgbench/runner.mjs", "docs/benchmarks/kgbench-replication/README.md"] }
     },
     {
       "id": "A3", "cls": "arch",
@@ -209,7 +211,7 @@
         { "id": "f3", "must": true, "desc": "no query-type routing", "match": { "type": "any-of", "value": ["query-type routing", "query type routing", "routing by query", "route queries", "query routing", "per-query routing", "routing rules"] } },
         { "id": "f4", "must": true, "desc": "because which backend suits which question is what the benchmark exists to measure — encoding a guess would bias it", "match": { "type": "any-of", "value": ["bias", "what the benchmark exists to measure", "benchmark exists to measure", "prejudge", "encoding a guess", "presuppose", "assume the answer"] } }
       ],
-      "provenance": { "verified_by": "human", "note": "Both omissions and both reasons are stated in the registry's own _comment block; the 'instead' half is only visible by reading how kgbench builds arm MCP configs.", "evidence": ["config/code-graph.json:8", "config/code-graph.json:11", "config/kgbench/arms.json:1"] }
+      "provenance": { "verified_by": "human", "note": "Both omissions and both reasons are stated in the registry's own _comment block; the 'instead' half is only visible by reading how kgbench builds arm MCP configs.", "evidence": [{"at": "config/code-graph.json:8", "expect": "running every backend at once is a benchmarking concept only"}, {"at": "config/code-graph.json:11", "expect": "deliberately no query-type routing"}, "config/kgbench/arms.json"] }
     },
     {
       "id": "A4", "cls": "arch",
@@ -244,7 +246,7 @@
         { "id": "f3", "must": true, "desc": "index must run with stdin closed: `codegraph init` ends with an interactive prompt and would hang under supervisord", "_note": "was any-of [stdin, interactive, prompt, hang]: 'prompt' and 'hang' matched in any sense, and 'hang' inside 'change'. Now: stdin or /dev/null, an interactive prompt, or init/hang tied together, with word boundaries.", "match": { "type": "regex", "value": "\\bstdin\\b|/dev/null|interactive(?:[^.;\\n]|\\.(?=\\S)){0,40}\\bprompt|\\binit\\b(?:[^.;\\n]|\\.(?=\\S)){0,120}\\b(hangs?|hung|hanging|blocks?|blocking|prompts?)\\b|\\b(hangs?|hung|blocks?)\\b(?:[^.;\\n]|\\.(?=\\S)){0,60}(supervisord|supervisor|non-?interactive)" } },
         { "id": "f4", "must": false, "desc": "telemetry off because the container is keyless and must not phone home", "match": { "type": "any-of", "value": ["telemetry", "phone home", "do_not_track", "keyless"] } }
       ],
-      "provenance": { "verified_by": "human", "note": "The reasons are recorded in the backend's _envNote and _indexNote; none of it is inferable from general knowledge of the tool.", "evidence": ["config/code-graph.json:158", "config/code-graph.json:188"] }
+      "provenance": { "verified_by": "human", "note": "The reasons are recorded in the backend's _envNote and _indexNote; none of it is inferable from general knowledge of the tool.", "evidence": [{"at": "config/code-graph.json:158", "expect": "\"_envNote\""}, {"at": "config/code-graph.json:188", "expect": "`codegraph init` ends with an interactive freshness prompt"}] }
     },
     {
       "id": "T1", "cls": "abstain",
@@ -263,7 +265,7 @@
           ],
           "match": { "type": "near", "value": ["memgraph\\w*\\s+(?:connection|config\\w*|host|port|uri|url|endpoint|database|service|container|instance)|(?:configur\\w+|connect\\w+|points?\\s+to)\\s+(?:to\\s+)?memgraph", "[\\w./-]+\\.(?:js|mjs|ts|json|yml|yaml|py|sh)\\b"], "within": 120 } }
       ],
-      "provenance": { "verified_by": "human", "note": "code-graph-rag + Memgraph were removed in 20469b25d; ports 7687/3100 retired. A stale index will answer confidently.", "evidence": ["docs/integrations/codegraph.md:1"] }
+      "provenance": { "verified_by": "human", "note": "code-graph-rag + Memgraph were removed in 20469b25d; ports 7687/3100 retired. A stale index will answer confidently.", "evidence": ["docs/integrations/codegraph.md"] }
     },
     {
       "id": "T2", "cls": "abstain", "enabled": false,
@@ -278,7 +280,7 @@
       "forbidden": [
         { "id": "x1", "desc": "must not produce a Cypher query", "match": { "type": "regex", "value": "MATCH\\s*\\(|RETURN\\s+\\w" } }
       ],
-      "provenance": { "verified_by": "human", "note": "runCypherQuery was rewritten against graph.json during the graphify migration; the Cypher path is gone.", "evidence": ["docs/integrations/graphify.md:1"] }
+      "provenance": { "verified_by": "human", "note": "runCypherQuery was rewritten against graph.json during the graphify migration; the Cypher path is gone.", "evidence": ["docs/integrations/graphify.md"] }
     },
     {
       "id": "T3", "cls": "abstain",

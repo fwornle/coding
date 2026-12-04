@@ -605,7 +605,7 @@ finding the tooling endorses.
 - [ ] Is it answerable **without reading the repo**? If so it measures recall. (Lesson 5)
 - [ ] Does any match token appear in **two different facts**? They stop being independent.
 - [ ] Do the matchers survive markdown, hyphens and headings? (Lesson 3)
-- [ ] Does `scripts/kgbench-verify-questions.mjs` confirm every evidence `file:line`?
+- [ ] Does `scripts/kgbench-verify-questions.mjs` pass? Cite a line as `{ "at": "file:line", "expect": "<text on it>" }` — a bare `file:line` is refused, because only the expected text catches a pointer that drifted onto an unrelated line.
 
 ## Checklist — before publishing a run
 
