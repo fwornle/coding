@@ -264,7 +264,7 @@
       "provenance": {
         "verified_by": "human",
         "note": "$allBackendTools -> resolveArm (arms.mjs) -> listEnabled + allowedToolsFor (registry.mjs) -> arm.allowedTools -> runAgent in runner.mjs, which spawns every cell and builds the claude argv -> --allowedTools. The intermediate hops share no substring with the token, so grepping $allBackendTools finds the expansion site and stops; the rest is edges. Evidence moved from agents.mjs (excluded from the run tree: it carries the answer-file directive) to runner.mjs, whose runAgent builds the same claude argv (2026-10-29).",
-        "evidence": [{"at": "lib/kgbench/arms.mjs:73", "expect": "allowedToolsFor(registry, raw.backend"}, "lib/code-graph/registry.mjs", {"at": "lib/kgbench/runner.mjs:286", "expect": "export function runAgent("}, "config/kgbench/arms.json"]
+        "evidence": [{"at": "lib/kgbench/arms.mjs:73", "expect": "allowedToolsFor(registry, raw.backend"}, "lib/code-graph/registry.mjs", {"at": "lib/kgbench/runner.mjs:287", "expect": "export function runAgent("}, "config/kgbench/arms.json"]
       }
     }
   ]
