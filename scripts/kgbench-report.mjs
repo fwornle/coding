@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { aggregate, renderMarkdown, buildReportMeta, findDisagreements } from '../lib/kgbench/report.mjs';
+import { aggregate, renderMarkdown, buildReportMeta, findDisagreements, runArmIds } from '../lib/kgbench/report.mjs';
 import { loadQuestions, REPO_ROOT } from '../lib/kgbench/arms.mjs';
 
 const argv = process.argv.slice(2);
@@ -42,7 +42,7 @@ const runQuestionIds = new Set([
   ...(meta.history ?? []).flatMap((h) => h.questions ?? []),
 ]);
 const selected = questions.filter((q) => runQuestionIds.has(q.id));
-const armIds = meta.arms.map((a) => a.id);
+const armIds = runArmIds(meta, allRows);
 
 // Rows are filtered to the questions the set STILL defines, not the ones the run
 // happened to execute. A question retired mid-flight (T2: its premise was false, so no

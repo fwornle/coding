@@ -11,7 +11,7 @@
  * measurement, and that a single-agent claude run is completely unaffected.
  */
 
-import { aggregate, renderMarkdown, provenanceOf } from '../../lib/kgbench/report.mjs';
+import { aggregate, renderMarkdown, provenanceOf, runArmIds } from '../../lib/kgbench/report.mjs';
 
 const QUESTIONS = [{ id: 'L1', cls: 'lookup' }];
 const META = { set: 'coding-v1', questionCount: 1, reps: 1, model: 'claude-sonnet-4.6', generatedAt: 'now' };
@@ -219,5 +219,24 @@ describe('provenanceOf', () => {
   it('counts a row with no tokens at all as unmeasured, not as a zero-token cell', () => {
     const p = provenanceOf([{ arm: 'grep', agent: 'copilot', outcome: 'ok', total_tokens: null }]);
     expect(p.token_sources).toEqual({ unmeasured: 1 });
+  });
+});
+
+describe('runArmIds — the arms of every pass, not only the last', () => {
+  const arm = (id) => ({ id });
+
+  it('keeps grep when a later pass re-ran only the graph arms (coding-v1-box2)', () => {
+    const meta = { arms: [arm('graphify'), arm('codegraph'), arm('hybrid')], history: [{ commit: '7d009c68' }] };
+    const rows = ['grep', 'graphify', 'codegraph', 'hybrid'].map((a) => ({ arm: a }));
+    expect(runArmIds(meta, rows)).toEqual(['grep', 'graphify', 'codegraph', 'hybrid']);
+  });
+
+  it('takes earlier passes from history first', () => {
+    const meta = { arms: [arm('hybrid')], history: [{ arms: ['grep', 'hybrid'] }] };
+    expect(runArmIds(meta, [])).toEqual(['grep', 'hybrid']);
+  });
+
+  it('is the manifest list for a single-pass run', () => {
+    expect(runArmIds({ arms: [arm('grep'), arm('graphify')] }, [{ arm: 'grep' }])).toEqual(['grep', 'graphify']);
   });
 });
