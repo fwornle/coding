@@ -86,11 +86,7 @@
       "provenance": {
         "verified_by": "human",
         "note": "isMainModule has exactly two textual references in its own file (definition at L19, call at L38). scripts/process-state-manager.js:877 declares an UNRELATED local const of the same name computed inline, which any text search returns as a third hit. The 31 files that actually depend on the helper import runIfMain and never write the string isMainModule. Precision and recall failure of text search in one question, and both are resolved by an edge.",
-        "evidence": [
-          "lib/utils/esm-cli.js:19",
-          "lib/utils/esm-cli.js:37",
-          "scripts/process-state-manager.js:877"
-        ]
+        "evidence": [{"at": "lib/utils/esm-cli.js:19", "expect": "export function isMainModule(importMetaUrl)"}, {"at": "lib/utils/esm-cli.js:41", "expect": "export function runIfMain(importMetaUrl, fn)"}, {"at": "scripts/process-state-manager.js:877", "expect": "const isMainModule = import.meta.url ==="}]
       }
     },
     {
@@ -139,12 +135,7 @@
       "provenance": {
         "verified_by": "human",
         "note": "_writeToConsole is defined at L191 and called from exactly one place, _log at L166. error/warn/info/debug/trace (L266-L284) all delegate to _log, as do time() and the express middleware. 33 own-code files import the module. No file outside Logger.js mentions _writeToConsole, so the blast radius is invisible to text search from any dependent's side.",
-        "evidence": [
-          "lib/logging/Logger.js:191",
-          "lib/logging/Logger.js:166",
-          "lib/logging/Logger.js:266",
-          "lib/logging/Logger.js:393"
-        ]
+        "evidence": [{"at": "lib/logging/Logger.js:191", "expect": "_writeToConsole(entry) {"}, {"at": "lib/logging/Logger.js:166", "expect": "this._writeToConsole(entry);"}, {"at": "lib/logging/Logger.js:266", "expect": "error(message, meta = {}) {"}, {"at": "lib/logging/Logger.js:393", "expect": "export function createLogger("}]
       }
     },
     {
@@ -197,12 +188,7 @@
       "provenance": {
         "verified_by": "human",
         "note": "$allBackendTools -> resolveArm (arms.mjs) -> listEnabled + allowedToolsFor (registry.mjs) -> arm.allowedTools -> runAgent in runner.mjs, which spawns every cell and builds the claude argv -> --allowedTools. The intermediate hops share no substring with the token, so grepping $allBackendTools finds the expansion site and stops; the rest is edges. Evidence moved from agents.mjs (excluded from the run tree: it carries the answer-file directive) to runner.mjs, whose runAgent builds the same claude argv (2026-10-29).",
-        "evidence": [
-          "lib/kgbench/arms.mjs:73",
-          "lib/code-graph/registry.mjs:1",
-          "lib/kgbench/runner.mjs:277",
-          "config/kgbench/arms.json:1"
-        ]
+        "evidence": [{"at": "lib/kgbench/arms.mjs:73", "expect": "allowedToolsFor(registry, raw.backend"}, "lib/code-graph/registry.mjs", {"at": "lib/kgbench/runner.mjs:286", "expect": "export function runAgent("}, "config/kgbench/arms.json"]
       }
     }
   ]

@@ -10,7 +10,9 @@
  * reading, no services, no model calls, so it runs in lite CI on every change.
  *
  * Checks per question: shape (id/cls/prompt, a grader or a checklist, matchers on
- * every required fact), and that every provenance.evidence `path:line` still exists.
+ * every required fact), and every provenance.evidence reference: a bare path must
+ * exist, and a `{ at: "path:line", expect }` entry must still carry `expect` on that
+ * line. Existence alone let drifted pointers pass — see lib/kgbench/evidence.mjs.
  *
  * Evidence under an uninitialised submodule is SKIPPED, not failed: CI checks out with
  * submodules:false and would otherwise fail for a reason unrelated to the question.
@@ -22,6 +24,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkEvidence, evidencePath } from '../lib/kgbench/evidence.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -47,6 +50,7 @@ const inUninitialisedSubmodule = (rel) => {
 let problems = 0, checked = 0, skipped = 0;
 
 for (const set of sets) {
+  const before = problems;
   const file = path.join(QDIR, `${set}.json`);
   if (!existsSync(file)) { console.error(`missing set: ${file}`); problems++; continue; }
   const doc = JSON.parse(readFileSync(file, 'utf8'));
@@ -81,23 +85,18 @@ for (const set of sets) {
     }
 
     for (const ev of q.provenance?.evidence ?? []) {
-      const [rel, lineStr] = ev.split(':');
+      const rel = evidencePath(ev);
       if (inUninitialisedSubmodule(rel)) {
-        out(`  skip  ${q.id}: ${ev} (uninitialised submodule)`);
+        out(`  skip  ${q.id}: ${rel} (uninitialised submodule)`);
         skipped++;
         continue;
       }
-      const abs = path.join(REPO, rel);
-      if (!existsSync(abs)) { fail(`evidence file missing: ${ev}`); continue; }
-      if (lineStr) {
-        const lines = readFileSync(abs, 'utf8').split('\n');
-        const n = parseInt(lineStr, 10);
-        if (!(n >= 1 && n <= lines.length)) fail(`evidence line out of range: ${ev} (file has ${lines.length})`);
-      }
+      const r = checkEvidence(ev, REPO);
+      if (!r.ok) { fail(r.problem); continue; }
       checked++;
     }
   }
-  const bad = problems;
+  const bad = problems - before;
   out(`  ${bad ? `${bad} problem(s)` : 'ok'}`);
 }
 
