@@ -597,6 +597,9 @@ if (existsSync(runJsonPath)) {
       // reading stale answer files; the report described that as "later passes added
       // reps to a subset of questions", which is not what happened.
       agents: prev.agents ?? null,
+      // And which ARMS: a pass limited with --arms rewrites run.json's list to its own
+      // (lib/kgbench/report.mjs runArmIds).
+      arms: (prev.arms ?? []).map((a) => a.id),
     }];
   } catch { /* unreadable manifest: start a fresh history */ }
 }
