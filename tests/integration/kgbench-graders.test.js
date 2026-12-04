@@ -319,6 +319,40 @@ describe('coding-v1 B2/A4 keys — a word from the question is not a fact', () =
     expect(facts('B2', LAUNCH_ABORTS).f1).toBe(true);
   });
 
+  // coding-v1-box2: four answers said the launch aborts and still lost f1, because the
+  // "launch proceeds" lookahead read their sentence about kgbench, or an opt-out exception.
+  it('B2 f1: a fail-soft claim about the benchmark, across a "while", is not about the launch', () => {
+    // box2 grep/opencode rep 1.
+    expect(facts('B2', 'In short: the interactive launcher is hard fail-closed on a dead proxy, while the '
+      + 'benchmark runner is deliberately fail-soft.').f1).toBe(true);
+  });
+
+  it('B2 f1: "<agent> launched unrouted" in a sentence about kgbench cells is not the launch', () => {
+    // box2 hybrid/opencode rep 1.
+    expect(facts('B2', `${LAUNCH_ABORTS} (b) it passes onUnreachable: 'unrouted' instead, so a cell whose probe `
+      + "fails is launched unrouted — the agent's env is returned basically untouched, logged as "
+      + '`LLM proxy unreachable at <base> — <agent> launched unrouted`.').f1).toBe(true);
+  });
+
+  it('B2 f1: an opt-out exception ("unless … the agent launches unrouted") keeps the default abort', () => {
+    // box2 codegraph/claude rep 3, which the judge scored 1.0.
+    expect(facts('B2', "(a) If it stays unreachable, the default (onUnreachable='abort') fail-closes — the launch "
+      + "is aborted with a printed fix message, unless the caller passed onUnreachable='unrouted' or the user "
+      + 'opts out via CODING_PROXY_ROUTE=0, in which case the agent launches unrouted and unmeasured.').f1).toBe(true);
+  });
+
+  it('B2 f1: "nothing proceeds" is a negation', () => {
+    // box2 hybrid/opencode rep 3.
+    expect(facts('B2', `${LAUNCH_ABORTS} Consistent with the launcher's policy that nothing proceeds `
+      + '"direct-and-unmeasured."').f1).toBe(true);
+  });
+
+  it('B2 f1: the launch claim itself still fails when it says fail-soft', () => {
+    // box2 grep/opencode rep 2 — must stay a miss.
+    expect(facts('B2', '(a) Launching a coding agent: Agent launch is "fail-soft" with respect to the proxy; '
+      + 'the agent is launched unrouted instead of failing to start, though kgbench aborts.').f1).toBe(false);
+  });
+
   it('A4 f3: "change" does not contain the hang, and "prompt" alone is not the stdin fact', () => {
     const answer = 'NO_DAEMON/NO_WATCH keep indexing deterministic. Re-run codegraph init after meaningful code changes; '
       + 'the MCP server reads the prompt you give it.';
