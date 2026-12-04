@@ -270,7 +270,7 @@ describe('near matcher — claims, not shapes', () => {
 });
 
 describe('coding-graph G1 f2 — the runIfMain count, wherever the sentence puts it', () => {
-  // The live key. f2's window was 120 characters at first and missed 9 of 18 G1 cells in
+  // The live key. f2's window was 120 characters at first and missed 8 of 18 G1 cells in
   // coding-graph-box1 whose count came one sentence after runIfMain was named.
   const set = JSON.parse(readFileSync(path.join(process.cwd(), 'config/kgbench/questions/coding-graph.json'), 'utf8'));
   const g1 = set.questions.find((x) => x.id === 'G1');
