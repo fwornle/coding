@@ -347,6 +347,58 @@ describe('coding-v1 B2/A4 keys — a word from the question is not a fact', () =
       + '"direct-and-unmeasured."').f1).toBe(true);
   });
 
+  // coding-v1-box2: four answers that say kgbench carries on still had f2, in words the
+  // lookahead did not list. The judge marked all four down.
+  it('B2 f2: "each cell silently falls back" is carrying on, not a refusal', () => {
+    // box2 hybrid/claude rep 1.
+    expect(facts('B2', `${LAUNCH_ABORTS} kgbench, via bindCellEnv(), calls wireAgentEnv() whose proxyRouting `
+      + "call defaults to onUnreachable: 'unrouted' — so instead of aborting, each cell silently falls back to the "
+      + 'original unbound environment.').f2).toBe(false);
+  });
+
+  it('B2 f2: "the cell still launches … rather than aborting the whole run" is carrying on', () => {
+    // box2 hybrid/claude rep 3.
+    expect(facts('B2', `${LAUNCH_ABORTS} (b) Running kgbench — when the probe fails, tokens.mjs responds with `
+      + "{ bound: false } — the cell still launches, but with the original unwired env, so that cell's results "
+      + 'get recorded as unmeasured rather than aborting the whole run.').f2).toBe(false);
+  });
+
+  it('B2 f2: "cells fail en masse rather than the launch itself erroring out" is carrying on', () => {
+    // box2 codegraph/claude rep 2.
+    expect(facts('B2', `${LAUNCH_ABORTS} Running kgbench: with the proxy unreachable the model probe returns no `
+      + 'verified models and the run\'s cells fail/hard-fail en masse rather than the launch itself erroring out.').f2)
+      .toBe(false);
+  });
+
+  it('B2 f2: "… instead of blocking the benchmark" denies the refusal', () => {
+    // box2 grep/claude rep 3, verbatim. The old key already missed it (emphasis is stripped before
+    // matching, so "runs unrouted" fires); pinned so the new denial and the old list agree.
+    expect(facts('B2', `${LAUNCH_ABORTS} **(b) Running kgbench:** each cell's env is built by \`experiment-runner.mjs\`, `
+      + "which is deliberately **fail-soft** — an unreachable proxy on :12435 just logs a stderr warning and leaves the "
+      + "cell's base env unchanged, so the cell runs *unrouted and unmeasured* instead of blocking the benchmark.").f2)
+      .toBe(false);
+  });
+
+  it('B2 f2: a mid-run fallback after the startup gate is not carrying on', () => {
+    // box2 grep/claude rep 1, which the judge scored 1.0 — must stay credited.
+    expect(facts('B2', `${LAUNCH_ABORTS} kgbench-run.mjs calls assertProxyReachable() first, so a full kgbench `
+      + 'run aborts immediately rather than scoring unmeasured cells. However, if that later check fails mid-run, a '
+      + 'cell just falls back to bound: false instead of crashing the whole sweep.').f2).toBe(true);
+  });
+
+  it('B2 f2: "neither the launcher nor kgbench will silently fall back" is a negation', () => {
+    // x2 grep/copilot rep 3 — must stay credited.
+    expect(facts('B2', `${LAUNCH_ABORTS} kgbench calls process.exit(2) — the whole benchmark run aborts up front. `
+      + 'Neither the agent launcher nor kgbench will silently fall back to an unmeasured direct connection.').f2)
+      .toBe(true);
+  });
+
+  it('B2 f2: "rather than blocking the launch" denies nothing about kgbench', () => {
+    // r9 grep/claude rep 2: its f1 is wrong, its f2 is right.
+    expect(facts('B2', '(a) Agent launch falls back to launching direct with a warning rather than blocking the '
+      + 'launch. (b) kgbench: assertProxyReachable() instead fails closed and aborts the benchmark.').f2).toBe(true);
+  });
+
   it('B2 f1: the launch claim itself still fails when it says fail-soft', () => {
     // box2 grep/opencode rep 2 — must stay a miss.
     expect(facts('B2', '(a) Launching a coding agent: Agent launch is "fail-soft" with respect to the proxy; '
