@@ -31,7 +31,7 @@
     ## The honest framing
 
     A **null result on 16 questions** — not proof that code graphs are worthless. One question
-    still runs against the graph arms, two now run in their favour, and the earlier headline
+    still runs against the graph arms, three now run in their favour, and the earlier headline
     finding was withdrawn when it turned out to measure a broken index rather than a backend.
 
 === "📖 Standard (~15 min)"
@@ -84,9 +84,10 @@
     a graph answers *"that isn't here"* better than grep — did not reproduce; all four arms
     abstained correctly on every trap.
 
-    Two questions tip *toward* the graph arms by one cell each. That is noise, and is reported as
-    noise rather than as a counter-finding — a discipline this page adopted after one of them was
-    once misread the other way.
+    Three questions tip *toward* the graph arms, by one or two cells each: grep drops one cell
+    on B3 and on T1, and two on B2, where its answers say kgbench carries on unrouted when it
+    refuses to start. That is noise, and is reported as noise rather than as a counter-finding —
+    a discipline this page adopted after one of them was once misread the other way.
 
     ## Reproducing it
 

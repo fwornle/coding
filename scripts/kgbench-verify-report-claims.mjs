@@ -319,7 +319,14 @@ for (const id of ['B3', 'T1']) {
   check(`${id}: yet every median is tied at 1.00`, ['grep', 'graphify', 'codegraph', 'hybrid']
     .every((a) => q(id, a) === 1), true);
 }
-claims('the page calls the one-cell gaps noise', 'Two single cells are noise');
+// B2 goes the same way by two cells, and NOT behind a tied median: grep's is 0.65. The page
+// names the cells, so the counts are pinned per arm.
+check('B2: grep drops two cells', cellsBelow('B2', 'grep'), 2);
+check('B2: graphify drops one', cellsBelow('B2', 'graphify'), 1);
+check('B2: codegraph and hybrid drop none', cellsBelow('B2', 'codegraph') + cellsBelow('B2', 'hybrid'), 0);
+check('B2: grep median', Number(q('B2', 'grep').toFixed(2)), 0.65, 0.005);
+claims('the page names three questions tipping toward the graph arms', 'three questions tip the other way');
+claims('the page calls the small gaps noise', 'Cells this few are noise');
 // A1 SURVIVES, and it is the only per-question finding left against the graph arms. It must
 // NOT move: its answer is a YAML comment no code index covers, and the fix that erased L2
 // left it exactly where it was. If a future change "improves" A1 too, the mechanism this page
@@ -333,18 +340,20 @@ check('grep misses none', cellsBelow('A1', 'grep'), 0);
 // three-rep median is decided by which value lands twice. What gets pinned is that bimodality,
 // because it is the reason no A4 median means anything.
 const a4 = rows.filter((r) => r.id === 'A4' && r.agent === 'claude' && r.outcome === 'ok');
-// A4 is no longer two-valued: it now takes FOUR distinct scores, because codegraph fails it
-// outright (0.22) rather than landing on one of the two values everyone else lands on. The
-// bimodality that made its median meaningless is still true of the other three arms.
-check('A4 takes four distinct scores', [...new Set(a4.map((r) => Number(r.score.toFixed(2))))].sort((x, y) => x - y).join('/'), '0/0.33/0.82/1');
-check('A4/codegraph collapses', Number(q('A4', 'codegraph').toFixed(2)), 0.33, 0.005);
+// A4 is no longer two-valued: it takes FOUR distinct scores. codegraph fails it outright (0.00)
+// rather than landing on one of the two values everyone else lands on, and one graphify cell
+// states two facts of three (0.67). The bimodality that made its median meaningless is still
+// true of grep and hybrid.
+check('A4 takes four distinct scores', [...new Set(a4.map((r) => Number(r.score.toFixed(2))))].sort((x, y) => x - y).join('/'), '0/0.67/0.82/1');
+check('A4/codegraph collapses', Number(q('A4', 'codegraph').toFixed(2)), 0, 0.005);
 check('and misses all three of its A4 cells', cellsBelow('A4', 'codegraph'), 3);
 // TRUE OF THIS RUN, and the page now says only that. grep scores 0.82 on A4 in r7 and x2, so
 // stating it unqualified turned a run-local fact into a property of the arm.
-// grep is NO LONGER 1.00 everywhere, not even in the current run. It drops A4, B3 and T1.
-// By MEDIAN grep now drops only A4; by CELL it drops one on B3 and one on T1 as well.
-check('grep drops one question by median', [...new Set(rows.map((r) => r.id))]
-  .filter((id) => q(id, 'grep') < 0.999).sort().join(','), 'A4');
+// grep is NO LONGER 1.00 everywhere, not even in the current run. It drops A4, B2, B3 and T1.
+// By MEDIAN grep drops A4 and B2 (two of three B2 cells assert that kgbench carries on
+// unrouted); by CELL it drops one on B3 and one on T1 as well.
+check('grep drops two questions by median', [...new Set(rows.map((r) => r.id))]
+  .filter((id) => q(id, 'grep') < 0.999).sort().join(','), 'A4,B2');
 // THE PER-QUESTION CLAIMS, COUNTED IN CELLS ACROSS RUNS. Medians are what let a bad cell hide:
 // reading per-run medians alone, B3 looked like an r8 artifact, because its x2 failure is the
 // minority cell of a 1.00/1.00/0.00 triple. This page was published with that verdict. Counting
@@ -817,7 +826,8 @@ if (existsSync(CONT2B)) {
 }
 
 process.stdout.write('\n== disagreements ==\n');
-check('disagreement count', report.disagreements.length, 15);
+check('disagreement count', report.disagreements.length, 10);
+check('B2 has no disagreements', report.disagreements.filter((d) => d.id === 'B2').length, 0);
 check('not all are checklist_higher any more', report.disagreements.every((d) => d.kind === 'checklist_higher'), false);
 
 process.stdout.write('\n== judge ==\n');
