@@ -57,6 +57,16 @@ are also set — the container is keyless and must not phone home.
 `codegraph init` ends with an interactive "how should I keep the index fresh?" prompt.
 `codegraph-index.sh` closes stdin on every call; without that it hangs the exec.
 
+### What the index covers
+
+CodeGraph indexes every git-tracked file in a supported language, minus `.gitignore` and
+its built-in skips (`node_modules`, `dist`, …). `.gitignore` cannot drop a file that is
+committed, so the repo-root `codegraph.json` excludes `.data/` explicitly. Some runtime
+state there is tracked on purpose (the KB A/B sampler's specs, the ontologies), and the
+YAML among it would otherwise enter a code graph as source. Its patterns are
+gitignore-style and apply on `index` and `sync` alike, so `codegraph-index.sh update`
+drops already-indexed files when a pattern is added.
+
 ## Switching to it
 
 ```bash
