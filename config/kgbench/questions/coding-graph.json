@@ -14,8 +14,9 @@
     "This set is the missing arm of that argument. Every question here is chosen so that the",
     "textual signal is either ABSENT or ACTIVELY MISLEADING, and the answer depends on edges",
     "rather than strings \u2014 the cases a resolved index can answer and a regex provably cannot:",
-    "a symbol whose dependents never mention its name, a name that collides with an unrelated",
-    "local, a chain of calls whose intermediate hops share no substring with either endpoint.",
+    "a symbol whose dependents never mention its name, a name that turns up in a file that",
+    "does not use it, a chain of calls whose intermediate hops share no substring with either",
+    "endpoint.",
     "",
     "WHY A SEPARATE FILE. There is no set-hash anywhere in the harness, so adding questions to",
     "coding-v1.json would silently change what `coding-v1` means and make r5 through r9",
@@ -39,13 +40,32 @@
     {
       "id": "G1",
       "cls": "structural",
-      "label": "isMainModule \u2014 dependents that never name it",
-      "prompt": "The helper `isMainModule` in `lib/utils/esm-cli.js` is referenced by name in only a couple of places in this repository, yet changing what it returns would affect dozens of CLI scripts. Explain the mechanism: name the function that mediates that dependency, state roughly how many files depend on the mediator, and explain why searching the text for `isMainModule` both understates the real dependents and turns up at least one match that is not one. Answer in 3-5 sentences.",
+      "label": "isMainModule \u2014 a text search lists the wrong files",
+      "_rewriteNote": [
+        "Rewritten 2026-12-04, before any run of this set. The original premise stopped being",
+        "true at b2c1aa10, which replaced 47 inline 'am I main?' checks with direct imports of",
+        "isMainModule (aliased isMainEntry). It said the helper was named in only a couple of",
+        "places, that its real dependents never name it, and that scripts/process-state-manager.js",
+        "held an UNRELATED local of the same name. Now 48 files import it directly and that local",
+        "is computed by calling it. The question keeps its shape \u2014 text search both misses real",
+        "dependents and returns a non-dependent \u2014 on the facts that still hold: 25 files depend",
+        "only through runIfMain and never write the name (process-state-manager.js uses both",
+        "routes, so 24 are invisible to a text search), and lib/sealed-box/mcp-relay.mjs:75 and",
+        "stage.mjs:92 name isMainModule in a comment explaining that they do NOT import it,",
+        "carrying their own inline copy because each is mounted into the box alone.",
+        "Counts are from imports of lib/utils/esm-cli.js in tracked .js/.mjs/.cjs/.ts files.",
+        "",
+        "No forbidden fact for the stale 'process-state-manager.js is unrelated' claim: the grader",
+        "drops any segment containing 'unrelated', 'only', 'comment' or 'not' before matching",
+        "forbidden facts (NEGATION_CUE), so it could never fire. A stale answer still fails f3/f4,",
+        "because it names no sealed-box file."
+      ],
+      "prompt": "The helper `isMainModule` in `lib/utils/esm-cli.js` decides whether a module is running as a CLI entry point. Searching the repository's text for `isMainModule` gives a wrong list of the files that a change to its behaviour would affect. Explain why: name the other route by which files depend on it and roughly how many files use that route, and name at least one file the search returns that does not depend on the helper, saying why that file mentions the name. Answer in 3-5 sentences.",
       "checklist": [
         {
           "id": "f1",
           "must": true,
-          "desc": "names runIfMain as the mediator",
+          "desc": "names runIfMain as the indirect route",
           "match": {
             "type": "symbol",
             "value": "runIfMain"
@@ -54,39 +74,95 @@
         {
           "id": "f2",
           "must": true,
-          "desc": "gives the scale of the mediator's dependents (~31 files)",
+          "desc": "gives the scale of the runIfMain route (25 files)",
+          "_note": "tied to runIfMain so the direct-import count (48) cannot satisfy it. 20-29 only: the pre-rewrite key's '~31' must not pass.",
           "match": {
-            "type": "regex",
-            "value": "\\b(2[5-9]|3[0-9])\\b|dozens|thirty"
+            "type": "near",
+            "value": [
+              "runIfMain",
+              "\\b2[0-9]\\b|two dozen|two-dozen|couple (of )?dozen"
+            ],
+            "within": 120
           }
         },
         {
           "id": "f3",
           "must": true,
-          "desc": "identifies the false positive: an unrelated local of the same name in scripts/process-state-manager.js",
+          "desc": "names a non-dependent the search returns: lib/sealed-box/mcp-relay.mjs or lib/sealed-box/stage.mjs",
           "match": {
-            "type": "path",
-            "value": "scripts/process-state-manager.js"
+            "type": "regex",
+            "value": "mcp-relay(\\.mjs)?|sealed-box/stage(\\.mjs)?|\\bstage\\.mjs"
           }
         },
         {
           "id": "f4",
           "must": true,
-          "desc": "states that the real dependents never mention isMainModule (they import runIfMain), which is why text search undercounts",
+          "desc": "says why: the name is only in a comment, and the file carries its own inline check instead of importing the helper",
           "match": {
             "type": "near",
             "value": [
-              "import|call|use|depend",
+              "comment|inline|its own|own copy|own (check|implementation|version)|duplicat|re-?implement|copy of|hand-rolled",
+              "mcp-relay|stage\\.mjs|sealed-box"
+            ],
+            "within": 200
+          }
+        },
+        {
+          "id": "f5",
+          "must": true,
+          "desc": "the runIfMain dependents never write isMainModule, so a text search misses them",
+          "match": {
+            "type": "near",
+            "value": [
+              "never|don't|do not|doesn't|does not|without|not (mention|name|contain|write|appear)|miss|undercount|invisible|absent",
               "runIfMain"
             ],
             "within": 160
+          }
+        },
+        {
+          "id": "f6",
+          "must": false,
+          "desc": "gives the scale of the direct importers (48 files)",
+          "match": {
+            "type": "near",
+            "value": [
+              "\\b(4[0-9]|5[0-5])\\b|about fifty|nearly fifty|roughly fifty|~\\s?50",
+              "direct|import|alias|isMainEntry"
+            ],
+            "within": 120
           }
         }
       ],
       "provenance": {
         "verified_by": "human",
-        "note": "isMainModule has exactly two textual references in its own file (definition at L19, call at L38). scripts/process-state-manager.js:877 declares an UNRELATED local const of the same name computed inline, which any text search returns as a third hit. The 31 files that actually depend on the helper import runIfMain and never write the string isMainModule. Precision and recall failure of text search in one question, and both are resolved by an edge.",
-        "evidence": [{"at": "lib/utils/esm-cli.js:19", "expect": "export function isMainModule(importMetaUrl)"}, {"at": "lib/utils/esm-cli.js:41", "expect": "export function runIfMain(importMetaUrl, fn)"}, {"at": "scripts/process-state-manager.js:877", "expect": "const isMainModule = import.meta.url ==="}]
+        "note": "48 files import isMainModule from lib/utils/esm-cli.js (as isMainEntry); 25 import runIfMain, of which only scripts/process-state-manager.js also names isMainModule. lib/sealed-box/mcp-relay.mjs and stage.mjs mention the name in a comment and define their own isMain() inline.",
+        "evidence": [
+          {
+            "at": "lib/utils/esm-cli.js:19",
+            "expect": "export function isMainModule(importMetaUrl)"
+          },
+          {
+            "at": "lib/utils/esm-cli.js:41",
+            "expect": "export function runIfMain(importMetaUrl, fn)"
+          },
+          {
+            "at": "lib/sealed-box/mcp-relay.mjs:75",
+            "expect": "so no isMainModule import"
+          },
+          {
+            "at": "lib/sealed-box/mcp-relay.mjs:77",
+            "expect": "const isMain = () =>"
+          },
+          {
+            "at": "lib/sealed-box/stage.mjs:92",
+            "expect": "so no isMainModule import"
+          },
+          {
+            "at": "scripts/process-state-manager.js:878",
+            "expect": "const isMainModule = isMainEntry(import.meta.url)"
+          }
+        ]
       }
     },
     {
