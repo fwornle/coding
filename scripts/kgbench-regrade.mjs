@@ -129,6 +129,7 @@ if (promptDrift.size) {
 }
 
 const changes = [];
+let agreementsChanged = 0;
 const regraded = rows.map((r) => {
   // Only `ok` rows carry an answer worth grading. A timeout has no answer, and inventing
   // a score for it would convert a failure into a measurement.
@@ -150,6 +151,14 @@ const regraded = rows.map((r) => {
   // and must not be overwritten with null here.
   if (g.judgeOnly) next.score = r.score;
 
+  // The agreement compares the checklist score with the judge's, so it is stale the moment
+  // the checklist score moves. Left alone, a key fix that settles a disagreement still shows
+  // it in the report's disagreement table, which reads this field and not the two scores.
+  if (r.judge_score != null && next.score != null) {
+    next.judge_agreement = reconcile(next.score, r.judge_score);
+    if (JSON.stringify(next.judge_agreement) !== JSON.stringify(r.judge_agreement ?? null)) agreementsChanged += 1;
+  }
+
   if (next.score !== r.score || !!next.hallucinated !== !!r.hallucinated || !!next.contaminated !== !!r.contaminated) {
     changes.push({
       arm: r.arm, id: r.id, rep: r.rep,
@@ -166,7 +175,8 @@ for (const c of changes) {
   out(`  ${c.arm.padEnd(11)} ${c.id.padEnd(4)} rep${c.rep}  score ${String(c.score[0]).padEnd(5)} -> ${String(c.score[1]).padEnd(5)}`
     + `  halluc ${c.hallucinated[0]}->${c.hallucinated[1]}  contam ${c.contaminated[0]}->${c.contaminated[1]}`);
 }
-out(`kgbench-regrade: ${changes.length} of ${rows.length} row(s) change`);
+out(`kgbench-regrade: ${changes.length} of ${rows.length} row(s) change`
+  + (agreementsChanged ? `; ${agreementsChanged} checklist/judge agreement(s) recomputed` : ''));
 
 // ---- optional judge pass ---------------------------------------------------
 const judgeChanges = [];
@@ -211,7 +221,7 @@ if (flag('rejudge')) {
 }
 
 if (flag('dry-run')) { out('kgbench-regrade: --dry-run, nothing written'); process.exit(0); }
-if (!changes.length && !rejudged) { out('kgbench-regrade: nothing to write'); process.exit(0); }
+if (!changes.length && !rejudged && !agreementsChanged) { out('kgbench-regrade: nothing to write'); process.exit(0); }
 
 const backup = path.join(runDir, 'results.pre-regrade.jsonl');
 if (!existsSync(backup)) copyFileSync(resultsFile, backup);

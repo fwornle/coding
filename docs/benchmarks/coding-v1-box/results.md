@@ -3,7 +3,7 @@
 # Code-retrieval benchmark: coding-v1
 
 Question set `coding-v1` (16 questions, 3 reps/arm) against 4 arms.
-Repo at `43ce7a73`, model `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5`, generated 2026-12-03T17:09:32.385Z.
+Repo at `43ce7a73`, model `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5`, generated 2026-12-04T06:14:21.586Z.
 
 Continuation budget: **2** turn(s) per answer-file agent (inert for `claude`, whose loop is unbounded). Runs at different budgets are not comparable.
 
@@ -49,7 +49,7 @@ These are the numbers the run actually produced. The `Overall` table above pools
 |---|--:|--:|--:|--:|---|
 | abstain | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | arch | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
-| blast | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
+| blast | 1.00 | 1.00 | 0.65 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | lookup | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | structural | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 
@@ -78,22 +78,13 @@ Agents in this run: `claude`, `opencode`.
 
 | Question | Arm | checklist | judge | note |
 |---|---|--:|--:|---|
-| B2 | grep | 1.00 | 0.50 | checklist_higher |
 | B2 | hybrid | 1.00 | 0.50 | checklist_higher |
-| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
-| A4 | hybrid | 1.00 | 0.67 | checklist_higher |
 | A4 | hybrid | 1.00 | 0.67 | checklist_higher |
 | A1 | graphify | 0.65 | 1.00 | judge_higher |
-| A4 | graphify | 0.33 | 0.00 | checklist_higher |
 | B2 | codegraph | 0.50 | 0.00 | checklist_higher |
-| B2 | codegraph | 1.00 | 0.50 | checklist_higher |
 | A1 | codegraph | 1.00 | 0.50 | checklist_higher |
 | A2 | codegraph | 0.65 | 0.00 | checklist_higher |
-| A4 | codegraph | 0.67 | 0.33 | checklist_higher |
-| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
-| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
 | B2 | hybrid | 1.00 | 0.00 | checklist_higher |
-| A4 | hybrid | 1.00 | 0.67 | checklist_higher |
 
 `judge_higher` usually means the checklist matcher is too strict (the answer paraphrased a path) — fix the matcher and re-grade offline. `checklist_higher` usually means correct strings were padded into a wrong narrative, which is a real quality signal.
 

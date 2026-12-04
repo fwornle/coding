@@ -13,6 +13,8 @@ import {
   gradeQuestion, resolveGrader, detectContamination, assertiveSegments, stripEmphasis,
 } from '../../lib/kgbench/graders.mjs';
 import { summaryStats, classifyRow, declareWinner, aggregate } from '../../lib/kgbench/report.mjs';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 describe('gradePath', () => {
   it('scores exact, basename-only, and miss distinctly', () => {
@@ -264,6 +266,47 @@ describe('near matcher — claims, not shapes', () => {
 
   it('fires when the path is tied to the claim', () => {
     expect(gradeAbstain('Memgraph is configured in config/memgraph.json.', spec).hallucinated).toBe(true);
+  });
+});
+
+describe('coding-v1 B2/A4 keys — a word from the question is not a fact', () => {
+  // The live keys, not copies: these tests fail if the question set drifts back.
+  const set = JSON.parse(readFileSync(path.join(process.cwd(), 'config/kgbench/questions/coding-v1.json'), 'utf8'));
+  const q = (id) => set.questions.find((x) => x.id === id);
+  const facts = (id, answer) => gradeQuestion(q(id), answer).perFact;
+
+  const LAUNCH_ABORTS = '(a) Launching a coding agent: configure_proxy_routing() probes /health and, with :12435 down, '
+    + 'fails closed and exits 1 rather than letting the agent fall back to a direct provider key.';
+
+  it('B2 f2: "kgbench" in an answer that says it carries on unrouted is not the refusal', () => {
+    // B2's f2 was any-of [kgbench, benchmark] — both words are in the question.
+    const wrong = `${LAUNCH_ABORTS} (b) kgbench goes through wireAgentEnv with onUnreachable: 'unrouted', so each cell just runs unrouted and the run continues.`;
+    const right = `${LAUNCH_ABORTS} (b) kgbench also refuses to start: kgbench-run.mjs calls assertProxyReachable() before preflight and dies.`;
+    expect(facts('B2', wrong).f2).toBe(false);
+    expect(facts('B2', right)).toMatchObject({ f1: true, f2: true });
+  });
+
+  it('B2 f1: "fails closed" about kgbench does not credit a launch that falls back', () => {
+    const answer = '(a) The agent launch is not blocked: it falls back to direct provider keys with a warning. '
+      + '(b) kgbench fails closed and refuses to start.';
+    expect(facts('B2', answer).f1).toBe(false);
+  });
+
+  it('B2 f1: a negated fallback ("rather than letting the agent fall back") still credits the abort', () => {
+    expect(facts('B2', LAUNCH_ABORTS).f1).toBe(true);
+  });
+
+  it('A4 f3: "change" does not contain the hang, and "prompt" alone is not the stdin fact', () => {
+    const answer = 'NO_DAEMON/NO_WATCH keep indexing deterministic. Re-run codegraph init after meaningful code changes; '
+      + 'the MCP server reads the prompt you give it.';
+    expect(facts('A4', answer).f3).toBe(false);
+    expect(facts('A4', 'codegraph-index.sh runs init with stdin closed, or its interactive freshness prompt hangs under supervisord.').f3).toBe(true);
+  });
+
+  it('A4 f2: the script counts only as the owner of freshness, across a file name with a period', () => {
+    expect(facts('A4', 'docker/codegraph-index.sh closes stdin on every invocation.').f2).toBe(false);
+    expect(facts('A4', 'Ownership of freshness is handed to scripts/backend-smoke.sh/docker/codegraph-index.sh, not the watcher.').f2).toBe(true);
+    expect(facts('A4', 'Freshness is driven by the reindex dispatcher, not by codegraph\'s own watcher or git hooks.').f2).toBe(true);
   });
 });
 

@@ -29,7 +29,7 @@ enforced, so its `grep` arm means the agent *could not* reach a graph tool.
 
 | claude | grep | graphify | codegraph | hybrid |
 |---|--:|--:|--:|--:|
-| Correctness, checklist (mean of 48) | 0.97 | 0.94 | 0.90 | **0.98** |
+| Correctness, checklist (mean of 48) | **0.96** | 0.94 | 0.89 | **0.96** |
 | Correctness, judge (mean of 39 judged) | **0.96** | 0.92 | 0.81 | 0.91 |
 | Content tokens per query (median) | 60.7k | 140.1k | 88.8k | **52.9k** |
 | Latency per query (median) | 17.1s | 46.3s | 19.3s | **14.8s** |
@@ -40,10 +40,9 @@ enforced, so its `grep` arm means the agent *could not* reach a graph tool.
 
 - **grep is still the arm to beat.** It has the highest judge score and the lowest cost per
   query.
-- **The checklist and the judge rank hybrid differently, and the judge is right.** hybrid
-  tops the checklist at 0.98 but drops to 0.91 on the judge. Nearly all of that gap is one
-  question, B2, where hybrid's answers contradict the key and the checklist passes them
-  anyway ([below](#where-the-two-scorers-disagree)).
+- **hybrid ties grep on the checklist (0.96 each) and trails it on the judge (0.91).** Most
+  of that gap is B2: the judge marks all three of hybrid's claude answers down, and the
+  checklist catches two of them ([below](#where-the-two-scorers-disagree)).
   - On cost, hybrid uses the fewest content tokens and has the fastest median of any arm, but
     it costs more per query than grep.
 - **graphify alone more than doubles grep's tokens (2.3×) and is the slowest arm.** It loses
@@ -59,7 +58,7 @@ enforced, so its `grep` arm means the agent *could not* reach a graph tool.
 
 For **opencode**, only grep and hybrid run. graphify and codegraph are defined by withholding
 built-in search, which opencode cannot do, so they are refused rather than mislabelled.
-grep scores 0.99 on the checklist and 0.98 on the judge; hybrid scores 0.96 and 0.90. opencode
+grep scores 0.99 on the checklist and 0.98 on the judge; hybrid scores 0.94 and 0.90. opencode
 cells are not tool-enforced, so treat these as what the cells did, not as an arm comparison.
 
 ## Per question (claude, checklist mean over 3 reps)
@@ -70,8 +69,8 @@ cells are not tool-enforced, so treat these as what the cells did, not as an arm
 | L2 | 1.00 | 0.88 | 1.00 | 1.00 |
 | A1 | 1.00 | 0.88 | 1.00 | 1.00 |
 | A2 | 1.00 | 1.00 | 0.60 | 1.00 |
-| A4 | 0.82 | 0.66 | 0.83 | 0.88 |
-| B2 | 1.00 | 1.00 | 0.67 | 1.00 † |
+| A4 | 0.82 | 0.54 | 0.72 | 0.82 |
+| B2 | 0.88 | 1.00 | 0.55 | 0.77 † |
 | B3 | 1.00 | 1.00 | 0.33 | 0.83 |
 | T4 | 0.67 | 1.00 | 1.00 | 1.00 |
 | the other 8 | 1.00 | 1.00 | 1.00 | 1.00 |
@@ -85,27 +84,23 @@ cells are not tool-enforced, so treat these as what the cells did, not as an arm
 
 ## Where the two scorers disagree
 
-The judge and the checklist agree on 218 of 234 judged cells. All 16 disagreements were read,
+The judge and the checklist agree on 227 of 234 judged cells. All 7 disagreements were read,
 and each has an identified cause:
 
-- **B2: 8 cells, all with the checklist higher. The checklist key is too loose.** `f2`
-  ("kgbench also refuses to start") matches any answer that says "kgbench" or "benchmark",
-  and the question itself contains both words. `f1` matches "abort" and "exits" whatever
-  they apply to. So answers that say kgbench *continues unrouted* still score 1.00. The judge
-  reads the claim and is right in every case checked.
-  - The B2 rows in results.md and in the table above overstate every arm. hybrid is affected
-    most: all three of its claude reps contradict the key.
-- **A4: 5 cells, all with the checklist higher. Generic needles.** `f3` (index must run with
-  stdin closed) matches "prompt", "hang" or "interactive" in any sense. `f2` matches the
-  script name without the ownership claim the fact asks for.
+- **B2: 3 cells, all with the checklist higher.** B2's facts reject an answer that asserts the
+  opposite, such as a launch that falls back or kgbench carrying on unrouted. These three state
+  it in words the key doesn't recognise: "may fall back rather than aborting", "proceeding with
+  warnings", and an answer that inverts both facts without using any of those phrasings. The
+  judge is right on all three.
+- **A4 (opencode): 1 cell, checklist higher.** The answer says `codegraph-index.sh` owns index
+  freshness. The judge wants the reindex dispatcher. The key accepts the script when it is
+  named as the owner, because the dispatcher runs it, and the judge accepts the same claim
+  elsewhere in this run. It's a judge inconsistency, not a key defect.
 - **A2 (codegraph): 1 cell, checklist higher.** The answer says it could not find the concept
   and asks for clarification, but its vocabulary still scores 0.65 on the checklist.
 - **A1: 2 cells, one each way.** A codegraph answer names the WAL/SHM risk but not the single
   owner (checklist too loose). A graphify answer states both facts in words the matcher
   misses (checklist too strict).
-
-Fixing B2 and A4 means changing their keys and then re-judging those questions offline
-(`kgbench-regrade.mjs --rejudge --only B2,A4`). No re-run is needed.
 
 ## How this run differs from `coding-v1`
 
@@ -131,8 +126,8 @@ Fixing B2 and A4 means changing their keys and then re-judging those questions o
 - 16 questions, 3 reps, one repository. A 0.05 gap in a mean is about two answers.
 - Arms other than hybrid are forced onto one retrieval strategy, so read them against hybrid
   rather than against each other.
-- The checklist is the primary scorer, and two of its keys are known to be loose (B2 and A4,
-  above).
+- The checklist is the primary scorer. It can't fully read negation: B2 still passes some
+  answers that contradict the key in phrasing it doesn't recognise (above).
 - Indexing cost is excluded from per-query numbers.
 
 ## Reproduce it
