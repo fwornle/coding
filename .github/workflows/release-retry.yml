@@ -1,0 +1,61 @@
+# Re-run a release that GitHub, not a test, failed.
+#
+# GitHub cancels a hosted-runner job that no runner picks up within 15 minutes
+# (not a timeout-minutes: raising one does not help). The macOS pool is often
+# short, so a lite macOS job can end `cancelled` with no runner and no steps, the
+# release ends `failure`, and publish is skipped with every test green. This
+# re-runs the failed jobs (and so publish) when every job that did not pass was
+# starved; a real failure is left alone. scripts/release/starved-jobs.mjs decides.
+#
+# It waits for each re-run itself instead of being triggered again: a re-run
+# started with GITHUB_TOKEN does not reliably raise a new workflow_run event.
+name: release-retry
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun-starved:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      MAX_ATTEMPTS: 4   # the original run plus three re-runs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/release
+      - name: Re-run jobs that never got a runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$RUN"
+          while :; do
+            attempt="$(gh api "$api" --jq .run_attempt)"
+            verdict="$(gh api "$api/jobs?per_page=100" | node scripts/release/starved-jobs.mjs)"
+            echo "attempt $attempt: $verdict"
+            case "$(head -1 <<<"$verdict")" in
+              ok)     echo "release run $RUN passed"; exit 0 ;;
+              failed) echo "release run $RUN failed a real gate; not retried"; exit 0 ;;
+            esac
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::error::release run $RUN was still starved of runners after $attempt attempts; re-run it by hand: gh run rerun $RUN --failed"
+              exit 1
+            fi
+            echo "::notice::re-running the jobs GitHub cancelled without a runner (attempt $((attempt + 1)))"
+            gh run rerun "$RUN" --failed
+            # Wait for the new attempt to exist, then for it to finish.
+            for _ in $(seq 1 30); do
+              [ "$(gh api "$api" --jq .run_attempt)" -gt "$attempt" ] && break
+              sleep 10
+            done
+            until [ "$(gh api "$api" --jq .status)" = completed ]; do sleep 60; done
+          done
