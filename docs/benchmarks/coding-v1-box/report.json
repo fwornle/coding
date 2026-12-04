@@ -1,0 +1,1218 @@
+{
+  "meta": {
+    "set": "coding-v1",
+    "runId": "coding-v1-box1",
+    "questionCount": 16,
+    "reps": "3",
+    "commit": "43ce7a73",
+    "dirty": true,
+    "continuationBudget": 2,
+    "model": "claude-sonnet-5`, `rapid-proxy/claude-sonnet-5",
+    "baselines": {
+      "grep|claude|claude-sonnet-5": 12258,
+      "grep|opencode|rapid-proxy/claude-sonnet-5": 24278,
+      "graphify|claude|claude-sonnet-5": 11370,
+      "codegraph|claude|claude-sonnet-5": 12538,
+      "hybrid|claude|claude-sonnet-5": 15234,
+      "hybrid|opencode|rapid-proxy/claude-sonnet-5": 24277
+    },
+    "schemaTax": {
+      "grep|claude|claude-sonnet-5": 0,
+      "grep|opencode|rapid-proxy/claude-sonnet-5": 0,
+      "graphify|claude|claude-sonnet-5": -888,
+      "codegraph|claude|claude-sonnet-5": 280,
+      "hybrid|claude|claude-sonnet-5": 2976,
+      "hybrid|opencode|rapid-proxy/claude-sonnet-5": -1
+    },
+    "sandbox": {
+      "mode": "export",
+      "tree_commit": "a283534a6c94711c18eca0507b5ebc814dcb8444",
+      "excluded": [
+        "config/kgbench/questions",
+        "lib/kgbench/graders.mjs",
+        "lib/kgbench/sandbox.mjs",
+        "lib/kgbench/agents.mjs",
+        "lib/kgbench/judge.mjs",
+        "scripts/kgbench-regrade.mjs",
+        "scripts/kgbench-supervise.sh",
+        "scripts/analysis",
+        "tests/integration/kgbench-agents.test.js",
+        "tests/integration/kgbench-continuation.test.js",
+        "tests/integration/kgbench-dashboard-control.test.js",
+        "tests/integration/kgbench-graders.test.js",
+        "tests/integration/kgbench-publish-guard.test.js",
+        "tests/integration/kgbench-report-provenance.test.js",
+        "tests/integration/kgbench-sandbox.test.js",
+        "tests/integration/kgbench-tokens.test.js",
+        "tests/integration/kgbench-tool-arg-errors.test.js",
+        "tests/integration/kgbench-tool-enforcement.test.js",
+        "tests/integration/kgbench-tool-telemetry.test.js",
+        "docs/measurement/kgbench-experimental-design.md",
+        "docs/measurement/kgbench-guide.md",
+        "docs/measurement/kgbench-tutorial.md",
+        "docs/measurement/kgbench.md",
+        "docs-content/measurement/kgbench-experimental-design.md",
+        "docs-content/measurement/kgbench-guide.md",
+        "docs-content/measurement/kgbench-tutorial.md",
+        "docs-content/measurement/kgbench.md",
+        "docs/benchmarks/coding-v1",
+        "docs-content/benchmarks/coding-v1",
+        "docs/benchmarks/graphify-vs-grep",
+        "docs-content/benchmarks/graphify-vs-grep",
+        "tests/fixtures/prompt-classifier-labels.json",
+        ".data",
+        "CLAUDE.md",
+        ".claude",
+        ".github/copilot-instructions.md"
+      ],
+      "verified": true,
+      "code_graph_index": {
+        "backend": "codegraph",
+        "project": "/tmp/kgbench-index-coding-v1-box1",
+        "tree_commit": "a283534a6c94711c18eca0507b5ebc814dcb8444",
+        "covers_run_tree": true,
+        "file_count": 1451,
+        "node_count": 22301
+      },
+      "pinned_via_flag": true
+    },
+    "history": [
+      {
+        "commit": "a283534a",
+        "reps": 3,
+        "startedAt": "2026-12-02T06:41:50.575Z",
+        "sandbox_commit": "a283534a6c94711c18eca0507b5ebc814dcb8444",
+        "questions": [
+          "L1",
+          "L2",
+          "L3",
+          "S1",
+          "S2",
+          "S3",
+          "B1",
+          "B2",
+          "B3",
+          "A1",
+          "A2",
+          "A3",
+          "A4",
+          "T1",
+          "T3",
+          "T4"
+        ],
+        "agents": [
+          "claude",
+          "opencode"
+        ]
+      },
+      {
+        "commit": "43ce7a73",
+        "reps": 3,
+        "startedAt": "2026-12-02T15:19:11.339Z",
+        "sandbox_commit": "a283534a6c94711c18eca0507b5ebc814dcb8444",
+        "questions": [
+          "L1",
+          "L2",
+          "L3",
+          "S1",
+          "S2",
+          "S3",
+          "B1",
+          "B2",
+          "B3",
+          "A1",
+          "A2",
+          "A3",
+          "A4",
+          "T1",
+          "T3",
+          "T4"
+        ],
+        "agents": [
+          "claude",
+          "opencode"
+        ]
+      }
+    ],
+    "agents": [
+      "claude",
+      "opencode"
+    ],
+    "judge": {
+      "requested": "claude-sonnet-5",
+      "served": [
+        "claude-sonnet-5"
+      ],
+      "provider": "gh-copilot",
+      "mismatch": false
+    },
+    "contaminatedRows": 0,
+    "selfIdentifiedProbeRows": 0,
+    "toolEscapeRows": 0,
+    "retiredQuestions": [],
+    "agentFilter": null,
+    "generatedAt": "2026-12-03T17:09:32.385Z"
+  },
+  "byArm": {
+    "grep": {
+      "arm": "grep",
+      "runs": 96,
+      "ranked": 96,
+      "ungraded": 0,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "retry_rate": 0,
+      "hallucination_rate": 0.010416666666666666,
+      "provenance": {
+        "agents": [
+          "claude",
+          "opencode"
+        ],
+        "elicitations": [
+          "answer-file",
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 96
+        },
+        "builtins_enforced": false,
+        "builtins_states": [
+          "enforced",
+          "ungated"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9767361111111111,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 96
+        },
+        "total_tokens": {
+          "mean": 100898.89583333333,
+          "median": 68403.5,
+          "min": 29082,
+          "max": 636219,
+          "p95": 273305,
+          "n": 96
+        },
+        "content_tokens": {
+          "mean": 82630.89583333333,
+          "median": 46573.5,
+          "min": 11396,
+          "max": 623961,
+          "p95": 261047,
+          "n": 96
+        },
+        "tool_calls": {
+          "mean": 5.0625,
+          "median": 4,
+          "min": 1,
+          "max": 23,
+          "p95": 13,
+          "n": 96
+        },
+        "wall_s": {
+          "mean": 30.9375,
+          "median": 17.1,
+          "min": 6.7,
+          "max": 351.3,
+          "p95": 131,
+          "n": 96
+        },
+        "cost_usd": {
+          "mean": 0.0817448625,
+          "median": 0.0542922,
+          "min": 0.0171212,
+          "max": 0.3235758,
+          "p95": 0.2596718,
+          "n": 48
+        }
+      }
+    },
+    "graphify": {
+      "arm": "graphify",
+      "runs": 48,
+      "ranked": 48,
+      "ungraded": 0,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "retry_rate": 0,
+      "hallucination_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude"
+        ],
+        "elicitations": [
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": true,
+        "builtins_states": [
+          "enforced"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9430555555555555,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 276945.3541666667,
+          "median": 151507,
+          "min": 26343,
+          "max": 1349469,
+          "p95": 1006982,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 265575.3541666667,
+          "median": 140137,
+          "min": 14973,
+          "max": 1338099,
+          "p95": 995612,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 11.479166666666666,
+          "median": 10,
+          "min": 1,
+          "max": 33,
+          "p95": 30,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 60.49375,
+          "median": 46.3,
+          "min": 7.7,
+          "max": 194.1,
+          "p95": 181.9,
+          "n": 48
+        },
+        "cost_usd": {
+          "mean": 0.17573660833333338,
+          "median": 0.12193100000000001,
+          "min": 0.007439000000000001,
+          "max": 0.633939,
+          "p95": 0.6021966,
+          "n": 48
+        }
+      }
+    },
+    "codegraph": {
+      "arm": "codegraph",
+      "runs": 48,
+      "ranked": 48,
+      "ungraded": 0,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "retry_rate": 0,
+      "hallucination_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude"
+        ],
+        "elicitations": [
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": true,
+        "builtins_states": [
+          "enforced"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9017361111111111,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 253724.97916666666,
+          "median": 101327.5,
+          "min": 12761,
+          "max": 2069642,
+          "p95": 1116243,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 241186.97916666666,
+          "median": 88789.5,
+          "min": 223,
+          "max": 2057104,
+          "p95": 1103705,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 4.75,
+          "median": 3,
+          "min": 0,
+          "max": 22,
+          "p95": 16,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 35.88958333333334,
+          "median": 19.25,
+          "min": 5,
+          "max": 321.1,
+          "p95": 86.9,
+          "n": 48
+        },
+        "cost_usd": {
+          "mean": 0.20533517916666666,
+          "median": 0.11599979999999999,
+          "min": 0.0128862,
+          "max": 1.1753189999999998,
+          "p95": 0.613173,
+          "n": 48
+        }
+      }
+    },
+    "hybrid": {
+      "arm": "hybrid",
+      "runs": 96,
+      "ranked": 96,
+      "ungraded": 0,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "retry_rate": 0,
+      "hallucination_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude",
+          "opencode"
+        ],
+        "elicitations": [
+          "answer-file",
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 96
+        },
+        "builtins_enforced": false,
+        "builtins_states": [
+          "enforced",
+          "ungated"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9682291666666667,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 96
+        },
+        "total_tokens": {
+          "mean": 99703.36458333333,
+          "median": 68156,
+          "min": 31496,
+          "max": 528428,
+          "p95": 236246,
+          "n": 96
+        },
+        "content_tokens": {
+          "mean": 79947.86458333333,
+          "median": 51352,
+          "min": 16262,
+          "max": 513194,
+          "p95": 221012,
+          "n": 96
+        },
+        "tool_calls": {
+          "mean": 4.1875,
+          "median": 3,
+          "min": 1,
+          "max": 14,
+          "p95": 11,
+          "n": 96
+        },
+        "wall_s": {
+          "mean": 25.85416666666667,
+          "median": 14.899999999999999,
+          "min": 7,
+          "max": 155,
+          "p95": 88.6,
+          "n": 96
+        },
+        "cost_usd": {
+          "mean": 0.08118230416666666,
+          "median": 0.0687851,
+          "min": 0.011949600000000001,
+          "max": 0.297062,
+          "p95": 0.1865136,
+          "n": 48
+        }
+      }
+    }
+  },
+  "byClass": {
+    "abstain": {
+      "scores": {
+        "grep": {
+          "mean": 0.9444444444444444,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        },
+        "graphify": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "codegraph": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "hybrid": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        }
+      },
+      "winner": {
+        "winner": null,
+        "reason": "tie (ratio 1.00x < 1.25x)",
+        "ratio": 1
+      }
+    },
+    "arch": {
+      "scores": {
+        "grep": {
+          "mean": 0.9694444444444444,
+          "median": 1,
+          "min": 0.8166666666666667,
+          "max": 1,
+          "p95": 1,
+          "n": 24
+        },
+        "graphify": {
+          "mean": 0.8847222222222223,
+          "median": 1,
+          "min": 0.3333333333333333,
+          "max": 1,
+          "p95": 1,
+          "n": 12
+        },
+        "codegraph": {
+          "mean": 0.8569444444444444,
+          "median": 1,
+          "min": 0.15,
+          "max": 1,
+          "p95": 1,
+          "n": 12
+        },
+        "hybrid": {
+          "mean": 0.9770833333333333,
+          "median": 1,
+          "min": 0.8166666666666667,
+          "max": 1,
+          "p95": 1,
+          "n": 24
+        }
+      },
+      "winner": {
+        "winner": null,
+        "reason": "tie (ratio 1.00x < 1.25x)",
+        "ratio": 1
+      }
+    },
+    "blast": {
+      "scores": {
+        "grep": {
+          "mean": 0.9722222222222222,
+          "median": 1,
+          "min": 0.5,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        },
+        "graphify": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "codegraph": {
+          "mean": 0.6666666666666666,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "hybrid": {
+          "mean": 0.8611111111111112,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        }
+      },
+      "winner": {
+        "winner": null,
+        "reason": "tie (ratio 1.00x < 1.25x)",
+        "ratio": 1
+      }
+    },
+    "lookup": {
+      "scores": {
+        "grep": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        },
+        "graphify": {
+          "mean": 0.8500000000000001,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "codegraph": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "hybrid": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        }
+      },
+      "winner": {
+        "winner": null,
+        "reason": "tie (ratio 1.00x < 1.25x)",
+        "ratio": 1
+      }
+    },
+    "structural": {
+      "scores": {
+        "grep": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        },
+        "graphify": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "codegraph": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 9
+        },
+        "hybrid": {
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "p95": 1,
+          "n": 18
+        }
+      },
+      "winner": {
+        "winner": null,
+        "reason": "tie (ratio 1.00x < 1.25x)",
+        "ratio": 1
+      }
+    }
+  },
+  "classes": [
+    "abstain",
+    "arch",
+    "blast",
+    "lookup",
+    "structural"
+  ],
+  "agents": [
+    "claude",
+    "opencode"
+  ],
+  "byArmAgent": {
+    "grep@claude": {
+      "arm": "grep",
+      "agent": "claude",
+      "runs": 48,
+      "ranked": 48,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude"
+        ],
+        "elicitations": [
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": true,
+        "builtins_states": [
+          "enforced"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9677083333333334,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 115237.45833333333,
+          "median": 72914,
+          "min": 29082,
+          "max": 636219,
+          "p95": 274256,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 102979.45833333333,
+          "median": 60656,
+          "min": 16824,
+          "max": 623961,
+          "p95": 261998,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 5.4375,
+          "median": 4,
+          "min": 1,
+          "max": 23,
+          "p95": 17,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 23.441666666666663,
+          "median": 17.1,
+          "min": 6.7,
+          "max": 100.8,
+          "p95": 65.3,
+          "n": 48
+        }
+      }
+    },
+    "grep@opencode": {
+      "arm": "grep",
+      "agent": "opencode",
+      "runs": 48,
+      "ranked": 48,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "provenance": {
+        "agents": [
+          "opencode"
+        ],
+        "elicitations": [
+          "answer-file"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": false,
+        "builtins_states": [
+          "ungated"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9857638888888888,
+          "median": 1,
+          "min": 0.5,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 86560.33333333333,
+          "median": 64672.5,
+          "min": 35674,
+          "max": 304252,
+          "p95": 244121,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 62282.333333333336,
+          "median": 40394.5,
+          "min": 11396,
+          "max": 279974,
+          "p95": 219843,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 4.6875,
+          "median": 4,
+          "min": 2,
+          "max": 15,
+          "p95": 12,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 38.43333333333333,
+          "median": 17.299999999999997,
+          "min": 9.7,
+          "max": 351.3,
+          "p95": 133,
+          "n": 48
+        }
+      }
+    },
+    "graphify@claude": {
+      "arm": "graphify",
+      "agent": "claude",
+      "runs": 48,
+      "ranked": 48,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude"
+        ],
+        "elicitations": [
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": true,
+        "builtins_states": [
+          "enforced"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9430555555555555,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 276945.3541666667,
+          "median": 151507,
+          "min": 26343,
+          "max": 1349469,
+          "p95": 1006982,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 265575.3541666667,
+          "median": 140137,
+          "min": 14973,
+          "max": 1338099,
+          "p95": 995612,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 11.479166666666666,
+          "median": 10,
+          "min": 1,
+          "max": 33,
+          "p95": 30,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 60.49375,
+          "median": 46.3,
+          "min": 7.7,
+          "max": 194.1,
+          "p95": 181.9,
+          "n": 48
+        }
+      }
+    },
+    "codegraph@claude": {
+      "arm": "codegraph",
+      "agent": "claude",
+      "runs": 48,
+      "ranked": 48,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude"
+        ],
+        "elicitations": [
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": true,
+        "builtins_states": [
+          "enforced"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9017361111111111,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 253724.97916666666,
+          "median": 101327.5,
+          "min": 12761,
+          "max": 2069642,
+          "p95": 1116243,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 241186.97916666666,
+          "median": 88789.5,
+          "min": 223,
+          "max": 2057104,
+          "p95": 1103705,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 4.75,
+          "median": 3,
+          "min": 0,
+          "max": 22,
+          "p95": 16,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 35.88958333333334,
+          "median": 19.25,
+          "min": 5,
+          "max": 321.1,
+          "p95": 86.9,
+          "n": 48
+        }
+      }
+    },
+    "hybrid@claude": {
+      "arm": "hybrid",
+      "agent": "claude",
+      "runs": 48,
+      "ranked": 48,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "provenance": {
+        "agents": [
+          "claude"
+        ],
+        "elicitations": [
+          "stream-json"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": true,
+        "builtins_states": [
+          "enforced"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9819444444444444,
+          "median": 1,
+          "min": 0.5,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 103512.3125,
+          "median": 68156,
+          "min": 31496,
+          "max": 528428,
+          "p95": 236246,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 88278.3125,
+          "median": 52922,
+          "min": 16262,
+          "max": 513194,
+          "p95": 221012,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 4.041666666666667,
+          "median": 2,
+          "min": 1,
+          "max": 14,
+          "p95": 12,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 22.57083333333333,
+          "median": 14.8,
+          "min": 7,
+          "max": 88.6,
+          "p95": 68.5,
+          "n": 48
+        }
+      }
+    },
+    "hybrid@opencode": {
+      "arm": "hybrid",
+      "agent": "opencode",
+      "runs": 48,
+      "ranked": 48,
+      "failed": 0,
+      "hard_fail_rate": 0,
+      "provenance": {
+        "agents": [
+          "opencode"
+        ],
+        "elicitations": [
+          "answer-file"
+        ],
+        "token_sources": {
+          "stream-json": 48
+        },
+        "builtins_enforced": false,
+        "builtins_states": [
+          "ungated"
+        ],
+        "ambiguous_token_rows": 0
+      },
+      "metrics": {
+        "score": {
+          "mean": 0.9545138888888888,
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "p95": 1,
+          "n": 48
+        },
+        "total_tokens": {
+          "mean": 95894.41666666667,
+          "median": 69960,
+          "min": 45598,
+          "max": 303276,
+          "p95": 209325,
+          "n": 48
+        },
+        "content_tokens": {
+          "mean": 71617.41666666667,
+          "median": 45683,
+          "min": 21321,
+          "max": 278999,
+          "p95": 185048,
+          "n": 48
+        },
+        "tool_calls": {
+          "mean": 4.333333333333333,
+          "median": 3,
+          "min": 2,
+          "max": 12,
+          "p95": 9,
+          "n": 48
+        },
+        "wall_s": {
+          "mean": 29.1375,
+          "median": 15.149999999999999,
+          "min": 10.6,
+          "max": 155,
+          "p95": 137.6,
+          "n": 48
+        }
+      }
+    }
+  },
+  "provenance": {
+    "agents": [
+      "claude",
+      "opencode"
+    ],
+    "elicitations": [
+      "answer-file",
+      "stream-json"
+    ],
+    "token_sources": {
+      "stream-json": 288
+    },
+    "builtins_enforced": false,
+    "builtins_states": [
+      "enforced",
+      "ungated"
+    ],
+    "ambiguous_token_rows": 0
+  },
+  "disagreements": [
+    {
+      "id": "B2",
+      "arm": "grep",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A4",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.667,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A4",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.67,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A1",
+      "arm": "graphify",
+      "checklist": 0.65,
+      "judge": 1,
+      "kind": "judge_higher"
+    },
+    {
+      "id": "A4",
+      "arm": "graphify",
+      "checklist": 0.3333333333333333,
+      "judge": 0,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "codegraph",
+      "checklist": 0.5,
+      "judge": 0,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "codegraph",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A1",
+      "arm": "codegraph",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A2",
+      "arm": "codegraph",
+      "checklist": 0.65,
+      "judge": 0,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A4",
+      "arm": "codegraph",
+      "checklist": 0.6666666666666666,
+      "judge": 0.33,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.5,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "B2",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0,
+      "kind": "checklist_higher"
+    },
+    {
+      "id": "A4",
+      "arm": "hybrid",
+      "checklist": 1,
+      "judge": 0.67,
+      "kind": "checklist_higher"
+    }
+  ],
+  "merged_from": null
+}
