@@ -3,7 +3,7 @@
 # Code-retrieval benchmark: coding-v1
 
 Question set `coding-v1` (16 questions, 3 reps/arm) against 4 arms.
-Repo at `ff37495b`, model `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5`, generated 2026-12-04T15:14:37.683Z.
+Repo at `ff37495b`, model `claude-sonnet-5`, `rapid-proxy/claude-sonnet-5`, generated 2026-12-04T15:30:21.727Z.
 
 Continuation budget: **2** turn(s) per answer-file agent (inert for `claude`, whose loop is unbounded). Runs at different budgets are not comparable.
 
@@ -49,7 +49,7 @@ These are the numbers the run actually produced. The `Overall` table above pools
 |---|--:|--:|--:|--:|---|
 | abstain | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | arch | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
-| blast | 1.00 | 1.00 | 0.50 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
+| blast | 1.00 | 1.00 | 0.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | lookup | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 | structural | 1.00 | 1.00 | 1.00 | 1.00 | tie — tie (ratio 1.00x < 1.25x) |
 
@@ -79,10 +79,7 @@ Agents in this run: `claude`, `opencode`.
 | Question | Arm | checklist | judge | note |
 |---|---|--:|--:|---|
 | B2 | grep | 0.50 | 0.00 | checklist_higher |
-| B2 | codegraph | 0.50 | 0.00 | checklist_higher |
 | A4 | codegraph | 0.33 | 0.67 | judge_higher |
-| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
-| B2 | hybrid | 1.00 | 0.50 | checklist_higher |
 | A4 | hybrid | 0.82 | 0.33 | checklist_higher |
 | A4 | hybrid | 0.82 | 0.33 | checklist_higher |
 | B3 | hybrid | 0.50 | 0.00 | checklist_higher |
