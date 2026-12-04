@@ -244,7 +244,7 @@
         { "id": "f3", "must": true, "desc": "index must run with stdin closed: `codegraph init` ends with an interactive prompt and would hang under supervisord", "_note": "was any-of [stdin, interactive, prompt, hang]: 'prompt' and 'hang' matched in any sense, and 'hang' inside 'change'. Now: stdin or /dev/null, an interactive prompt, or init/hang tied together, with word boundaries.", "match": { "type": "regex", "value": "\\bstdin\\b|/dev/null|interactive(?:[^.;\\n]|\\.(?=\\S)){0,40}\\bprompt|\\binit\\b(?:[^.;\\n]|\\.(?=\\S)){0,120}\\b(hangs?|hung|hanging|blocks?|blocking|prompts?)\\b|\\b(hangs?|hung|blocks?)\\b(?:[^.;\\n]|\\.(?=\\S)){0,60}(supervisord|supervisor|non-?interactive)" } },
         { "id": "f4", "must": false, "desc": "telemetry off because the container is keyless and must not phone home", "match": { "type": "any-of", "value": ["telemetry", "phone home", "do_not_track", "keyless"] } }
       ],
-      "provenance": { "verified_by": "human", "note": "The reasons are recorded in the backend's _envNote and _indexNote; none of it is inferable from general knowledge of the tool.", "evidence": ["config/code-graph.json:142", "config/code-graph.json:171"] }
+      "provenance": { "verified_by": "human", "note": "The reasons are recorded in the backend's _envNote and _indexNote; none of it is inferable from general knowledge of the tool.", "evidence": ["config/code-graph.json:158", "config/code-graph.json:188"] }
     },
     {
       "id": "T1", "cls": "abstain",
