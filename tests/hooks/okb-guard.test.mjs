@@ -213,25 +213,48 @@ describe('in an OKB submodule (no lib/paths)', () => {
   });
 });
 
-describe('the installed hook matches the template', () => {
-  test('this repo runs the same guard install.sh ships', async () => {
-    // They had drifted: the installed .git/hooks/pre-commit was a "mixed
-    // commit" variant while the template blocked any KB staging. install.sh
-    // only cp's the template at install time, so a template edit does not
-    // reach an existing checkout until the next install — which is exactly how
-    // a stale guard survives unnoticed.
+describe('the installed hook runs the checkout\'s own guard', () => {
+  const DISPATCH = join(REPO, 'scripts/hooks/pre-commit-dispatch.sh');
+
+  test('the dispatcher runs the guard of the checkout it is invoked in', () => {
+    // A guard that blocks everything, planted in a throwaway repo: if the
+    // dispatcher ran any other checkout's guard, this commit would pass.
+    const cwd = makeRepo('dispatch', true);
+    write(cwd, 'scripts/hooks/pre-commit-okb-guard.sh', 'echo "THIS CHECKOUT\'S GUARD"; exit 3\n');
+    const r = spawnSync('bash', [DISPATCH], { cwd, encoding: 'utf8' });
+    assert.equal(r.status, 3);
+    assert.match(r.stdout, /THIS CHECKOUT'S GUARD/);
+  });
+
+  test('a checkout without the guard is let through', () => {
+    const cwd = makeRepo('dispatch-none', true);
+    const r = spawnSync('bash', [DISPATCH], { cwd, encoding: 'utf8' });
+    assert.equal(r.status, 0);
+  });
+
+  test('this repo has the dispatcher installed, not a copy of one guard', async () => {
+    // It used to be a copy of the guard, and .git/hooks is shared by every
+    // branch and worktree: after a guard change, every branch made before it
+    // failed this test until it merged main. The dispatcher does not change
+    // when the guard does, so this holds on every branch.
     const { readFileSync, existsSync } = await import('node:fs');
     const { createHash } = await import('node:crypto');
-    const installed = join(REPO, '.git/hooks/pre-commit');
+    let hooks;
+    try {
+      hooks = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: REPO, encoding: 'utf8' }).trim();
+    } catch {
+      return; // not a git checkout (a release folder)
+    }
+    const installed = join(hooks.startsWith('/') ? hooks : join(REPO, hooks), 'hooks/pre-commit');
     if (!existsSync(installed)) return; // a fresh clone before install.sh ran
     // Compared by digest, not by content: node:assert prints both values on
-    // failure, and two 100-line shell scripts bury every other test's result.
+    // failure, and two shell scripts bury every other test's result.
     const digest = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 12);
     assert.equal(
       digest(installed),
-      digest(HOOK),
-      'the installed .git/hooks/pre-commit differs from scripts/hooks/pre-commit-okb-guard.sh — ' +
-        'run install.sh, or copy the template over it',
+      digest(DISPATCH),
+      'the installed .git/hooks/pre-commit is not scripts/hooks/pre-commit-dispatch.sh — ' +
+        'run install.sh, or copy the dispatcher over it',
     );
   });
 });
