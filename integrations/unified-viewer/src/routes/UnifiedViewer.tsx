@@ -33,9 +33,8 @@ import {
 import { ApiClient } from '@/api/ApiClient'
 import { SigmaCanvas } from '@/graph/SigmaCanvas'
 import { D3GraphCanvas } from '@/graph/D3GraphCanvas'
-import { useGraphData, RELATIONS_KEY } from '@/graph/useGraphData'
+import { useGraphData } from '@/graph/useGraphData'
 import { useVisibleEntityIds } from '@/graph/useVisibleEntityIds'
-import { useQuery } from '@tanstack/react-query'
 import { useGraphVisibility } from '@/graph/useGraphVisibility'
 import { countUnanchored } from '@/graph/unanchored'
 import { deriveParents } from '@/graph/hierarchy-parents'
@@ -135,22 +134,6 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
     [entities, visibleEntityIds],
   )
 
-  // Phase 61-02 — relation-cap honesty indicator. Read the pre-cap relation
-  // `total` off the SAME cached `[RELATIONS_KEY, system]` query useGraphData
-  // populated (identical queryKey ⇒ shared cache entry, NO second fetch). We do
-  // NOT thread `total` through useGraphData's public return; the indicator
-  // reads it from its own query path. Only enabled for a profile whose server
-  // caps relations — otherwise `total === relations.length`.
-  const relationsTotalQ = useQuery({
-    queryKey: [RELATIONS_KEY, system],
-    queryFn: () => apiClient.listRelations(),
-    staleTime: 30_000,
-    // Shares the exact [RELATIONS_KEY, system] cache entry useGraphData already
-    // populated, so no extra network round-trip — this just subscribes to read
-    // `.total`.
-    enabled: profile.relations.capped,
-  })
-  const relationTotal = relationsTotalQ.data?.total ?? relations.length
 
   // Phase 55 — Zustand mode slice.
   const mode = useViewerStore((s) => s.mode)
@@ -503,7 +486,6 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
           total={entities.length}
           visible={visibleCount}
           edges={relations.length}
-          relationTotal={relationTotal}
         />
         {/* Profile slot below the Footer (UI-SPEC §13.4); coding mounts the
             WorkflowStatusPanel (Surface #16) here. */}
@@ -522,7 +504,9 @@ export function UnifiedViewer() {
   const apiClient = useMemo(
     () =>
       isValidSystem(system)
-        ? new ApiClient(SYSTEM_ENDPOINTS[system], profileFor(system).api.variant)
+        ? new ApiClient(SYSTEM_ENDPOINTS[system], {
+            sourceEnrichment: profileFor(system).api.sourceEnrichment,
+          })
         : null,
     [system],
   )

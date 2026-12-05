@@ -97,27 +97,14 @@ export interface TeamRegistry {
 export const EMPTY_TEAM_REGISTRY: TeamRegistry = { teams: [], viewGroups: [], scope: null, active: [] }
 
 /**
- * Phase 61-02 — uniform listRelations return shape on BOTH apiVersion branches.
- * `relations` is the (possibly capped) edge array the canvas renders; `total`
- * is the pre-cap relation count (on the okb/legacy branch this is the count
- * AFTER the CORRELATED_WITH drop but BEFORE the OKB_RELATION_CAP slice, so a
- * "showing N of M relations" honesty indicator can render). On the v1/coding
- * branch `total` always equals `relations.length` (no drop, no cap).
+ * listRelations return shape. `total` always equals `relations.length`: both
+ * backends (km-core and OKM HEAD) serve the whole edge set on /api/v1 and the
+ * viewer renders all of it.
  */
 export interface RelationsResult {
   relations: Relation[]
   total: number
 }
-
-/**
- * Phase 61-02 — OKB relation ceiling. OKM Express `/api/relations` returns
- * 18,958 edges (13,737 of them CORRELATED_WITH). Rendering all of them would
- * blow past the viewer's tuned canvas edge ceiling (T-61-02-03 DoS). We drop
- * CORRELATED_WITH first (the bulk + lowest signal), then cap the remainder at
- * this constant, surfacing the pre-cap count via RelationsResult.total so the
- * operator is never deceived into thinking they see the full graph.
- */
-export const OKB_RELATION_CAP = 2000
 
 /** Ontology class — pre-Plan-04 returns `string[]`, post-Plan-04 returns objects. */
 export interface OntologyClass {
@@ -231,32 +218,23 @@ export interface SourceEnrichmentStatus {
   }
 }
 
+export interface ApiClientOptions {
+  /** The backend mounts `/api/v1/enrich/*` (obs-api does, OKM does not).
+   *  Defaults to true. */
+  sourceEnrichment?: boolean
+}
+
 export class ApiClient {
-  // Phase 61-02 — `apiVersion` defaults to 'v1' so coding/VKB and every
-  // existing call site stay byte-identical (D-11). Only the okb tab passes
-  // 'legacy' (wired at construction in UnifiedViewer.tsx) to retarget the
-  // OKM Express `/api/*` routes on :8090, which never mounted the `/api/v1/`
-  // namespace.
+  // Both backends serve the same /api/v1 contract: km-core (obs-api :12436)
+  // and OKM HEAD (:8090, which also mounts /api/okm/* for its own panels).
   constructor(
     private readonly baseUrl: string,
-    private readonly apiVersion: 'v1' | 'legacy' = 'v1',
+    private readonly options: ApiClientOptions = {},
   ) {}
 
   /** Expose baseUrl for diagnostics + error-banner copy. */
   get base(): string {
     return this.baseUrl
-  }
-
-  /**
-   * Phase 61-02 — rewrite a canonical `/api/v1/...` path to the OKM Express
-   * legacy `/api/...` shape when this client is the okb (legacy) variant.
-   * On the v1 branch the canonical path is returned unchanged.
-   * Public so the contract is unit-testable.
-   */
-  apiPath(canonical: string): string {
-    return this.apiVersion === 'legacy'
-      ? canonical.replace('/api/v1/', '/api/')
-      : canonical
   }
 
   private async get<T>(path: string): Promise<T> {
@@ -313,13 +291,13 @@ export class ApiClient {
     // in principle, but the alternative is a write that is destructive by
     // construction, and nothing else in this deployment writes entities.
     const current = await this.get<{ metadata?: Record<string, unknown> } | null>(
-      this.apiPath(`/api/v1/entities/${safeId}`),
+      `/api/v1/entities/${safeId}`,
     )
     if (current === null) {
       throw new EntityUpdateError(`No entity ${id} — nothing was written.`, false)
     }
     const metadata = { ...(current.metadata ?? {}), ...patch }
-    const url = `${this.baseUrl}${this.apiPath(`/api/v1/entities/${safeId}`)}`
+    const url = `${this.baseUrl}${`/api/v1/entities/${safeId}`}`
     const res = await fetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -369,13 +347,7 @@ export class ApiClient {
     // NOTE: the handler's documented `limit=0` opt-out is broken — it computes
     // `hasCallerLimit = callerLimit > 0`, so 0 falls through to the default
     // clip. We pass an explicit large cap instead until km-core honors 0.
-    //
-    // Phase 61-02: the `?limit=1000000` clip opt-out is a km-core handler
-    // affordance; OKM Express does not know that param and may 400 on it
-    // (Open Question 3). On the legacy branch request plain `/api/entities`.
-    if (this.apiVersion === 'legacy') {
-      return this.get<Entity[]>(this.apiPath('/api/v1/entities'))
-    }
+    // OKM HEAD accepts the same parameter.
     return this.get<Entity[]>('/api/v1/entities?limit=1000000')
   }
 
@@ -395,38 +367,15 @@ export class ApiClient {
       to?: string
       type?: string
       attributes?: { type?: string; metadata?: unknown; createdAt?: string }
-    }>>(this.apiPath('/api/v1/relations'))
-    // Normalizer body UNCHANGED — OKM `/api/relations` returns the byte-
-    // identical graphology edge shape km-core does, so the from/to/type map
-    // is shared across both branches.
+    }>>('/api/v1/relations')
+    // OKM HEAD returns the byte-identical graphology edge shape km-core does.
     const mapped: Relation[] = raw.map((r) => ({
       from: r.source ?? r.from ?? '',
       to: r.target ?? r.to ?? '',
       type: canonicalizeRelationType(r.attributes?.type ?? r.type),
     }))
 
-    if (this.apiVersion !== 'legacy') {
-      // v1/coding branch: no drop, no cap. `total` always equals
-      // relations.length; the coding/VKB consumer ignores `total`.
-      return { relations: mapped, total: mapped.length }
-    }
-
-    // okb/legacy branch (Phase 61-02, delegated micro-decision resolved):
-    // OKM Express returns 18,958 edges, 13,737 of them CORRELATED_WITH.
-    // (1) Drop CORRELATED_WITH first (bulk + lowest signal). `total` is the
-    //     post-drop, pre-cap count — the honesty indicator's "M".
-    // (2) Cap the remainder at OKB_RELATION_CAP, keeping the first N. The
-    //     rendered count is the indicator's "N". NEVER silently render 19k
-    //     edges and NEVER silently truncate without surfacing `total`.
-    // canonicalizeRelationType only folds space-containing phrases, so
-    // `CORRELATED_WITH` / `correlated_with` both survive unchanged — compare
-    // case-insensitively to catch every casing OKM emits.
-    const afterDrop = mapped.filter(
-      (r) => (r.type ?? '').toUpperCase() !== 'CORRELATED_WITH',
-    )
-    const total = afterDrop.length
-    const relations = afterDrop.slice(0, OKB_RELATION_CAP)
-    return { relations, total }
+    return { relations: mapped, total: mapped.length }
   }
 
   /**
@@ -435,7 +384,7 @@ export class ApiClient {
    * shape), map to `[{name: s}]` so callers see a uniform OntologyClass[].
    */
   async listOntologyClasses(): Promise<OntologyClass[]> {
-    const raw = await this.get<unknown>(this.apiPath('/api/v1/ontology/classes?withDisplay=true'))
+    const raw = await this.get<unknown>('/api/v1/ontology/classes?withDisplay=true')
     if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === 'string') {
       // Pre-Plan-04 shape — wrap so consumers can rely on `.name`.
       return (raw as string[]).map((name) => ({ name }))
@@ -445,7 +394,7 @@ export class ApiClient {
 
   /** Back-compat path — explicit pre-Plan-04 shape (array of class-name strings). */
   listOntologyClassesNoDisplay(): Promise<string[]> {
-    return this.get<string[]>(this.apiPath('/api/v1/ontology/classes'))
+    return this.get<string[]>('/api/v1/ontology/classes')
   }
 
 
@@ -453,7 +402,7 @@ export class ApiClient {
    * The predefined team/project registry (config/teams/, served by obs-api at
    * GET /api/teams) plus the grouping rules for dynamically created views.
    *
-   * Not on `/api/v1` and so not routed through `apiPath`: it reads config, not
+   * Not on `/api/v1`: it reads config, not
    * the graph store, and must answer while the store is still hydrating.
    *
    * NEVER REJECTS. Only the coding backend mounts this route — OKM Express
@@ -508,13 +457,12 @@ export class ApiClient {
   /**
    * Is source enrichment reachable on this backend?
    *
-   * The three `/api/v1/enrich/*` routes live on obs-api only. The okb tab
-   * talks to OKM Express on :8090, which never mounted `/api/v1/` at all — so
-   * the panel section must not render there rather than offer a button that
-   * 404s.
+   * The three `/api/v1/enrich/*` routes live on obs-api only; OKM (:8090)
+   * does not mount them, so the panel section must not render there rather
+   * than offer a button that 404s. The system profile says which.
    */
   get supportsSourceEnrichment(): boolean {
-    return this.apiVersion === 'v1'
+    return this.options.sourceEnrichment ?? true
   }
 
   /**

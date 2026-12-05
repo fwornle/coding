@@ -8,7 +8,7 @@
 //       || (tab === 'entity' && subTab is 'evolution' or 'timeline')
 //   - Transition: transition-[width] duration-150 (UI-SPEC §11)
 //   - Entity tab always present; Markdown only when the profile's
-//     sidePanel.markdownTab is set (okb-legacy)
+//     sidePanel.markdownTab is set (okb)
 //   - Phase 55 D-55-01b: cap system dropped → side-panel tab inventory is
 //     entity + (markdown when the profile has it).
 //

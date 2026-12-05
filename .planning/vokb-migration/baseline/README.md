@@ -39,6 +39,11 @@ unchanged code gave **zero differing keys**, so any diff means the UI changed.
 gsd-browser eval "$(cat .planning/vokb-migration/vkb-fingerprint.js)"
 ```
 
+Run all four states and diff them in one go with `.planning/vokb-migration/vkb-gate.sh <outdir>`
+(against Vite on :5173). `fpdiff.py` ignores the URL and `etm-tail-trigger-badge`: that badge is
+the unread-observation count and appears whenever observations arrive, so it is live data (S2 saw
+it only in the new capture, S3 only in the baseline).
+
 ## The E2E suite was already red
 
 45 of 81 fail on unchanged code, so the gate is "**same pass list**", not "all green". Causes seen:

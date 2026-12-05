@@ -17,9 +17,8 @@ function HierarchySection({ system, entities, relations }: RailSectionProps) {
 
 export const codingProfile: SystemProfile = {
   id: 'coding',
-  api: { variant: 'v1' },
+  api: { sourceEnrichment: true },
   canvas: { d3: true },
-  relations: { capped: false },
   hierarchy: { derive: true },
   // Layer (Evidence/Pattern) is the km-core LearningArtifact axis, not a
   // coding-KG concept (in VKB it only means Insight = pattern).

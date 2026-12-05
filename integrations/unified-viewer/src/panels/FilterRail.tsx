@@ -160,7 +160,7 @@ export function FilterRail({
 
   // Phase 60 (60-05): a profile without `ontologySchema` (coding) makes
   // OntologyFilter take its API-driven path (L1->L2 groups from
-  // /api/v1/ontology/classes?withDisplay=true); a fixed schema (okb-legacy's
+  // /api/v1/ontology/classes?withDisplay=true); a fixed schema (okb's
   // VOKB_SCHEMA) keeps the hardcoded groups.
   const profile = profileFor(system)
 
