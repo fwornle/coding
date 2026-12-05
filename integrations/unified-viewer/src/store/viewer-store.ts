@@ -359,6 +359,16 @@ export interface ViewerState {
   selectedDomains: string[]
   selectedOntologyClasses: string[] // NEW canonical, replaces selectedClasses
   hideDocNodes: boolean
+  // VOKB graph toggles (filtersSlice parity). Read only by the okb canvas and
+  // the okb filter rail; VKB never sets them.
+  /** "Show All Relations": draw every non-backbone edge, not just the focus edges. */
+  showEdges: boolean
+  /** Edge-type labels on the drawn edges (sub-toggle of showEdges). */
+  showRelationLabels: boolean
+  /** Louvain cluster halos plus the cluster-separation forces' visual hint. */
+  showClusters: boolean
+  /** Only entities merged from 2+ segments / occurrences or confirmed at least once. */
+  showMergedOnly: boolean
   /**
    * Hide ROLLED-UP rows — `metadata.archivedAt` AND `metadata.rolledUpInto`.
    *
@@ -485,6 +495,10 @@ export interface ViewerState {
   toggleOntologyClass: (cls: string) => void
   setSelectedOntologyClasses: (classes: string[]) => void
   toggleHideDocNodes: () => void
+  toggleShowEdges: () => void
+  toggleShowRelationLabels: () => void
+  toggleShowClusters: () => void
+  toggleShowMergedOnly: () => void
   /** @deprecated use `toggleHideRolledUp`. */
   toggleHideArchived: () => void
   toggleHideRolledUp: () => void
@@ -1157,6 +1171,10 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   selectedDomains: [],
   selectedOntologyClasses: [],
   hideDocNodes: false,
+  showEdges: false,
+  showRelationLabels: false,
+  showClusters: false,
+  showMergedOnly: false,
   // ON by default — see the field doc above. A roll-up that leaves both parent
   // and children on the canvas reads as "nothing happened".
   hideRolledUp: true,
@@ -1301,6 +1319,10 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setHiddenNodeTypes: (types) => set({ hiddenNodeTypes: new Set(types) }),
 
   toggleHideDocNodes: () => set((s) => ({ hideDocNodes: !s.hideDocNodes })),
+  toggleShowEdges: () => set((s) => ({ showEdges: !s.showEdges })),
+  toggleShowRelationLabels: () => set((s) => ({ showRelationLabels: !s.showRelationLabels })),
+  toggleShowClusters: () => set((s) => ({ showClusters: !s.showClusters })),
+  toggleShowMergedOnly: () => set((s) => ({ showMergedOnly: !s.showMergedOnly })),
   // Deprecated alias — keeps BOTH fields in step so a caller on the old name
   // still moves the flag the predicate actually reads.
   toggleHideArchived: () =>

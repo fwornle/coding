@@ -7,6 +7,7 @@ import { lazy } from 'react'
 import LslTimelineStrip from '@/panels/coding/LslTimelineStrip'
 import EtmTailSheet from '@/panels/coding/EtmTailSheet'
 import WorkflowStatusPanel from '@/panels/coding/WorkflowStatusPanel'
+import { D3GraphCanvas } from '@/graph/D3GraphCanvas'
 import type { RailSectionProps, SystemProfile } from './types'
 
 const HierarchyNavigator = lazy(() => import('@/panels/coding/HierarchyNavigator'))
@@ -18,7 +19,7 @@ function HierarchySection({ system, entities, relations }: RailSectionProps) {
 export const codingProfile: SystemProfile = {
   id: 'coding',
   api: { sourceEnrichment: true },
-  canvas: { d3: true },
+  canvas: { d3: D3GraphCanvas },
   hierarchy: { derive: true },
   // Layer (Evidence/Pattern) is the km-core LearningArtifact axis, not a
   // coding-KG concept (in VKB it only means Insight = pattern).

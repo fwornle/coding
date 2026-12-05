@@ -5,6 +5,7 @@ import LslTimelineStrip from '@/panels/coding/LslTimelineStrip'
 import EtmTailSheet from '@/panels/coding/EtmTailSheet'
 import WorkflowStatusPanel from '@/panels/coding/WorkflowStatusPanel'
 import { VOKB_SCHEMA } from '@/panels/filters/OntologyFilter'
+import { D3GraphCanvas } from '@/graph/D3GraphCanvas'
 import { VALID_SYSTEMS } from '@/config/system-endpoints'
 import { PROFILES, profileFor } from './index'
 
@@ -16,7 +17,7 @@ describe('system profiles', () => {
   test('coding: the values VKB rendered before profiles existed', () => {
     const p = PROFILES.coding
     expect(p.api.sourceEnrichment).toBe(true)
-    expect(p.canvas.d3).toBe(true)
+    expect(p.canvas.d3).toBe(D3GraphCanvas)
     expect(p.legend.hideLayers).toBe(true)
     expect(p.filterRail.ontologySchema).toBeUndefined()
     expect(p.filterRail.layerFilter).toBe(false)
@@ -32,7 +33,8 @@ describe('system profiles', () => {
   test('okb: no coding plug-ins, no source enrichment (OKM has no /enrich)', () => {
     const p = PROFILES.okb
     expect(p.api.sourceEnrichment).toBe(false)
-    expect(p.canvas.d3).toBe(false)
+    expect(p.canvas.d3).not.toBeNull()
+    expect(p.canvas.d3).not.toBe(D3GraphCanvas)
     expect(p.legend.hideLayers).toBe(false)
     expect(p.filterRail.ontologySchema).toBe(VOKB_SCHEMA)
     expect(p.filterRail.layerFilter).toBe(true)
