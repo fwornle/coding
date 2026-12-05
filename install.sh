@@ -149,7 +149,7 @@ mutation_manifest() {
 repo|$CODING_REPO/node_modules|create|yes|Node dependencies
 repo|$CODING_REPO/.env|append|yes|local settings (history repo URL, feature flags)
 repo|$CODING_REPO/.npmrc|create|yes|proxy for npm, only if env vars are not honoured
-repo|$CODING_REPO/.git/hooks/pre-commit|replace|yes|knowledge-snapshot guard (original saved as pre-commit.coding-orig) [feature:knowledge]
+repo|$CODING_REPO/.git/hooks/pre-commit|replace|yes|knowledge-snapshot guard, which also runs actionlint on staged workflows (original saved as pre-commit.coding-orig) [feature:knowledge]
 repo|$CODING_REPO/lib/km-core|checkout|yes|git submodule required for session logging
 repo|$CODING_REPO/.coding/|create|yes|per-launch agent config, so nothing global has to change
 repo|$CODING_REPO/.coding/history|create|yes|this checkout's session transcripts, in its own learning repo (ignored by this repo). An older .specstory/history here is moved into it [feature:lsl]
@@ -161,6 +161,7 @@ home|$SHELL_RC|one marker block|yes|exports CODING_REPO and adds bin/ to PATH
 home|~/.gsd-browser/|create|yes|gsd-browser CLI, the mandated browser-automation tool; installer reuses a system Chrome when present and otherwise downloads Chrome for Testing. On macOS also writes config.toml [browser] path + a chromium.app symlink, pinning automation to Chrome for Testing so it cannot intercept AppleScript aimed at your own Chrome
 home|~/.gsd-browser/src/|create|yes|only with Rust installed and your consent: gsd-browser and chromiumoxide source plus build output (~2 GB), used to replace the stock binary with one patched for the #fragment-navigation hang (scripts/build-gsd-browser.sh)
 home|~/.local/pipx/venvs/mkdocs-material/|create|no|the docs toolchain (mkdocs-material + mkdocs-minify-plugin, as CI and the agent box install it) for `mkdocs build --strict`, via pipx, so nothing lands in a system Python. Remove with `pipx uninstall mkdocs-material`
+home|~/.local/bin/actionlint|create|no|actionlint, so the pre-commit hook lints staged GitHub workflows as CI does (with Homebrew present: `brew install actionlint` instead). Remove with `rm ~/.local/bin/actionlint` or `brew uninstall actionlint`
 global|~/.claude/settings.json|merge hooks|yes|OPT-IN: adds hooks that run for EVERY claude session, in every project
 global|~/.claude.json|merge mcpServers|yes|OPT-IN: MCP servers visible to bare `claude` everywhere
 global|~/.claude/commands/|copy skills|yes|OPT-IN: slash commands available to bare `claude` everywhere
@@ -1716,6 +1717,98 @@ _mkdocs_has_plugins() {
     py="$(head -1 "$1" 2>/dev/null | sed -n 's/^#!//p')"
     [[ -n "$py" ]] || return 1
     $py -c 'import material, mkdocs_minify_plugin' >/dev/null 2>&1
+}
+
+# actionlint, so the pre-commit hook can lint staged GitHub workflows the way
+# .github/workflows/actionlint.yml does in CI. Without it the hook skips that
+# check with a note, so this is for contributors and non-fatal. Homebrew when
+# present (it brings shellcheck, which actionlint uses for run: steps);
+# otherwise the pinned release binary CI uses, checked against its sha256.
+ACTIONLINT_VERSION_PIN="1.7.12"
+install_actionlint() {
+    echo -e "\n${CYAN}🔎 Installing actionlint (GitHub workflow linter)...${NC}"
+
+    if command -v actionlint >/dev/null 2>&1; then
+        success "actionlint already installed ($(actionlint -version 2>/dev/null | head -1))"
+        return 0
+    fi
+
+    local os arch sha=""
+    case "$PLATFORM" in
+        macos) os=darwin ;;
+        linux|wsl) os=linux ;;
+        *)
+            info "actionlint: no automatic install on $PLATFORM; see https://github.com/rhysd/actionlint/releases"
+            return 0
+            ;;
+    esac
+    case "$(uname -m)" in
+        x86_64|amd64) arch=amd64 ;;
+        arm64|aarch64) arch=arm64 ;;
+        *) arch="" ;;
+    esac
+    # From actionlint_<version>_checksums.txt. Change with ACTIONLINT_VERSION_PIN,
+    # and keep .github/workflows/actionlint.yml on the same version.
+    case "${os}_${arch}" in
+        darwin_amd64) sha=5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644 ;;
+        darwin_arm64) sha=aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f ;;
+        linux_amd64)  sha=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 ;;
+        linux_arm64)  sha=325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 ;;
+    esac
+
+    local use_brew=false
+    command -v brew >/dev/null 2>&1 && use_brew=true
+    if [[ "$use_brew" == false && -z "$sha" ]]; then
+        info "actionlint: no pinned binary for $(uname -m); see https://github.com/rhysd/actionlint/releases"
+        return 0
+    fi
+
+    local what="download the actionlint ${ACTIONLINT_VERSION_PIN} release binary (sha256-checked) into ~/.local/bin"
+    [[ "$use_brew" == true ]] && what="brew install actionlint (also installs shellcheck)"
+    if ! confirm_system_change "$what" \
+        "Lets the pre-commit hook lint staged GitHub workflows, as CI does. Only needed if you change .github/workflows."; then
+        info "Skipped actionlint; the pre-commit hook skips workflow linting until it is installed (CI still lints)"
+        return 0
+    fi
+
+    if [[ "$use_brew" == true ]]; then
+        if brew install actionlint >/dev/null 2>&1 && command -v actionlint >/dev/null 2>&1; then
+            success "actionlint installed ($(actionlint -version 2>/dev/null | head -1))"
+        else
+            warning "brew install actionlint failed"
+            INSTALLATION_WARNINGS+=("actionlint: brew install failed; the pre-commit hook skips workflow linting")
+        fi
+        return 0
+    fi
+
+    local tgz="actionlint_${ACTIONLINT_VERSION_PIN}_${os}_${arch}.tar.gz"
+    local tmp bindir="$HOME/.local/bin"
+    tmp="$(mktemp -d)"
+    if curl -fsSL --retry 3 -o "$tmp/$tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION_PIN}/$tgz" \
+        && [[ "$(_sha256_of "$tmp/$tgz")" == "$sha" ]] \
+        && tar -xzf "$tmp/$tgz" -C "$tmp" actionlint \
+        && mkdir -p "$bindir" && install -m 0755 "$tmp/actionlint" "$bindir/actionlint"; then
+        success "actionlint ${ACTIONLINT_VERSION_PIN} installed in $bindir"
+        case ":$PATH:" in
+            *":$bindir:"*) ;;
+            *) info "  $bindir is not on PATH yet; add it so git hooks find actionlint" ;;
+        esac
+        command -v shellcheck >/dev/null 2>&1 \
+            || info "  shellcheck is not installed, so actionlint will not check run: scripts (install it with your package manager)"
+    else
+        warning "actionlint download failed, or its checksum did not match"
+        INSTALLATION_WARNINGS+=("actionlint: not installed; the pre-commit hook skips workflow linting")
+    fi
+    rm -rf "$tmp"
+}
+
+_sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
 }
 
 install_graphify() {
@@ -5193,6 +5286,7 @@ main() {
     install_plantuml
     install_gsd_browser
     install_docs_toolchain
+    install_actionlint
     setup_local_llm  # DMR preferred, Ollama as fallback
     setup_llm_cli_proxy  # HTTP bridge for claude/copilot CLI in Docker
     setup_claude_ctx_sweeper  # Windows-only scheduled task; a no-op elsewhere
@@ -5641,19 +5735,24 @@ install_okb_snapshot_guard() {
         return 1
     fi
 
-    # Install in coding repo itself
+    # Install in coding repo itself: the dispatcher, which runs the guard from
+    # whichever checkout is committing (scripts/hooks/pre-commit-dispatch.sh
+    # says why a copy of the guard went wrong across branches and worktrees).
     local coding_hook="$CODING_REPO/.git/hooks/pre-commit"
+    local dispatcher="$CODING_REPO/scripts/hooks/pre-commit-dispatch.sh"
     if [[ -d "$CODING_REPO/.git/hooks" ]]; then
         # Preserve an existing hook once before overwriting it. This used to be a
         # bare `cp`, so anyone with their own pre-commit hook lost it silently on
-        # every install — and had no way to get it back.
-        if [[ -f "$coding_hook" ]] && ! cmp -s "$coding_hook" "$hook_template"; then
+        # every install — and had no way to get it back. One of ours (the
+        # dispatcher, or the guard copy earlier installs made) is not theirs.
+        if [[ -f "$coding_hook" ]] && ! cmp -s "$coding_hook" "$dispatcher" \
+            && ! grep -qE "keep knowledge-base content out of a code commit|OKB BASELINE GUARD" "$coding_hook"; then
             if [[ ! -f "$coding_hook.coding-orig" ]]; then
                 cp "$coding_hook" "$coding_hook.coding-orig"
                 info "Existing pre-commit hook preserved as pre-commit.coding-orig"
             fi
         fi
-        cp "$hook_template" "$coding_hook"
+        cp "$dispatcher" "$coding_hook"
         chmod +x "$coding_hook"
         success "OKB snapshot guard installed in coding repo"
     fi
