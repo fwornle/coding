@@ -180,6 +180,25 @@ VOKB's 0.14. Both canvases restart the layout on each early dimension update, as
 but the restarts land at different times (VOKB's first pass is slower), and the force layout
 depends on that timing. Tour overlays come with the Tour plug-in (S5).
 
+**S3.2 – VOKB shell. DONE 2026-12-05.** Decision (user): keep a slim system bar (VKB/VOKB switch +
+theme) above VOKB's layout. New profile fields `shell` (null = the default chrome) and
+`defaultMode` (okb: triage). `shells/vokb/`: `VokbShell` (layout), `VokbRail` (header card, Search
+with server results, Layer, Domain, Ontology tree with all/none, toggles + legend),
+`VokbTopBar` (tabs, OKM stats, LIVE/snapshot), `RecentEntities`. `panels/SystemSwitchBar.tsx`;
+NavBar's theme logic moved to `hooks/useThemeToggle.ts` (shared). `ApiClient.search()` and
+`health()`. Lazy 23 kB chunk; CSS +5.6 kB (VOKB's Tailwind classes, new names only). The triage
+view and the detail panel are still the Phase 55 ones until S5 / S3.3.
+VKB gate: vitest 1112/1112, four fingerprints zero diffs, E2E no VKB test lost (5 flaky VKB tests
+passed; 7 Phase-55 okb specs now fail, to be replaced in S7). The gate script now starts light by
+toggling: the store follows `prefers-color-scheme` on load, and the Mac went dark at dusk.
+
+Deliberate differences from :3002 so far (each is a fix to a VOKB defect):
+- Layer / Domain checkboxes: unchecking one unchecks only that one (VOKB narrowed "all" to the
+  clicked item); unchecking the last hides everything.
+- Search hits select the entity (OKM's `/search` returns `pattern:<uuid>`, which VOKB passed on
+  and so selected nothing).
+- The initial fit is slightly wider (scale 0.10 vs 0.14): see S3.1.
+
 **S3 – Core capabilities VOKB needs, off by default.** One capability per commit, each enabled only
 by the okb profile, each VKB-gated:
 - canvas: VOKB encoding (domain → shape, layer×model → colour, source → ring), focus mode

@@ -80,6 +80,17 @@ export interface SystemProfile {
 
   navBar: { observationStream: boolean }
 
+  /**
+   * The page layout. Null = the default shell in routes/UnifiedViewer (NavBar,
+   * StatsBar, FilterRail, canvas, SidePanel, Footer). A system whose original
+   * viewer is laid out differently brings its own (VOKB). Rendered inside
+   * Suspense, so a lazy component is fine.
+   */
+  shell: ComponentType<ShellSlotProps> | null
+
+  /** The mode a fresh visit opens in, unless the URL names one (`?mode=`). */
+  defaultMode: 'kg' | 'triage'
+
   /** System-only plug-ins mounted by the shell. */
   slots: {
     /** Between the main content row and the footer. */

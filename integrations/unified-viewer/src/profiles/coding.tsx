@@ -20,6 +20,8 @@ export const codingProfile: SystemProfile = {
   id: 'coding',
   api: { sourceEnrichment: true },
   canvas: { d3: D3GraphCanvas },
+  shell: null,
+  defaultMode: 'kg',
   hierarchy: { derive: true },
   // Layer (Evidence/Pattern) is the km-core LearningArtifact axis, not a
   // coding-KG concept (in VKB it only means Insight = pattern).

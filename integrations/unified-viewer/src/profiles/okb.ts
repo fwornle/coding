@@ -15,6 +15,9 @@ export const okbProfile: SystemProfile = {
   api: { sourceEnrichment: false },
   // VOKB's focus canvas (graph/okb); lazy so VKB's bundle does not carry it.
   canvas: { d3: lazy(() => import('@/graph/okb/OkbGraphCanvas')) },
+  // VOKB's own layout (shells/vokb), lazy like the canvas.
+  shell: lazy(() => import('@/shells/vokb/VokbShell')),
+  defaultMode: 'triage',
   hierarchy: { derive: true },
   legend: { hideLayers: false },
   filterRail: {

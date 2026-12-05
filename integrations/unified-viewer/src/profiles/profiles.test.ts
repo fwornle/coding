@@ -18,6 +18,8 @@ describe('system profiles', () => {
     const p = PROFILES.coding
     expect(p.api.sourceEnrichment).toBe(true)
     expect(p.canvas.d3).toBe(D3GraphCanvas)
+    expect(p.shell).toBeNull()
+    expect(p.defaultMode).toBe('kg')
     expect(p.legend.hideLayers).toBe(true)
     expect(p.filterRail.ontologySchema).toBeUndefined()
     expect(p.filterRail.layerFilter).toBe(false)
@@ -35,6 +37,8 @@ describe('system profiles', () => {
     expect(p.api.sourceEnrichment).toBe(false)
     expect(p.canvas.d3).not.toBeNull()
     expect(p.canvas.d3).not.toBe(D3GraphCanvas)
+    expect(p.shell).not.toBeNull()
+    expect(p.defaultMode).toBe('triage')
     expect(p.legend.hideLayers).toBe(false)
     expect(p.filterRail.ontologySchema).toBe(VOKB_SCHEMA)
     expect(p.filterRail.layerFilter).toBe(true)
