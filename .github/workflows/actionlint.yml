@@ -1,0 +1,52 @@
+name: actionlint
+
+# Lints every workflow with actionlint, and the shell in their run: steps with
+# shellcheck (preinstalled on ubuntu runners; actionlint finds it on PATH).
+# A workflow mistake otherwise surfaces only when that workflow runs, and the
+# release workflow runs once per version.
+#
+# actionlint is a pinned release binary, checked against its published sha256.
+# To upgrade: change VERSION and SHA256 (from actionlint_<v>_checksums.txt).
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: 1.7.12
+      SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          tgz="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/$tgz"
+          echo "$SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Lint workflows
+        run: |
+          actionlint -version
+          # actionlint skips shell checks silently when shellcheck is absent.
+          command -v shellcheck >/dev/null || { echo "::error::shellcheck is not on this runner"; exit 1; }
+          shellcheck --version | sed -n 2p
+          actionlint -color
