@@ -23,7 +23,8 @@ import { configuredBrowser, openUrl } from './open-url.mjs';
 import { chosenBrowser } from '../statusline/browser-tab.mjs';
 import { renderStatusline, renderReport, uiLinks, TAGS } from './statusline.mjs';
 import { tmuxWanted, launchInTmux, configureStatus, popup, message, selfCommand, agentMouseEnv, holdQuickExit } from './tmux.mjs';
-import { update, RELEASE_REPO } from './update.mjs';
+import { update, run as execSync, viewFailureHint, RELEASE_REPO } from './update.mjs';
+import { showReleaseNotes, parseLast } from './release-notes.mjs';
 import { loadCostDefaults } from './cost.mjs';
 import { billingProblems } from '../cost/billing-rules.mjs';
 import { jobClassesCmd } from './job-classes-cli.mjs';
@@ -46,6 +47,7 @@ const HELP = `glass ${VERSION} — token measurement and context insight for cod
   glass stop         stop the daemon; running sessions carry on with the next one
                      (it also exits by itself when idle)
   glass update       install the latest release (needs gh; --check only reports)
+  glass release-notes  what the last releases changed (-n N, default 5; needs gh)
   glass uninstall    stop the daemon and delete ${glassHome()} (asks first; --yes skips)
   glass watch        a live status line for the newest session (--task <id> for another)
   glass job-classes  what kind of job each turn is, labelled with your Copilot account (off
@@ -540,9 +542,22 @@ export async function main(argv) {
     }
     case 'update': {
       const restart = rest.includes('--restart');
-      const code = await update({ version: VERSION, out, err, check: rest.includes('--check'), afterInstall: (latest) => replaceAfterUpdate({ latest, restart }) });
+      const code = await update({
+        version: VERSION, out, err, check: rest.includes('--check'),
+        afterInstall: async (latest) => {
+          out('');
+          showReleaseNotes({ exec: execSync, repo: RELEASE_REPO, version: latest, after: VERSION, out, err, hint: viewFailureHint });
+          out('');
+          await replaceAfterUpdate({ latest, restart });
+        },
+      });
       if (rest.includes('--hold')) await waitForKey(); // the status line's popup
       return code;
+    }
+    case 'release-notes': {
+      const last = parseLast(rest);
+      if (last === null) { err('usage: glass release-notes [-n N]'); return 2; }
+      return showReleaseNotes({ exec: execSync, repo: RELEASE_REPO, version: VERSION, last, out, err, hint: viewFailureHint });
     }
     case 'uninstall': return uninstall(rest);
     case '--version': case '-v': out(VERSION); return 0;

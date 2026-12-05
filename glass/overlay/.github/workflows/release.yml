@@ -1,7 +1,8 @@
 # Generated repository — this workflow comes from coding/glass/overlay.
 # A merge into main whose package.json version has no release yet publishes
 # one: the npm tarball (dependencies bundled — installs offline), checked by the
-# install check before it is attached. Bump the version in coding's overlay.
+# install check before it is attached, its notes from EXTRACTED.json's `release`
+# (lib/glass/release-notes.mjs). Bump the version in coding's overlay.
 name: glass release
 
 on:
@@ -44,9 +45,6 @@ jobs:
         shell: bash
         run: |
           v="${{ steps.version.outputs.version }}"
-          notes="$(node -e 'const e=require("./EXTRACTED.json"); console.log(Object.entries(e.sources).map(([n,s])=>`- ${n}@${s.sha.slice(0,8)}`).join("\n"))')"
+          node --input-type=module -e 'import fs from "node:fs"; import { notesMarkdown } from "./lib/glass/release-notes.mjs"; fs.writeFileSync("release-notes.md", notesMarkdown(JSON.parse(fs.readFileSync("EXTRACTED.json", "utf8"))))'
           gh release create "v$v" "glass-$v.tgz" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "glass $v" --notes "Extracted from:
-          $notes
-
-          Install: see README.md (Node >= 22.13, no build step, no registry access needed)."
+            --title "glass $v" --notes-file release-notes.md
