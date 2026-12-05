@@ -36,6 +36,16 @@ test('plain, tmux and ansi carry the same fields', () => {
   assert.equal(strip(ansi), plain);
 });
 
+test('on an open network the P half is greyed out (it decides nothing there); on CN it is not', () => {
+  const open = { ...D, network: { ...D.network, location: 'home' } };
+  assert.match(renderStatusline(open, { port: 1 }), /\[N:OPEN P:ON\]$/);
+  const tmux = renderStatusline(open, { format: 'tmux', port: 1 });
+  assert.ok(tmux.includes('N:OPEN #[fg=colour244]P:ON#[fg=default]'), tmux);
+  assert.ok(renderStatusline(open, { format: 'ansi', port: 1 }).includes('N:OPEN \x1b[38;5;244mP:ON\x1b[0m'));
+  assert.equal(strip(tmux), renderStatusline(open, { port: 1 }));
+  assert.ok(renderStatusline(D, { format: 'tmux', port: 1 }).includes('N:CN P:ON'), 'on CN the proxy matters: not greyed');
+});
+
 test('a newer release: a notice after the health field says what to run, a click runs glass update in a popup', () => {
   assert.doesNotMatch(renderStatusline(D, { port: 1 }), /⬆/, 'nothing while this is the latest');
   const plain = renderStatusline({ ...D, update: '0.2.0' }, { port: 1 });

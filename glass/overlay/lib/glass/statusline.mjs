@@ -25,7 +25,7 @@
 import clickable from '../statusline/clickable.cjs';
 import gauge from '../statusline/context-gauge.cjs';
 
-import { networkBadge } from '../network/location-probe.mjs';
+import { PROXY_MOOT_COLOUR, networkBadge } from '../network/location-probe.mjs';
 import { totalsByTask } from './ui-api.mjs';
 import { copilotMonthCost, fmtEur } from './cost.mjs';
 
@@ -200,7 +200,17 @@ export function renderStatusline(d, { format = 'plain', port }) {
 
   // A daemon from before the badge (left running across an update) sends no
   // network facts: show what it does know, never a made-up ?? / OFF.
-  const net = d.network ? networkBadge(d.network).text : `N:${d.egress}`;
+  // On an open network the P half is greyed out, as on coding's line: traffic leaves
+  // directly there (proxydetox --direct-fallback), so P:ON / P:OFF is the daemon's true
+  // state but decides nothing until the next VPN join.
+  let net = `N:${d.egress}`;
+  if (d.network) {
+    const b = networkBadge(d.network);
+    const head = `N:${b.n} P:${b.p}`;
+    net = b.n === 'OPEN' && b.text.startsWith(head)
+      ? `N:${b.n} ${color(PROXY_MOOT_COLOUR, '38;5;244', `P:${b.p}`)}${b.text.slice(head.length)}`
+      : b.text;
+  }
   parts.push(field(TAGS.net, `${net}${d.intercept === false ? ' ¬tap' : ''}`, links.network));
   return parts.join(' ');
 }
