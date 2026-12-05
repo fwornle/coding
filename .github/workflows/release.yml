@@ -110,6 +110,7 @@ jobs:
       - name: Update target (next patch, gate only)
         shell: bash
         run: |
+          # shellcheck disable=SC2016  # ${a} etc. are a JS template literal for node, not bash
           next="$(node -p 'const [a,b,c]=require("./package.json").version.split("-")[0].split(".").map(Number); `${a}.${b}.${c+1}`')"
           node scripts/release/build-tarball.mjs --out dist-e2e --version "$next"
           echo "$next" > dist-e2e/next-version
