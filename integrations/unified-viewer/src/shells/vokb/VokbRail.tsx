@@ -5,6 +5,9 @@
 //   - Layer / Domain toggles use the store's fixed semantics (unchecking one
 //     item unchecks only that item; unchecking the last hides everything).
 //     VOKB's own toggle narrowed "all" down to the one clicked item.
+//   - The Ontology tree's class toggles and group all | none work the same way
+//     (../../panels/filters/ontology-selection). In VOKB a group's "none" did
+//     nothing while every class was selected.
 //   - A search hit selects the entity: OKM's /search prefixes ids with the
 //     layer ("pattern:<uuid>"), which VOKB passed through and so selected
 //     nothing.
@@ -17,6 +20,7 @@ import { entityIdOf, type ApiClient, type SearchResult } from '@/api/ApiClient'
 import type { Entity } from '@/graph/types'
 import { useViewerStore } from '@/store/viewer-store'
 import { entityDomain, entityLayer } from '@/graph/okb/visibility'
+import { deselectClasses, isClassSelected, selectClasses, toggleClass } from '@/panels/filters/ontology-selection'
 
 const CARD = 'bg-white dark:bg-gray-800 rounded-lg shadow p-2'
 const COUNT = 'text-[10px] text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded'
@@ -236,7 +240,6 @@ function GroupHeader({
 
 function OntologyFilter({ entities, available }: { entities: readonly Entity[]; available: readonly string[] }) {
   const selected = useViewerStore((s) => s.selectedOntologyClasses)
-  const toggle = useViewerStore((s) => s.toggleOntologyClass)
   const setSelected = useViewerStore((s) => s.setSelectedOntologyClasses)
   const [open, setOpen] = useState<Record<string, boolean>>({
     all: true, upper: true, lower: false, exec: true, fail: true, raas: true, kpifw: true, business: true, other: true,
@@ -258,17 +261,13 @@ function OntologyFilter({ entities, available }: { entities: readonly Entity[]; 
     }
   }, [available])
 
-  const isSelected = (c: string) => selected.length === 0 || selected.includes(c)
-  // VOKB semantics: "all" unions the group into the selection, "none" removes it.
-  const selectGroup = (classes: string[]) => {
-    const cur = new Set(selected)
-    for (const c of classes) cur.add(c)
-    setSelected(Array.from(cur))
-  }
-  const deselectGroup = (classes: string[]) => {
-    const drop = new Set(classes)
-    setSelected(selected.filter((c) => !drop.has(c)))
-  }
+  // VOKB semantics ("all" adds the group, "none" removes it) on the store's
+  // sentinels, so "none" and a single untick work from the all-selected start
+  // (VOKB's empty selection meant "all", which made both no-ops or inverted).
+  const isSelected = (c: string) => isClassSelected(selected, c)
+  const selectGroup = (classes: string[]) => setSelected(selectClasses(selected, available, classes))
+  const deselectGroup = (classes: string[]) => setSelected(deselectClasses(selected, available, classes))
+  const toggle = (cls: string) => setSelected(toggleClass(selected, available, cls))
 
   const row = (cls: string) => (
     <label key={cls} className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 p-1 rounded">

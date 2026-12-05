@@ -103,12 +103,29 @@ export const useVokbNavigation = create<VokbNavigationState>((set, get) => ({
     const patch: Partial<VokbNavigationState> = {
       guidedTourActive: true, guidedSequence: sequence, guidedLabels: labels, guidedIndex: 0, tourPreviewKey: null,
     }
-    if (sequence.length > 0) Object.assign(patch, { selectedEntityKey: sequence[0], ...pushHistory(s, sequence[0]) })
+    // The seed is normally the current selection already: no second entry.
+    if (sequence.length > 0 && sequence[0] !== s.selectedEntityKey) {
+      Object.assign(patch, { selectedEntityKey: sequence[0], ...pushHistory(s, sequence[0]) })
+    }
     set(patch)
     if (sequence.length > 0) selectInViewer(sequence[0])
   },
 
-  stopGuidedTour: () => set({ ...NO_TOUR, tourPreviewKey: null }),
+  // Exit returns to the seed by moving the history pointer back to the
+  // seed's latest entry, as Back would. VOKB pushed the seed as a new entry,
+  // which cut off the tour stops from Forward; here Forward still walks them.
+  stopGuidedTour: () => {
+    const s = get()
+    const seed = s.guidedSequence[0]
+    if (!s.guidedTourActive || seed === undefined || s.selectedEntityKey === seed) {
+      set({ ...NO_TOUR, tourPreviewKey: null })
+      return
+    }
+    const idx = s.entityKeyHistory.lastIndexOf(seed, s.entityKeyHistoryIndex)
+    const history = idx >= 0 ? { entityKeyHistoryIndex: idx } : pushHistory(s, seed)
+    set({ ...NO_TOUR, tourPreviewKey: null, selectedEntityKey: seed, ...history })
+    selectInViewer(seed)
+  },
 
   setTourPreviewKey: (key) => set({ tourPreviewKey: key }),
 

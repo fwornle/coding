@@ -8,16 +8,21 @@ import { expect, type Page, type Locator, type APIRequestContext, test } from '@
 
 export const OKM_BASE = 'http://localhost:8090'
 
-/** Skip the calling test unless OKM answers /api/v1/stats. */
+/** Skip the calling test unless OKM answers /api/v1/stats. The other workers'
+ *  pages load the whole graph from the same server, so a single short probe
+ *  can time out while OKM is up: retry before skipping. */
 export async function requireOkm(request: APIRequestContext): Promise<void> {
-  let up = false
-  try {
-    const res = await request.get(`${OKM_BASE}/api/v1/stats`, { timeout: 5_000 })
-    up = res.ok()
-  } catch {
-    up = false
+  let reason = ''
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await request.get(`${OKM_BASE}/api/v1/stats`, { timeout: 15_000 })
+      if (res.ok()) return
+      reason = `HTTP ${res.status()}`
+    } catch (err) {
+      reason = (err as Error).message.split('\n')[0]
+    }
   }
-  test.skip(!up, `OKM not reachable at ${OKM_BASE}`)
+  test.skip(true, `OKM not reachable at ${OKM_BASE}: ${reason}`)
 }
 
 /** Open /viewer/okb and wait until the VOKB shell shows OKM's stats. */
