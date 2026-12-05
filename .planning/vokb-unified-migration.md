@@ -301,6 +301,25 @@ zoom (scale 1.11 vs 1.16 at 12 s, three runs each). Markdown viewer: dropped in 
 - Rebuild the coding-services image (`docker/Dockerfile.coding-services` builds the viewer) and
   verify `localhost:3032/viewer/okb` and `/viewer/coding` there.
 
+**S7 result. DONE 2026-12-05.**
+- Removed `routes/IssueTriageView` + `TriagePlaceholder` (and tests); the default layout always
+  shows the canvas and the NavBar mode toggle holds only Knowledge Graph (VKB data has no
+  incidents, so it never showed the Triage item). VKB gate: vitest 1092/1092, fingerprints
+  zero diffs (`gates/s7/`).
+- E2E: new `okb-{triage,graph,rail,header,theme}.spec.ts` + `okb-support.ts` (22 tests, two
+  visual baselines; live OKM on :8090, skipped when down, no write action clicked), 22/22 twice.
+  Deleted `55-okb-routing`, `55-issue-triage`, `markdown-viewer`, the okb parts of
+  `55-entity-sub-tabs`, `55-filters-parity`, `55-stats-bar`, and the VOKB capture in
+  `55-side-by-side-screenshots`; `system-routing`, `state-reset`, `55-cap-removal` and
+  `55-coding-surfaces` expect the VOKB shell. Against the baseline pass list no VKB test was
+  lost (`56.1 … bug-2` failed once, then passed 3/3: known load flake); the remaining failures
+  were already failing at S0.
+- Image: `docker compose build coding-services` + `up -d`; `:3032/viewer/okb` serves the VOKB
+  shell with OKM data, `:3032/viewer/coding` is VKB (checked in gsd-browser).
+- Found while writing specs, unchanged because VOKB does the same: a group's ontology "none" is
+  a no-op while every class is selected (VOKB's empty selection means "all"); Exit from a tour
+  returns to its start entity as a new history entry.
+
 ## 5. Risks
 
 - **Core refactor regresses VKB.** Mitigation: S2 is a pure move with a zero-diff gate; every S3
