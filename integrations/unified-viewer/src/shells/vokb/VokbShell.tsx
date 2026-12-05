@@ -40,6 +40,7 @@ export function VokbShell({ system, apiClient }: ShellSlotProps) {
   const [statsOpen, setStatsOpen] = useState(false)
   const reload = () => reloadOkmGraph(queryClient, system, apiClient.base)
   const mode = useViewerStore((s) => s.mode)
+  const theme = useViewerStore((s) => s.theme)
   const focalNodeId = useViewerStore((s) => s.focalNodeId)
   const ontologyClasses = ontology.map((c) => c.name)
 
@@ -94,9 +95,14 @@ export function VokbShell({ system, apiClient }: ShellSlotProps) {
   })()
 
   return (
-    // color-scheme 'normal' as in VOKB: the viewer's :root says 'light dark', which
-    // lets native checkboxes follow the OS (dark squares on a light page).
-    <div className="h-screen flex flex-col bg-gray-50 dark:bg-gray-900" style={{ colorScheme: 'normal' }} data-testid="vokb-shell">
+    // color-scheme as in VOKB (index.css: html.dark → dark, otherwise normal). The
+    // viewer's :root says 'light dark', which lets native checkboxes follow the OS
+    // instead of the page theme (dark squares on a light page, light on dark).
+    <div
+      className="h-screen flex flex-col bg-gray-50 dark:bg-gray-900"
+      style={{ colorScheme: theme === 'dark' ? 'dark' : 'normal' }}
+      data-testid="vokb-shell"
+    >
       <SystemSwitchBar />
       <div className="flex flex-1 min-h-0 bg-gray-100 dark:bg-gray-900">
         <VokbRail

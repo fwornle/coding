@@ -281,6 +281,16 @@ light and dark):
 Write-actions (RCA Ingest, LLM Save, Snapshot restore, Run Analysis) mutate OKM data: check that
 they render and are wired, but only trigger them with your OK.
 
+**S6 result. DONE 2026-12-05.** 16 states × light/dark captured on :5173 and :3002 at 1920×1080
+and compared side by side (samples in `gates/s6/`): triage, triage with incident, View in Graph,
+the four Entity Details sub-tabs, Tour + Next, Back, no selection + Recent Entities, Legend,
+LLM (both tabs), Stats (History + Snapshots), Logger. Same content and layout everywhere, apart
+from the slim system bar. One defect fixed: in dark mode native checkboxes stayed light, because
+the shell pinned `color-scheme: normal`; VOKB's `html.dark { color-scheme: dark }` is now
+reproduced in the shell. Checked, not a difference: after View in Graph both apps sometimes
+show the full-graph fit for several seconds (a layout restart) and then settle on the focus
+zoom (scale 1.11 vs 1.16 at 12 s, three runs each). Markdown viewer: dropped in S3.4.
+
 
 **S7 – Clean up and ship.**
 - Remove the Phase-55/61 okb code that S2–S5 superseded (`routes/IssueTriageView.tsx`, okb E2E
