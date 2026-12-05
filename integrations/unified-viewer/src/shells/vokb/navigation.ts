@@ -1,6 +1,8 @@
 // VOKB's navigation state (OKM viewer store/slices/navigationSlice.ts):
-// entity history for Back / Forward, the guided tour, the pre-tour preview and
-// the markdown viewer's history. Reducers are VOKB's.
+// entity history for Back / Forward, the guided tour and the pre-tour preview.
+// Reducers are VOKB's. The slice's markdown-viewer half is not ported: in OKM
+// HEAD nothing opens the viewer (openMarkdown is dispatched only from links
+// inside an already-open document, and no first document is ever set).
 //
 // Selection itself lives in the unified viewer store (focalNodeId), which the
 // canvas, triage and search write. `selectedEntityKey` here mirrors it:
@@ -12,11 +14,6 @@
 import { create } from 'zustand'
 import { useViewerStore } from '@/store/viewer-store'
 
-export interface MarkdownHistoryItem {
-  filePath: string
-  title: string
-}
-
 interface VokbNavigationState {
   selectedEntityKey: string | null
   entityKeyHistory: string[]
@@ -26,9 +23,6 @@ interface VokbNavigationState {
   guidedLabels: string[]
   guidedIndex: number
   tourPreviewKey: string | null
-  markdownFile: string | null
-  markdownHistory: MarkdownHistoryItem[]
-  markdownHistoryIndex: number
 
   selectEntityByKey: (key: string | null) => void
   navigateBack: () => void
@@ -39,10 +33,6 @@ interface VokbNavigationState {
   guidedTourNext: () => void
   guidedTourBack: () => void
   guidedTourGoTo: (idx: number) => void
-  openMarkdown: (filePath: string, baseUrl: string) => void
-  closeMarkdown: () => void
-  markdownBack: () => void
-  markdownForward: () => void
 }
 
 const NO_TOUR = { guidedTourActive: false, guidedSequence: [] as string[], guidedLabels: [] as string[], guidedIndex: 0 }
@@ -75,9 +65,6 @@ export const useVokbNavigation = create<VokbNavigationState>((set, get) => ({
   entityKeyHistoryIndex: -1,
   ...NO_TOUR,
   tourPreviewKey: null,
-  markdownFile: null,
-  markdownHistory: [],
-  markdownHistoryIndex: -1,
 
   selectEntityByKey: (key) =>
     set((s) => {
@@ -144,24 +131,4 @@ export const useVokbNavigation = create<VokbNavigationState>((set, get) => ({
     set({ guidedIndex: idx, selectedEntityKey: key, ...pushHistory(s, key) })
     selectInViewer(key)
   },
-
-  // VOKB resolved relative paths against its own server (localhost:8090);
-  // here they resolve against the system's API base.
-  openMarkdown: (path, baseUrl) =>
-    set((s) => {
-      const filePath = path.startsWith('http') ? path : `${baseUrl}${path.startsWith('/') ? '' : '/'}${path}`
-      const title = filePath.split('/').pop() || filePath
-      const markdownHistory = s.markdownHistory.slice(0, s.markdownHistoryIndex + 1)
-      markdownHistory.push({ filePath, title })
-      return { markdownHistory, markdownHistoryIndex: markdownHistory.length - 1, markdownFile: filePath }
-    }),
-  closeMarkdown: () => set({ markdownFile: null }),
-  markdownBack: () =>
-    set((s) => (s.markdownHistoryIndex > 0
-      ? { markdownHistoryIndex: s.markdownHistoryIndex - 1, markdownFile: s.markdownHistory[s.markdownHistoryIndex - 1].filePath }
-      : {})),
-  markdownForward: () =>
-    set((s) => (s.markdownHistoryIndex < s.markdownHistory.length - 1
-      ? { markdownHistoryIndex: s.markdownHistoryIndex + 1, markdownFile: s.markdownHistory[s.markdownHistoryIndex + 1].filePath }
-      : {})),
 }))

@@ -211,6 +211,15 @@ the OS). Checked against `reference/vokb-03/07/08`: same chips (28%), Relationsh
 (12 links) with age badges, Raw Metadata, Tour (4) → 5 stops. VKB gate: vitest 1115/1115,
 fingerprints zero diffs, `index` unchanged (549.16 kB); the VOKB shell chunk is 78 kB.
 
+**S3.4 – Markdown viewer: dropped.** In OKM HEAD nothing opens VOKB's MarkdownViewer (`openMarkdown`
+is only dispatched from links inside an open document; no first document is ever set), so there is
+no view to match. The ported navigation store leaves the markdown half out.
+
+**S3 status: DONE 2026-12-05** (S3.0–S3.4 above). S4 is covered by S3.0 (adapter = `/api/v1`, the
+`legacy` variant and `okb-legacy` are gone) and S3.2 (layout, default mode Issue Triage).
+Remaining for S5: Issue Triage (VOKB's own), the header buttons (LLM, Stats/Snapshots, Logger),
+Trending Patterns, Cross-Pipeline Correlations, RCA Operations. The Tour is done (S3.3).
+
 **S3 – Core capabilities VOKB needs, off by default.** One capability per commit, each enabled only
 by the okb profile, each VKB-gated:
 - canvas: VOKB encoding (domain → shape, layer×model → colour, source → ring), focus mode
