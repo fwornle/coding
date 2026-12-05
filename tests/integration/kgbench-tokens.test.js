@@ -111,6 +111,19 @@ describe('binding a cell to the wire', () => {
   });
 });
 
+describe('labelling an opencode cell\'s calls', () => {
+  it('gives every opencode cell its id to send as x-task-id, bound or not, and drops an inherited one', async () => {
+    const id = 'kgb--opencode-rapid-proxy-claude-sonnet-5--grep-L1-r1';
+    const r = await bindCellEnv({ agent: 'opencode', env: { KGBENCH_TASK_ID: 'stale' }, taskId: id, model: 'm' });
+    expect(r.env.KGBENCH_TASK_ID).toBe(id);
+    // a label, not a binding: the token seam is unchanged
+    expect(r.bound).toBe(false);
+    expect(r.seam).toBe('none');
+    expect((await bindCellEnv({ agent: 'opencode', env: { KGBENCH_TASK_ID: 'stale' } })).env.KGBENCH_TASK_ID).toBeUndefined();
+    expect((await bindCellEnv({ agent: 'claude', env: { KGBENCH_TASK_ID: 'stale' }, taskId: 'a--b--c', probe: async () => true })).env.KGBENCH_TASK_ID).toBeUndefined();
+  });
+});
+
 describe('resolving a finished cell\'s tokens', () => {
   it('keeps the agent\'s own number and never re-derives it', async () => {
     // stream-json usage is first-party. Preferring a DB reconstruction would quietly swap
