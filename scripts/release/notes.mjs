@@ -33,6 +33,12 @@ const SECTIONS = [
 // 8.0.1's notes left out coding-install.sh that way. Such commits are listed
 // with the features.
 const SECTION_OF = { wip: 'feat' };
+// Every other conventional type (ci, install, hooks, docs, …) goes under one
+// "Other changes" section after these. Without it a release made only of such
+// commits (8.2.3: an installer offer, CI and hook changes) had notes that said
+// "Changes since v8.2.2." and listed nothing. The version bump itself is not a
+// change worth listing.
+const isReleaseBump = (c) => c.type === 'chore' && c.scope === 'release';
 // A first release spans months of work; listing every fix there buries the features.
 const MAX_LISTED = 60;
 
@@ -79,14 +85,24 @@ export function renderNotes({ version, since, sinceIsMilestone, commits }) {
   const breaking = commits.filter((c) => c.breaking);
   if (breaking.length) parts.push('### Breaking changes', '', ...breaking.map(line), '');
 
-  for (const [type, title] of SECTIONS) {
-    const list = commits.filter((c) => (SECTION_OF[c.type] ?? c.type) === type);
-    if (!list.length) continue;
+  const section = (title, list, render) => {
+    if (!list.length) return;
     parts.push(`### ${title}`, '');
     if (list.length > MAX_LISTED) {
-      parts.push(...list.slice(0, MAX_LISTED).map(line), `- …and ${list.length - MAX_LISTED} more`, '');
-    } else parts.push(...list.map(line), '');
+      parts.push(...list.slice(0, MAX_LISTED).map(render), `- …and ${list.length - MAX_LISTED} more`, '');
+    } else parts.push(...list.map(render), '');
+  };
+  const sectioned = new Set(SECTIONS.map(([type]) => type));
+  for (const [type, title] of SECTIONS) {
+    section(title, commits.filter((c) => (SECTION_OF[c.type] ?? c.type) === type), line);
   }
+  // Labelled with the type as well, since the section heading no longer says it.
+  const otherLine = (c) => `- **${c.type}${c.scope ? `(${c.scope})` : ''}:** ${c.subject} (${c.sha})`;
+  section(
+    'Other changes',
+    commits.filter((c) => !sectioned.has(SECTION_OF[c.type] ?? c.type) && !isReleaseBump(c)),
+    otherLine,
+  );
   parts.push(
     '### Install',
     '',
