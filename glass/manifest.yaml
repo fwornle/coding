@@ -37,6 +37,8 @@ select:
       - lib/measurement/context-turns-retention.mjs
       # run-as-script check the two above use
       - lib/utils/esm-cli.js
+      # release notes on the command line (glass release-notes, coding release-notes)
+      - lib/release/release-notes.mjs
       # glass ab --box: the sealed box (shared with kgbench and experiment-run). stage.mjs
       # and mcp-relay.mjs are mounted into the box by path, not imported: listed here
       - lib/sealed-box/box.mjs
