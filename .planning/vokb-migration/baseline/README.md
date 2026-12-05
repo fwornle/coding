@@ -35,6 +35,21 @@ All on `:3032/viewer/coding` after the graph has loaded ("Showing N of M nodes" 
 The fingerprint excludes live data (counts, card titles, LSL ticks). Rerunning `default-light` on
 unchanged code gave **zero differing keys**, so any diff means the UI changed.
 
+### Refresh 2026-12-05 (after S7 and the quirk fixes, coding `e983bebc5`)
+
+The four `fp-*.json` files were recaptured on current data; the other files are
+unchanged from the original baseline. Two captures in a row gave zero differing
+keys. Against the old fingerprints only live-data items moved:
+
+- default: `+etm-tail-trigger-badge` (live ETM tail status), `+legend-source-auto`
+  (a new entity source in the coding KB)
+- selected (light, dark, sigma): `-lsl-nofm-badge`, `-lsl-tick-*`, `-view-insight-document`
+  / control "View Insight Document", `+lsl-empty-state`, `+legend-source-auto`
+  (the selected node "Coding" currently has no LSL ticks and no insight document)
+
+The same differences appeared with `main`'s pre-fix OntologyFilter swapped in,
+so they come from the data, not from code.
+
 ```bash
 gsd-browser eval "$(cat .planning/vokb-migration/vkb-fingerprint.js)"
 ```
