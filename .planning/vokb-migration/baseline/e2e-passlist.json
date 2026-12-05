@@ -1,0 +1,407 @@
+[
+[
+"tests/e2e/unified-viewer/55-cap-removal.spec.ts",
+"/viewer/cap renders UnknownSystem 404 page (no redirect, no CORS banner)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-cap-removal.spec.ts",
+"NavBar shows only Coding + OKB nav links (no CAP entry)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-cap-removal.spec.ts",
+"UnknownSystem recovery links do not include CAP",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-cap-removal.spec.ts",
+"forbidden-string gate holds on /viewer/okb",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-coding-surfaces.spec.ts",
+"/viewer/coding: HierarchyNavigator mounts (or its Suspense fallback)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-coding-surfaces.spec.ts",
+"/viewer/coding: LslTimelineStrip mounts between content and Footer",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-coding-surfaces.spec.ts",
+"/viewer/coding: NavBar \ud83d\udce1 button opens EtmTailSheet",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-coding-surfaces.spec.ts",
+"/viewer/coding: WorkflowStatusPanel mounts below Footer",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-coding-surfaces.spec.ts",
+"/viewer/okb: NONE of the coding-only surfaces are present",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-entity-sub-tabs.spec.ts",
+"/viewer/coding: Default sub-tab pill is visible after node selection",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-entity-sub-tabs.spec.ts",
+"/viewer/okb: Markdown tab renders EntityIdentityHeader",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-entity-sub-tabs.spec.ts",
+"SidePanel width transitions to w-[30rem] for rich entities",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-entity-sub-tabs.spec.ts",
+"keyboard 1 selects Default (UI-SPEC \u00a710)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-entity-sub-tabs.spec.ts",
+"keyboard 2 selects Evolution when visible (else no-op)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-entity-sub-tabs.spec.ts",
+"switching nodes resets sub-tab to Default",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-filters-parity.spec.ts",
+"/viewer/coding: Layer + Domain + Ontology + 4 GraphToggles present",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-filters-parity.spec.ts",
+"/viewer/okb: OntologyFilter shows Upper + Lower triangle groups",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-filters-parity.spec.ts",
+"clicking Layer Select-None toggles the layer set",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-issue-triage.spec.ts",
+"\"View in Graph\" CTA returns to KG mode preserving selection",
+"skipped"
+],
+[
+"tests/e2e/unified-viewer/55-issue-triage.spec.ts",
+"/viewer/coding?mode=triage mounts two-pane Triage view",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-issue-triage.spec.ts",
+"Triage left pane: incident list OR empty state",
+"skipped"
+],
+[
+"tests/e2e/unified-viewer/55-issue-triage.spec.ts",
+"Triage right pane: SECTION_ORDER labels when incident selected",
+"skipped"
+],
+[
+"tests/e2e/unified-viewer/55-okb-routing.spec.ts",
+"Markdown tab is present on /viewer/okb (Phase 45 regression guard)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-okb-routing.spec.ts",
+"OKB body does not contain coding-typical entity names",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-okb-routing.spec.ts",
+"OKB tab fetches from localhost:8090 (NOT :3848)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-okb-routing.spec.ts",
+"OKBROUTE-01: OKB requests the legacy /api/entities path, NOT /api/v1/entities",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-okb-routing.spec.ts",
+"OKBROUTE-02 / SC#4: OKB renders \u22651 real OKM entity when :8090 is up (skip-with-reason when down)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-okb-routing.spec.ts",
+"SC#5: OKM unreachable on :8090 \u2192 truthful ErrorUnreachableState (mentions :8090), not EmptyNoDataState, not coding mirror",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-renderer-encoding.spec.ts",
+"Legend panel is present with 4 sub-sections",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-renderer-encoding.spec.ts",
+"Sigma nodes carry shape + borderStyle attributes",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-renderer-encoding.spec.ts",
+"dashed-orphan rule is reflected on node attributes (or graph has zero orphans)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-side-by-side-screenshots.spec.ts",
+"VOKB: capture reference screenshot at localhost:3002 (when running)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-side-by-side-screenshots.spec.ts",
+"canvas-level pixel diff is structurally infeasible (Sigma vs D3)",
+"skipped"
+],
+[
+"tests/e2e/unified-viewer/55-side-by-side-screenshots.spec.ts",
+"unified-viewer: capture full-page screenshot for parity review",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/55-side-by-side-screenshots.spec.ts",
+"unified-viewer: every UI-SPEC \u00a717 surface is present (selector contract)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-stats-bar.spec.ts",
+"LIVE chip dot uses emerald-500 (live) or muted-foreground (polling)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-stats-bar.spec.ts",
+"StatsBar renders 6 metric cells + LIVE chip on /viewer/coding",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-stats-bar.spec.ts",
+"StatsBar renders 6 metric cells + LIVE chip on /viewer/okb",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/55-stats-bar.spec.ts",
+"metric value cells carry the tabular-nums class",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/56-bidirectional-selection.spec.ts",
+"Spec 1 \u2014 selecting a graph node highlights matching history row + timeline tick (AC #2)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56-bidirectional-selection.spec.ts",
+"Spec 2 \u2014 clicking a history sidebar row drives graph + timeline (AC #3)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56-bidirectional-selection.spec.ts",
+"Spec 3 \u2014 clicking a timeline tick drives graph + history (AC #4)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56-bidirectional-selection.spec.ts",
+"Spec 4 \u2014 Esc clears selection in all three panes (AC #7)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #1 bug-1 regression: every member of selectedNodeIds is DOM-mounted with data-focal or data-halo (no LSL filter cull)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #1: tick click -> multi-ring graph halo + focal + bucket card list",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #2 bug-2 regression: graph click on a node KNOWN to be in nodeToBuckets writes a NON-EMPTY selectedBucketKeys (no stale-closure on the reverse index)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #2: graph node click -> multi-tick timeline halo + EntityDetailPanel mount",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #3 + #4: card click in sidebar -> drill collapse to single-focal mode",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #4: halo node click in graph -> drill collapse to single-focal mode",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #5: Esc clears all (graph focal + halo + timeline + sidebar mode)",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #8: viewport stable on tick click \u2014 no zoom/pan/relayout",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/56.1-many-to-many.spec.ts",
+"AC #9: pre-index integrity \u2014 pickAllResolvable callsites limited to allowed sources",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/entity-detail.spec.ts",
+"camelCase wire shape: digest.observationIds is the array key",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/entity-detail.spec.ts",
+"selecting a node surfaces the entity detail panel",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/error-states.spec.ts",
+"ErrorUnreachableState renders when /api/v1/entities aborts",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/error-states.spec.ts",
+"ontology fetch 500 does not block the graph from rendering",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/expand-neighbors.spec.ts",
+"double-clicking a node merges neighbors without errors",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/filter-search.spec.ts",
+"search input reduces the visible-count footer",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/filter-search.spec.ts",
+"the class section renders Select-All/None and at least one class",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/filter-search.spec.ts",
+"unchecking a level checkbox further filters",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/markdown-viewer.spec.ts",
+"Markdown tab renders empty state by default",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/markdown-viewer.spec.ts",
+"selecting an entity renders the MarkdownViewer shell",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/markdown-viewer.spec.ts",
+"theme toggle flips <html class> and highlight.js href",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/rca-ingestion.spec.ts",
+"/viewer/cap renders UnknownSystem with no cc.bmwgroup.net / no (CORS) banner",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/state-reset.spec.ts",
+"selectedNodeId does not leak from /viewer/coding to /viewer/okb",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/system-routing.spec.ts",
+"/viewer/cap falls through to UnknownSystem (D-55-01b \u2014 CAP dropped)",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/system-routing.spec.ts",
+"/viewer/coding mounts the viewer chrome",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/system-routing.spec.ts",
+"/viewer/foo renders the UnknownSystem page with recovery links",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/system-routing.spec.ts",
+"/viewer/okb mounts the viewer chrome",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/system-routing.spec.ts",
+"GET / redirects to /viewer/coding",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"CollectiveKnowledge is the single real root",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"a group all/none affects only that group",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"benchmark runs hang under Kgbench, not beside the projects",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"groups the registry by kind and collapses dynamic views",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"kgbench run teams are nested, not top-level rows",
+"timedOut"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"renders a tree rather than its empty state",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"serves the five config/teams entries, split project vs team",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"the Legend shows them as hidden and can bring them back",
+"failed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"the canvas draws structure, not the full provenance set",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/teams-tree-and-hierarchy.spec.ts",
+"the stats bar still reports every edge \u2014 nothing is silently dropped",
+"passed"
+],
+[
+"tests/e2e/unified-viewer/webgl-context.spec.ts",
+"20-cycle system switch leaks no WebGL contexts",
+"failed"
+]
+]
