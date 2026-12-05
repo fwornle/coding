@@ -24,6 +24,8 @@
 # half went stale silently when the trees moved: it kept matching paths that no
 # longer exist, and fired on their DELETIONS during the migration commit.
 #
+# In the tools repo it also runs actionlint on staged GitHub workflows (1a).
+#
 # To bypass: git commit --no-verify
 
 set -euo pipefail
@@ -43,7 +45,32 @@ repo_root=$(git rev-parse --show-toplevel 2>/dev/null || echo '')
 # different home to be in. Checking for a marker file rather than the repo's
 # name keeps this working for a checkout under any name.
 if [ -n "$repo_root" ] && [ -f "$repo_root/lib/paths/data-home.cjs" ]; then
-    # ── 1. tools repo: these trees are not allowed back ──────────────────────
+    # ── 1a. tools repo: staged workflows must pass actionlint ───────────────
+    # The same check CI runs (.github/workflows/actionlint.yml), here so a
+    # broken workflow never reaches main. It lints the STAGED text (git show
+    # :path), not the working tree, so a fix left unstaged does not hide the
+    # problem. Without actionlint installed the check is skipped with a note:
+    # CI still runs it, and a missing linter must not block every commit.
+    staged_workflows=$(git diff --cached --name-only --diff-filter=d \
+        | grep -E '^\.github/workflows/[^/]+\.ya?ml$' || true)
+    if [ -n "$staged_workflows" ]; then
+        if command -v actionlint >/dev/null 2>&1; then
+            lint_failed=0
+            while IFS= read -r wf; do
+                git show ":$wf" | actionlint -stdin-filename "$wf" - || lint_failed=1
+            done <<<"$staged_workflows"
+            if [ "$lint_failed" = 1 ]; then
+                echo ""
+                echo "actionlint found problems in the staged workflows above."
+                echo "Fix and re-stage them; escape hatch: git commit --no-verify"
+                exit 1
+            fi
+        else
+            echo "pre-commit: actionlint not installed, staged workflows not linted (CI will lint them; brew install actionlint)" >&2
+        fi
+    fi
+
+    # ── 1b. tools repo: these trees are not allowed back ─────────────────────
     MOVED_PATTERN='^(\.data/(knowledge-export|knowledge-graph|observation-export)|knowledge-management/insights)/'
     staged_moved=$(echo "$staged_all" | grep -E "$MOVED_PATTERN" || true)
 
