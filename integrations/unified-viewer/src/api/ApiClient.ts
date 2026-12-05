@@ -106,6 +106,22 @@ export interface RelationsResult {
   total: number
 }
 
+/** One hit from `GET /api/v1/search`. */
+export interface SearchResult {
+  nodeId: string
+  name: string
+  entityType: string
+  layer: string
+  score: number
+  description?: string
+}
+
+/** Entity id of a search hit: OKM prefixes it with the layer ("pattern:<uuid>"). */
+export function entityIdOf(nodeId: string): string {
+  const m = /^(?:evidence|pattern):(.+)$/.exec(nodeId)
+  return m ? m[1] : nodeId
+}
+
 /** One community from `GET /api/v1/clusters`. */
 export interface GraphCluster {
   id: number | string
@@ -406,6 +422,26 @@ export class ApiClient {
   async listClusters(): Promise<GraphCluster[]> {
     const data = await this.get<{ clusters?: GraphCluster[] }>('/api/v1/clusters')
     return Array.isArray(data?.clusters) ? data.clusters : []
+  }
+
+  /**
+   * Server-side entity search (`GET /api/v1/search?q=&limit=`). OKM returns
+   * `nodeId` with a layer prefix ("pattern:<uuid>"); `entityIdOf` strips it.
+   */
+  async search(q: string, limit = 10): Promise<SearchResult[]> {
+    const params = new URLSearchParams({ q, limit: String(limit) })
+    const data = await this.get<{ results?: SearchResult[] } | SearchResult[]>(`/api/v1/search?${params}`)
+    return Array.isArray(data) ? data : (data?.results ?? [])
+  }
+
+  /** `GET /api/health` → true when the server answers 2xx. Never rejects. */
+  async health(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/health`, { headers: { Accept: 'application/json' } })
+      return res.ok
+    } catch {
+      return false
+    }
   }
 
   /** Back-compat path — explicit pre-Plan-04 shape (array of class-name strings). */

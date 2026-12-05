@@ -16,6 +16,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Keyboard, Moon, Radio, Sun, Workflow } from 'lucide-react'
 import { SYSTEM_LABELS, VALID_SYSTEMS, isValidSystem, type System } from '@/config/system-endpoints'
 import { profileFor } from '@/profiles'
+import { useThemeToggle } from '@/hooks/useThemeToggle'
 import { IconButton } from '@/components/IconButton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useViewerStore, type ViewerMode } from '@/store/viewer-store'
@@ -44,22 +45,13 @@ function entitiesHaveIncidents(entities: ReadonlyArray<Entity>): boolean {
   })
 }
 
-function persistTheme(t: 'light' | 'dark') {
-  try {
-    if (typeof window === 'undefined') return
-    window.localStorage.setItem('viewer-theme', t)
-  } catch {
-    // ignore — quota / restricted contexts
-  }
-}
 
 export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   const params = useParams<{ system: string }>()
   const currentSystem = params.system as string | undefined
   const showObservationStream =
     isValidSystem(currentSystem) && profileFor(currentSystem).navBar.observationStream
-  const theme = useViewerStore((s) => s.theme)
-  const setTheme = useViewerStore((s) => s.setTheme)
+  const { theme, toggleTheme } = useThemeToggle()
   const mode = useViewerStore((s) => s.mode)
   const setMode = useViewerStore((s) => s.setMode)
 
@@ -104,25 +96,9 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   const hasEntities = entities.length > 0
   const hasIncidents = hasEntities && entitiesHaveIncidents(entities)
 
-  // Sync the document root .dark class with the store's theme on mount
-  // AND on every change. Previously the toggle only happened inside the
-  // click handler, so if localStorage persisted 'dark' from a prior
-  // session the store loaded 'dark' but `<html>` never got the `.dark`
-  // class — visually the app stayed light, the Sun icon (= "currently
-  // dark") was shown, and the first click visually did nothing while
-  // flipping the store to 'light' and the icon to Moon.
-  useEffect(() => {
-    if (typeof document === 'undefined') return
-    document.documentElement.classList.toggle('dark', theme === 'dark')
-  }, [theme])
+  // Theme state, persistence and the <html class="dark"> sync: useThemeToggle.
 
-  const handleThemeToggle = () => {
-    const next = theme === 'light' ? 'dark' : 'light'
-    setTheme(next)
-    persistTheme(next)
-    // DOM sync now happens via the useEffect above; no inline toggle.
-    Logger.info(Logger.Categories.PANELS, `Theme switched to ${next}`)
-  }
+  const handleThemeToggle = toggleTheme
 
   return (
     <nav

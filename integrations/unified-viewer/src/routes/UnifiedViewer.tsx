@@ -143,6 +143,18 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const hasIncidents = useMemo(() => entitiesHaveIncidents(entities), [entities])
 
+  // Each system opens in its profile's default mode unless the URL names one.
+  // The store outlives a system switch, so without this a visit to one system
+  // would leave the next one in the previous system's mode.
+  useEffect(() => {
+    const urlMode = searchParams.get('mode')
+    if (urlMode !== 'triage' && urlMode !== 'kg' && useViewerStore.getState().mode !== profile.defaultMode) {
+      setMode(profile.defaultMode)
+    }
+    // Mount only: the URL and the user's tab clicks own the mode afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Hydrate mode from `?mode=triage` URL param on first load (and on system
   // remount). Only honored if the entity set actually has incidents — per
   // UI-SPEC §9, the Triage mode is hidden entirely otherwise.
@@ -422,6 +434,21 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   })()
 
   const { aboveFooter: AboveFooter, belowFooter: BelowFooter, overlay: Overlay } = profile.slots
+
+  // A system with its own page layout (VOKB) renders it instead of the
+  // default chrome below; the hooks above (keyboard shortcuts, mode/URL sync,
+  // store seeding) still run for it.
+  const Shell = profile.shell
+  if (Shell) {
+    return (
+      <TooltipProvider delayDuration={400}>
+        <Suspense fallback={<InitialLoadingState system={system} />}>
+          <Shell system={system} apiClient={apiClient} />
+        </Suspense>
+        <KeyboardHelpDialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen} />
+      </TooltipProvider>
+    )
+  }
 
   return (
     <TooltipProvider delayDuration={400}>

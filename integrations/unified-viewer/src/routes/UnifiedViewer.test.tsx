@@ -77,13 +77,16 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     cleanup()
   })
 
-  test('/viewer/okb renders ViewerCore with the OKB nav-link active', () => {
+  test('/viewer/okb renders the VOKB shell with VOKB active in the system bar', async () => {
+    // The okb profile brings its own layout (shells/vokb), lazy-loaded; the
+    // slim system bar above it marks the current system with aria-current.
     renderAt('/viewer/okb')
-    expect(screen.getByTestId('viewer-wordmark')).toHaveTextContent('Unified Viewer')
-    const active = screen.getByTestId('nav-link-okb')
-    expect(active).toHaveAttribute('data-active', 'true')
-    // 2026-06-11 rename: visible label is 'VOKB' (slug stays 'okb').
+    expect(await screen.findByTestId('vokb-shell')).toBeInTheDocument()
+    const active = screen.getByTestId('system-switch-okb')
+    expect(active).toHaveAttribute('aria-current', 'page')
     expect(active).toHaveTextContent('VOKB')
+    expect(screen.getByTestId('system-switch-coding')).not.toHaveAttribute('aria-current')
+    expect(screen.queryByTestId('viewer-navbar')).toBeNull()
     cleanup()
   })
 
@@ -135,7 +138,7 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     cleanup()
   })
 
-  test('switching :system produces a NEW DOM tree (key={system} remount)', () => {
+  test('switching :system produces a NEW DOM tree (key={system} remount)', async () => {
     // First render at /viewer/coding, capture the active nav-link node identity.
     const { unmount } = renderAt('/viewer/coding')
     const codingActive = screen.getByTestId('nav-link-coding')
@@ -143,10 +146,10 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     unmount()
     cleanup()
 
-    // Mount fresh at /viewer/okb and capture the new active nav-link node.
+    // Mount fresh at /viewer/okb: a different shell, so a different tree.
     renderAt('/viewer/okb')
-    const okbActive = screen.getByTestId('nav-link-okb')
-    expect(okbActive).toHaveAttribute('data-active', 'true')
+    const okbActive = await screen.findByTestId('system-switch-okb')
+    expect(okbActive).toHaveAttribute('aria-current', 'page')
     // Different mounts -> different DOM nodes -> proves no shared element survives system switch.
     expect(okbActive).not.toBe(codingActive)
     cleanup()
