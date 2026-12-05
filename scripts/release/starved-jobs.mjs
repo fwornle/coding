@@ -17,7 +17,7 @@
  * CLI: reads the GitHub jobs API JSON ({ jobs: [...] }) on stdin, prints the
  * verdict on the first line and the starved job names after it.
  */
-import { pathToFileURL } from 'node:url';
+import { isMainModule } from '../../lib/utils/esm-cli.js';
 
 /** Cancelled before any runner took it: no runner name, no step ever ran. */
 export function isStarved(job) {
@@ -35,7 +35,7 @@ export function classify(jobs) {
   return { verdict: starved.length ? 'rerun' : 'ok', starved, failed };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMainModule(import.meta.url)) {
   let input = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) input += chunk;
