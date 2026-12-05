@@ -15,7 +15,7 @@
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -30,17 +30,9 @@ const git = (cwd, ...args) =>
 
 /** @returns {{code: number, out: string}} the hook's exit status and output */
 function runHook(cwd, env = {}) {
-  try {
-    const out = execFileSync('bash', [HOOK], {
-      cwd,
-      encoding: 'utf8',
-      env: { ...process.env, ...env },
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    return { code: 0, out };
-  } catch (err) {
-    return { code: err.status ?? -1, out: `${err.stdout || ''}${err.stderr || ''}` };
-  }
+  // stderr too on success: the hook's skip notes go there.
+  const r = spawnSync('bash', [HOOK], { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
+  return { code: r.status ?? -1, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
 
 function write(cwd, rel, body = 'x\n') {
@@ -138,6 +130,56 @@ describe('in the tools repo (lib/paths present)', () => {
     write(cwd, '.data/knowledge-export/coding.json', '{}\n');
     git(cwd, 'add', '-f', '.data/knowledge-export/coding.json');
     assert.equal(runHook(cwd, { OKB_SNAPSHOT: '1' }).code, 0);
+  });
+});
+
+describe('in the tools repo: staged workflows go through actionlint', () => {
+  const hasActionlint = (() => {
+    try { execFileSync('actionlint', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; }
+  })();
+  const GOOD = 'name: ok\non: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n';
+  // `runs-on` missing: actionlint rejects the job.
+  const BAD = 'name: bad\non: push\njobs:\n  a:\n    steps:\n      - run: echo hi\n';
+
+  test('a broken workflow is blocked', { skip: !hasActionlint && 'actionlint not installed' }, () => {
+    const cwd = makeRepo('wf-bad', true);
+    write(cwd, '.github/workflows/ci.yml', BAD);
+    git(cwd, 'add', '.github/workflows/ci.yml');
+    const r = runHook(cwd);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /runs-on/);
+    assert.match(r.out, /--no-verify/);
+  });
+
+  test('a valid workflow passes', { skip: !hasActionlint && 'actionlint not installed' }, () => {
+    const cwd = makeRepo('wf-good', true);
+    write(cwd, '.github/workflows/ci.yml', GOOD);
+    git(cwd, 'add', '.github/workflows/ci.yml');
+    assert.equal(runHook(cwd).code, 0);
+  });
+
+  test('the STAGED text is linted, not an unstaged fix', { skip: !hasActionlint && 'actionlint not installed' }, () => {
+    const cwd = makeRepo('wf-staged', true);
+    write(cwd, '.github/workflows/ci.yml', BAD);
+    git(cwd, 'add', '.github/workflows/ci.yml');
+    write(cwd, '.github/workflows/ci.yml', GOOD); // fixed on disk only
+    assert.equal(runHook(cwd).code, 1);
+  });
+
+  test('without actionlint the check is skipped with a note, not a block', () => {
+    const cwd = makeRepo('wf-nolint', true);
+    write(cwd, '.github/workflows/ci.yml', BAD);
+    git(cwd, 'add', '.github/workflows/ci.yml');
+    // A PATH with git and the shell basics but no actionlint.
+    const bin = join(root, 'bin-nolint');
+    mkdirSync(bin, { recursive: true });
+    for (const tool of ['git', 'grep', 'bash', 'cat']) {
+      const real = execFileSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim();
+      execFileSync('ln', ['-sf', real, join(bin, tool)]);
+    }
+    const r = runHook(cwd, { PATH: bin });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /actionlint not installed/);
   });
 });
 
