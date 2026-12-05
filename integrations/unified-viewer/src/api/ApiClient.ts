@@ -106,6 +106,13 @@ export interface RelationsResult {
   total: number
 }
 
+/** One community from `GET /api/v1/clusters`. */
+export interface GraphCluster {
+  id: number | string
+  nodeIds: string[]
+  size?: number
+}
+
 /** Ontology class — pre-Plan-04 returns `string[]`, post-Plan-04 returns objects. */
 export interface OntologyClass {
   name: string
@@ -390,6 +397,15 @@ export class ApiClient {
       return (raw as string[]).map((name) => ({ name }))
     }
     return raw as OntologyClass[]
+  }
+
+  /**
+   * Louvain communities of the graph (`GET /api/v1/clusters`). OKM serves it;
+   * VOKB draws them as halos and uses them as layout hints.
+   */
+  async listClusters(): Promise<GraphCluster[]> {
+    const data = await this.get<{ clusters?: GraphCluster[] }>('/api/v1/clusters')
+    return Array.isArray(data?.clusters) ? data.clusters : []
   }
 
   /** Back-compat path — explicit pre-Plan-04 shape (array of class-name strings). */

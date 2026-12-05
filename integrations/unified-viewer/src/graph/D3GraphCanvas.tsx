@@ -23,6 +23,13 @@ import { useViewerStore } from '@/store/viewer-store'
 import type { SelectionSource } from '@/store/viewer-store'
 import { Logger } from '@/lib/logging'
 import { renderNodeShape } from './node-shapes'
+import {
+  attachZoom,
+  calculateCenterTransform,
+  calculateGraphBounds,
+  makeDrag,
+  type SimNode,
+} from './d3-core'
 import { EDGE_STYLES } from './vokb-palette'
 import {
   nodeFillColor,
@@ -143,8 +150,7 @@ function deriveAncestryFromStorePath(
   }
 }
 
-interface D3Node {
-  id: string
+interface D3Node extends SimNode {
   name: string
   entityType?: string
   /** Canonical ontology class — drives fill color (matches the legend +
@@ -152,65 +158,12 @@ interface D3Node {
    *  CollectiveKnowledge: ontologyClass=Detail, entityType=System). */
   ontologyClass?: string
   metadata?: Record<string, unknown>
-  // D3 mutates these.
-  x?: number
-  y?: number
-  vx?: number
-  vy?: number
-  fx?: number | null
-  fy?: number | null
-  index?: number
 }
 
 interface D3Link {
   source: string | D3Node
   target: string | D3Node
   type: string
-}
-
-interface Bounds {
-  minX: number
-  maxX: number
-  minY: number
-  maxY: number
-}
-
-function calculateGraphBounds(nodes: readonly D3Node[]): Bounds | null {
-  if (nodes.length === 0) return null
-  const xs: number[] = []
-  const ys: number[] = []
-  for (const n of nodes) {
-    if (typeof n.x === 'number') xs.push(n.x)
-    if (typeof n.y === 'number') ys.push(n.y)
-  }
-  if (xs.length === 0 || ys.length === 0) return null
-  return {
-    minX: Math.min(...xs),
-    maxX: Math.max(...xs),
-    minY: Math.min(...ys),
-    maxY: Math.max(...ys),
-  }
-}
-
-function calculateCenterTransform(
-  bounds: Bounds,
-  dim: { width: number; height: number },
-  padding = 50,
-): { x: number; y: number; scale: number } {
-  const w = Math.max(bounds.maxX - bounds.minX, 1)
-  const h = Math.max(bounds.maxY - bounds.minY, 1)
-  const scale = Math.min(
-    (dim.width - padding * 2) / w,
-    (dim.height - padding * 2) / h,
-    1,
-  )
-  const cx = (bounds.minX + bounds.maxX) / 2
-  const cy = (bounds.minY + bounds.maxY) / 2
-  return {
-    x: dim.width / 2 - cx * scale,
-    y: dim.height / 2 - cy * scale,
-    scale,
-  }
 }
 
 export interface D3GraphCanvasProps {
@@ -758,15 +711,10 @@ export function D3GraphCanvas({ apiClient, system }: D3GraphCanvasProps) {
 
     const g = svg.append('g')
 
-    const zoomBehavior = d3.zoom<SVGSVGElement, unknown>()
-      .extent([[0, 0], [width, height]])
-      .scaleExtent([0.1, 8])
-      .on('zoom', (event) => {
-        g.attr('transform', event.transform)
-        transformRef.current = event.transform
-      })
+    const zoomBehavior = attachZoom(svg, g, width, height, (t) => {
+      transformRef.current = t
+    })
     zoomBehaviorRef.current = zoomBehavior
-    svg.call(zoomBehavior)
 
     // Background click deselects.
     // 2026-06-13 (Phase 56): route through the canonical clearSelection()
@@ -1071,27 +1019,4 @@ export function D3GraphCanvas({ apiClient, system }: D3GraphCanvasProps) {
       />
     </div>
   )
-}
-
-/* ── d3 drag binding ────────────────────────────────────────────────── */
-
-function makeDrag(simulation: d3.Simulation<D3Node, D3Link>) {
-  function dragstarted(event: d3.D3DragEvent<SVGGElement, D3Node, D3Node>) {
-    if (!event.active) simulation.alphaTarget(0.3).restart()
-    event.subject.fx = event.subject.x ?? null
-    event.subject.fy = event.subject.y ?? null
-  }
-  function dragged(event: d3.D3DragEvent<SVGGElement, D3Node, D3Node>) {
-    event.subject.fx = event.x
-    event.subject.fy = event.y
-  }
-  function dragended(event: d3.D3DragEvent<SVGGElement, D3Node, D3Node>) {
-    if (!event.active) simulation.alphaTarget(0)
-    event.subject.fx = null
-    event.subject.fy = null
-  }
-  return d3.drag<SVGGElement, D3Node>()
-    .on('start', dragstarted)
-    .on('drag', dragged)
-    .on('end', dragended)
 }

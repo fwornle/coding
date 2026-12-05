@@ -166,6 +166,20 @@ simulation and tick wiring) moves to a shared module; VKB's `D3GraphCanvas` keep
 selection/viewport code (25 source-grep gates pin it), and the okb canvas is a second strategy
 over the same core, selected by the profile.
 
+**S3.1 – Canvas. DONE 2026-12-05.** `graph/d3-core.ts` (bounds, centre transform, zoom, drag) is
+shared; `D3GraphCanvas` uses it and is otherwise unchanged. `graph/okb/` holds VOKB's canvas, ported
+from `GraphVisualization.tsx`: encoding (`encoding.ts`), filter pipeline with orphan removal and
+search fade (`visibility.ts`), force layout with cluster forces and halos, focus mode with
+neighbourhood zoom and injected focus edges. The profile's `canvas.d3` is now the canvas component
+(okb's is lazy: a 19.3 kB chunk, `index` unchanged). New store toggles `showEdges`,
+`showRelationLabels`, `showClusters`, `showMergedOnly`; `ApiClient.listClusters()`.
+Verified on :5173 against :3002: same shapes and colours; selecting "AWS Credential Authentication
+Failure" lights the same five nodes and six edges as `reference/vokb-03`. VKB gate: vitest
+1112/1112, four fingerprints zero diffs. Known difference: the initial fit scale is 0.10 against
+VOKB's 0.14. Both canvases restart the layout on each early dimension update, as VOKB's code does,
+but the restarts land at different times (VOKB's first pass is slower), and the force layout
+depends on that timing. Tour overlays come with the Tour plug-in (S5).
+
 **S3 – Core capabilities VOKB needs, off by default.** One capability per commit, each enabled only
 by the okb profile, each VKB-gated:
 - canvas: VOKB encoding (domain → shape, layer×model → colour, source → ring), focus mode

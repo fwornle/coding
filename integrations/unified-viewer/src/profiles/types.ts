@@ -19,6 +19,12 @@ export interface ShellSlotProps {
   apiClient: ApiClient
 }
 
+/** Props every graph canvas receives. */
+export interface CanvasProps {
+  system: System
+  apiClient: ApiClient
+}
+
 /** Props a filter-rail navigator section receives. */
 export interface RailSectionProps extends ShellSlotProps {
   entities: readonly Entity[]
@@ -46,10 +52,12 @@ export interface SystemProfile {
   api: { sourceEnrichment: boolean }
 
   /**
-   * Whether the D3 canvas is available. When false the viewer always uses the
-   * Sigma canvas and ignores the renderer toggle.
+   * The system's D3 canvas (VKB: hierarchy canvas, VOKB: focus canvas), both
+   * built on graph/d3-core. Null means the Sigma canvas only, ignoring the
+   * renderer toggle. A lazy component is fine: the shell renders it inside
+   * Suspense.
    */
-  canvas: { d3: boolean }
+  canvas: { d3: ComponentType<CanvasProps> | null }
 
   /** Derive the System → Project → Component hierarchy from the edges. */
   hierarchy: { derive: boolean }

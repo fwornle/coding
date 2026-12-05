@@ -32,7 +32,6 @@ import {
 } from '@/config/system-endpoints'
 import { ApiClient } from '@/api/ApiClient'
 import { SigmaCanvas } from '@/graph/SigmaCanvas'
-import { D3GraphCanvas } from '@/graph/D3GraphCanvas'
 import { useGraphData } from '@/graph/useGraphData'
 import { useVisibleEntityIds } from '@/graph/useVisibleEntityIds'
 import { useGraphVisibility } from '@/graph/useGraphVisibility'
@@ -404,16 +403,20 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
         </Suspense>
       )
     }
-    // 2026-06-11: VKB-parity port — a profile with `canvas.d3` uses the D3
-    // viewer (verbatim port of memory-visualizer's GraphVisualization); any
-    // other stays on the sigma WebGL canvas. The user can flip back to sigma
+    // 2026-06-11: a profile with a `canvas.d3` component uses it (VKB: the
+    // port of memory-visualizer's GraphVisualization; VOKB: the port of OKM
+    // viewer's); any other stays on the sigma WebGL canvas. The user can flip back to sigma
     // via the NavBar renderer toggle.
     // NOTE: `renderer` is captured at parent-render time (see the
     // subscribed value at the top of this component) so the toggle
     // re-mounts the canvas reactively.
-    const useD3 = profile.canvas.d3 && renderer === 'd3'
-    return useD3
-      ? <D3GraphCanvas apiClient={apiClient} system={system} />
+    const D3Canvas = renderer === 'd3' ? profile.canvas.d3 : null
+    return D3Canvas
+      ? (
+        <Suspense fallback={<InitialLoadingState system={system} />}>
+          <D3Canvas apiClient={apiClient} system={system} />
+        </Suspense>
+      )
       : <SigmaCanvas apiClient={apiClient} system={system} />
 
   })()
