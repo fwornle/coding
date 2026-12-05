@@ -14,8 +14,10 @@
 //     fits the neighbourhood; with "Show All Relations" off, the selected
 //     node's edges and their labels are injected as focus edges;
 //   - cluster halos (schemeCategory10) when "Show Clusters" is on.
-// The guided-tour overlays (starsign, pulse rings) arrive with the Tour
-// plug-in (plan step S5).
+//   - the guided tour: the seed and its neighbours stay lit as a "starsign",
+//     the current stop's other neighbours are half-lit at half size, the
+//     next three stops pulse, and before a tour the neighbours flash in tour
+//     order (state in shells/vokb/navigation).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as d3 from 'd3'
@@ -40,6 +42,7 @@ import {
   type SourceAuthority,
 } from './encoding'
 import { entityDomain, entityLayer, okbVisibleGraph, searchMatches } from './visibility'
+import { useVokbNavigation } from '@/shells/vokb/navigation'
 
 interface OkbNode extends SimNode {
   name: string
@@ -107,6 +110,10 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const showEdges = useViewerStore((s) => s.showEdges)
   const showRelationLabels = useViewerStore((s) => s.showRelationLabels)
   const showClusters = useViewerStore((s) => s.showClusters)
+  const guidedTourActive = useVokbNavigation((s) => s.guidedTourActive)
+  const guidedSequence = useVokbNavigation((s) => s.guidedSequence)
+  const guidedIndex = useVokbNavigation((s) => s.guidedIndex)
+  const tourPreviewKey = useVokbNavigation((s) => s.tourPreviewKey)
 
   // VOKB loads clusters the first time the toggle goes on and keeps them;
   // a disabled query keeps its cached data, which is the same behaviour.
@@ -460,7 +467,9 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       for (const k of focused) correlated.delete(k)
     }
 
-    if (activeKey && zoomBehaviorRef.current) {
+    // Skip the camera move during a tour: the selection jumps around the same
+    // area and the view stays put.
+    if (activeKey && zoomBehaviorRef.current && !guidedTourActive) {
       const pts: { x: number; y: number }[] = []
       svg.selectAll<SVGGElement, OkbNode>('.node').each((d) => {
         if (focused.has(d.id) && d.x !== undefined && d.y !== undefined) pts.push({ x: d.x, y: d.y })
@@ -483,15 +492,51 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       }
     }
 
-    svg.selectAll<SVGGElement, OkbNode>('.node').attr('opacity', (d) => {
-      if (activeKey) {
-        if (focused.has(d.id)) return 1
-        if (correlated.has(d.id)) return 0.4
-        return 0.15
+    // Tour "starsign": the seed and its direct neighbours stay lit throughout.
+    const tourSeedKey = guidedTourActive && guidedSequence.length > 0 ? guidedSequence[0] : null
+    const starsign = new Set<string>()
+    if (tourSeedKey) {
+      starsign.add(tourSeedKey)
+      for (const r of relations) {
+        if (r.type === 'CORRELATED_WITH') continue
+        if (r.from === tourSeedKey) starsign.add(r.to)
+        if (r.to === tourSeedKey) starsign.add(r.from)
       }
-      if (hasSearch) return matches.has(d.id) ? 1 : 0.2
-      return 1
-    })
+    }
+    // The current stop's own neighbours outside the starsign: half-lit.
+    const dependents = new Set<string>()
+    if (guidedTourActive && activeKey && activeKey !== tourSeedKey) {
+      for (const r of relations) {
+        if (r.type === 'CORRELATED_WITH') continue
+        if (r.from === activeKey) dependents.add(r.to)
+        if (r.to === activeKey) dependents.add(r.from)
+      }
+      for (const k of starsign) dependents.delete(k)
+      dependents.delete(activeKey)
+    }
+
+    svg.selectAll<SVGGElement, OkbNode>('.node')
+      .attr('opacity', (d) => {
+        if (activeKey) {
+          if (guidedTourActive) {
+            if (starsign.has(d.id) || d.id === activeKey) return 1
+            if (dependents.has(d.id)) return 0.5
+            return 0.12
+          }
+          if (focused.has(d.id)) return 1
+          if (correlated.has(d.id)) return 0.4
+          return 0.15
+        }
+        if (hasSearch) return matches.has(d.id) ? 1 : 0.2
+        return 1
+      })
+      .each(function (d) {
+        const secondary = guidedTourActive && dependents.has(d.id)
+        d3.select(this).select<SVGPathElement>('.node-shape')
+          .style('transform', () => (secondary ? 'scale(0.5)' : null))
+          .style('transform-origin', 'center')
+          .style('transform-box', 'fill-box')
+      })
     svg.selectAll<SVGCircleElement, OkbNode>('.selection-ring')
       .attr('opacity', (d) => (activeKey === d.id ? 1 : 0))
 
@@ -507,12 +552,30 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     svg.selectAll<SVGLineElement, OkbLink>('.backbone-edge')
       .attr('stroke-opacity', (d) => {
         if (activeKey) {
+          const src = linkEnd(d, 'source')
+          const tgt = linkEnd(d, 'target')
+          if (guidedTourActive && d.type !== 'CORRELATED_WITH') {
+            if (src === tourSeedKey || tgt === tourSeedKey) return 0.5
+            if (src === activeKey || tgt === activeKey) {
+              if (dependents.has(src) || dependents.has(tgt)) return 0.3
+              if (starsign.has(src) || starsign.has(tgt)) return 0.5
+              return 0.3
+            }
+            return 0.04
+          }
           if (touchesActive(d)) return d.type === 'CORRELATED_WITH' ? 0.25 : 0.6
           return 0.06
         }
         return searchFade(d, 0.25, 0.08, 0.03)
       })
-      .attr('stroke-width', (d) => (activeKey && touchesActive(d) ? 1.5 : 0.75))
+      .attr('stroke-width', (d) => {
+        if (!activeKey) return 0.75
+        if (touchesActive(d)) return 1.5
+        const src = linkEnd(d, 'source')
+        const tgt = linkEnd(d, 'target')
+        if (guidedTourActive && tourSeedKey && (src === tourSeedKey || tgt === tourSeedKey)) return 1
+        return 0.75
+      })
 
     const linkGroup = linkGroupRef.current
     linkGroup?.selectAll('.focus-edge').remove()
@@ -561,11 +624,49 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     // VOKB refits the whole graph whenever the selection effect runs with
     // nothing selected (deselect, toggles, search).
     if (!activeKey && refit) fitToScreenRef.current?.(true)
+
+    // Tour: pulse rings on the next three stops, fainter the further ahead.
+    svg.selectAll('.guided-pulse-ring').remove()
+    if (guidedTourActive && guidedSequence.length > 0) {
+      const upcoming = new Set(guidedSequence.slice(guidedIndex + 1, guidedIndex + 4))
+      svg.selectAll<SVGGElement, OkbNode>('.node').each(function (d) {
+        if (!upcoming.has(d.id)) return
+        const ahead = guidedSequence.indexOf(d.id) - guidedIndex - 1
+        d3.select(this)
+          .insert('circle', ':first-child')
+          .attr('class', 'guided-pulse-ring')
+          .attr('r', d.size + 10)
+          .attr('fill', 'none')
+          .attr('stroke', '#a78bfa')
+          .attr('stroke-width', 2)
+          .attr('opacity', Math.max(0.3, 0.8 - ahead * 0.2))
+          .style('animation', 'guided-pulse 1.5s ease-in-out infinite')
+      })
+    }
+
+    // Before a tour: flash and wiggle the neighbour the preview is on.
+    svg.selectAll('.tour-preview-ring').remove()
+    svg.selectAll('.node-shape.tour-preview-wiggle').classed('tour-preview-wiggle', false)
+    if (!guidedTourActive && tourPreviewKey) {
+      svg.selectAll<SVGGElement, OkbNode>('.node').each(function (d) {
+        if (d.id !== tourPreviewKey) return
+        const group = d3.select(this)
+        group
+          .insert('circle', ':first-child')
+          .attr('class', 'tour-preview-ring')
+          .attr('r', d.size + 12)
+          .attr('fill', 'none')
+          .attr('stroke', '#a78bfa')
+          .attr('stroke-width', 2)
+          .attr('opacity', 0)
+        group.select('.node-shape').classed('tour-preview-wiggle', true)
+      })
+    }
   }
 
   useEffect(() => {
     applyFocusRef.current?.()
-  }, [focalNodeId, relations, showEdges, showRelationLabels, searchQuery])
+  }, [focalNodeId, relations, showEdges, showRelationLabels, searchQuery, guidedTourActive, guidedSequence, guidedIndex, tourPreviewKey])
 
   return (
     <div

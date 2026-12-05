@@ -199,6 +199,18 @@ Deliberate differences from :3002 so far (each is a fix to a VOKB defect):
   and so selected nothing).
 - The initial fit is slightly wider (scale 0.10 vs 0.14): see S3.1.
 
+**S3.3 – Entity Details + Tour. DONE 2026-12-05.** `shells/vokb/NodeDetails.tsx` is VOKB's panel
+with only the wiring changed: `model.ts` turns the unified graph into VOKB's entity/edge shapes,
+`navigation.ts` ports `navigationSlice` (history, tour, preview, markdown history) next to the
+unified selection, `okmClient.ts` ports `okbClient` for the `/api/okm/*` routes.
+`guidedTraversal.ts` and `inlineMarkdown.tsx` are copied unchanged. The tour moved up from S5
+because it is built into the panel and the canvas: the canvas now draws the starsign, the half-lit
+dependents, the pulse rings and the preview flash, and VOKB's tour CSS is in `index.css`. The shell
+sets `color-scheme: normal` as VOKB does (the viewer's `light dark` made native checkboxes follow
+the OS). Checked against `reference/vokb-03/07/08`: same chips (28%), Relationships (6), Sources
+(12 links) with age badges, Raw Metadata, Tour (4) → 5 stops. VKB gate: vitest 1115/1115,
+fingerprints zero diffs, `index` unchanged (549.16 kB); the VOKB shell chunk is 78 kB.
+
 **S3 – Core capabilities VOKB needs, off by default.** One capability per commit, each enabled only
 by the okb profile, each VKB-gated:
 - canvas: VOKB encoding (domain → shape, layer×model → colour, source → ring), focus mode
