@@ -154,6 +154,18 @@ SidePanel and NavBar no longer test the system id (a vitest guards it). Gate:
   layout gives it a second implementation; with one implementation the abstraction would be guesswork, and
   the canvas' memo dependency lists are pinned by the G9/G13 source-grep gates.
 
+**S3.0 – OKB on `/api/v1` (moved up from S4). DONE 2026-12-05.** `/viewer/okb` 404'd since S1, and no
+S3 capability can be checked against :3002 without OKM's data. OKM HEAD serves the km-core
+`/api/v1` contract, so the ApiClient `'legacy'` variant, its CORRELATED_WITH drop and 2000-edge cap,
+the footer's relation-cap caption and the shell's relation-total query are gone; `okb-legacy.ts`
+became `okb.ts`. `/viewer/okb` shows 1665 nodes / 5221 edges again (still the Phase 55 UI). VKB
+gate: vitest 1105/1105 (legacy tests removed), four fingerprints zero diffs.
+
+**Canvas decision (user, 2026-12-05): shared primitives.** The D3 skeleton (zoom, drag, bounds/fit,
+simulation and tick wiring) moves to a shared module; VKB's `D3GraphCanvas` keeps its own
+selection/viewport code (25 source-grep gates pin it), and the okb canvas is a second strategy
+over the same core, selected by the profile.
+
 **S3 – Core capabilities VOKB needs, off by default.** One capability per commit, each enabled only
 by the okb profile, each VKB-gated:
 - canvas: VOKB encoding (domain → shape, layer×model → colour, source → ring), focus mode

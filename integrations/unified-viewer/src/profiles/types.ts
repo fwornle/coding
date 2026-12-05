@@ -42,20 +42,14 @@ export interface RailSection {
 export interface SystemProfile {
   id: System
 
-  /** Which API namespace the system's server mounts. */
-  api: { variant: 'v1' | 'legacy' }
+  /** Optional backend routes beyond the shared /api/v1 graph contract. */
+  api: { sourceEnrichment: boolean }
 
   /**
    * Whether the D3 canvas is available. When false the viewer always uses the
    * Sigma canvas and ignores the renderer toggle.
    */
   canvas: { d3: boolean }
-
-  /**
-   * The server caps `/relations` and reports the uncapped `total`; the footer
-   * shows "N of total" from it.
-   */
-  relations: { capped: boolean }
 
   /** Derive the System → Project → Component hierarchy from the edges. */
   hierarchy: { derive: boolean }

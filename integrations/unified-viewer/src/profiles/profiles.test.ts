@@ -15,9 +15,8 @@ describe('system profiles', () => {
 
   test('coding: the values VKB rendered before profiles existed', () => {
     const p = PROFILES.coding
-    expect(p.api.variant).toBe('v1')
+    expect(p.api.sourceEnrichment).toBe(true)
     expect(p.canvas.d3).toBe(true)
-    expect(p.relations.capped).toBe(false)
     expect(p.legend.hideLayers).toBe(true)
     expect(p.filterRail.ontologySchema).toBeUndefined()
     expect(p.filterRail.layerFilter).toBe(false)
@@ -30,11 +29,10 @@ describe('system profiles', () => {
     expect(p.slots.overlay).toBe(EtmTailSheet)
   })
 
-  test('okb-legacy: the Phase 55/61 okb behaviour, no coding plug-ins', () => {
+  test('okb: no coding plug-ins, no source enrichment (OKM has no /enrich)', () => {
     const p = PROFILES.okb
-    expect(p.api.variant).toBe('legacy')
+    expect(p.api.sourceEnrichment).toBe(false)
     expect(p.canvas.d3).toBe(false)
-    expect(p.relations.capped).toBe(true)
     expect(p.legend.hideLayers).toBe(false)
     expect(p.filterRail.ontologySchema).toBe(VOKB_SCHEMA)
     expect(p.filterRail.layerFilter).toBe(true)
