@@ -62,7 +62,7 @@ jobs:
           echo "Comparing $BASE..HEAD"
           CHANGED_PATHS=$(git diff --name-only "$BASE" HEAD || true)
           echo "Files changed in push:"
-          echo "$CHANGED_PATHS" | sed 's/^/  /'
+          while IFS= read -r p; do echo "  $p"; done <<<"$CHANGED_PATHS"
           # `docs/` is in this pattern, and it is not redundant with `docs-content/`.
           #
           # Several files under docs-content/ are SYMLINKS into docs/ — e.g.
