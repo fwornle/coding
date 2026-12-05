@@ -74,7 +74,7 @@ test.describe('Phase 55 — CAP tab removed (D-55-01b / D-55-01c)', () => {
 
   test('forbidden-string gate holds on /viewer/okb', async ({ page }) => {
     await page.goto('/viewer/okb')
-    await expect(page.getByTestId('viewer-navbar')).toBeVisible()
+    await expect(page.getByTestId('vokb-shell')).toBeVisible()
     const body = (await page.locator('body').textContent()) ?? ''
     expect(body).not.toContain('cc.bmwgroup.net')
   })

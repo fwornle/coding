@@ -76,21 +76,6 @@ const SURFACES = [
   },
 ] as const
 
-const OKB_NAVIGATION_URL = 'http://localhost:3002'
-const PROBE_TIMEOUT_MS = 3_000
-
-async function isVokbReachable(): Promise<boolean> {
-  try {
-    const ctrl = new AbortController()
-    const t = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS)
-    const res = await fetch(OKB_NAVIGATION_URL, { signal: ctrl.signal })
-    clearTimeout(t)
-    return res.ok
-  } catch {
-    return false
-  }
-}
-
 async function compareSurfacePresence(
   page: Page,
   surface: (typeof SURFACES)[number],
@@ -99,10 +84,7 @@ async function compareSurfacePresence(
   await expect(locator).toBeVisible({ timeout: 10_000 })
 }
 
-let vokbAvailable = false
-
 test.beforeAll(async () => {
-  vokbAvailable = await isVokbReachable()
   if (!existsSync(FIXTURE_DIR)) {
     mkdirSync(FIXTURE_DIR, { recursive: true })
   }
@@ -141,28 +123,6 @@ test.describe('Phase 55 — Side-by-side screenshot parity (UI-SPEC §17)', () =
     // The 15% diff tolerance reflects layout differences (Sigma vs D3) while
     // still catching surface-omission regressions.
     await expect(page).toHaveScreenshot('unified-viewer-coding.png', {
-      maxDiffPixelRatio: 0.15,
-      fullPage: false,
-      animations: 'disabled',
-    })
-  })
-
-  test('VOKB: capture reference screenshot at localhost:3002 (when running)', async ({
-    page,
-  }) => {
-    if (!vokbAvailable) {
-      test.info().annotations.push({
-        type: 'vokb-unreachable',
-        description: `${OKB_NAVIGATION_URL} did not respond within ${PROBE_TIMEOUT_MS}ms — skipping VOKB-side capture. Plan 55-13 operator gate explicitly verifies VOKB was running during the parity review run.`,
-      })
-      test.skip(true, 'VOKB not running at localhost:3002')
-      return
-    }
-    await page.goto(OKB_NAVIGATION_URL)
-    await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {
-      /* tolerate */
-    })
-    await expect(page).toHaveScreenshot('vokb-3002.png', {
       maxDiffPixelRatio: 0.15,
       fullPage: false,
       animations: 'disabled',

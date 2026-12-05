@@ -33,7 +33,8 @@ import { test, expect } from '@playwright/test'
 const METRIC_IDS = ['nodes', 'edges', 'evidence', 'patterns', 'orphans', 'connectivity']
 
 test.describe('Phase 55 — StatsBar (SC-6 / UI-SPEC §6)', () => {
-  for (const system of ['coding', 'okb'] as const) {
+  // okb has VOKB's own top-bar stats (okb-header.spec.ts), not this StatsBar.
+  for (const system of ['coding'] as const) {
     test(`StatsBar renders 6 metric cells + LIVE chip on /viewer/${system}`, async ({
       page,
     }) => {

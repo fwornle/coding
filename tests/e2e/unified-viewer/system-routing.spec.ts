@@ -36,16 +36,13 @@ test.describe('Unified Viewer — system routing (Phase 55)', () => {
     )
   })
 
-  test('/viewer/okb mounts the viewer chrome', async ({ page }) => {
+  test('/viewer/okb mounts the VOKB shell in Issue Triage', async ({ page }) => {
     await page.goto('/viewer/okb')
-    await expect(page.getByTestId('viewer-navbar')).toBeVisible()
+    await expect(page.getByTestId('vokb-shell')).toBeVisible()
     await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-    await expect(page.getByTestId('nav-link-okb')).toHaveAttribute(
-      'data-active',
-      'true',
-    )
-    // OKB carries the Markdown side-panel tab.
-    await expect(page.getByTestId('tab-markdown')).toBeVisible()
+    await expect(page.getByTestId('system-switch-okb')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('vokb-tab-triage')).toBeVisible()
+    await expect(page).toHaveURL(/\/viewer\/okb\?mode=triage$/)
   })
 
   test('/viewer/cap falls through to UnknownSystem (D-55-01b — CAP dropped)', async ({

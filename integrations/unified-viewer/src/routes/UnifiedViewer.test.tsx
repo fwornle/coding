@@ -169,32 +169,21 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     cleanup()
   })
 
-  test('Phase 55: mode === "kg" renders SigmaCanvas slot; "triage" renders TriagePlaceholder', async () => {
-    // Default mode is kg → SigmaCanvas mock (returns null but the canvas
-    // container is present).
+  test('the default layout always renders the graph canvas, in either mode', async () => {
+    // Issue Triage lives in the okb profile's shell (shells/vokb); the
+    // Phase-55 IssueTriageView this layout used to mount is gone (plan S7).
     const { useViewerStore } = await import('@/store/viewer-store')
-    useViewerStore.setState({ mode: 'kg' })
-    const { unmount } = renderAt('/viewer/coding')
-    // SigmaCanvas is mocked to return null at this layer; the canvas container
-    // exists with data-testid='viewer-canvas' (set by UnifiedViewer's <main>).
-    expect(screen.getByTestId('viewer-canvas')).toBeInTheDocument()
-    expect(screen.queryByTestId('triage-mode-placeholder')).toBeNull()
-    unmount()
-    cleanup()
-  })
-
-  test('Phase 55-10: UnifiedViewer.tsx lazy-imports IssueTriageView (NOT TriagePlaceholder)', async () => {
-    // Source-grep audit: the TriagePlaceholder import shipped by 55-07 Task 2
-    // is replaced by the real IssueTriageView lazy import (55-10 Task 2).
+    for (const mode of ['kg', 'triage'] as const) {
+      useViewerStore.setState({ mode })
+      const { unmount } = renderAt('/viewer/coding')
+      expect(screen.getByTestId('viewer-canvas')).toBeInTheDocument()
+      unmount()
+      cleanup()
+    }
     const { readFileSync } = await import('node:fs')
     const path = await import('node:path')
-    const filePath = path.resolve(process.cwd(), 'src/routes/UnifiedViewer.tsx')
-    const src = readFileSync(filePath, 'utf8')
-    expect(src).toMatch(/lazy\(\(\) => import\('@\/routes\/IssueTriageView'\)\)/)
-    // The placeholder MUST be gone from this file (the file at
-    // src/routes/TriagePlaceholder.tsx stays on disk as documented in the
-    // plan — only the import here is swapped).
-    expect(src).not.toMatch(/TriagePlaceholder/)
+    const src = readFileSync(path.resolve(process.cwd(), 'src/routes/UnifiedViewer.tsx'), 'utf8')
+    expect(src).not.toMatch(/IssueTriageView|TriagePlaceholder/)
   })
 
   test('Phase 55-11/12: system-only plug-ins mount through the profile slots', async () => {

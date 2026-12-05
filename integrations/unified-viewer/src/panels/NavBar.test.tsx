@@ -9,10 +9,9 @@
 //           and calls onOpenHelpDialog.
 //
 // Phase 55:
-//   Mode toggle: center-cluster <ToggleGroup type="single"> with items
-//   Knowledge Graph / Issue Triage. Hidden when entities.length === 0;
-//   Triage item hidden when entity set lacks Incident/FailureIncident
-//   types. Click flips Zustand mode via setMode.
+//   Mode toggle: center-cluster <ToggleGroup type="single">, hidden when
+//   entities.length === 0. It holds only Knowledge Graph: Issue Triage is
+//   the okb profile's own shell (shells/vokb, plan step S5), not this chrome.
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
@@ -105,52 +104,16 @@ describe('NavBar', () => {
     expect(screen.queryByTestId('viewer-mode-toggle')).toBeNull()
   })
 
-  test('Phase 55: Mode ToggleGroup renders Knowledge Graph + Issue Triage items when incidents exist', () => {
+  test('Mode ToggleGroup holds only Knowledge Graph, even when incidents exist (triage is the okb shell)', () => {
     const entities: Entity[] = [
       ent('e1', 'Component'),
       ent('inc1', 'Incident', 'Incident'),
     ]
     renderAt('/viewer/coding', vi.fn(), entities)
-    const toggle = screen.getByTestId('viewer-mode-toggle')
-    expect(toggle).toBeInTheDocument()
-    expect(screen.getByTestId('mode-item-kg')).toHaveTextContent('Knowledge Graph')
-    expect(screen.getByTestId('mode-item-triage')).toHaveTextContent('Issue Triage')
-  })
-
-  test('Phase 55: Issue Triage item is OMITTED when entities lack Incident/FailureIncident types', () => {
-    const entities: Entity[] = [
-      ent('e1', 'Component'),
-      ent('e2', 'SubComponent'),
-      ent('e3', 'Observation'),
-    ]
-    renderAt('/viewer/coding', vi.fn(), entities)
-    // ToggleGroup renders because entities.length > 0; only KG item is shown.
     expect(screen.getByTestId('viewer-mode-toggle')).toBeInTheDocument()
-    expect(screen.getByTestId('mode-item-kg')).toBeInTheDocument()
-    expect(screen.queryByTestId('mode-item-triage')).toBeNull()
-  })
-
-  test('Phase 55: clicking Issue Triage calls setMode("triage"), Knowledge Graph reverts to setMode("kg")', () => {
-    const entities: Entity[] = [
-      ent('e1', 'Component'),
-      ent('inc1', 'Incident', 'Incident'),
-    ]
-    useViewerStore.setState({ mode: 'kg' })
-    renderAt('/viewer/coding', vi.fn(), entities)
-    fireEvent.click(screen.getByTestId('mode-item-triage'))
-    expect(useViewerStore.getState().mode).toBe('triage')
-    fireEvent.click(screen.getByTestId('mode-item-kg'))
-    expect(useViewerStore.getState().mode).toBe('kg')
-  })
-
-  test('Phase 55: Mode items expose aria-label per UI-SPEC §15', () => {
-    const entities: Entity[] = [
-      ent('e1', 'Component'),
-      ent('inc1', 'FailureIncident', 'FailureIncident'),
-    ]
-    renderAt('/viewer/coding', vi.fn(), entities)
+    expect(screen.getByTestId('mode-item-kg')).toHaveTextContent('Knowledge Graph')
     expect(screen.getByLabelText('Knowledge Graph mode')).toBeInTheDocument()
-    expect(screen.getByLabelText('Issue Triage mode')).toBeInTheDocument()
+    expect(screen.queryByTestId('mode-item-triage')).toBeNull()
   })
 
   // ------------------------- Phase 55-12 ETM tail trigger -------------------------

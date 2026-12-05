@@ -36,16 +36,6 @@ export interface NavBarProps {
   entities?: ReadonlyArray<Entity>
 }
 
-// Phase 55 — predicate used to decide whether the Issue Triage mode is
-// applicable. Mirrors 55-PATTERNS.md § IssueTriageView guidance.
-function entitiesHaveIncidents(entities: ReadonlyArray<Entity>): boolean {
-  return entities.some((e) => {
-    const t = (e.entityType as string | undefined) ?? (e.ontologyClass as string | undefined) ?? ''
-    return /incident|failureincident/i.test(t)
-  })
-}
-
-
 export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   const params = useParams<{ system: string }>()
   const currentSystem = params.system as string | undefined
@@ -94,7 +84,6 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   }, [etmSheetOpen, etmObservations, lastSeenObsId])
 
   const hasEntities = entities.length > 0
-  const hasIncidents = hasEntities && entitiesHaveIncidents(entities)
 
   // Theme state, persistence and the <html class="dark"> sync: useThemeToggle.
 
@@ -155,15 +144,6 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
             <ToggleGroupItem value="kg" aria-label="Knowledge Graph mode" data-testid="mode-item-kg">
               Knowledge Graph
             </ToggleGroupItem>
-            {hasIncidents && (
-              <ToggleGroupItem
-                value="triage"
-                aria-label="Issue Triage mode"
-                data-testid="mode-item-triage"
-              >
-                Issue Triage
-              </ToggleGroupItem>
-            )}
           </ToggleGroup>
         )}
       </div>
