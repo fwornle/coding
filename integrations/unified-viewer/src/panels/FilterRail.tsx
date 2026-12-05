@@ -42,10 +42,8 @@ import { LayerFilter } from '@/panels/filters/LayerFilter'
 import { LearningSourceFilter } from '@/panels/filters/LearningSourceFilter'
 import { TeamsFilter } from '@/panels/filters/TeamsFilter'
 import { DomainFilter } from '@/panels/filters/DomainFilter'
-import {
-  OntologyFilter,
-  VOKB_SCHEMA,
-} from '@/panels/filters/OntologyFilter'
+import { OntologyFilter } from '@/panels/filters/OntologyFilter'
+import { profileFor } from '@/profiles'
 import { ContentToggles, StructureToggles } from '@/panels/filters/GraphToggles'
 import { DetailLevel } from '@/panels/filters/DetailLevel'
 import {
@@ -55,12 +53,10 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 
-// Lazy mounts pinned by Plan 55-08 (closes plan-checker B-2 + B-3).
-// Plan 55-10 Task 1 OVERWRITES ./TrendingPanel; Plan 55-11 Task 1
-// OVERWRITES ./coding/HierarchyNavigator. This file MUST NOT be edited
-// by those downstream plans — they only overwrite the imported files.
+// Lazy mount pinned by Plan 55-08 (closes plan-checker B-2 + B-3).
+// System-only navigators (coding's HierarchyNavigator) come from the profile's
+// `filterRail.navigatorSections`.
 const TrendingPanel = lazy(() => import('./TrendingPanel'))
-const HierarchyNavigator = lazy(() => import('./coding/HierarchyNavigator'))
 // Lazy like its neighbours: it categorises every rendered row against the whole
 // entity list, and it is collapsed by default, so none of that should run for
 // an operator who never opens it.
@@ -77,15 +73,16 @@ export interface FilterRailProps {
   classOptions: readonly string[]
   /** Returned from useKeyboardShortcuts so `/` focuses our search input. */
   registerSearchInputRef: (input: HTMLInputElement | null) => void
-  /** Current system; chooses OntologyFilter schema and gates
-   * HierarchyNavigator (coding-only). */
+  /** Current system; its profile chooses the OntologyFilter schema, the
+   * layer filter and the system-only navigator sections. */
   system: System
   /** Entity array — child filter components derive count badges. */
   entities: readonly Entity[]
   /**
-   * Edge set. Only the HierarchyNavigator needs it: the tree's parent pointers
+   * Edge set. Only the profile's navigator sections need it (coding's
+   * HierarchyNavigator: the tree's parent pointers
    * come from `contains` / `parent-child` / `includes` edges, because the
-   * `metadata.parent` field it used to read has never been written by anything.
+   * `metadata.parent` field it used to read has never been written by anything).
    */
   relations?: readonly HierarchyEdge[]
   /** Phase 55 — slot for the LegendPanel (or any other end-of-rail surface).
@@ -161,12 +158,11 @@ export function FilterRail({
     )
   }
 
-  // Phase 60 (60-05): OntologyFilter schema choice flipped. Coding tab now
-  // omits the prop entirely so OntologyFilter takes its API-driven path
-  // (L1->L2 groups from /api/v1/ontology/classes?withDisplay=true). OKB tab
-  // keeps the legacy hardcoded path via VOKB_SCHEMA — W-1 regression
-  // preservation (VOKB schema migration is explicitly out of Phase 60 scope).
-  const legacyGroupingSchema = system === 'okb' ? VOKB_SCHEMA : undefined
+  // Phase 60 (60-05): a profile without `ontologySchema` (coding) makes
+  // OntologyFilter take its API-driven path (L1->L2 groups from
+  // /api/v1/ontology/classes?withDisplay=true); a fixed schema (okb-legacy's
+  // VOKB_SCHEMA) keeps the hardcoded groups.
+  const profile = profileFor(system)
 
   return (
     <aside
@@ -275,8 +271,8 @@ export function FilterRail({
             {/* Layer (Evidence/Pattern) — the OKB/km-core LearningArtifact
                 `defaultLayer` axis, NOT a coding-KG-native concept (in VKB it
                 just means Insight=pattern, everything else=evidence). Hidden in
-                the VKB tab per operator 2026-06-19; kept for OKB/VOKB. */}
-            {system !== 'coding' && <LayerFilter entities={entities} />}
+                the VKB tab per operator 2026-06-19 (profile.filterRail.layerFilter). */}
+            {profile.filterRail.layerFilter && <LayerFilter entities={entities} />}
 
             {/* Renders nothing when the system has no domains — it used to
                 render the sentence "Domain filter not applicable for this
@@ -284,13 +280,12 @@ export function FilterRail({
             <DomainFilter entities={entities} />
 
             {/* Ontology Class — grouped tree (REPLACES the Phase 45 flat
-                ClassList). Phase 60 (60-05): the coding tab uses the API-driven
-                L1->L2 path (no prop); OKB pins legacyGroupingSchema={VOKB_SCHEMA}
-                to keep its Upper/Lower groups (W-1 regression preservation). */}
+                ClassList). Phase 60 (60-05): no profile schema = the API-driven
+                L1->L2 path; a fixed schema keeps its hardcoded groups. */}
             <OntologyFilter
               entities={entities}
               apiClient={apiClient}
-              groupingSchema={legacyGroupingSchema}
+              groupingSchema={profile.filterRail.ontologySchema}
             />
           </AccordionContent>
         </AccordionItem>
@@ -347,32 +342,27 @@ export function FilterRail({
           </AccordionContent>
         </AccordionItem>
 
-        {system === 'coding' && (
-          <AccordionItem value="hierarchy">
-            <AccordionTrigger className="text-xs py-2" data-testid="filter-nav-hierarchy">
-              Hierarchy
+        {profile.filterRail.navigatorSections.map(({ value, label, triggerTestId, fallbackTestId, fallbackText, Component }) => (
+          <AccordionItem key={value} value={value}>
+            <AccordionTrigger className="text-xs py-2" data-testid={triggerTestId}>
+              {label}
             </AccordionTrigger>
             <AccordionContent className="pt-1">
               <Suspense
                 fallback={
                   <div
-                    data-testid="hierarchy-navigator-fallback"
+                    data-testid={fallbackTestId}
                     className="text-xs text-muted-foreground px-3 py-2"
                   >
-                    Loading hierarchy…
+                    {fallbackText}
                   </div>
                 }
               >
-                {/* 2026-09-08: `entities` was never passed. The navigator's
-                    BC-shim falls back to `useViewerStore(s => s.entities)`, and
-                    nothing has ever written that key — so this surface rendered
-                    its "No hierarchy data yet" empty state permanently, on a
-                    graph with 2441 entities in it. */}
-                <HierarchyNavigator system={system} entities={entities} relations={relations} />
+                <Component system={system} apiClient={apiClient} entities={entities} relations={relations} />
               </Suspense>
             </AccordionContent>
           </AccordionItem>
-        )}
+        ))}
 
         <AccordionItem value="quality">
           <AccordionTrigger className="text-xs py-2" data-testid="filter-nav-quality">

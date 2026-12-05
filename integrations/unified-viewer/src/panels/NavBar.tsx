@@ -14,7 +14,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Keyboard, Moon, Radio, Sun, Workflow } from 'lucide-react'
-import { SYSTEM_LABELS, VALID_SYSTEMS, type System } from '@/config/system-endpoints'
+import { SYSTEM_LABELS, VALID_SYSTEMS, isValidSystem, type System } from '@/config/system-endpoints'
+import { profileFor } from '@/profiles'
 import { IconButton } from '@/components/IconButton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useViewerStore, type ViewerMode } from '@/store/viewer-store'
@@ -55,6 +56,8 @@ function persistTheme(t: 'light' | 'dark') {
 export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   const params = useParams<{ system: string }>()
   const currentSystem = params.system as string | undefined
+  const showObservationStream =
+    isValidSystem(currentSystem) && profileFor(currentSystem).navBar.observationStream
   const theme = useViewerStore((s) => s.theme)
   const setTheme = useViewerStore((s) => s.setTheme)
   const mode = useViewerStore((s) => s.mode)
@@ -190,7 +193,7 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
       </div>
 
       <div className="flex items-center gap-2">
-        {currentSystem === 'coding' && (
+        {showObservationStream && (
           <div className="relative">
             <IconButton
               icon={Radio}

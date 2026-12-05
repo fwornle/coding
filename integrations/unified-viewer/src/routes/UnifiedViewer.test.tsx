@@ -196,27 +196,16 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     expect(src).not.toMatch(/TriagePlaceholder/)
   })
 
-  test('Phase 55-11: LslTimelineStrip is mounted (coding-only) between main content row and Footer', async () => {
-    // Source-grep audit: UnifiedViewer.tsx imports LslTimelineStrip and gates
-    // it on system === 'coding'.
+  test('Phase 55-11/12: system-only plug-ins mount through the profile slots', async () => {
+    // Which plug-in sits in which slot is the profile's business (see
+    // src/profiles/profiles.test.ts); the shell must mount the slots in the
+    // UI-SPEC positions and never test the system id itself.
     const { readFileSync } = await import('node:fs')
     const path = await import('node:path')
     const filePath = path.resolve(process.cwd(), 'src/routes/UnifiedViewer.tsx')
     const src = readFileSync(filePath, 'utf8')
-    expect(src).toMatch(/LslTimelineStrip/)
-    // The mount line must be coding-gated and inside the JSX (not just import).
-    expect(src).toMatch(/system === ['"]coding['"][^]*LslTimelineStrip/)
-  })
-
-  test('Phase 55-12: EtmTailSheet + WorkflowStatusPanel mounted coding-only', async () => {
-    const { readFileSync } = await import('node:fs')
-    const path = await import('node:path')
-    const filePath = path.resolve(process.cwd(), 'src/routes/UnifiedViewer.tsx')
-    const src = readFileSync(filePath, 'utf8')
-    expect(src).toMatch(/EtmTailSheet/)
-    expect(src).toMatch(/WorkflowStatusPanel/)
-    // Both must be coding-gated.
-    expect(src).toMatch(/system === ['"]coding['"][^]*EtmTailSheet/)
-    expect(src).toMatch(/system === ['"]coding['"][^]*WorkflowStatusPanel/)
+    expect(src).not.toMatch(/system\s*[!=]==\s*['"](coding|okb)['"]/)
+    // aboveFooter before <Footer, belowFooter and overlay after it.
+    expect(src).toMatch(/<AboveFooter [^]*<Footer[^]*<BelowFooter [^]*<Overlay /)
   })
 })
