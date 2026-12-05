@@ -3,7 +3,8 @@
 // sidebar (Recent Entities, or the selected entity's details in graph mode).
 // Below the slim system bar that keeps VKB reachable (decision 2026-12-05).
 
-import { lazy, Suspense, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ShellSlotProps } from '@/profiles/types'
 import { useGraphData } from '@/graph/useGraphData'
 import { OkbGraphCanvas } from '@/graph/okb/OkbGraphCanvas'
@@ -14,15 +15,30 @@ import { VokbTopBar } from './VokbTopBar'
 import { RecentEntities } from './RecentEntities'
 import { NodeDetails } from './NodeDetails'
 import { useVokbNavigation } from './navigation'
+import { IssueTriage } from './IssueTriage'
+import { TrendingPanel } from './TrendingPanel'
+import { CorrelationPanel } from './CorrelationPanel'
+import { RcaOperationsPanel } from './RcaOperationsPanel'
+import { LlmSettingsControl } from './LlmSettingsControl'
+import { IngestionStats } from './IngestionStats'
+import { LoggingControl } from './LoggingControl'
+import { reloadOkmGraph } from './okmState'
+import { Logger } from '@/lib/logging'
 
-const IssueTriageView = lazy(() => import('@/routes/IssueTriageView'))
+const HEADER_BUTTON =
+  'text-xs px-1.5 py-0.5 border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-1 text-gray-500 dark:text-gray-400'
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="absolute inset-0 flex items-center justify-center">{children}</div>
 }
 
 export function VokbShell({ system, apiClient }: ShellSlotProps) {
-  const { entities, relations, ontology, isLoading, error } = useGraphData(apiClient, system)
+  const { entities, ontology, isLoading, error } = useGraphData(apiClient, system)
+  const queryClient = useQueryClient()
+  const [loggingOpen, setLoggingOpen] = useState(false)
+  const [llmSettingsOpen, setLlmSettingsOpen] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
+  const reload = () => reloadOkmGraph(queryClient, system, apiClient.base)
   const mode = useViewerStore((s) => s.mode)
   const focalNodeId = useViewerStore((s) => s.focalNodeId)
   const ontologyClasses = ontology.map((c) => c.name)
@@ -36,11 +52,7 @@ export function VokbShell({ system, apiClient }: ShellSlotProps) {
 
   const content = (() => {
     if (mode === 'triage') {
-      return (
-        <Suspense fallback={<Centered><p className="text-gray-500">Loading triage…</p></Centered>}>
-          <IssueTriageView entities={entities} relations={relations} />
-        </Suspense>
-      )
+      return <IssueTriage apiClient={apiClient} system={system} />
     }
     if (isLoading) {
       return (
@@ -87,7 +99,55 @@ export function VokbShell({ system, apiClient }: ShellSlotProps) {
     <div className="h-screen flex flex-col bg-gray-50 dark:bg-gray-900" style={{ colorScheme: 'normal' }} data-testid="vokb-shell">
       <SystemSwitchBar />
       <div className="flex flex-1 min-h-0 bg-gray-100 dark:bg-gray-900">
-        <VokbRail apiClient={apiClient} entities={entities} ontologyClasses={ontologyClasses} />
+        <VokbRail
+          apiClient={apiClient}
+          entities={entities}
+          ontologyClasses={ontologyClasses}
+          headerButtons={
+            <>
+              <button
+                data-testid="vokb-btn-llm"
+                onClick={() => {
+                  Logger.info(Logger.Categories.PANELS, 'Opening LLM settings modal')
+                  setLlmSettingsOpen(true)
+                }}
+                className={HEADER_BUTTON}
+                title="LLM provider & quality settings"
+              >
+                <span className="text-[10px]">LLM</span>
+              </button>
+              <button
+                data-testid="vokb-btn-stats"
+                onClick={() => {
+                  Logger.info(Logger.Categories.PANELS, 'Opening ingestion stats modal')
+                  setStatsOpen(true)
+                }}
+                className={HEADER_BUTTON}
+                title="Ingestion run history & token stats"
+              >
+                <span className="text-[10px]">Stats</span>
+              </button>
+              <button
+                data-testid="vokb-btn-logger"
+                onClick={() => {
+                  Logger.info(Logger.Categories.PANELS, 'Opening Logger configuration modal')
+                  setLoggingOpen(true)
+                }}
+                className={HEADER_BUTTON}
+              >
+                <span className="font-mono text-[10px]">{'>_'}</span>
+                <span className="text-[10px]">Logger</span>
+              </button>
+            </>
+          }
+          extraSections={
+            <>
+              <TrendingPanel apiClient={apiClient} />
+              <CorrelationPanel apiClient={apiClient} system={system} />
+              <RcaOperationsPanel apiClient={apiClient} onGraphReload={reload} />
+            </>
+          }
+        />
         <div className="flex-1 flex flex-col min-w-0">
           <VokbTopBar apiClient={apiClient} system={system} />
           <div className="flex-1 relative bg-gray-50 dark:bg-gray-900" data-testid="viewer-canvas">
@@ -107,6 +167,20 @@ export function VokbShell({ system, apiClient }: ShellSlotProps) {
           )
         )}
       </div>
+
+      {/* Modals */}
+      <LoggingControl isOpen={loggingOpen} onClose={() => setLoggingOpen(false)} />
+      <LlmSettingsControl apiClient={apiClient} isOpen={llmSettingsOpen} onClose={() => setLlmSettingsOpen(false)} />
+      <IngestionStats
+        apiClient={apiClient}
+        system={system}
+        isOpen={statsOpen}
+        onClose={() => setStatsOpen(false)}
+        onGraphReload={() => {
+          useViewerStore.getState().clearSelection()
+          reload()
+        }}
+      />
     </div>
   )
 }

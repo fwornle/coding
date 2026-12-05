@@ -271,6 +271,8 @@ export class OkmClient {
       quality: string;
       providerPriority: string[];
       models: { fast: string; standard: string; premium: string };
+      providerModels?: Record<string, Record<string, string>>;
+      taskTiers?: Record<string, string>;
     };
     availableProviders: string[];
     qualityLevels: string[];

@@ -244,6 +244,23 @@ LLM settings, Stats/Ingestion history + Snapshots, Logger, Confidence/Evolution/
 Write actions (Ingest, LLM Save, Snapshot restore, Run Analysis) are wired and rendered, and only
 fired with the user's OK.
 
+**S5 result. DONE 2026-12-05.** Ported into `shells/vokb/` with only the wiring changed:
+`IssueTriage`, `TrendingPanel`, `CorrelationPanel` + `CorrelationDetail`, `RcaOperationsPanel`,
+`LlmSettingsControl`, `IngestionStats` (History + Snapshots), `LoggingControl`. `okmState.ts`
+holds what VOKB's graph slice shared: trending patterns (a query), correlations (a store, set
+by Run Analysis) and the post-write reload (query invalidation). The active snapshot comes from
+the stats query (VOKB copied it from `/stats` too). `ConfirmDialog` (never used) and `UndoToast`
+(its undo stack is never filled) were not ported. The shell no longer mounts the Phase-55
+`routes/IssueTriageView` (deleted in S7).
+Checked on :5173 against :3002: triage list and `kpifw-rca-group-10` detail (root cause, 6 Argo
+links), LLM settings, Stats history, rail Trending / Correlations / RCA Operations: same
+content and layout. Write actions were rendered, not fired.
+Deliberate differences: trending ids (`pattern:<uuid>`) and correlation ids resolve to the
+entity, so a click selects it (in VOKB it selected nothing, as with search); the Logger lists the
+unified viewer's own categories (ROUTING, PANELS, …).
+VKB gate: vitest 1115/1115, four fingerprints zero diffs (`gates/s5/`), `index` 549.16 → 549.20
+kB; the lazy VOKB chunk is 164 kB (was 78). Core files untouched, so the E2E run was skipped.
+
 **S6 – Parity pass, view by view** against the rebuilt `:3002`, same window size, light and dark:
 light and dark):
 
