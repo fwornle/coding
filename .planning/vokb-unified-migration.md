@@ -341,3 +341,20 @@ zoom (scale 1.11 vs 1.16 at 12 s, three runs each). Markdown viewer: dropped in 
   besides plug-ins.
 - The VKB gate is green: unit + E2E pass lists, fingerprints and bundle as in the baseline.
 - Served from the rebuilt `:3032` image, not only from Vite dev.
+
+### Follow-up (2026-12-05): the two VOKB quirks fixed
+
+- Ontology tree: class toggles and group all | none go through
+  `panels/filters/ontology-selection.ts` (the `[]` = all / `['__none__']` =
+  none sentinels, materialised before every edit), shared with VKB's
+  OntologyFilter. A group's "none" now works from the all-selected start, and
+  a single untick no longer narrows the selection to that one class.
+- Tour Exit moves the history pointer back to the seed's entry instead of
+  pushing a new one, so Forward still walks the tour stops; starting a tour on
+  the already-selected seed no longer adds a duplicate entry.
+- okb E2E: 22/22 three runs in a row; `requireOkm` retries (it skipped tests
+  at random when other workers' graph loads delayed the probe). Unit 1100/1100.
+  VKB gate: selected-node fingerprints differ from the baseline in LSL badges
+  and "View Insight Document", identically with main's OntologyFilter
+  (live coding data drift, not this change).
+

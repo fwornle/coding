@@ -46,13 +46,29 @@ test.describe('okb — left rail', () => {
     await expect(tree).toContainText('Execution Model')
     expect(await tree.getByRole('button', { name: 'all', exact: true }).count()).toBeGreaterThan(1)
     expect(await tree.getByRole('button', { name: 'none', exact: true }).count()).toBeGreaterThan(1)
-    // Every class starts selected, each row with a count. (A group's "none" on
-    // the untouched all-selected state is a no-op, as in VOKB: its empty
-    // selection means "all".)
+    // Every class starts selected, each row with a count.
     const boxes = tree.locator('input[type=checkbox]')
-    expect(await boxes.count()).toBeGreaterThan(0)
+    const total = await boxes.count()
+    expect(total).toBeGreaterThan(0)
     await expect(tree.locator('input[type=checkbox]:not(:checked)')).toHaveCount(0)
     await expect(tree.getByText('Component', { exact: true })).toBeVisible()
+    // "none" on Execution Model unticks that group only, from the
+    // all-selected start (a no-op in VOKB); "all" brings it back.
+    // The innermost block holding the group header and its rows.
+    const exec = tree.locator('div')
+      .filter({ has: page.getByRole('button', { name: /Execution Model$/ }) })
+      .filter({ has: page.locator('input[type=checkbox]') })
+      .last()
+    const execBoxes = await exec.locator('input[type=checkbox]').count()
+    expect(execBoxes).toBeGreaterThan(0)
+    await exec.getByRole('button', { name: 'none', exact: true }).click()
+    await expect(tree.locator('input[type=checkbox]:not(:checked)')).toHaveCount(execBoxes)
+    await expect(exec.locator('input[type=checkbox]:checked')).toHaveCount(0)
+    await exec.getByRole('button', { name: 'all', exact: true }).click()
+    await expect(tree.locator('input[type=checkbox]:not(:checked)')).toHaveCount(0)
+    // A single class unticks only itself.
+    await tree.getByText('Component', { exact: true }).click()
+    await expect(tree.locator('input[type=checkbox]:checked')).toHaveCount(total - 1)
   })
 
   test('toggles and Legend', async ({ page }) => {

@@ -52,4 +52,37 @@ describe('VOKB navigation (navigationSlice parity)', () => {
     expect(nav().guidedTourActive).toBe(false)
     expect(nav().selectedEntityKey).toBeNull()
   })
+
+  test('start on the selected seed adds no second history entry', () => {
+    nav().selectEntityByKey('s')
+    nav().startGuidedTour({ sequence: ['s', 'n1'], labels: ['S', 'N1'] })
+    expect(nav().entityKeyHistory).toEqual(['s'])
+  })
+
+  test('Exit returns to the seed by moving back in history; Forward replays the stops', () => {
+    nav().selectEntityByKey('s')
+    nav().startGuidedTour({ sequence: ['s', 'n1', 'n2'], labels: ['S', 'N1', 'N2'] })
+    nav().guidedTourNext()
+    nav().guidedTourNext()
+    nav().stopGuidedTour()
+    expect(nav().guidedTourActive).toBe(false)
+    expect(nav().selectedEntityKey).toBe('s')
+    expect(useViewerStore.getState().focalNodeId).toBe('s')
+    expect(nav().entityKeyHistory).toEqual(['s', 'n1', 'n2'])
+    expect(nav().entityKeyHistoryIndex).toBe(0)
+    // The shell's feed sees no change and pushes nothing.
+    nav().selectEntityByKey('s')
+    expect(nav().entityKeyHistory).toEqual(['s', 'n1', 'n2'])
+    nav().navigateForward()
+    expect(nav().selectedEntityKey).toBe('n1')
+  })
+
+  test('Exit on the seed only ends the tour', () => {
+    nav().selectEntityByKey('s')
+    nav().startGuidedTour({ sequence: ['s', 'n1'], labels: ['S', 'N1'] })
+    nav().stopGuidedTour()
+    expect(nav().guidedTourActive).toBe(false)
+    expect(nav().entityKeyHistory).toEqual(['s'])
+    expect(nav().entityKeyHistoryIndex).toBe(0)
+  })
 })

@@ -49,8 +49,8 @@ test.describe('okb — Knowledge Graph', () => {
     const details = page.getByTestId('vokb-entity-details')
     const title = details.locator('h4.text-2xl')
     await expect(title).toHaveText(first)
-    // Move to a neighbour with the tour, then Exit, which returns to the tour's
-    // start as a new history entry (VOKB does the same; checked on :3002).
+    // Move to a neighbour with the tour, then Exit, which steps back in the
+    // history to the tour's start (VOKB pushed it as a new entry instead).
     // VOKB's tour-invite-pulse animation keeps the Tour button from ever being
     // "stable" for Playwright's actionability check.
     await buttonStartingWith(page, 'Tour (').click({ force: true })
@@ -61,12 +61,12 @@ test.describe('okb — Knowledge Graph', () => {
     await expect(title).toHaveText(first)
     const back = details.getByRole('button', { name: 'Back', exact: true })
     const forward = details.getByRole('button', { name: 'Forward', exact: true })
-    await back.click()
+    await expect(back).toBeDisabled()
+    await forward.click()
     await expect(title).toHaveText(neighbour)
     await back.click()
     await expect(title).toHaveText(first)
-    await forward.click()
-    await expect(title).toHaveText(neighbour)
+    await expect(back).toBeDisabled()
   })
 
   test('Tour: progress, Prev / Next, Exit', async ({ page }) => {

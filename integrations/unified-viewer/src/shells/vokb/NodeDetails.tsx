@@ -484,11 +484,9 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
   }, [nav]);
 
   const handleStopTour = useCallback(() => {
-    // Return to the starsign: re-select the seed node
-    const seedKey = guidedSequence.length > 0 ? guidedSequence[0] : null;
+    // Returns to the seed node (see stopGuidedTour).
     nav.stopGuidedTour();
-    if (seedKey) selectInViewer(seedKey);
-  }, [nav, guidedSequence]);
+  }, [nav]);
 
   // --- Pre-tour preview: cycle through direct neighbors when node selected,
   // tour not active, and there are neighbors to show.  Each neighbor is

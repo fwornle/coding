@@ -29,6 +29,7 @@ import { useViewerStore } from '@/store/viewer-store'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Logger } from '@/lib/logging'
 import type { ApiClient, Entity, OntologyClass } from '@/api/ApiClient'
+import { deselectClasses, isClassSelected, selectClasses, toggleClass } from './ontology-selection'
 
 export interface OntologyGroupSchema {
   upper: { name: string; subgroups: Record<string, ReadonlySet<string>> }
@@ -192,81 +193,38 @@ export function OntologyFilter({
     return { availableClasses: Array.from(set).sort(), counts: map }
   }, [entities])
 
-  const isSelected = (cls: string) =>
-    selectedOntologyClasses.length === 0 || selectedOntologyClasses.includes(cls)
+  const isSelected = (cls: string) => isClassSelected(selectedOntologyClasses, cls)
 
-  // Materialise the effective selection EXACTLY the way the per-row checkbox
-  // does (renderClassCheckbox) so a group all/none button can't collide with
-  // the empty-array "all visible" sentinel:
-  //   - []            ("all visible")  → the full available class list
-  //   - ['__none__']  ("none visible") → the empty set
-  //   - otherwise                      → the explicit selection
-  // Before this fix, group all/none mutated the raw `selectedOntologyClasses`:
-  // clicking "all" on ONE group (e.g. COMPONENT) collapsed [] to just that
-  // group's classes, which DESELECTED every other class (Project, System);
-  // clicking "none" emptied the array back to [] which the sentinel reads as
-  // "all visible", re-checking everything. (Bug report 2026-06-28.)
-  const materialiseBase = useCallback((): string[] => {
-    if (selectedOntologyClasses.includes('__none__')) return []
-    if (selectedOntologyClasses.length === 0) return availableClasses.slice()
-    return selectedOntologyClasses.slice()
-  }, [selectedOntologyClasses, availableClasses])
-
-  // Select a group: union-add onto the materialised base (VOKB convention:
-  // add, never replace) — so other groups keep their state.
+  // Group all/none and the per-class toggle go through ./ontology-selection,
+  // which materialises the [] "all" / ['__none__'] "none" sentinels first.
+  // (Bug reports 2026-06-12 and 2026-06-28: "all" on one group deselected
+  // every other class; "none" emptied to [] and re-checked everything; one
+  // click from [] made every other class look unchecked.)
   const selectGroup = useCallback(
     (classes: string[]) => {
-      const next = new Set(materialiseBase())
-      for (const c of classes) next.add(c)
-      setSelectedOntologyClasses(Array.from(next))
+      setSelectedOntologyClasses(selectClasses(selectedOntologyClasses, availableClasses, classes))
       Logger.info(
         Logger.Categories.FILTERS,
         `OntologyFilter selectGroup +${classes.length}`,
       )
     },
-    [materialiseBase, setSelectedOntologyClasses],
+    [selectedOntologyClasses, availableClasses, setSelectedOntologyClasses],
   )
 
-  // Deselect a group: filter-remove from the materialised base. An emptied
-  // result becomes the ['__none__'] "none visible" sentinel — NOT [] (which
-  // the sentinel reads as "all visible"). Mirrors the per-row toggle.
   const deselectGroup = useCallback(
     (classes: string[]) => {
-      const toRemove = new Set(classes)
-      const next = materialiseBase().filter((c) => !toRemove.has(c))
-      setSelectedOntologyClasses(next.length === 0 ? ['__none__'] : next)
+      setSelectedOntologyClasses(deselectClasses(selectedOntologyClasses, availableClasses, classes))
       Logger.info(
         Logger.Categories.FILTERS,
         `OntologyFilter deselectGroup -${classes.length}`,
       )
     },
-    [materialiseBase, setSelectedOntologyClasses],
+    [selectedOntologyClasses, availableClasses, setSelectedOntologyClasses],
   )
 
-  // Per-class toggle — shared by the flat rows AND the L1 group-header
-  // checkbox. 2026-06-12: same empty-set-sentinel bug Teams + Layer had.
-  // selectedOntologyClasses === [] means "all visible". Clicking one used
-  // to push `[cls]` which made every other class look unchecked. Materialise
-  // the full available list first, then toggle the clicked class. Also handle
-  // the symmetric `['__none__']` "none visible" sentinel — clicking from that
-  // state selects ONLY the clicked class.
-  const toggleClass = useCallback(
+  const toggleOne = useCallback(
     (cls: string) => {
-      if (selectedOntologyClasses.includes('__none__')) {
-        setSelectedOntologyClasses([cls])
-      } else {
-        const base = selectedOntologyClasses.length === 0
-          ? availableClasses.slice()
-          : selectedOntologyClasses
-        const idx = base.indexOf(cls)
-        if (idx >= 0) {
-          const next = base.slice()
-          next.splice(idx, 1)
-          setSelectedOntologyClasses(next.length === 0 ? ['__none__'] : next)
-        } else {
-          setSelectedOntologyClasses([...base, cls])
-        }
-      }
+      setSelectedOntologyClasses(toggleClass(selectedOntologyClasses, availableClasses, cls))
       Logger.info(Logger.Categories.FILTERS, `OntologyFilter toggle: ${cls}`)
     },
     [selectedOntologyClasses, availableClasses, setSelectedOntologyClasses],
@@ -280,7 +238,7 @@ export function OntologyFilter({
     >
       <Checkbox
         checked={isSelected(cls)}
-        onCheckedChange={() => toggleClass(cls)}
+        onCheckedChange={() => toggleOne(cls)}
         aria-label={cls}
       />
       <span
@@ -550,7 +508,7 @@ export function OntologyFilter({
             {selfSelectable && (
               <Checkbox
                 checked={isSelected(l1Name)}
-                onCheckedChange={() => toggleClass(l1Name)}
+                onCheckedChange={() => toggleOne(l1Name)}
                 aria-label={l1Name}
                 data-testid={`filter-ontology-l1-self-${l1Name}`}
               />
