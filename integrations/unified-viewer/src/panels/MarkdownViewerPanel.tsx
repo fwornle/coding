@@ -2,7 +2,7 @@
 // CONTRACT: 45-04-PLAN.md Task 2 + 45-UI-SPEC.md § MarkdownViewer Panel
 //
 // B-system signature panel — VKB port minus Mermaid (D-45-04 defers Mermaid).
-// Visible only when system === 'okb' per UI-SPEC § Layout Contract row 4.
+// Visible only when the profile's sidePanel.markdownTab is set (UI-SPEC § Layout Contract row 4).
 //
 // Architecture:
 //   1. `useGraphData` selects the current entity from `selectedNodeId`.

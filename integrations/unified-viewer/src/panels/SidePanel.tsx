@@ -7,9 +7,10 @@
 //       || (entity.description.length > 800)
 //       || (tab === 'entity' && subTab is 'evolution' or 'timeline')
 //   - Transition: transition-[width] duration-150 (UI-SPEC §11)
-//   - Entity tab always present; Markdown only on system='okb'
+//   - Entity tab always present; Markdown only when the profile's
+//     sidePanel.markdownTab is set (okb-legacy)
 //   - Phase 55 D-55-01b: cap system dropped → side-panel tab inventory is
-//     entity + (markdown when okb).
+//     entity + (markdown when the profile has it).
 //
 // Width state subscribes to selectedNodeId + the entity payload via
 // useGraphData so we don't need to plumb a callback through EntityDetailPanel.
@@ -32,6 +33,7 @@ import { EntityDetailPanel } from './EntityDetailPanel'
 import { HistorySidebar } from './HistorySidebar'
 import { MarkdownViewerPanel } from './MarkdownViewerPanel'
 import { Logger } from '@/lib/logging'
+import { profileFor } from '@/profiles'
 
 export interface SidePanelProps {
   apiClient: ApiClient
@@ -58,7 +60,7 @@ export function SidePanel({ apiClient, system }: SidePanelProps) {
   const selectionSource = useViewerStore((s) => s.selectionSource)
   const lslFilterEntityIds = useViewerStore((s) => s.lslFilterEntityIds)
 
-  const showMarkdown = system === 'okb'
+  const showMarkdown = profileFor(system).sidePanel.markdownTab
 
   const entity = useMemo(() => {
     if (!focalNodeId) return null

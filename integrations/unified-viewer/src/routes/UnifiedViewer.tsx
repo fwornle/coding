@@ -49,9 +49,7 @@ import { SidePanel } from '@/panels/SidePanel'
 import { Footer } from '@/panels/Footer'
 import { StatsBar } from '@/panels/StatsBar'
 import { LegendPanel } from '@/panels/LegendPanel'
-import LslTimelineStrip from '@/panels/coding/LslTimelineStrip'
-import EtmTailSheet from '@/panels/coding/EtmTailSheet'
-import WorkflowStatusPanel from '@/panels/coding/WorkflowStatusPanel'
+import { profileFor } from '@/profiles'
 import {
   EmptyFilterState,
   EmptyNoDataState,
@@ -90,6 +88,7 @@ function isCorsError(err: Error | null): boolean {
 }
 
 function ViewerCore({ system, apiClient }: ViewerCoreProps) {
+  const profile = profileFor(system)
   const [helpDialogOpen, setHelpDialogOpen] = useState(false)
 
   // useKeyboardShortcuts mounts ONCE per ViewerCore — the per-system
@@ -136,20 +135,20 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
     [entities, visibleEntityIds],
   )
 
-  // Phase 61-02 — okb relation-cap honesty indicator. Read the pre-cap relation
+  // Phase 61-02 — relation-cap honesty indicator. Read the pre-cap relation
   // `total` off the SAME cached `[RELATIONS_KEY, system]` query useGraphData
   // populated (identical queryKey ⇒ shared cache entry, NO second fetch). We do
-  // NOT thread `total` through useGraphData's public return (it stays shape-
-  // compatible for coding); the indicator reads it from its own query path.
-  // Only enabled for okb — coding never caps, so `total === relations.length`.
+  // NOT thread `total` through useGraphData's public return; the indicator
+  // reads it from its own query path. Only enabled for a profile whose server
+  // caps relations — otherwise `total === relations.length`.
   const relationsTotalQ = useQuery({
     queryKey: [RELATIONS_KEY, system],
     queryFn: () => apiClient.listRelations(),
     staleTime: 30_000,
-    // Only okb caps relations, so the indicator is okb-only. Shares the exact
-    // [RELATIONS_KEY, system] cache entry useGraphData already populated, so no
-    // extra network round-trip — this just subscribes to read `.total`.
-    enabled: system === 'okb',
+    // Shares the exact [RELATIONS_KEY, system] cache entry useGraphData already
+    // populated, so no extra network round-trip — this just subscribes to read
+    // `.total`.
+    enabled: profile.relations.capped,
   })
   const relationTotal = relationsTotalQ.data?.total ?? relations.length
 
@@ -298,6 +297,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   // the footer count and the bucket list from each resolving it differently.
   const setHierarchyParents = useViewerStore((s) => s.setHierarchyParents)
   useEffect(() => {
+    if (!profile.hierarchy.derive) return
     if (entities.length === 0) return
     // `metadata` rides along so deriveParents can read stage 4's explicit
     // placement (`metadata.parentId`), which outranks every edge — an Insight's
@@ -323,7 +323,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
       .map((e) => ({ id: e.id, name: e.name ?? e.id, childCount: childCount.get(e.id) ?? 0 }))
       .sort((a, b) => b.childCount - a.childCount || a.name.localeCompare(b.name))
     setHierarchyParents(parents, summary, classes)
-  }, [entities, relations, setHierarchyParents])
+  }, [entities, relations, setHierarchyParents, profile.hierarchy.derive])
 
   // UI-SPEC §13.1 — the transient chip for the hierarchy navigator's subtree
   // focus. The chip lives here rather than in the rail because it has to sit
@@ -421,19 +421,21 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
         </Suspense>
       )
     }
-    // 2026-06-11: VKB-parity port — coding/VKB tab uses the D3 viewer
-    // (verbatim port of memory-visualizer's GraphVisualization). OKB and
-    // any other system stay on the sigma WebGL canvas. The user can flip
-    // back to sigma via the NavBar renderer toggle.
+    // 2026-06-11: VKB-parity port — a profile with `canvas.d3` uses the D3
+    // viewer (verbatim port of memory-visualizer's GraphVisualization); any
+    // other stays on the sigma WebGL canvas. The user can flip back to sigma
+    // via the NavBar renderer toggle.
     // NOTE: `renderer` is captured at parent-render time (see the
     // subscribed value at the top of this component) so the toggle
     // re-mounts the canvas reactively.
-    const useD3 = system === 'coding' && renderer === 'd3'
+    const useD3 = profile.canvas.d3 && renderer === 'd3'
     return useD3
       ? <D3GraphCanvas apiClient={apiClient} system={system} />
       : <SigmaCanvas apiClient={apiClient} system={system} />
 
   })()
+
+  const { aboveFooter: AboveFooter, belowFooter: BelowFooter, overlay: Overlay } = profile.slots
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -454,7 +456,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
             visibleCount={visibleCount}
             visibleIds={visibleIdSet}
             unanchoredCount={unanchoredCount}
-            bottomSlot={<LegendPanel className="pt-2" entities={legendEntities} relations={relations} ontologyRegistry={ontology} hideLayers={system === 'coding'} defaultOpen />}
+            bottomSlot={<LegendPanel className="pt-2" entities={legendEntities} relations={relations} ontologyRegistry={ontology} hideLayers={profile.legend.hideLayers} defaultOpen />}
           />
           <main
             className="flex-1 bg-background overflow-hidden relative"
@@ -494,21 +496,21 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
           </main>
           <SidePanel apiClient={apiClient} system={system} />
         </div>
-        {/* Phase 55-11: LslTimelineStrip (Surface #14) — coding-only.
-            Mounted between the main content row and the Footer per UI-SPEC §6. */}
-        {system === 'coding' && <LslTimelineStrip system={system} apiClient={apiClient} />}
+        {/* Profile slot between the main content row and the Footer (UI-SPEC §6);
+            coding mounts the LslTimelineStrip (Surface #14) here. */}
+        {AboveFooter && <AboveFooter system={system} apiClient={apiClient} />}
         <Footer
           total={entities.length}
           visible={visibleCount}
           edges={relations.length}
           relationTotal={relationTotal}
         />
-        {/* Phase 55-12: WorkflowStatusPanel (Surface #16) — coding-only.
-            Mounted BELOW the Footer per UI-SPEC §13.4. */}
-        {system === 'coding' && <WorkflowStatusPanel system={system} />}
-        {/* Phase 55-12: EtmTailSheet (Surface #15) — coding-only overlay.
-            Sheet is portaled by Radix; layout-neutral when closed. */}
-        {system === 'coding' && <EtmTailSheet system={system} apiClient={apiClient} />}
+        {/* Profile slot below the Footer (UI-SPEC §13.4); coding mounts the
+            WorkflowStatusPanel (Surface #16) here. */}
+        {BelowFooter && <BelowFooter system={system} apiClient={apiClient} />}
+        {/* Profile overlay slot, portaled and layout-neutral when closed;
+            coding mounts the EtmTailSheet (Surface #15) here. */}
+        {Overlay && <Overlay system={system} apiClient={apiClient} />}
         <KeyboardHelpDialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen} />
       </div>
     </TooltipProvider>
@@ -520,9 +522,7 @@ export function UnifiedViewer() {
   const apiClient = useMemo(
     () =>
       isValidSystem(system)
-        ? // Phase 61-02 (D-11): okb routes to OKM Express :8090 which only mounts
-          // the legacy /api/* namespace (no /api/v1/). coding stays on 'v1'.
-          new ApiClient(SYSTEM_ENDPOINTS[system], system === 'okb' ? 'legacy' : 'v1')
+        ? new ApiClient(SYSTEM_ENDPOINTS[system], profileFor(system).api.variant)
         : null,
     [system],
   )
