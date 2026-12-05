@@ -21,6 +21,10 @@ agent's own loop rather than side requests.
     The headline says how many calls were side calls and what share of the tokens they
     took. Above, OpenCode asked a small model for a session title in both of its sessions.
 
+    With coding installed, its kgbench benchmark runs agents too. Those calls are filed
+    under `kgbench-<agent>` (for example `kgbench-opencode`) with the background services,
+    one session per benchmark cell, so they are not counted as sessions of yours.
+
     ## The same calls as flow
 
     Above the table, **Flow** draws the window's calls from the agent, to the model it
