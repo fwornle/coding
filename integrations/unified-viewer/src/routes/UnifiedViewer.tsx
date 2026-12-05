@@ -15,15 +15,14 @@
 // Phase 55 Plan 07 extensions:
 //   - StatsBar mounted between NavBar and the flex content row.
 //   - LegendPanel mounted as the bottomSlot of FilterRail.
-//   - mode-aware central canvas: kg → <SigmaCanvas/>, triage → lazy
-//     <IssueTriageView/> (Plan 55-10 Task 2 swapped the lazy import here
-//     from the 55-07 stub to the real Mode B canvas at
-//     '@/routes/IssueTriageView').
-//   - URL `?mode=triage` persistence via useSearchParams.
+//   - The Issue Triage view lives in the okb profile's shell (shells/vokb,
+//     plan step S5); this default layout always shows the graph canvas.
+//   - URL `?mode=triage` persistence via useSearchParams (still used by the
+//     okb shell, which renders below the hooks here).
 //   - Keyboard shortcut `m` flips the mode via setMode.
 
 import { useTeamRegistry } from '@/panels/filters/team-registry'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
   isValidSystem,
@@ -58,12 +57,6 @@ import {
 } from '@/lib-domain/states'
 import { UnknownSystem } from './UnknownSystem'
 import { Logger } from '@/lib/logging'
-
-// Plan 55-10 Task 2 swap: the lazy import path moved from the 55-07 stub
-// to '@/routes/IssueTriageView' (the real Mode B canvas). The stub file
-// stays on disk per plan — only the import here is swapped (single-line
-// edit per 55-10 PLAN.md key_links).
-const IssueTriageView = lazy(() => import('@/routes/IssueTriageView'))
 
 interface ViewerCoreProps {
   system: System
@@ -395,24 +388,6 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
             Logger.info(Logger.Categories.FILTERS, 'Cleared filters via Empty state')
           }}
         />
-      )
-    }
-    // Mode-aware canvas: kg → SigmaCanvas; triage → lazy IssueTriageView
-    // (Plan 55-10 Task 2 swapped from the 55-07 stub to the real view).
-    if (mode === 'triage' && hasIncidents) {
-      return (
-        <Suspense
-          fallback={
-            <div
-              data-testid="triage-suspense-fallback"
-              className="flex items-center justify-center h-full text-sm text-muted-foreground"
-            >
-              Loading triage…
-            </div>
-          }
-        >
-          <IssueTriageView entities={entities} relations={relations} />
-        </Suspense>
       )
     }
     // 2026-06-11: a profile with a `canvas.d3` component uses it (VKB: the

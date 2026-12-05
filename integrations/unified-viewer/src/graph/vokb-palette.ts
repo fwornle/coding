@@ -5,7 +5,6 @@
 //   - graph renderer (55-05)         — nodeFill / nodeStroke / nodeStrokeWidth / nodeStrokeDasharray / EDGE_STYLES
 //   - LegendPanel + StatsBar (55-07) — FAILURE_MODEL_CLASSES / BUSINESS_CLASSES / LAYER_BADGE_CLASS / nodeFill
 //   - EntityDetailPanel (55-09)      — LAYER_BADGE_CLASS / CONFIDENCE_COLOR / RUN_COLORS
-//   - IssueTriageView (55-10)        — CONFIDENCE_COLOR (via shared module)
 //
 // D-55-02a (verbatim VOKB port rule): hex values, Tailwind classes, and
 // dark-mode modifiers below are copied LITERALLY from the VOKB source. Do

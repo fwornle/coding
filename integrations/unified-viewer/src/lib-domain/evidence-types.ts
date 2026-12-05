@@ -3,7 +3,6 @@
 //
 // Single source-of-truth for the evidence-link type system. Consumed by:
 //   - EntityDetailPanel (55-09)  — Sources & Evidence section
-//   - IssueTriageView   (55-10)  — replaces the verbatim VOKB duplicate
 //
 // D-55-02a (verbatim VOKB port rule): icons, labels, and date-math
 // thresholds are LITERAL copies. The snapshot tests in
