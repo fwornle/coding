@@ -143,6 +143,33 @@ describe('release notes', () => {
     assert.match(md, /ghcr\.io\/fwornle\/coding-services:8\.0\.0/);
   });
 
+  test('other conventional types are listed after the main sections; the version bump is not', () => {
+    // 8.2.3 was made only of ci/install/hooks commits, and its notes listed nothing.
+    const md = renderNotes({
+      version: '8.2.3',
+      since: 'v8.2.2',
+      commits: [
+        { sha: 'c1', type: 'ci', scope: 'release', subject: 're-run starved jobs', breaking: false },
+        { sha: 'i1', type: 'install', scope: null, subject: 'offer actionlint', breaking: false },
+        { sha: 'x1', type: 'fix', scope: 'hook', subject: 'a fix', breaking: false },
+        { sha: 'r1', type: 'chore', scope: 'release', subject: '8.2.3', breaking: false },
+      ],
+    });
+    assert.match(md, /### Other changes\n\n- \*\*ci\(release\):\*\* re-run starved jobs \(c1\)\n- \*\*install:\*\* offer actionlint \(i1\)\n\n/);
+    assert.ok(md.indexOf('### Fixes') < md.indexOf('### Other changes'));
+    assert.ok(md.indexOf('### Other changes') < md.indexOf('### Install'));
+    assert.doesNotMatch(md, /8\.2\.3 \(r1\)/);
+  });
+
+  test('a release of only feat/fix/perf has no Other changes section', () => {
+    const md = renderNotes({
+      version: '8.2.4',
+      since: 'v8.2.3',
+      commits: [{ sha: 'f1', type: 'feat', scope: null, subject: 'x', breaking: false }],
+    });
+    assert.doesNotMatch(md, /Other changes/);
+  });
+
   test('previous release ignores milestone tags below the line, and the version itself', () => {
     assert.equal(previousRelease(repo, '8.0.0'), null);
     git(repo, 'tag', 'v8.0.0');
