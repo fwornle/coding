@@ -93,6 +93,14 @@ export function sessionModels(db, taskId, { limit = 200 } = {}) {
 }
 
 /**
+ * A kgbench cell's task id (coding lib/kgbench/tokens.mjs cellTaskId):
+ * <run>--<agent>-<model>--<arm>-<question>-r<rep>, the tail possibly truncated —
+ * so the test is the agent's own name between the first two `--`. glass's
+ * session ids (glass-<agent>-…) and Claude Code's UUIDs never hold a `--`.
+ */
+export const KGBENCH_CELL_SQL = "COALESCE(agent, '') NOT IN ('', 'unknown') AND task_id GLOB ('?*--' || agent || '-?*--?*')";
+
+/**
  * All measured calls of the last `hours` (0 = all time) by agent, model, account,
  * host and call kind, with the number of sessions each group spans. The Models tab.
  * `accounts` is the account selection as an SQL fragment (token-usage accountClause),
@@ -110,12 +118,15 @@ export function modelMix(db, { hours = 24, accounts = { sql: '', params: [] } } 
   // A row with no agent is either a call glass could not bind (process
   // token-adapter-unknown) or a background job of coding's (combined.mjs), which
   // names its job in `process` — that name is the row's `process`, '' otherwise.
+  // A kgbench cell's calls name an agent but no session of yours: the benchmark
+  // ran that agent. They are its job, kgbench-<agent>, beside kgbench-judge.
   const groups = db.prepare(`
     SELECT agent, job AS process, model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind, COUNT(*) AS calls,
            COUNT(DISTINCT NULLIF(task_id, '')) AS sessions,
            SUM(input_tokens) AS input, SUM(output_tokens) AS output,
            SUM(${cr}) AS cache_read, SUM(${cw}) AS cache_write
-    FROM (SELECT *, CASE WHEN COALESCE(agent, '') IN ('', 'unknown') AND COALESCE(process, '') <> ''
+    FROM (SELECT *, CASE WHEN ${KGBENCH_CELL_SQL} THEN 'kgbench-' || agent
+                         WHEN COALESCE(agent, '') IN ('', 'unknown') AND COALESCE(process, '') <> ''
                            AND process NOT LIKE 'token-adapter%' THEN process ELSE '' END AS job
           FROM token_usage) WHERE timestamp >= ?${ac.sql}
     GROUP BY agent, job, model, provider, upstream, call_kind ORDER BY calls DESC, agent, model

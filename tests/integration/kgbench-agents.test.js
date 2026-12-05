@@ -18,7 +18,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, utimesSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveAgent, armIsFaithful, cellKey, KNOWN_AGENTS, ANSWER_FILE, _ADAPTERS } from '../../lib/kgbench/agents.mjs';
-import { toCopilotMcp, toOpencodeMcp, prepareAgentMcp } from '../../lib/kgbench/agent-sandbox.mjs';
+import { toCopilotMcp, toOpencodeMcp, prepareAgentMcp, labelProxyProviders } from '../../lib/kgbench/agent-sandbox.mjs';
 import { runAgent } from '../../lib/kgbench/runner.mjs';
 import { resolveModelForAgent, parseModelRef } from '../../lib/experiments/model-resolve.mjs';
 
@@ -248,6 +248,22 @@ describe('MCP restriction is written where each agent actually reads it', () => 
     expect(p.env.XDG_DATA_HOME).toBeUndefined();
     expect(p.env.HOME).toBeUndefined();
     expect(JSON.parse(readFileSync(p.wrote[0], 'utf8')).mcp.graphify.type).toBe('remote');
+  });
+
+  it('opencode providers on the local proxy send the cell id as x-task-id; others are left alone', () => {
+    const cfg = { model: 'x', provider: {
+      'rapid-proxy': { options: { baseURL: 'http://localhost:12435/v1', apiKey: 'k', headers: { 'x-project': 'p' } }, models: { m: {} } },
+      'qwen-laptop': { options: { baseURL: 'http://127.0.0.1:8081/v1' } },
+      'github-copilot': {},
+    } };
+    const out = labelProxyProviders(cfg, { LLM_CLI_PROXY_PORT: '12435' });
+    expect(out.provider['rapid-proxy'].options.headers).toEqual({ 'x-project': 'p', 'x-task-id': '{env:KGBENCH_TASK_ID}' });
+    expect(out.provider['rapid-proxy'].options.baseURL).toBe('http://localhost:12435/v1');
+    expect(out.provider['qwen-laptop']).toBe(cfg.provider['qwen-laptop']);
+    expect(out.provider['github-copilot']).toBe(cfg.provider['github-copilot']);
+    expect(out.model).toBe('x');
+    expect(cfg.provider['rapid-proxy'].options.headers).toEqual({ 'x-project': 'p' });
+    expect(labelProxyProviders({ mcp: {} })).toEqual({ mcp: {} });
   });
 
   it('cleans up the file it planted in the measured tree', () => {

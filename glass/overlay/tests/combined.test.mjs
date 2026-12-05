@@ -110,6 +110,37 @@ test("the model mix names coding's background jobs by process; an unbound glass 
   }
 });
 
+test('the model mix files a kgbench cell\'s calls under kgbench-<agent>, not as a session of yours', async () => {
+  const { modelMix } = await import('../lib/glass/ui-api.mjs');
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, agent)
+      VALUES (?, ?, 'gh-copilot', 'm', ?, 1, 0, 1, 'u', ?, ?)`);
+    list.forEach((r, i) => ins.run(i + 1, at(5), r.process, r.task, r.agent));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  const glass = rows(tmp(), [{ process: 'opencode', agent: 'opencode', task: 'glass-opencode-20261205-0800-ab12' }]);
+  const coding = rows(tmp(), [
+    { process: 'opencode', agent: 'opencode', task: 'coding-v1-box2--opencode-rapid-proxy-claude-sonnet-5--grep-L1-r1' },
+    { process: 'opencode', agent: 'opencode', task: 'coding-v1-box2--opencode-rapid-proxy-claude-sonnet-5--hybrid-B2-r2' },
+    { process: 'token-adapter-claude-subagent', agent: 'claude', task: 'coding-v1-box2--claude-claude-sonnet-5--grep-L1-r1' },
+    // an agent name elsewhere in the id is not a kgbench cell of that agent
+    { process: 'token-adapter-claude', agent: 'claude', task: 'x--opencode-m--a-b-r1' },
+    { process: 'kgbench-judge', agent: '', task: '' },
+  ]);
+  const c = openCombined(glass, coding);
+  try {
+    const got = modelMix(c.db, { hours: 1 }).groups.map((g) => [g.agent, g.process, g.calls, g.sessions]);
+    assert.deepEqual(got.sort(), [
+      ['', 'kgbench-judge', 1, 0], ['claude', '', 1, 1], ['claude', 'kgbench-claude', 1, 1],
+      ['opencode', '', 1, 1], ['opencode', 'kgbench-opencode', 2, 2],
+    ].sort());
+  } finally {
+    c.db.close();
+  }
+});
+
 test('read-only: nothing can be written to either file through the combined handle', () => {
   const { glass, coding } = pair();
   const h = openCombined(glass, coding);

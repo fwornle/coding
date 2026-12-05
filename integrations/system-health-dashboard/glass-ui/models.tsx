@@ -75,7 +75,9 @@ const agentLabel = (agent: string) => (!agent || agent === 'unknown' ? 'no sessi
 // A background job of coding's (combined.mjs) has no agent either, but names
 // itself in `process`: shown under that name, in the table and the flow alike.
 const byJob = (g: MixGroup): MixGroup => (g.process ? { ...g, agent: g.process } : g)
-const rowTitle = (g: MixGroup) => g.process
+const rowTitle = (g: MixGroup) => g.process?.startsWith('kgbench-') && g.process !== 'kgbench-judge'
+  ? `coding's kgbench ran ${g.agent} in its benchmark cells (${g.sessions} cell(s)): not a session of yours`
+  : g.process
   ? `A background job of coding's (process ${g.process}): no agent asked`
   : agentLabel(g.agent) === 'no session' ? 'Measured, but not tied to a glass session — see the note below the table' : undefined
 
