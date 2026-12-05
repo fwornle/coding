@@ -5,6 +5,9 @@
  * `glass release-notes` reads the bodies of the last releases back through gh.
  */
 import { newer } from './update.mjs';
+import { printReleases } from '../release/release-notes.mjs';
+
+export { parseLast } from '../release/release-notes.mjs';
 
 const INSTALL_LINE = 'Install: see README.md (Node >= 22.13, no build step, no registry access needed).';
 
@@ -22,13 +25,6 @@ export function notesMarkdown(extracted) {
   for (const [name, s] of Object.entries(extracted.sources || {})) lines.push(`- ${name}@${String(s.sha).slice(0, 8)}`);
   lines.push('', INSTALL_LINE);
   return lines.join('\n');
-}
-
-/** `-n N` / `--last N` (default 5). Returns null for anything else. */
-export function parseLast(args, fallback = 5) {
-  if (!args.length) return fallback;
-  if (args.length === 2 && ['-n', '--last'].includes(args[0]) && /^[1-9]\d*$/.test(args[1])) return Number(args[1]);
-  return null;
 }
 
 /**
@@ -56,18 +52,12 @@ export function showReleaseNotes({ exec, repo, version, out, err, last = 5, afte
   }
   let releases = JSON.parse(list.stdout || '[]');
   if (after) releases = releases.filter((r) => newer(r.tagName, after)).slice(0, last);
-  for (const [i, r] of releases.entries()) {
-    const v = r.tagName.replace(/^v/, '');
+  const read = releases.map((r) => {
     const view = exec('gh', ['release', 'view', r.tagName, '--repo', repo, '--json', 'body', '-q', '.body']);
-    if (i) out('');
-    out(`glass ${v} · ${String(r.publishedAt || '').slice(0, 10)}${v === version ? '  (installed)' : ''}`);
-    if (view.status !== 0) {
-      err(`  could not read the notes of ${r.tagName}: ${(view.stderr || '').trim()}`);
-      continue;
-    }
-    const body = (view.stdout || '').replace(/\r/g, '').split('\n').filter((l) => l.trim() !== INSTALL_LINE);
-    while (body.length && !body[body.length - 1].trim()) body.pop();
-    for (const line of body) out(line ? `  ${line}` : '');
-  }
+    return view.status === 0
+      ? { tag: r.tagName, publishedAt: r.publishedAt, body: view.stdout }
+      : { tag: r.tagName, publishedAt: r.publishedAt, error: (view.stderr || '').trim() };
+  });
+  printReleases(read, { product: 'glass', version, out, err, trim: (lines) => lines.filter((l) => l.trim() !== INSTALL_LINE) });
   return 0;
 }

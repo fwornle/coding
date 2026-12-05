@@ -15,6 +15,8 @@ curl -fsSL https://github.com/fwornle/coding/releases/latest/download/coding-ins
 
 # Keep it current: `coding update` (the status line shows ⬆ when a release is out)
 coding update
+# What the last releases changed (-n N for more or fewer)
+coding release-notes
 
 # Developing coding itself instead: clone it and run the installer from the checkout
 #   git clone --recurse-submodules https://github.com/fwornle/coding && cd coding && ./install.sh

@@ -142,6 +142,10 @@ OPTIONS:
   --help             Show this help
 
 SUBCOMMANDS:
+  update [--check|--rollback|--pull]
+                     Install the latest release and switch to it, then print what it changed
+  release-notes [-n N]
+                     What the newest N releases changed (default 5)
   box build|status   Build / check the agent box image (bakes in the COMMITTED guard)
   box redteam        Run agents against bypass scenarios inside the box (verdict per cell)
   guard status|pending|approve|deny|audit
@@ -193,6 +197,11 @@ CODE_ROOT="$(coding_code_root "$SCRIPT_DIR/..")"
 if [[ "${1:-}" == "update" ]]; then
   shift
   exec node "$SCRIPT_DIR/../scripts/update.mjs" "$@"
+fi
+# `coding release-notes [-n N]` — what the newest releases changed (scripts/release-notes.mjs).
+if [[ "${1:-}" == "release-notes" ]]; then
+  shift
+  exec node "$SCRIPT_DIR/../scripts/release-notes.mjs" "$@"
 fi
 # `coding releases …` — installed releases: status, use <ver>, rollback (scripts/releases.mjs).
 if [[ "${1:-}" == "releases" ]]; then

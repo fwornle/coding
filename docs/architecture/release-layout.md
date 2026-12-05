@@ -151,7 +151,14 @@ coding update             install the latest release beside this one and switch 
 coding update --check     report whether a newer release exists; install nothing
 coding update --rollback  switch back to the previous release and restart
 coding update --pull      dev checkout only: git pull --ff-only + submodule update
+coding release-notes [-n N]  what the newest N releases changed (default 5), installed one marked
 ```
+
+`coding release-notes` reads the release bodies from GitHub's release API with `curl`
+(60 anonymous calls an hour per IP; `GH_TOKEN` or `GITHUB_TOKEN` lifts that) and prints
+them without their Install section. After a successful update, `coding update` prints the
+notes of the releases it brought in the same way; a failed read there is reported and
+changes nothing.
 
 Implementation: `lib/install/update.mjs`. Steps on the release channel, in order:
 
