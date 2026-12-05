@@ -165,41 +165,6 @@ test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => 
     )
   })
 
-  test('/viewer/okb: Markdown tab renders EntityIdentityHeader', async ({
-    page,
-  }) => {
-    await page.goto('/viewer/okb')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-    await selectFirstNode(page)
-
-    // Switch to the Markdown tab.
-    const markdownTab = page.getByTestId('tab-markdown')
-    await expect(markdownTab).toBeVisible()
-    await markdownTab.click()
-
-    // EntityIdentityHeader is the shared metadata strip (SC-8 harmonization).
-    // Markdown tab embeds the same header so the identity chip strip matches
-    // the Entity tab.
-    const headerCount = await page
-      .getByTestId('entity-identity-header')
-      .count()
-    if (headerCount === 0) {
-      // No entity has a markdown_url; MarkdownViewerPanel may render an
-      // empty state. The TAB itself was still verified above.
-      test.info().annotations.push({
-        type: 'okb-data',
-        description:
-          'Selected OKM entity has no markdown_url; identity header not exercised',
-      })
-    } else {
-      await expect(page.getByTestId('entity-identity-header').first()).toBeVisible()
-    }
-
-    // Forbidden-string gate (D-55-01c).
-    const body = (await page.locator('body').textContent()) ?? ''
-    expect(body).not.toContain('cc.bmwgroup.net')
-  })
-
   test('SidePanel width transitions to w-[30rem] for rich entities', async ({
     page,
   }) => {

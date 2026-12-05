@@ -91,7 +91,8 @@ test.describe('Phase 55 — Coding-only surfaces (D-55-02b)', () => {
     page,
   }) => {
     await page.goto('/viewer/okb')
-    await expect(page.getByTestId('viewer-navbar')).toBeVisible()
+    // okb renders VOKB's own shell (plan S3.2), not the default chrome.
+    await expect(page.getByTestId('vokb-shell')).toBeVisible()
     await expect(page.getByTestId('viewer-canvas')).toBeVisible()
 
     // Hierarchy (FilterRail-internal) — only the FILTER RAIL mounts on OKB;

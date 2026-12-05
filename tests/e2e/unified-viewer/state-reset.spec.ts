@@ -58,21 +58,13 @@ test.describe('Unified Viewer — cross-system state reset', () => {
 
     // Cross-system navigation.
     await page.getByTestId('nav-link-okb').click()
-    await expect(page).toHaveURL(/\/viewer\/okb$/)
+    await expect(page).toHaveURL(/\/viewer\/okb(\?mode=triage)?$/)
+    await expect(page.getByTestId('vokb-shell')).toBeVisible()
 
-    // The remount via `key={system}` MUST clear selection — the EmptyNodeDetailState
-    // placeholder appears in the side panel.
-    await expect(page.getByTestId('state-empty-node-detail')).toBeVisible({
-      timeout: 10_000,
-    })
-    await expect(page.getByTestId('entity-detail-panel')).toHaveCount(0)
-    // The search input also resets to empty (the Zustand module-state is
-    // remembered, but the FilterRail's controlled input syncs to the
-    // store after the remount — which on /viewer/okb is whatever the
-    // last setSearch left). The cross-system reset for filters is
-    // VALIDATED through the visible-count predicate; we assert here that
-    // the search input still works after remount (a smoke check on the
-    // remount integrity).
-    await expect(page.getByTestId('filter-search')).toBeVisible()
+    // The coding selection MUST NOT carry over: in the graph view the right
+    // sidebar shows Recent Entities, not Entity Details.
+    await page.getByTestId('vokb-tab-kg').click()
+    await expect(page.getByTestId('vokb-recent-entities')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('vokb-entity-details')).toHaveCount(0)
   })
 })

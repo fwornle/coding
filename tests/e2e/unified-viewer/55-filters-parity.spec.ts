@@ -48,42 +48,6 @@ test.describe('Phase 55 — FilterRail parity (SC-5 / UI-SPEC §6)', () => {
     expect(body).not.toContain('cc.bmwgroup.net')
   })
 
-  test('/viewer/okb: OntologyFilter shows Upper + Lower triangle groups', async ({
-    page,
-  }) => {
-    await page.goto('/viewer/okb')
-    await expect(page.getByTestId('viewer-filter-rail')).toBeVisible()
-    await expect(page.getByTestId('filter-ontology-section')).toBeVisible()
-
-    // OKB schema uses the VOKB Upper/Lower triangle layout.
-    // These two test ids are emitted by OntologyFilter when the schema is
-    // the default (system !== 'coding'). They may not exist if OKM data
-    // is empty — in which case OntologyFilter renders the section header
-    // only. We use `count > 0` softly and skip if no entities loaded.
-    const upperCount = await page
-      .getByTestId('filter-ontology-triangle-upper')
-      .count()
-    const lowerCount = await page
-      .getByTestId('filter-ontology-triangle-lower')
-      .count()
-
-    if (upperCount === 0 && lowerCount === 0) {
-      test.info().annotations.push({
-        type: 'data-skip',
-        description:
-          'OKM data empty — OntologyFilter triangles render only with classes; section header verified',
-      })
-    } else {
-      // When data is loaded, both triangles must mount.
-      expect(upperCount).toBeGreaterThan(0)
-      expect(lowerCount).toBeGreaterThan(0)
-    }
-
-    // Forbidden-string gate (D-55-01c).
-    const body = (await page.locator('body').textContent()) ?? ''
-    expect(body).not.toContain('cc.bmwgroup.net')
-  })
-
   test('clicking Layer Select-None toggles the layer set', async ({ page }) => {
     await page.goto('/viewer/coding')
     const layerSection = page.getByTestId('filter-layer-section')
