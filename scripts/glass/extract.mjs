@@ -8,6 +8,8 @@
 //        extract, then commit on a fresh branch from origin/main (in a temporary clone
 //        of that checkout's origin — the checkout itself is untouched), push, open a PR;
 //        when an extract PR is already open, update that one instead (one per target)
+//   --check and --publish write the release notes into EXTRACTED.json as `release`:
+//   coding's merged PRs since the previous release tag (see addReleaseNotes)
 //   --node <path>   node binary for the build smoke (default: this one)
 //
 // Pipeline (glass/manifest.yaml drives every step): select → compile → rewrite →
@@ -611,13 +613,106 @@ export function commitExtract(dir, tree, { branch, subject, body, onto }) {
   return { branch: onto, sha };
 }
 
+/** x.y.z ordering of two versions (an optional leading v): <0, 0, >0. */
+export function compareVersions(a, b) {
+  const p = (v) => (/^v?(\d+)\.(\d+)\.(\d+)/.exec(v || '') || [0, 0, 0, 0]).slice(1, 4).map(Number);
+  const x = p(a); const y = p(b);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+/**
+ * coding's paths whose history is glass's history: what the manifest selects from
+ * coding, the UI bundle's entry, and glass/ (manifest, overlays) plus this script.
+ */
+export function codingPaths(manifest) {
+  const paths = new Set(['glass', 'scripts/glass']);
+  for (const s of manifest.select) if (s.source === 'coding') for (const f of s.files || []) paths.add(f);
+  for (const b of manifest.build) {
+    if (b.source === 'coding') paths.add(posix(path.join(b.dir, path.dirname(b.config || '.'))));
+  }
+  return [...paths];
+}
+
+const RECORD = '\x1e';
+
+/**
+ * What a release changes: coding's first-parent commits in since..until that touch
+ * `paths`. A merged PR is its title (GitHub writes it as the merge body) and
+ * `<repo>#<n>`; a commit straight on main is its subject and `coding@<sha>`. A
+ * version bump (`glass <x.y.z>: …`) is no entry: the bump to `version` is the
+ * release's summary. Changes come oldest first.
+ */
+export function releaseChanges({ codingRoot, since, until, paths, version, repo = null }) {
+  const raw = git(codingRoot, ['log', '--first-parent', `--format=%h%x00%s%x00%b${RECORD}`, `${since}..${until}`, '--', ...paths]);
+  let summary = null;
+  const changes = [];
+  for (const rec of raw.split(RECORD)) {
+    const [sha, subject = '', body = ''] = rec.replace(/^\s+/, '').split('\0');
+    if (!sha) continue;
+    const pr = /^Merge pull request #(\d+) from /.exec(subject);
+    if (!pr && /^Merge (remote-tracking )?branch /.test(subject)) continue;
+    const title = (pr ? body.split('\n').find((l) => l.trim()) || subject : subject).trim();
+    const bump = /^glass (\d+\.\d+\.\d+): (.+)$/.exec(title);
+    if (bump) {
+      if (bump[1] === version && !summary) summary = bump[2];
+      continue;
+    }
+    changes.push({ title, ref: pr ? `${repo || ''}#${pr[1]}` : `coding@${sha}` });
+  }
+  return { summary, changes: changes.reverse() };
+}
+
+/**
+ * The release notes of the tree's version, written into its EXTRACTED.json as
+ * `release`: the changes since the newest release tag below that version in
+ * `glassDir` (that tag's EXTRACTED.json names the coding commit it came from).
+ * Titles the target's deny scan would refuse are left out. Returns the notes plus
+ * `dropped`, or {skipped: reason} when there is no earlier release to count from.
+ */
+export function addReleaseNotes(tree, glassDir, { codingRoot, manifest, target }) {
+  const provFile = path.join(tree, PROVENANCE);
+  const prov = JSON.parse(fs.readFileSync(provFile, 'utf8'));
+  const { version } = JSON.parse(fs.readFileSync(path.join(tree, 'package.json'), 'utf8'));
+  const prev = git(glassDir, ['tag', '-l', 'v*']).split('\n').filter(Boolean)
+    .filter((t) => compareVersions(t, version) < 0)
+    .sort((a, b) => compareVersions(b, a))[0];
+  if (!prev) return { skipped: `no release before ${version} in ${glassDir}` };
+  let since;
+  try {
+    since = JSON.parse(git(glassDir, ['show', `${prev}:${PROVENANCE}`])).sources.coding.sha;
+  } catch {
+    return { skipped: `${prev} has no ${PROVENANCE} naming its coding commit` };
+  }
+  const gh = parseRemote(git(codingRoot, ['remote', 'get-url', 'origin']) || '');
+  let notes;
+  try {
+    notes = releaseChanges({
+      codingRoot, since, until: prov.sources.coding.sha, paths: codingPaths(manifest), version,
+      repo: gh?.host === 'github.com' ? gh.repo : null,
+    });
+  } catch (e) {
+    return { skipped: `coding history ${since.slice(0, 8)}..: ${String(e.message).split('\n')[0]}` };
+  }
+  const deny = [...(target?.deny || []), ...(target ? valuePatterns(target) : [])];
+  const clean = (t) => !deny.some((re) => re.test(t));
+  const changes = notes.changes.filter((c) => clean(c.title));
+  prov.release = {
+    version,
+    since: { version: prev.replace(/^v/, ''), coding: since },
+    ...(notes.summary && clean(notes.summary) ? { summary: notes.summary } : {}),
+    changes,
+  };
+  fs.writeFileSync(provFile, JSON.stringify(prov, null, 2) + '\n');
+  return { ...prov.release, dropped: notes.changes.length - changes.length };
+}
+
 /**
  * Publish the tree as a PR — in a temporary clone of the glass remote, so the user's
  * own glass checkout is never touched. One open extract PR per target: a newer
  * extract updates the newest open one (see commitExtract) and closes any older ones.
  * @param {string} target a glass checkout (its origin is used) or a remote URL
  */
-function publish(target, tree, prov, t) {
+function publish(target, tree, prov, t, notesFrom) {
   for (const [name, s] of Object.entries(prov.sources)) {
     if (!s.sha || s.dirty) throw new ExtractError([`publish: source ${name} is ${s.sha ? 'dirty' : 'not a git checkout'} — commit first`]);
   }
@@ -647,6 +742,7 @@ function publish(target, tree, prov, t) {
     } else {
       execFileSync('git', ['clone', '--quiet', '--branch', 'main', remote, dir], { encoding: 'utf8' });
     }
+    const notes = addReleaseNotes(tree, dir, notesFrom);
     const c = commitExtract(dir, tree, {
       branch: `extract/${short(prov.sources.coding.sha)}-${short(prov.sources.proxy.sha)}`,
       subject, body, onto: current?.headRefName,
@@ -672,7 +768,7 @@ function publish(target, tree, prov, t) {
       ghRun(['pr', 'close', String(o.number), '--delete-branch', '--comment', `Superseded by #${prNumber} — one open extract PR per target.`]);
     }
     const branch = c ? fresh : current?.headRefName ?? null;
-    return { branch, pr, unchanged: !c, updated: inPlace, closed: superseded.map((o) => o.number) };
+    return { branch, pr, unchanged: !c, updated: inPlace, closed: superseded.map((o) => o.number), notes };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -703,7 +799,12 @@ function main() {
     say(`tree: ${report.files} files, ${report.jsLines} JS lines — imports closed, no forbidden deps`);
     say(`smoke: ${JSON.stringify(report.smoke)}`);
     if (report.childProcess.length) say(`child_process (reported, allowed): ${report.childProcess.join(', ')}`);
+    const manifest = loadManifest(manifestFile);
+    const notesFrom = { codingRoot: defaultRoots().coding, manifest, target: targetOf(manifest, args.target) };
+    const sayNotes = (n) => say(n.skipped ? `release notes: none (${n.skipped})`
+      : `release notes ${n.version} since ${n.since.version}: ${n.changes.length} change(s)${n.dropped ? `, ${n.dropped} left out by the deny scan` : ''}`);
     if (args.check) {
+      sayNotes(addReleaseNotes(out, path.resolve(args.check), notesFrom));
       const d = diffTrees(out, path.resolve(args.check));
       if (d.equal) {
         say('no drift');
@@ -716,9 +817,10 @@ function main() {
       }
     }
     if (args.publish) {
-      const target = targetOf(loadManifest(manifestFile), args.target);
+      const { target } = notesFrom;
       const dest = fs.existsSync(args.publish) ? path.resolve(args.publish) : args.publish;
-      const r = publish(dest, out, prov, target);
+      const r = publish(dest, out, prov, target, notesFrom);
+      sayNotes(r.notes);
       if (r.unchanged) say(r.pr ? `no changes against the open PR ${r.pr}` : 'no changes against origin/main');
       else say(`${r.updated ? 'updated' : 'published'} ${r.branch}: ${r.pr}`);
       if (r.closed.length) say(`closed as superseded: ${r.closed.map((n) => `#${n}`).join(', ')}`);

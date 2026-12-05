@@ -13,7 +13,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { scanSource } from '../../scripts/glass/import-graph.mjs';
-import { extract, defaultRoots, diffTrees, parseRemote, isShortRemote, checkTargetRemote, commitExtract, ExtractError } from '../../scripts/glass/extract.mjs';
+import { extract, defaultRoots, diffTrees, parseRemote, isShortRemote, checkTargetRemote, commitExtract, ExtractError, releaseChanges, addReleaseNotes, compareVersions } from '../../scripts/glass/extract.mjs';
 
 test('scanner: static, dynamic, require and createRequire edges; computed sites', () => {
   const src = [
@@ -338,4 +338,59 @@ test('publish: host/owner/repo (the manifest\'s own form) is cloned through gh, 
   assert.equal(isShortRemote('https://github.com/fwornle/glass'), false);
   assert.equal(isShortRemote('ssh://git@host:22/o/r.git'), false);
   assert.deepEqual(parseRemote('github.com/fwornle/glass'), { host: 'github.com', repo: 'fwornle/glass' });
+});
+
+test('release notes: merged PRs and direct commits since the previous release tag, the bump as summary, deny-scanned', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-notes-test-'));
+  const g = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  const coding = path.join(base, 'coding');
+  fs.mkdirSync(path.join(coding, 'glass'), { recursive: true });
+  fs.mkdirSync(path.join(coding, 'other'));
+  g(base, 'init', '--quiet', '--initial-branch=main', coding);
+  g(coding, 'remote', 'add', 'origin', 'git@github.com:o/coding.git');
+  const commit = (file, msg) => { fs.appendFileSync(path.join(coding, file), `${msg}\n`); g(coding, 'add', '-A'); g(coding, 'commit', '--quiet', '-m', msg); return g(coding, 'rev-parse', 'HEAD'); };
+  const merge = (n, branch, title, file) => {
+    g(coding, 'checkout', '--quiet', '-b', branch);
+    commit(file, `work on ${branch}`);
+    g(coding, 'checkout', '--quiet', 'main');
+    g(coding, 'merge', '--quiet', '--no-ff', branch, '-m', `Merge pull request #${n} from o/${branch}`, '-m', title);
+  };
+  const released = commit('glass/a', 'glass 0.1.1: first');
+  merge(7, 'statusline-grey', 'glass statusline: grey the P half', 'glass/a');
+  commit('other/x', 'unrelated to glass');
+  commit('glass/a', 'glass ab: a fix straight on main');
+  merge(8, 'leaky', 'glass: talk about ACME internals', 'glass/a');
+  merge(9, 'release', 'glass 0.1.2: grey P', 'glass/a');
+  const head = g(coding, 'rev-parse', 'HEAD');
+
+  const notes = releaseChanges({ codingRoot: coding, since: released, until: head, paths: ['glass'], version: '0.1.2', repo: 'o/coding' });
+  assert.equal(notes.summary, 'grey P');
+  assert.deepEqual(notes.changes.map((c) => c.title), ['glass statusline: grey the P half', 'glass ab: a fix straight on main', 'glass: talk about ACME internals']);
+  assert.equal(notes.changes[0].ref, 'o/coding#7');
+  assert.match(notes.changes[1].ref, /^coding@[0-9a-f]{7,}$/);
+
+  // The glass repo: v0.1.1's EXTRACTED.json names the coding commit it came from.
+  const glass = path.join(base, 'glass');
+  fs.mkdirSync(glass);
+  g(base, 'init', '--quiet', '--initial-branch=main', glass);
+  fs.writeFileSync(path.join(glass, 'EXTRACTED.json'), JSON.stringify({ sources: { coding: { sha: released } } }));
+  g(glass, 'add', '-A'); g(glass, 'commit', '--quiet', '-m', 'extract'); g(glass, 'tag', 'v0.1.1');
+  g(glass, 'tag', 'v0.1.10'); // newer than the tree's version: not the one to count from
+  const tree = path.join(base, 'tree');
+  fs.mkdirSync(tree);
+  fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ version: '0.1.2' }));
+  fs.writeFileSync(path.join(tree, 'EXTRACTED.json'), JSON.stringify({ sources: { coding: { sha: head } } }));
+  const manifest = { select: [], build: [] };
+  const r = addReleaseNotes(tree, glass, { codingRoot: coding, manifest, target: { name: 'public', deny: [/acme/i], denyValuesFrom: [] } });
+  assert.equal(r.dropped, 1);
+  const written = JSON.parse(fs.readFileSync(path.join(tree, 'EXTRACTED.json'), 'utf8')).release;
+  assert.deepEqual(written.since, { version: '0.1.1', coding: released });
+  assert.equal(written.summary, 'grey P');
+  assert.deepEqual(written.changes.map((c) => c.title), ['glass statusline: grey the P half', 'glass ab: a fix straight on main']);
+
+  // No release below the tree's version: no notes, and the tree is left alone.
+  fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ version: '0.1.0' }));
+  assert.match(addReleaseNotes(tree, glass, { codingRoot: coding, manifest, target: null }).skipped, /no release before 0\.1\.0/);
+  assert.equal(compareVersions('v0.1.10', '0.1.9') > 0, true);
+  fs.rmSync(base, { recursive: true, force: true });
 });

@@ -42,7 +42,9 @@ no install scripts.
 use and whether the daemon is running. A ✗ line says what to fix.
 
 To update: `glass update` downloads the latest release with `gh` and installs it the same
-way; `glass update --check` only says whether there is one. When a newer release is out,
+way, then prints the notes of the releases it brought in; `glass update --check` only says
+whether there is one. `glass release-notes` shows what the last five releases changed
+(`-n N` for more or fewer). When a newer release is out,
 the status line shows `[⬆ glass <version> available · Run: glass update]` and the UI an
 **Update** button; either one installs it with a click (in tmux the status-line field opens
 `glass update` in a popup). Your data is kept. A daemon
@@ -71,6 +73,7 @@ unmeasured — it never blocks your agent.
 | `glass doctor` | check the setup |
 | `glass stop` | stop the daemon; agents still running keep their sessions, which the next daemon picks up |
 | `glass update [--check]` | install the latest release (needs `gh`); `--check` only reports |
+| `glass release-notes [-n N]` | what the last N releases changed (default 5; needs `gh`) |
 | `glass help` | all commands and options |
 
 **Status line.** With tmux installed, `glass <agent>` runs the agent in a tmux session

@@ -14,7 +14,8 @@
 | `glass statusline [--format plain\|ansi\|tmux] [--task <id>]` | Print the status line once |
 | `glass report ctx\|net [--task <id>]` | The context or network report (what a status-line click shows) |
 | `glass stop` | Stop the daemon; open agent tunnels are closed, so it exits at once |
-| `glass update [--check]` | Download the latest release with `gh` and `npm install -g` it, then replace an older daemon when no running session is lost. `--check` only reports. Exit code 1 when `gh` is missing or not logged in, or the download or install fails |
+| `glass update [--check]` | Download the latest release with `gh` and `npm install -g` it, print the notes of the releases it brought in, then replace an older daemon when no running session is lost. `--check` only reports. Exit code 1 when `gh` is missing or not logged in, or the download or install fails |
+| `glass release-notes [-n N]` | The notes of the newest N releases (default 5), read with `gh`; the installed one is marked. Each names its summary, the changes since the release before it (coding's merged PRs) and the commits it was extracted from. Exit code 1 when `gh` is missing or not logged in |
 | `glass uninstall [--yes]` | Stop the daemon and delete `GLASS_HOME`; asks first unless `--yes` |
 | `glass --version`, `glass help` | Version, help |
 

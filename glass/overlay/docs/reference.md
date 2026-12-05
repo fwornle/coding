@@ -18,6 +18,7 @@ Every command, environment variable and setting.
     | `glass ab run\|list\|report` | [A/B experiments](comparing-runs.md): one agent, several models; `--before-trial "<cmd>"` prepares each trial |
     | `glass stop` | stop the daemon |
     | `glass update [--check]` | install the latest release |
+    | `glass release-notes [-n N]` | what the last N releases changed (default 5) |
     | `glass uninstall [--yes]` | stop the daemon, delete `~/.glass` |
 
     Per run: `--no-tmux`, `--no-intercept`. Data: `GLASS_HOME`. Port: `GLASS_PORT`.
