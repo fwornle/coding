@@ -21,8 +21,8 @@ You can use subscription providers, cloud APIs, local models, or a combination:
 | Mode | Providers | Cost | Privacy | Speed |
 |------|-----------|------|---------|-------|
 | **Subscription** | Claude Code, Copilot | **$0** | Uses existing subscription | Fast (CLI / HTTP) |
-| **Cloud** | Groq, Anthropic, OpenAI | $$$ | Data sent externally | Fast (API) |
-| **Local** | DMR/llama.cpp | Free | Data stays local | Varies |
+| **Cloud** | Groq, OpenAI, Anthropic API | $$$ | Data sent externally | Fast (API) |
+| **Local** | Qwen on the on-prem cluster or this laptop; DMR/llama.cpp | Free | Data stays local | Varies |
 | **Mock** | Simulated | Free | N/A | Instant |
 
 The ordering principle is simple — **spend nothing before spending something**. Subscription
@@ -84,8 +84,8 @@ claude --print --silent "Say hello"
 
 **Supported Models:**
 
-- `sonnet` (Claude Sonnet 4.5) - fast and standard tiers
-- `opus` (Claude Opus 4.6) - premium tier
+Provider id `claude-code-max`: `claude-haiku-5.5` (small band), `claude-sonnet-5` (medium),
+`claude-opus-5` (high).
 
 **Features:**
 - ✅ Zero per-token cost
@@ -93,9 +93,9 @@ claude --print --silent "Say hello"
 - ✅ Exponential backoff on exhaustion
 - ✅ Seamless fallback to API providers
 
-### GitHub Copilot (Primary Provider — Parallelism-Optimized)
+### GitHub Copilot (the default provider)
 
-Route requests through your GitHub Copilot subscription via **direct HTTP POST** to the Copilot API. **This is the primary provider for all tiers** because it scales beautifully with parallelism — 0.77s effective per call at 10 concurrent (vs 5s sequential). Batch agents already use `Promise.all`, so copilot as primary unlocks peak throughput.
+Route requests through your GitHub Copilot subscription via **direct HTTP POST** to the Copilot API. Provider id `gh-copilot`. It is the routing default for both foreground chat and background work, and every `bg-*` route in `llm-routing.yaml` names it, because it scales well with parallel calls.
 
 **Setup:**
 
@@ -113,9 +113,9 @@ opencode
 
 **Supported Models:**
 
-- `claude-haiku-4.5` (fast tier — benchmarked fastest at 0.77s @10 parallel)
-- `claude-sonnet-4.5` (standard tier)
-- `claude-opus-5` (premium tier)
+- `claude-haiku-5.5` (small band)
+- `claude-sonnet-5` (medium band)
+- `claude-opus-5` (high band)
 
 **Features:**
 - ✅ Zero per-token cost
@@ -157,9 +157,9 @@ The pool ships with safe defaults — most operators never need to touch it. Tun
 
 ## Cloud API Providers
 
-### Groq (Recommended Fallback)
+### Groq
 
-Fastest inference for open models. Recommended for UKB workflows.
+Provider id `groq`. The first metered fallback after the subscriptions in `gh-copilot`'s chain.
 
 ```env
 # .env
@@ -168,13 +168,13 @@ GROQ_API_KEY=gsk_...
 
 **Supported Models:**
 
-- `llama-3.3-70b-versatile` (default for semantic analysis)
-- `llama-3.1-8b-instant` (fast, lower quality)
-- `mixtral-8x7b-32768` (good for long context)
+- `llama-3.1-8b-instant` (small band)
+- `llama-3.3-70b-versatile` (medium band)
+- `openai/gpt-oss-120b` (high band)
 
-### Anthropic Claude
+### Anthropic API
 
-High-quality analysis, used as fallback.
+Provider id `anthropic-api`: the metered key, billed per token, unlike `claude-code-max`.
 
 ```env
 # .env
@@ -183,9 +183,9 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 **Supported Models:**
 
-- `claude-sonnet-4-5` (standard tier)
-- `claude-haiku-4-5` (fast tier)
-- `claude-opus-5` (premium tier)
+- `claude-haiku-5.5` (small band)
+- `claude-sonnet-5` (medium band)
+- `claude-opus-5` (high band)
 
 ### OpenAI
 
@@ -198,41 +198,11 @@ OPENAI_API_KEY=sk-...
 
 **Supported Models:**
 
-- `gpt-4.1` (standard tier)
-- `gpt-4.1-mini` (fast tier)
-- `o4-mini` (premium tier - reasoning)
-- `text-embedding-3-small` (embeddings)
+- `gpt-4o-mini` (small band)
+- `gpt-4o` (medium and high bands)
 
-### Google Gemini
-
-Alternative provider.
-
-```env
-# .env
-GOOGLE_API_KEY=...
-```
-
-**Supported Models:**
-
-- `gemini-2.5-flash` (fast and standard tiers)
-- `gemini-2.5-pro` (premium tier)
-
-### GitHub Models
-
-Free tier access to OpenAI models via GitHub.
-
-```env
-# .env
-GITHUB_TOKEN=ghp_...
-```
-
-**Supported Models:**
-
-- `gpt-4.1` (standard tier)
-- `gpt-4.1-mini` (fast tier)
-- `o4-mini` (premium tier)
-
-**Base URL**: `https://models.github.ai/inference/v1`
+Google Gemini and GitHub Models appear only in the SDK's standalone defaults
+(`config/llm-providers.yaml`); the proxy's catalogue does not list them, so no call is routed there.
 
 ---
 
@@ -326,261 +296,86 @@ curl -X POST http://localhost:12434/v1/models/pull \
 
 ---
 
-## Unified LLM Layer
+## How a call finds its provider
 
-All LLM requests route through the [`@rapid/llm-proxy`](https://github.com/fwornle/rapid-llm-proxy) unified layer, which provides:
+Every call, from an agent's foreground conversation to a background service, goes through the
+`rapid-llm-proxy` daemon on `:12435`. Two files in that repo decide where it goes, and nothing else
+does:
 
-- **14 providers**: 2 subscription (Copilot via direct HTTP, Claude Code via CLI), 5 cloud API, 2 local, 1 mock, plus proxy and OpenAI-compatible
-- **Copilot-first parallelized routing**: Copilot scales with concurrency (0.77s @10 parallel), always tried first
-- **Tier-based routing**: Automatic provider selection based on task complexity
-- **Quota tracking**: Persistent usage tracking, optimistic — capacity is assumed until a provider says otherwise — with exponential backoff once one refuses
-- **Circuit breaker**: Prevents cascading failures (opens after 5 consecutive failures, resets after 60s), so a failing provider is dropped quickly rather than retried into the ground
-- **LRU cache**: Deduplicates requests (1000 entries, 1-hour TTL)
-- **Metrics tracking**: Cost, performance, and usage stats per provider
+| File | Decides |
+|------|---------|
+| `config/llm-routing.yaml` | The provider catalogue, and for each piece of work (a *route*, e.g. `bg-wave-analysis-wave1`) the provider and complexity band |
+| `config/llm-fallback.yaml` | Each provider's ordered fallback chain, and which failures trigger it |
 
-**Cost Savings**: Subscription-first routing pushes most UKB/LSL analysis through Copilot/Claude max subscriptions before any paid API call, eliminating the per-token spend on those flows entirely.
+There are no tiers and no global priority list. A route names one provider and a band
+(`small`, `medium` or `high`); the provider's catalogue entry turns the band into a model id. Work
+with no route of its own takes `defaults`: `gh-copilot` at `high` for foreground chat and at
+`medium` for background work.
 
-See [`@rapid/llm-proxy` Architecture](https://github.com/fwornle/rapid-llm-proxy/tree/main/docs/architecture.md) and [LLM Architecture](../architecture/llm-architecture.md) for complete details.
+!!! note "`config/llm-providers.yaml` does not route anything"
+    Its `provider_priority` and `task_tiers` tables configure the `@rapid/llm-proxy` SDK only when
+    it runs embedded **without** the proxy (`LLM_PROXY_ONLY=0`). In the normal deployment they are
+    inert. The file says so in its header.
 
-## Tier-Based Routing
+### Fallback
 
-Requests are automatically routed based on task complexity and cost optimization:
+When the chosen provider fails with one of `quota_exhausted`, `provider_unavailable`,
+`network_error`, `timeout` or `gateway_5xx`, the proxy retries it once, then walks its chain:
 
-### Tier Definitions
+| Provider | Falls back to, in order |
+|----------|-------------------------|
+| `gh-copilot` | `claude-code-max` (public network only) → `groq` → `openai` → `anthropic-api` |
+| `claude-code-max` | `gh-copilot` |
+| `anthropic-api` | `claude-code-max` (public network only) → `gh-copilot` |
+| `groq` | `openai` |
+| `openai` | `groq` |
+| `qwen-local` | `gh-copilot` → `claude-code-max` (public network only) |
 
-| Tier | Use Cases | Provider Priority | Cost |
-|------|-----------|-------------------|------|
-| **Fast** | Simple extraction, parsing, basic classification | Copilot → Groq → Claude Code → Anthropic → OpenAI → Gemini → GitHub Models | **$0** → Lowest |
-| **Standard** | Semantic analysis, ontology classification, documentation | Copilot → Groq → Claude Code → Anthropic → OpenAI → Gemini → GitHub Models | **$0** → Medium |
-| **Premium** | Insight generation, pattern recognition, QA review | Copilot → Groq → Claude Code → Anthropic → OpenAI → Gemini → GitHub Models | **$0** → Highest |
+A request that carries tools only lands on a provider that can serve tool calls
+(`enforce_capabilities`), so `claude-code-max`, whose CLI runs without tools, is skipped for it.
 
-### Routing Flow
+### Local offload
 
-```mermaid
-flowchart TB
-    A[LLM Request] --> B{Determine Tier}
-    B -->|Fast| C[Copilot → Groq → Claude Code → ...]
-    B -->|Standard| D[Copilot → Groq → Claude Code → Anthropic → OpenAI → ...]
-    B -->|Premium| E[Copilot → Groq → Claude Code → Anthropic → OpenAI → ...]
-    C --> F{Quota Available?}
-    D --> F
-    E --> F
-    F -->|No| G[Skip to Next Provider]
-    F -->|Yes| H{Circuit Breaker OK?}
-    H -->|No| G
-    H -->|Yes| I{Check Cache}
-    I -->|Hit| J[Return Cached]
-    I -->|Miss| K[Make Request]
-    K --> L{Success?}
-    L -->|Yes| M[Record Usage & Cache]
-    M --> N[Return Result]
-    L -->|No - Quota| O[Mark Exhausted]
-    O --> G
-    L -->|No - Other| P{More Providers?}
-    P -->|Yes| F
-    P -->|No| Q[Try Local: DMR → Ollama]
-    Q --> R{Success?}
-    R -->|Yes| N
-    R -->|No| S[Fail with Error]
-```
+`semantic_routing` sends `small`-band work to a free local model when one is reachable:
+`qwen-local` (the on-prem cluster, corporate network only) for foreground and background work,
+and `qwen-laptop` (this machine, public network), which is declared but switched off. Anything
+the offload cannot serve continues down the normal route.
 
-### Configuration
-
-The provider tiers and task tiers below live in `config/llm-providers.yaml`. Which provider
-actually serves a given job is resolved by the proxy's routing and fallback files (see
-[Routing and fallback files](#routing-and-fallback-files)):
-
-```yaml
-# Copilot first — scales with parallelism (0.77s effective @10 concurrent)
-provider_priority:
-  fast: ["copilot", "groq", "claude-code", "anthropic", "openai", "gemini", "github-models"]
-  standard: ["copilot", "groq", "claude-code", "anthropic", "openai", "gemini", "github-models"]
-  premium: ["copilot", "groq", "claude-code", "anthropic", "openai", "gemini", "github-models"]
-
-task_tiers:
-  fast:
-    - git_file_extraction
-    - commit_message_parsing
-    - basic_classification
-  standard:
-    - git_history_analysis
-    - semantic_code_analysis
-    - ontology_classification
-  premium:
-    - insight_generation
-    - observation_generation
-    - pattern_recognition
-
-# Subscription quota tracking
-providers:
-  claude-code:
-    cliCommand: "claude"
-    quotaTracking:
-      enabled: true
-      softLimitPerHour: 100
-  copilot:
-    cliCommand: "copilot-cli"
-    quotaTracking:
-      enabled: true
-      softLimitPerHour: 100
-```
+[LLM Routing](../architecture/llm-routing.md) has the full resolution order, the classifier
+that picks a band for foreground chat, per-provider timeouts and the editing rules.
 
 ---
 
-## Semantic Workload Routing
-
-Different workloads are routed to appropriate providers:
-
-![Local LLM Fallback](../images/local-llm-fallback.png)
-
-### Routing Rules
-
-| Workload | Default Provider | Rationale |
-|----------|------------------|-----------|
-| **Knowledge Extraction** | Groq (llama-70b) | Needs quality + speed |
-| **Semantic Classification** | Local or Groq | High volume, lower quality OK |
-| **Embedding Generation** | OpenAI or Local | Vector consistency |
-| **Sensitive Content** | Local only | Privacy requirement |
-| **Budget Exceeded** | Local only | Cost control |
-
-### Sensitivity-Based Routing
-
-The 5-layer sensitivity classifier automatically routes:
-
-- **Safe content** → Cloud providers (fast, accurate)
-- **Sensitive content** → Local models (private, free)
-
-Sensitive patterns detected:
-
-- API keys and tokens
-- Passwords and credentials
-- Email addresses
-- Corporate identifiers
-- Financial data
-
----
-
-## Workflow-Specific Configuration
-
-### UKB Workflows
-
-```env
-# .env
-UKB_LLM_PROVIDER=groq
-UKB_LLM_MODEL=llama-3.3-70b-versatile
-UKB_FALLBACK_PROVIDER=local
-```
-
-### Continuous Learning
-
-```env
-# .env
-LEARNING_LLM_PROVIDER=groq
-LEARNING_BUDGET_LIMIT=10  # Monthly USD cap (configurable)
-LEARNING_FALLBACK_TO_LOCAL=true
-```
-
-### LSL Classification
-
-```env
-# .env
-LSL_CLASSIFIER_PROVIDER=local  # Use local for privacy
-LSL_CLASSIFIER_MODEL=llama-3.2-3b
-```
-
----
-
-## Debug Mode
-
-For development and testing, use mock or local modes:
-
-### Mock Mode
-
-Returns simulated responses without LLM calls:
+## Debug runs
 
 ```bash
-# Debug run of the knowledge workflow (mocked LLM, single-stepped)
 semantic workflow run wave-analysis --team coding --debug
-
-# Via environment
-export SEMANTIC_LLM_MODE=mock
 ```
 
-There is no `ukb` shell command. Saying "ukb debug" in an agent chat is resolved by the
-`/semantic` skill to the `semantic workflow run … --debug` line above.
+runs the knowledge workflow with mocked LLM calls, single-stepped from the dashboard. There is
+no `ukb` shell command: saying "ukb debug" in an agent chat is resolved by the `/semantic` skill
+to the line above.
 
-### Local-Only Mode
-
-Force all calls to local models:
-
-```bash
-export SEMANTIC_LLM_MODE=local
-```
-
-### Provider Override
-
-Force a specific provider:
-
-```bash
-export SEMANTIC_LLM_PROVIDER=groq
-export SEMANTIC_LLM_MODEL=llama-3.3-70b-versatile
-```
+There is no environment switch for routing. Older pages described `SEMANTIC_LLM_MODE`,
+`SEMANTIC_LLM_PROVIDER`, `UKB_LLM_PROVIDER`, `LEARNING_LLM_PROVIDER` and
+`LSL_CLASSIFIER_PROVIDER`; nothing reads them. To move a piece of work to another provider, edit
+its route in `llm-routing.yaml`, and check the result with the resolve endpoint below.
 
 ---
 
-## Cost Management
+## Cost
 
-### Budget Tracking
-
-The system tracks LLM costs per provider:
+Costs are shown in the dashboard's **Cost** tab, from the proxy's token log:
 
 ```bash
-# Check current budget status
-curl http://localhost:3848/api/budget
+curl -s localhost:12435/api/token-usage/cost | jq '.rows[:3]'
 ```
 
-Response:
-
-```json
-{
-  "monthlyLimit": 10,
-  "used": 2.50,
-  "remaining": 7.50,
-  "percentage": 25.0,
-  "providers": {
-    "groq": 1.20,
-    "anthropic": 0.85,
-    "openai": 0.45
-  }
-}
-```
-
-### Provider Costs
-
-| Provider | Input (per 1M tokens) | Output (per 1M tokens) | Notes |
-|----------|----------------------|------------------------|-------|
-| **Claude Code** | **$0** | **$0** | Uses existing subscription |
-| **GitHub Copilot** | **$0** | **$0** | Uses existing subscription |
-| Groq | $0.40 | $0.60 | Fast fallback |
-| Anthropic Claude Sonnet 4.5 | $3.00 | $15.00 | Standard fallback |
-| Anthropic Claude Opus 4.6 | $5.00 | $25.00 | Premium fallback |
-| OpenAI GPT-4.1 | $2.50 | $10.00 | Fallback |
-| Google Gemini 2.5 Flash | $0.35 | $1.05 | Fallback |
-| GitHub Models | Free (rate limited) | Free (rate limited) | API access |
-| Local (DMR) | $0 | $0 | Final fallback |
-
-**Cost Savings**: When subscription quota is available, those requests cost **$0** per token instead of the per-token rates above — the per-call savings compound across the day-to-day volume of UKB/LSL analysis.
-
-### Budget Alerts
-
-Configure alerts in `.env`:
-
-```env
-BUDGET_ALERT_50=log      # Log at 50%
-BUDGET_ALERT_80=warn     # Warning at 80%
-BUDGET_ALERT_90=notify   # Notification at 90%
-BUDGET_EXCEEDED=local    # Switch to local when exceeded
-```
+Each row is one month × provider × model × process, with call and token counts. Subscription
+providers (`claude-code-max`, `gh-copilot`) cost nothing per token; what a metered provider
+costs is calculated from the tab's billing rules. There is no monthly budget cap and no
+automatic switch to local models when spending rises. [Token Usage](../architecture/token-usage.md)
+covers the data and the billing rules.
 
 ---
 
@@ -637,12 +432,9 @@ curl -X POST http://localhost:12434/v1/models/pull \
 
 ### Provider Timeout
 
-```env
-# Increase timeout (milliseconds)
-LLM_TIMEOUT=60000
-LLM_RETRY_COUNT=3
-LLM_RETRY_DELAY=1000
-```
+Timeouts are set per provider in `llm-routing.yaml`; see
+[Per-provider timeouts](../architecture/llm-routing.md#per-provider-timeouts). A timeout counts as
+a failure, so the call retries once and then moves down the provider's fallback chain.
 
 ---
 

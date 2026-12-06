@@ -78,27 +78,27 @@ All three knowledge streams persist through the same **`@fwornle/km-core`** libr
 1. **Capture**: ETM detects a completed prompt set; `ObservationApiClient` fires HTTP to the host obs-api (port 12436)
 2. **Summarize**: `ObservationWriter` calls the LLM proxy (Intent/Approach/Artifacts/Result)
 3. **Dedup**: content-hash + semantic keyword similarity (4h sliding window)
-4. **Store**: km-core `GraphKMStore` (`.data/knowledge-graph/`) — legacy SQLite (`.observations/observations.db`) was archived 2026-06-05 (Phase 44 Plan 18) and is no longer the runtime store
-5. **REST**: km-core's `createKMRouter()` is mounted at `/api/km/` for entities / observations / digests / insights queries
+4. **Store**: km-core `GraphKMStore` in the data home (`var/knowledge-graph/leveldb/`) — legacy SQLite (`.observations/observations.db`) was archived 2026-06-05 (Phase 44 Plan 18) and is no longer the runtime store
+5. **REST**: obs-api (`:12436`) serves km-core's router at `/api/v1/` for entities / observations / digests / insights queries
 6. **Consolidate**: digests (daily) + insights (≥5 unsynthesized digests) via in-process LLM passes
-7. **Export**: git-tracked JSON to `.data/observation-export/`
+7. **Export**: git-tracked JSON to each repo's `.coding/kb/observation-export/`
 
 **System B — UKB / semantic-analysis Flow**:
 
-1. **Trigger**: MCP command (`ukb`, `ukb full`) or workflow execution
-2. **Extract**: 14 agents — git analysis, vibe history, semantic, web search, etc.
+1. **Trigger**: `semantic workflow run wave-analysis --team coding` (saying "ukb" in an agent chat runs it)
+2. **Extract**: four waves plus six graph operators — see [Building the Knowledge](../guides/knowledge-workflows.md)
 3. **Classify**: 4-layer ontology pipeline via km-core's `OntologyRegistry`
-4. **Persist**: `persistWithKmCore()` writes to canonical `.data/knowledge-graph-migrated/`
+4. **Persist**: `persistWithKmCore()` writes to the km-core graph in the data home (`var/knowledge-graph/leveldb/`)
 5. **Merge**: km-core `mergeEntities()` + `LayeredDeduplicator`
-6. **Export**: `.data/knowledge-export/{team}.json` (git-tracked, 5s debounce)
+6. **Export**: data home `kb/knowledge-graph/exports/general.json` (git-tracked, 5s debounce)
 
 **System C — OKB / OKM Flow** (cross-repo, `_work/rapid-automations/.../operational-knowledge-management`):
 
 1. **Ingest**: extractor reads markdown, Confluence, CodeBeamer, RCA docs
 2. **Dedup**: km-core `LayeredDeduplicator`
 3. **Resolve**: km-core `resolveEntities` against `@fwornle/km-core/ontology`
-4. **Store**: canonical `.data/leveldb-kmcore/` GraphKMStore
-5. **Serve**: OKB API (port 8090) + VOKB viewer (port 3002)
+4. **Store**: `.data/leveldb/` GraphKMStore, exported to `.data/exports/<domain>.json`
+5. **Serve**: OKM API (port 8090) + VOKB in the unified viewer (`:3032/viewer/okb`)
 
 ## Constraint Flow
 
@@ -123,16 +123,20 @@ The host-side Claude CLI talks to lightweight stdio proxies, which forward to th
 
 ## Storage Locations
 
+Paths marked *data home* are under `~/.coding/data/<tenant>/` (inside the container,
+`/coding/data`).
+
 | System | Storage | Format |
 |--------|---------|--------|
-| LSL | `.coding/history/YYYY/MM/` | JSONL (pi session format; older files Markdown) |
-| Classification | `.coding/history/logs/classification/` | JSONL + MD |
-| Observational Memory (System A) | `.data/knowledge-graph/` (legacy `.observations/observations.db` archived 2026-06-05) | km-core GraphKMStore |
-| Observation Export | `.data/observation-export/` | JSON (per tier) |
-| UKB (System B) | `.data/knowledge-graph-migrated/` | km-core GraphKMStore (LevelDB) |
-| UKB Export | `.data/knowledge-export/` | JSON per team |
-| OKB (System C) | `.data/leveldb-kmcore/` (in `operational-knowledge-management`) | km-core GraphKMStore (LevelDB) |
-| Health | `.health/` | JSON |
+| LSL | `<repo>/.coding/history/YYYY/MM/` | JSONL (pi session format; older files Markdown) |
+| Classification | `<repo>/.coding/history/logs/classification/` | JSONL + MD |
+| Knowledge graph (observations, digests, insights, wave-analysis entities) | data home `var/knowledge-graph/leveldb/`, owned by obs-api (`:12436`), which also runs the workflows | km-core GraphKMStore (LevelDB), rebuilt from the exports |
+| Knowledge exports | `<repo>/.coding/kb/knowledge-graph/<project>.json` (obs-api); data home `kb/knowledge-graph/exports/general.json` (container) | JSON, git-tracked |
+| Observation export | `<repo>/.coding/kb/observation-export/` | JSON (observations, digests, insights) |
+| Insight documents | `<repo>/.coding/kb/insights/` | Markdown + PlantUML/PNG |
+| Vectors | Qdrant (`coding-qdrant`, `:6333`) | embeddings |
+| OKB | `.data/leveldb/` and `.data/exports/*.json` (in `operational-knowledge-management`) | km-core GraphKMStore (LevelDB) + JSON per domain |
+| Health | none — in the coordinator's memory (`:3034`, `/health/state`) | signals POSTed by each service |
 
 ## Cross-System Integration
 

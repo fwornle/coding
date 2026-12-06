@@ -48,7 +48,7 @@
 
 | Agent | Function |
 |-------|----------|
-| PersistenceAgent | Writes directly to `@fwornle/km-core`'s `GraphKMStore` (canonical path: `.data/knowledge-graph-migrated/`) |
+| PersistenceAgent | Writes directly to `@fwornle/km-core`'s `GraphKMStore` (see [Storage](#storage)) |
 
 ## MCP Tools
 
@@ -159,10 +159,32 @@ extract_patterns {
 
 ## Storage
 
-- Entities: `.data/knowledge-graph-migrated/` — canonical km-core `GraphKMStore` (Graphology + LevelDB). The legacy `.data/knowledge-graph/` directory survives as a transitional readable copy; km-core is the unconditional persistence path.
-- Auto-export: `.data/knowledge-export/{team}.json` — git-tracked, debounced 5s after writes
-- Ontology: imported from `@fwornle/km-core/ontology` (shared upper layer with the observations API and the OKB)
-- Insights: `knowledge-management/insights/` (in the tools repo a symlink into `.coding/kb/insights/`, its learning checkout)
+There are two processes and one graph:
+
+- **Workflows run inside obs-api** (`:12436`, on the host). `semantic workflow run …` reaches the
+  semantic-analysis server in the `coding-services` container, which hands the run to obs-api
+  (`POST /api/workflows/<name>/run`): km-core's LevelDB is single-owner, and obs-api holds it.
+  One workflow runs at a time.
+- **The container's tool server** (`:3848`) answers the other `semantic` tools and keeps its own
+  export.
+
+Both resolve their directories through the repo's `lib/paths`, under the data home
+(`~/.coding/data/<tenant>/` on the host, mounted as `/coding/data` in the container):
+
+| What | Where | Tracked |
+|------|-------|---------|
+| Live graph | data home `var/knowledge-graph/leveldb/` — km-core `GraphKMStore` (Graphology + LevelDB) | no — rebuilt from the exports |
+| Each project's knowledge | `<repo>/.coding/kb/knowledge-graph/<project>.json`, written by obs-api | yes, in the repo's learning checkout |
+| The container's export | data home `kb/knowledge-graph/exports/general.json` | yes |
+| Insight documents | `knowledge-management/insights/`, a symlink into `<repo>/.coding/kb/insights/` | yes |
+
+- **Reads merge everything.** On open, km-core unions the LevelDB with every project's export,
+  so a run sees what a teammate pushed and the deletions obs-api recorded.
+- **Ontology**: loaded through km-core's `OntologyRegistry` (`LegacyOntologyAdapter`), the same
+  upper layer the observations API and the OKB use; definitions are in `.data/ontologies/`.
+
+`.data/knowledge-graph-migrated/` and `.data/knowledge-export/{team}.json`, which older pages
+name, are gone.
 
 It builds on the same km-core library as the observations API and the operational knowledge base; see [Knowledge Bases](../knowledge-bases/index.md).
 
