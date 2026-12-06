@@ -1302,3 +1302,22 @@ describe('useViewerStore — hideArchived defaults to the condensed view', () =>
     expect(useViewerStore.getState().hideArchived).toBe(true)
   })
 })
+
+describe('useViewerStore — resetForSystemSwitch', () => {
+  test('clears selection, search and the per-system filter values; keeps UI prefs', () => {
+    const s = useViewerStore.getState()
+    s.setSelection({ nodeIds: ['coding-node'], focal: { nodeId: 'coding-node' }, source: 'graph' })
+    s.setSelectedOntologyClasses(['Insight'])
+    useViewerStore.setState({ searchQuery: 'observation', selectedLayers: ['pattern'], selectedDomains: ['raas'] })
+    const theme = useViewerStore.getState().theme
+    useViewerStore.getState().resetForSystemSwitch()
+    const after = useViewerStore.getState()
+    expect(after.focalNodeId).toBeNull()
+    expect(after.selectedNodeIds.size).toBe(0)
+    expect(after.searchQuery).toBe('')
+    expect(after.selectedOntologyClasses).toEqual([])
+    expect(after.selectedLayers).toEqual([])
+    expect(after.selectedDomains).toEqual([])
+    expect(after.theme).toBe(theme)
+  })
+})

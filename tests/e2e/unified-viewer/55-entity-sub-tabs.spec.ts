@@ -30,50 +30,19 @@
 //   - integrations/unified-viewer/src/panels/MarkdownViewerPanel.tsx
 
 import { test, expect } from '@playwright/test'
-
-interface WindowWithSigma {
-  __viewerSigma?: {
-    getGraph(): {
-      order: number
-      nodes(): string[]
-    }
-    emit(eventType: string, payload: unknown): void
-  }
-}
+import { clickD3Node, d3NodeIds, openVkb, selectFirstD3Node } from './vkb-support'
 
 async function selectFirstNode(page: import('@playwright/test').Page) {
-  await expect(async () => {
-    const order = await page.evaluate(() => {
-      const w = window as unknown as WindowWithSigma
-      return w.__viewerSigma?.getGraph()?.order ?? 0
-    })
-    expect(order).toBeGreaterThan(0)
-  }).toPass({ timeout: 30_000 })
-
-  const firstId = await page.evaluate(() => {
-    const w = window as unknown as WindowWithSigma
-    return w.__viewerSigma?.getGraph()?.nodes()[0] ?? null
-  })
-  expect(firstId).not.toBeNull()
-
-  await page.evaluate((id) => {
-    const w = window as unknown as WindowWithSigma
-    w.__viewerSigma?.emit('clickNode', { node: id })
-  }, firstId)
-
-  await expect(page.getByTestId('entity-detail-panel')).toBeVisible({
-    timeout: 10_000,
-  })
-
-  return firstId
+  const id = await selectFirstD3Node(page)
+  await expect(page.getByTestId('entity-detail-panel')).toBeVisible()
+  return id
 }
 
 test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => {
   test('/viewer/coding: Default sub-tab pill is visible after node selection', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
+    await openVkb(page)
     await selectFirstNode(page)
 
     // The sub-tab tablist must mount and Default must be present
@@ -87,8 +56,7 @@ test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => 
   })
 
   test('keyboard 1 selects Default (UI-SPEC §10)', async ({ page }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
+    await openVkb(page)
     await selectFirstNode(page)
 
     // Click somewhere neutral (not an input) to ensure keydown reaches the
@@ -103,8 +71,7 @@ test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => 
   test('keyboard 2 selects Evolution when visible (else no-op)', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
+    await openVkb(page)
     await selectFirstNode(page)
     await page.locator('body').focus()
 
@@ -131,8 +98,7 @@ test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => 
   })
 
   test('switching nodes resets sub-tab to Default', async ({ page }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
+    await openVkb(page)
     await selectFirstNode(page)
 
     // Click body to focus, then try to switch to another sub-tab if visible.
@@ -144,19 +110,12 @@ test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => 
     }
 
     // Select a different node.
-    const nextId = await page.evaluate(() => {
-      const w = window as unknown as WindowWithSigma
-      const ids = w.__viewerSigma?.getGraph()?.nodes() ?? []
-      return ids[1] ?? ids[0] ?? null
-    })
+    const [, nextId] = await d3NodeIds(page)
     if (!nextId) {
       test.skip(true, 'Only one node available — cannot test reset')
       return
     }
-    await page.evaluate((id) => {
-      const w = window as unknown as WindowWithSigma
-      w.__viewerSigma?.emit('clickNode', { node: id })
-    }, nextId)
+    await clickD3Node(page, nextId)
 
     // After switching, Default must be selected again.
     await expect(page.getByTestId('subtab-default')).toHaveAttribute(
@@ -168,8 +127,7 @@ test.describe('Phase 55 — EntityDetail sub-tabs + width (SC-7 / SC-8)', () => 
   test('SidePanel width transitions to w-[30rem] for rich entities', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
+    await openVkb(page)
     await selectFirstNode(page)
 
     const sidePanel = page.getByTestId('viewer-side-panel')

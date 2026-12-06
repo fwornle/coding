@@ -50,6 +50,7 @@
 // worktree, the Vite server runs from the main repo's working tree.
 
 import { test, expect } from '@playwright/test'
+import { clickTickSelecting } from './vkb-support'
 
 // Phase 56.1 multi-set store shape. Matches the production
 // `setSelection` signature in `viewer-store.ts` — see WR-08 fix in
@@ -199,41 +200,36 @@ test.describe('Unified Viewer — Phase 56 bidirectional selection', () => {
     // and the EntityDetailPanel mount is the visible side-panel surface.
     // Plan 02 makes the click write atomically through setSelection().
 
-    const firstRow = page.locator('[data-history-id]').first()
-    await expect(firstRow).toBeVisible({ timeout: 10_000 })
-    const rowId = await firstRow.getAttribute('data-history-id')
-    expect(rowId).not.toBeNull()
-
-    await firstRow.click()
-
-    // Store reflects the click — focalNodeId === clicked row id; source
-    // is 'history' per HistorySidebar.tsx onClick (Plan 04).
-    await expect(async () => {
-      const s = await page.evaluate(() => {
-        const w = window as unknown as WindowWithViewerStore
-        const st = w.__viewerStore!.getState()
-        return {
-          focal: st.focalNodeId,
-          src: st.selectionSource,
-        }
-      })
-      expect(s.focal).toBe(rowId)
-      expect(s.src).toBe('history')
-    }).toPass({ timeout: 5_000 })
-
-    // Timeline tick ringed once the matching session shows highlight.
-    //
-    // Phase 56.1 WR-01 fix (56-REVIEW.md WR-01 — closed via
-    // .planning/phases/56.1-unified-viewer-many-to-many-bridge/56.1-06-PLAN.md):
-    // the prior strict `count === 1` assertion was data-dependent — it held
-    // only when the seeded entity's createdAt landed in exactly one bucket's
-    // [startMs, endMs) window. With the live obs-api the chosen Insight may
-    // touch 1+ overlapping buckets across sessions, so the strict count
-    // assertion would flap. The replacement is range-based: at least one ring
-    // must appear (proving the cascade fired) AND fewer than 10 (sanity
-    // upper bound — anything beyond is a UI bug).
+    // The newest rows change whenever new knowledge lands, and a row only
+    // rings a tick when its entity was touched in a timeline bucket. Walk
+    // the rows until one that has such a touch; each must still drive the
+    // store (focal = row id, source = history).
+    const rows = page.locator('[data-history-id]')
+    await expect(rows.first()).toBeVisible({ timeout: 10_000 })
     const tickRings = page.locator('[data-testid^="lsl-tick-"].ring-blue-500')
-    await expect(tickRings).not.toHaveCount(0, { timeout: 5_000 })
+    // A row click swaps the side panel to Entity Details, so take the ids
+    // first and return to History (Esc) between attempts.
+    const rowIds = (await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-history-id') ?? ''))).slice(0, 15)
+    const tries = rowIds.length
+    let ringed = false
+    for (const rowId of rowIds) {
+      await page.keyboard.press('Escape')
+      const row = page.locator(`[data-history-id="${rowId}"]`)
+      await expect(row).toBeVisible()
+      await row.click()
+      await expect(async () => {
+        const s = await page.evaluate(() => {
+          const w = window as unknown as WindowWithViewerStore
+          const st = w.__viewerStore!.getState()
+          return { focal: st.focalNodeId, src: st.selectionSource }
+        })
+        expect(s.focal).toBe(rowId)
+        expect(s.src).toBe('history')
+      }).toPass({ timeout: 5_000 })
+      ringed = await expect(tickRings).not.toHaveCount(0, { timeout: 1_500 }).then(() => true, () => false)
+      if (ringed) break
+    }
+    expect(ringed, `none of the first ${tries} history rows touches a timeline bucket`).toBe(true)
     const ringCount = await tickRings.count()
     expect(ringCount).toBeGreaterThanOrEqual(1)
     expect(ringCount).toBeLessThan(10)
@@ -260,11 +256,9 @@ test.describe('Unified Viewer — Phase 56 bidirectional selection', () => {
     // `session.id` is the obs-api's short hex (e.g. `lsl-tick-c197ef`). We
     // match all lsl-tick-* nodes (filtering out the disabled 0-obs ones via
     // aria-disabled, mirroring 56.1-many-to-many.spec.ts) and pick the first.
-    const firstTick = page
-      .locator('[data-testid^="lsl-tick-"]:not([aria-disabled="true"])')
-      .first()
-    await expect(firstTick).toBeVisible({ timeout: 10_000 })
-    await firstTick.click()
+    // Not simply the first tick: an enabled tick only promises observations,
+    // not that any of them resolves to a node on the graph.
+    await clickTickSelecting(page)
 
     // Store reflects the tick click. focalNodeId is non-null because the
     // tick exposes its session's entityIds → pickAllResolvable yields >=1

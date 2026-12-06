@@ -14,6 +14,7 @@
 //      idempotency lock).
 
 import { test, expect } from '@playwright/test'
+import { openVkb, useSigma } from './vkb-support'
 
 interface WindowWithSigma {
   __viewerSigma?: {
@@ -40,17 +41,9 @@ test.describe('Unified Viewer — expand-neighbors', () => {
       consoleErrors.push(text)
     })
 
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-
-    // Wait for sigma to load and the test hook to expose the instance.
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
+    // Double-click expansion is a Sigma feature: switch from the default D3.
+    await openVkb(page)
+    await useSigma(page)
 
     const initialOrder = await page.evaluate(() => {
       const w = window as unknown as WindowWithSigma

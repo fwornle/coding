@@ -28,6 +28,7 @@
 //   - integrations/unified-viewer/src/graph/SigmaCanvas.tsx (__viewerSigma)
 
 import { test, expect } from '@playwright/test'
+import { openVkb, useSigma } from './vkb-support'
 
 interface WindowWithSigma {
   __viewerSigma?: {
@@ -40,7 +41,7 @@ interface WindowWithSigma {
 }
 
 test.describe('Phase 55 — Renderer encoding (SC-3 / SC-4 / UI-SPEC §12 + §14)', () => {
-  test('Legend panel is present with 4 sub-sections', async ({ page }) => {
+  test('Legend panel is present with its coding sub-sections', async ({ page }) => {
     await page.goto('/viewer/coding')
     const legend = page.getByTestId('viewer-legend-panel')
     await expect(legend).toBeVisible()
@@ -50,8 +51,9 @@ test.describe('Phase 55 — Renderer encoding (SC-3 / SC-4 / UI-SPEC §12 + §14
       ;(el as HTMLDetailsElement).open = true
     })
 
-    // 4 sub-section headers expected (UI-SPEC §14: Domains, Layers, Source,
-    // Relationships). We don't pin a strict testid for each section because
+    // Coding shows Domains, Source and Relationships; its profile hides
+    // Layers (legend.hideLayers), as it hides the Layer filter. UI-SPEC §14
+    // listed all four. We don't pin a strict testid for each section because
     // SHAPE_SWATCHES / LAYER_BADGE_CLASS / etc. produce per-row testids; the
     // section CONTAINERS are easiest to count via the per-row testid PREFIX.
     const domainSwatches = legend.locator('[data-testid^="legend-domain-"]')
@@ -60,7 +62,7 @@ test.describe('Phase 55 — Renderer encoding (SC-3 / SC-4 / UI-SPEC §12 + §14
     const relSwatches = legend.locator('[data-testid^="legend-rel-"]')
 
     await expect(domainSwatches.first()).toBeVisible()
-    await expect(layerSwatches.first()).toBeVisible()
+    await expect(layerSwatches).toHaveCount(0)
     await expect(sourceSwatches.first()).toBeVisible()
     await expect(relSwatches.first()).toBeVisible()
 
@@ -70,17 +72,9 @@ test.describe('Phase 55 — Renderer encoding (SC-3 / SC-4 / UI-SPEC §12 + §14
   })
 
   test('Sigma nodes carry shape + borderStyle attributes', async ({ page }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-
-    // Wait for at least one node to load.
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
+    // Sigma-specific: switch from the default D3 renderer.
+    await openVkb(page)
+    await useSigma(page)
 
     // Probe a sample of node attributes.
     const sample = await page.evaluate(() => {
@@ -114,16 +108,9 @@ test.describe('Phase 55 — Renderer encoding (SC-3 / SC-4 / UI-SPEC §12 + §14
   test('dashed-orphan rule is reflected on node attributes (or graph has zero orphans)', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
+    // Sigma-specific: switch from the default D3 renderer.
+    await openVkb(page)
+    await useSigma(page)
 
     const counts = await page.evaluate(() => {
       const w = window as unknown as WindowWithSigma

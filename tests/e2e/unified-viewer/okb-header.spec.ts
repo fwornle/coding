@@ -37,7 +37,8 @@ test.describe('okb — top bar and header modals', () => {
     await expect(page.getByText(/\d+ runs recorded/)).toBeVisible()
     await expect(page.getByText('Tokens In')).toBeVisible()
     await page.getByRole('button', { name: /^Snapshots \(\d+\)$/ }).click()
-    await expect(page.getByText('Snapshots are git commits that touched KB exports')).toBeVisible()
+    // The list comes from a git-history query: slow when the machine is busy.
+    await expect(page.getByText('Snapshots are git commits that touched KB exports')).toBeVisible({ timeout: 30_000 })
     await page.keyboard.press('Escape')
     await expect(page.getByText('Ingestion History')).toHaveCount(0)
   })

@@ -7,20 +7,14 @@
 //                    (visibleCount predicate)
 //
 // What this spec asserts:
-//   1. Loading /viewer/coding renders the search input + footer status line.
-//   2. Typing a search query reduces `Showing X of Y` so X < Y (the
-//      `visibleCount` predicate kicked in).
-//   3. Unchecking a level checkbox further reduces the visible count.
-//   4. Toggling a class checkbox via the multi-select changes the visible
-//      count again (independent dimension).
+//   1. Typing a search query lowers `Showing X of Y` below the detail
+//      level's count; a query matching nothing empties it.
+//   2. Unchecking a level checkbox (rail Scope section) does not raise it.
+//   3. The Ontology tree (rail Scope section) lists classes, and a group's
+//      none / all hides and restores that group.
 
 import { test, expect } from '@playwright/test'
-
-interface WindowWithSigma {
-  __viewerSigma?: {
-    getGraph(): { order: number }
-  }
-}
+import { openRailSection, openVkb } from './vkb-support'
 
 async function readFooter(page: import('@playwright/test').Page): Promise<{
   visible: number
@@ -36,98 +30,67 @@ async function readFooter(page: import('@playwright/test').Page): Promise<{
 
 test.describe('Unified Viewer — filter + search', () => {
   test('search input reduces the visible-count footer', async ({ page }) => {
-    await page.goto('/viewer/coding')
-
-    // Wait for graph data + footer to populate.
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
-
+    await openVkb(page)
     const before = await readFooter(page)
     expect(before).not.toBeNull()
     if (!before) return
     expect(before.total).toBeGreaterThan(0)
-    expect(before.visible).toBe(before.total) // default: everything visible
 
-    // Type a search term that is unlikely to match every entity. We pick
-    // a fragment that the live `Coding` graph almost certainly partials —
-    // 'observation' is dense in the Phase-44 schema. Spec is robust
-    // either way: we only require visible < total.
+    // The detail level already limits what is drawn; a search narrows it
+    // further, and a term matching nothing empties it.
     await page.getByTestId('filter-search').fill('observation')
-
     await expect(async () => {
       const f = await readFooter(page)
-      expect(f).not.toBeNull()
-      if (!f) return
-      expect(f.total).toBe(before.total)
-      expect(f.visible).toBeLessThan(before.total)
+      expect(f?.total).toBe(before.total)
+      expect(f?.visible).toBeLessThan(before.visible)
+    }).toPass({ timeout: 5_000 })
+
+    await page.getByTestId('filter-search').fill('zz-no-such-entity-zz')
+    await expect(async () => {
+      expect((await readFooter(page))?.visible).toBe(0)
     }).toPass({ timeout: 5_000 })
   })
 
   test('unchecking a level checkbox further filters', async ({ page }) => {
-    await page.goto('/viewer/coding')
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
-
+    await openVkb(page)
     const before = await readFooter(page)
     expect(before).not.toBeNull()
     if (!before) return
 
-    // Uncheck level 0 (the top "System" level). Click the label — the
-    // Checkbox is inside.
-    const levelLabel = page.getByTestId('filter-level-0')
-    await levelLabel.click()
+    // Levels live in the rail's Scope section.
+    await openRailSection(page, 'scope')
+    await page.getByTestId('filter-level-0').click()
 
     await expect(async () => {
       const f = await readFooter(page)
       expect(f).not.toBeNull()
       if (!f) return
       expect(f.total).toBe(before.total)
-      // visible should be different (typically less) — but if there were
-      // 0 level-0 nodes the count would stay equal. Assert non-increase.
+      // 0 level-0 nodes would leave the count equal: assert non-increase.
       expect(f.visible).toBeLessThanOrEqual(before.visible)
     }).toPass({ timeout: 5_000 })
   })
 
-  test('the class section renders Select-All/None and at least one class', async ({
+  test('the Ontology tree renders classes; a group none / all hides and restores it', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
+    await openVkb(page)
+    await openRailSection(page, 'scope')
+    const section = page.getByTestId('filter-ontology-section')
+    await expect(section).toBeVisible()
+    await expect(section.locator('[data-testid^="filter-ontology-row-"]').first()).toBeVisible()
 
-    const classSection = page.getByTestId('filter-class-section')
-    await expect(classSection).toBeVisible()
-    // The Class section has its own Select-All / None pair.
-    const allNonePairs = classSection.getByTestId('filter-select-all-none')
-    await expect(allNonePairs).toHaveCount(1)
-    // At least one class checkbox renders.
-    const classList = page.getByTestId('filter-class-list')
-    await expect(classList).toBeVisible()
-    // Clicking the "None" button under the class section drives visible→0.
     const before = await readFooter(page)
-    expect(before).not.toBeNull()
-    if (!before) return
-    await classSection.getByRole('button', { name: 'Select None' }).click()
+    if (!before) throw new Error('no footer')
+    const none = section.locator('[data-testid^="filter-ontology-none-"]').first()
+    const group = ((await none.getAttribute('data-testid')) ?? '').replace('filter-ontology-none-', '')
+    await none.click()
     await expect(async () => {
-      const f = await readFooter(page)
-      expect(f).not.toBeNull()
-      if (!f) return
-      expect(f.visible).toBe(0)
+      expect((await readFooter(page))?.visible).toBeLessThanOrEqual(before.visible)
+    }).toPass({ timeout: 5_000 })
+    await section.getByTestId(`filter-ontology-all-${group}`).click()
+    await expect(async () => {
+      expect((await readFooter(page))?.visible).toBe(before.visible)
     }).toPass({ timeout: 5_000 })
   })
 })

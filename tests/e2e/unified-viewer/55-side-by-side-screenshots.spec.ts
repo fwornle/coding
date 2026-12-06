@@ -44,6 +44,8 @@
 // SEE ALSO: 55-fixtures/expected-vokb-screenshots/README.md for how to
 //   (re-)capture the golden VOKB references.
 
+import { openVkb } from './vkb-support'
+import { setTheme } from './okb-support'
 import { test, expect, type Page } from '@playwright/test'
 import { existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -109,23 +111,26 @@ test.describe('Phase 55 — Side-by-side screenshot parity (UI-SPEC §17)', () =
   test('unified-viewer: capture full-page screenshot for parity review', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-navbar')).toBeVisible()
-    // Wait a beat for ForceAtlas2 to settle visually (full layout convergence
-    // takes longer than this; that's fine — operator reviews the snapshot).
-    await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {
-      /* tolerate persistent SSE */
-    })
-
-    // toHaveScreenshot manages its own snapshot directory under
-    // tests/e2e/unified-viewer/55-side-by-side-screenshots.spec.ts-snapshots/.
-    // First run: snapshot is generated and committed; subsequent runs diff.
-    // The 15% diff tolerance reflects layout differences (Sigma vs D3) while
-    // still catching surface-omission regressions.
+    // Layout baseline: wait for the graph, force light, and mask what the live
+    // data changes run to run (canvas, stats, history, timeline, footer).
+    await openVkb(page)
+    await setTheme(page, 'light')
     await expect(page).toHaveScreenshot('unified-viewer-coding.png', {
-      maxDiffPixelRatio: 0.15,
+      maxDiffPixelRatio: 0.05,
       fullPage: false,
       animations: 'disabled',
+      mask: [
+        page.locator('[data-testid=viewer-canvas] svg'),
+        page.locator('[data-testid$="-value"]'),
+        page.getByTestId('history-sidebar'),
+        page.locator('[data-testid^="lsl-tick-"]'),
+        page.getByTestId('footer-status'),
+        page.getByTestId('detail-level-readout'),
+        page.getByTestId('etm-tail-trigger'),
+        page.getByTestId('viewer-legend-panel'),
+        page.getByTestId('live-indicator'),
+        page.locator('[data-testid^="lsl-scale-label-"]'),
+      ],
     })
   })
 

@@ -22,7 +22,7 @@
 //   - Keyboard shortcut `m` flips the mode via setMode.
 
 import { useTeamRegistry } from '@/panels/filters/team-registry'
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
   isValidSystem,
@@ -515,8 +515,22 @@ export function UnifiedViewer() {
         : null,
     [system],
   )
+  // The store is module state and survives the key={system} remount, so a
+  // switch would carry the old system's selection, search and filter values
+  // (ontology classes, layers, domains) into the new one: VOKB then showed
+  // Entity Details for a VKB node id it does not have. Clear them, then mount
+  // the new system's viewer. A layout effect runs before paint, so nothing
+  // flashes, and the new subtree's effects never see the old state.
+  const [mountedSystem, setMountedSystem] = useState(system)
+  useLayoutEffect(() => {
+    if (system === mountedSystem) return
+    useViewerStore.getState().resetForSystemSwitch()
+    setMountedSystem(system)
+  }, [system, mountedSystem])
+
   if (!isValidSystem(system) || !apiClient) {
     return <UnknownSystem />
   }
+  if (system !== mountedSystem) return null
   return <ViewerCore key={system} system={system} apiClient={apiClient} />
 }

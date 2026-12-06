@@ -23,7 +23,11 @@ export default defineConfig({
       testDir: 'tests/e2e/unified-viewer',
       use: {
         ...devices['Desktop Chrome'],
-        baseURL: 'http://localhost:5173',
+        // 127.0.0.1, not localhost: the viewer fetches its APIs from 127.0.0.1
+        // literals (config/system-endpoints.ts), and Chrome stalls every
+        // fetch from a `localhost` page to a 127.0.0.1 address for ~60 s,
+        // longer than most waits here.
+        baseURL: 'http://127.0.0.1:5173',
         headless: true,
         screenshot: 'only-on-failure',
         trace: 'retain-on-failure',

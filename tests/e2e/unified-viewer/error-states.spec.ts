@@ -8,7 +8,7 @@
 // What this spec asserts:
 //   1. When /api/v1/entities is aborted (network failure / unreachable),
 //      ErrorUnreachableState renders with the verbatim copy
-//      `Cannot reach coding API at http://localhost:12436`.
+//      `Cannot reach coding API at http://127.0.0.1:12436`.
 //   2. When the same request fails with the canonical CORS marker
 //      (`Failed to fetch` TypeError), ErrorCorsState renders.
 //   3. When /api/v1/ontology/classes returns 500 but entities/relations
@@ -46,7 +46,7 @@ test.describe('Unified Viewer — error states', () => {
     const visibleBanner = page.getByTestId('state-error-unreachable').or(
       page.getByTestId('state-error-cors'),
     )
-    await expect(visibleBanner).toContainText('http://localhost:12436')
+    await expect(visibleBanner).toContainText('http://127.0.0.1:12436')
   })
 
   test('ontology fetch 500 does not block the graph from rendering', async ({

@@ -5,14 +5,14 @@
 // SHAPE REFERENCE (NOT a port): integrations/system-health-dashboard/src/store/slices/healthStatusSlice.ts:28-89
 // SEMANTICS: 45-RESEARCH.md Pattern 1 — system-keyed remount as the cross-system reset boundary
 //
-// The Zustand store is module-scoped, but the entire React subtree under
-// `<UnifiedViewer key={system}/>` unmounts on system switch (per
-// 45-RESEARCH.md Pattern 1). Therefore `reset()` here is the IN-SYSTEM
-// clear-button affordance only — it clears selection + search + selected
+// The Zustand store is module-scoped: the `key={system}` remount of the
+// viewer subtree resets React state but NOT this store. `reset()` is the
+// in-system clear-button affordance — it clears selection + search + selected
 // classes, but intentionally does NOT touch `visibleLevels` or `theme`
 // because those are filter-defaults / UI prefs that should persist across
-// a single in-system reset action. Cross-system reset IS the remount —
-// no manual `reset()` is called at the route boundary.
+// a single in-system reset action. A system switch calls
+// `resetForSystemSwitch()` (UnifiedViewer), which also clears the filters
+// whose values belong to one system.
 //
 // PHASE 55 EXTENSION (Plan 55-04):
 //   The store now exposes the slices VOKB's Redux store exposes (translated
@@ -275,6 +275,10 @@ export interface ViewerState {
   setThemeMode: (m: ThemeMode) => void
   setFilterRailCollapsed: (collapsed: boolean) => void
   reset: () => void
+  /** System switch: `reset()` plus the filters whose values are one system's
+   *  vocabulary (layers, domains, ontology classes). The store is module
+   *  state, so the `key={system}` remount alone does not clear any of it. */
+  resetForSystemSwitch: () => void
 
   // ---------- Phase 56.1 — many-to-many cross-pane selection sync actions ----------
   // setSelection: atomic multi-field write — accepts multi-set inputs (Set
@@ -1154,6 +1158,11 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
       // touch the same selection-slice fields.
       selectionHistory: null,
     }),
+
+  resetForSystemSwitch: () => {
+    get().reset()
+    set({ selectedLayers: [], selectedDomains: [], selectedOntologyClasses: [] })
+  },
 
   // ---------- Phase 55 — VOKB filtersSlice parity ----------
   // Initial state: empty arrays everywhere. Per VOKB invariant (UI-SPEC §10),

@@ -13,8 +13,9 @@
 // container.
 //
 // What this spec asserts:
-//   1. Navigate /viewer/coding → /viewer/okb → /viewer/coding → ... 20
-//      full cycles (40 navigations).
+//   1. With the renderer switched to Sigma (D3 is the default), switch
+//      VKB → VOKB → VKB through the in-app links for 20 cycles (40
+//      switches). In-app, not page.goto: a reload frees every context.
 //   2. After the loop, the canvas still renders (sigma-canvas-root testid
 //      visible) on the final route.
 //   3. NO console message matches `/WebGL.*context/i` across the entire
@@ -23,10 +24,17 @@
 //      `webgl.*context` covers it).
 
 import { test, expect } from '@playwright/test'
+import { openVkb, useSigma } from './vkb-support'
+
+// Chrome caps live WebGL contexts at 16 and warns past it, so a leak only
+// shows after more than 16 mounts.
+const CYCLES = Number(process.env.WEBGL_CYCLES ?? 20)
 
 test.describe('Unified Viewer — WebGL context lifecycle', () => {
   test('20-cycle system switch leaks no WebGL contexts', async ({ page }) => {
-    test.setTimeout(180_000) // 3min — sigma needs ~1-2s to settle per route.
+    // Re-entering VKB refetches and rebuilds the coding graph: ~23 s a cycle
+    // alone, more with other workers running.
+    test.setTimeout(CYCLES * 45_000 + 60_000)
 
     const webglWarnings: string[] = []
     page.on('console', (msg) => {
@@ -36,26 +44,24 @@ test.describe('Unified Viewer — WebGL context lifecycle', () => {
       }
     })
 
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('sigma-canvas-root')).toBeVisible({
-      timeout: 30_000,
-    })
+    // Sigma is opt-in (D3 is the default renderer), and the switches go
+    // through the in-app links: a page.goto reload frees every context and
+    // would hide a leak.
+    // The leak is per mount, not per node: draw the Summary level (≤10
+    // nodes) so a cycle does not wait on a 300-node software-WebGL layout.
+    await openVkb(page)
+    await page.getByTestId('detail-level-summary').click()
+    await useSigma(page)
 
-    for (let i = 0; i < 20; i++) {
-      await page.goto('/viewer/okb')
-      await expect(page.getByTestId('viewer-canvas')).toBeVisible({
-        timeout: 30_000,
-      })
-      await page.goto('/viewer/coding')
-      await expect(page.getByTestId('viewer-canvas')).toBeVisible({
-        timeout: 30_000,
-      })
+    for (let i = 0; i < CYCLES; i++) {
+      await page.getByTestId('nav-link-okb').click()
+      await expect(page.getByTestId('vokb-shell')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-link-coding').click()
+      await expect(page.getByTestId('sigma-canvas-root')).toBeVisible({ timeout: 30_000 })
     }
 
-    // After the 20-cycle loop, the canvas is still visible.
-    await expect(page.getByTestId('sigma-canvas-root')).toBeVisible({
-      timeout: 30_000,
-    })
+    const contexts = await page.locator('[data-testid=sigma-canvas-root] canvas').count()
+    expect(contexts).toBeGreaterThan(0)
 
     // Zero WebGL context warnings across the entire run.
     expect(webglWarnings).toEqual([])

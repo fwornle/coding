@@ -14,43 +14,16 @@
 //   2. Search query and selectedClasses likewise reset on remount.
 
 import { test, expect } from '@playwright/test'
-
-interface WindowWithSigma {
-  __viewerSigma?: {
-    getGraph(): { order: number; nodes(): string[] }
-    emit(eventType: string, payload: unknown): void
-  }
-}
+import { openVkb, selectFirstD3Node } from './vkb-support'
 
 test.describe('Unified Viewer — cross-system state reset', () => {
   test('selectedNodeId does not leak from /viewer/coding to /viewer/okb', async ({
     page,
   }) => {
-    await page.goto('/viewer/coding')
-    await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-
-    await expect(async () => {
-      const order = await page.evaluate(() => {
-        const w = window as unknown as WindowWithSigma
-        return w.__viewerSigma?.getGraph()?.order ?? 0
-      })
-      expect(order).toBeGreaterThan(0)
-    }).toPass({ timeout: 30_000 })
-
-    const firstNodeId = await page.evaluate(() => {
-      const w = window as unknown as WindowWithSigma
-      return w.__viewerSigma?.getGraph()?.nodes()[0] ?? null
-    })
-    expect(firstNodeId).not.toBeNull()
-
-    // Select a node — EntityDetailPanel should render with non-empty name.
-    await page.evaluate((id) => {
-      const w = window as unknown as WindowWithSigma
-      w.__viewerSigma?.emit('clickNode', { node: id })
-    }, firstNodeId)
-    await expect(page.getByTestId('entity-detail-panel')).toBeVisible({
-      timeout: 10_000,
-    })
+    await openVkb(page)
+    // Select a node — EntityDetailPanel should render.
+    await selectFirstD3Node(page)
+    await expect(page.getByTestId('entity-detail-panel')).toBeVisible()
 
     // Type a search query.
     await page.getByTestId('filter-search').fill('observation')
@@ -60,6 +33,8 @@ test.describe('Unified Viewer — cross-system state reset', () => {
     await page.getByTestId('nav-link-okb').click()
     await expect(page).toHaveURL(/\/viewer\/okb(\?mode=triage)?$/)
     await expect(page.getByTestId('vokb-shell')).toBeVisible()
+    // Nor does the coding search text.
+    await expect(page.getByPlaceholder('Search entities...')).toHaveValue('')
 
     // The coding selection MUST NOT carry over: in the graph view the right
     // sidebar shows Recent Entities, not Entity Details.
