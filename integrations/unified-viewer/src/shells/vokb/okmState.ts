@@ -28,16 +28,33 @@ export function useOkmClient(apiClient: ApiClient): OkmClient {
 
 const TRENDING_KEY = 'okm-trending'
 
-/** VOKB's loadTrendingPatterns(10): fetched once, refreshed by reloadOkmGraph. */
-export function useTrendingPatterns(apiClient: ApiClient): TrendingPattern[] {
+function useTrendingQuery(apiClient: ApiClient) {
   const client = useOkmClient(apiClient)
-  const q = useQuery({
+  return useQuery({
     queryKey: [TRENDING_KEY, apiClient.base],
     queryFn: () => client.getTrendingPatterns(10),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   })
-  return q.data ?? []
+}
+
+/** VOKB's loadTrendingPatterns(10): fetched once, refreshed by reloadOkmGraph. */
+export function useTrendingPatterns(apiClient: ApiClient): TrendingPattern[] {
+  return useTrendingQuery(apiClient).data?.patterns ?? []
+}
+
+/**
+ * What the trending windows are measured back from — the last ingestion — as
+ * a short date ("8 Apr 2026"), or null. A graph last ingested months ago would
+ * otherwise read as "4 in the last 7 days" today.
+ */
+export function useTrendingAsOf(apiClient: ApiClient): string | null {
+  const asOf = useTrendingQuery(apiClient).data?.asOf
+  return asOf ? formatAsOf(asOf) : null
+}
+
+export function formatAsOf(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /** loadGraph + loadStats + loadTrendingPatterns, as VOKB dispatched after a write. */
