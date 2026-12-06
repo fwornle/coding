@@ -201,6 +201,6 @@ const counts = await queryEngine.aggregateByEntityClass('coding');
 
 ## Related
 
-- [Knowledge Management](ukb-vkb.md) -- UKB integrates with ontology classification
+- [Knowledge Bases](../knowledge-bases/index.md) -- both knowledge graphs are typed with these classes
 - [Knowledge Workflows](../guides/knowledge-workflows.md) -- UKB analysis workflows use the classification pipeline
 - [Semantic Analysis](../integrations/semantic-analysis.md) -- MCP tools for ontology operations

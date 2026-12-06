@@ -12,7 +12,9 @@ The answer, it turns out, is surprisingly functional, robust and performant soft
 
 What I've learned: vibe coding fundamentally shifts the focus from syntax to architecture and design. Instead of wrestling with "how do I express this in a programming language," you're thinking about solutions - system structure, data flow, component boundaries. The cognitive load moves from implementation details to the bigger picture.
 
-But here's the thing: **a sound understanding of software architecture is still essential**. Perhaps more essential than ever. When you're describing systems at a high level, you need to know what good architecture looks like. The AI handles the syntax; you need to provide the vision. In my experience, the more seasoned the developer, the better the vibed code. Domain expertise and architectural intuition translate directly into better outcomes.
+But here's the thing: **a sound understanding of software architecture is still essential**. Perhaps more essential than ever. When you're describing systems at a high level, you need to know what good architecture looks like. The AI handles the syntax; you need to provide the vision. In my experience, the more seasoned the developer, the better the vibed code. Domain expertise and architectural intuition translate directly into better outcomes. A high-level description is only as good as the judgement behind it: vague intent produces plausible-looking structure that does not survive contact with the next requirement.
+
+That is the honest version of the "AI writes the code" story. It removes a skill that was often mistaken for the whole job, and leaves the harder one exposed.
 
 This isn't polished product software. It's a working experiment - a foundation that can be forked, adapted, and evolved. With AI coding assistants becoming increasingly capable, we're entering an era where "useful fragments" might be more valuable than monolithic applications. Fork it, point your AI assistant at it, and shape it into what you need.
 
@@ -93,7 +95,7 @@ A multi-agent (currently 14 agents) AI system analyzes git history and conversat
 
 A visualization of the (configurable) multi-agent system has been added to the health board to better understand what is going on inside the multi-agent system used for semantic analysis of repositories.
 
-Exposed as MCP server, the updating of the knowledge base can be done from within the coding agent: ask for an update of the knowledge-base (ukb) for an incremental update - since the last time we ran 'ukb'. Use 'ukb full' and 'ukb full debug' to run a full analysis of the entire repo - from the very first commit until today. In "debug" mode you can single-step through the agentic workflow, switch from publicly hosted LLMs to locally run LLMs (Docker Model Runner with llama.cpp) or use mocked LLM calls.
+The knowledge base is updated from within the coding agent. `ukb` is not a shell command - it is a chat keyword: type "ukb" (or "ukb full") in the agent's chat and its `/semantic` skill runs `semantic workflow run wave-analysis --team coding`, a production pass with real LLM calls. "ukb debug" (or "ukb full debug") runs the same workflow with `--debug`. In debug mode you can single-step through the agentic workflow, switch from publicly hosted LLMs to locally run LLMs (Docker Model Runner with llama.cpp) or use mocked LLM calls.
 
 ![Tracing the multi-agent system](images/health-monitor-multi-agent-wf-7.png)
 *Use the tracing tool to inspect what goes into each agent, what comes back from the LLM, number of tokens, latencies, etc.*
@@ -364,9 +366,9 @@ Let me be honest about where things stand:
 
 I think we're entering a new era of software development. AI coding assistants are getting good enough that the barrier to customization is dropping dramatically.
 
-Instead of choosing between "use this SaaS product as-is" or "build everything from scratch," there's a middle path: **take useful fragments, point your AI assistant at them, and shape them into exactly what you need.**
+Instead of choosing between "use this SaaS product as-is" or "build everything from scratch," there's a middle path: **take useful fragments, point your AI assistant at them, and shape them into exactly what you need.** A monolithic application solves someone else's problem in someone else's shape; a useful fragment plus a capable assistant can be reshaped into yours.
 
-This project is one of those fragments. The patterns for session logging, knowledge extraction, constraint enforcement - these are reusable. Fork it, strip out what you don't need, add what you do.
+This project is one of those fragments. The patterns for session logging, knowledge extraction, constraint enforcement - these are reusable. Fork it, strip out what you don't need, add what you do. That is why it exists as something to fork rather than something to install.
 
 The age of custom-made software is approaching. And AI coding assistants make it accessible to far more people than ever before.
 

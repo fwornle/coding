@@ -26,6 +26,10 @@ The Coding system supports multiple AI coding assistants through a config-driven
 
 ### Agent-Agnostic Design
 
+One file is sufficient because everything shared lives in layers the agent does not own: an
+agent contributes only what is genuinely specific to it — its binary, how its prompts look on
+the wire, and any checks it needs before launching.
+
 ![Agent-Agnostic Architecture - Components](../images/agent-agnostic-architecture-components.png)
 
 The system follows a layered architecture:
@@ -51,6 +55,9 @@ When a new agent is launched:
 5. Agent-specific hooks run (`agent_check_requirements`, `agent_pre_launch`)
 6. Agent validates API connectivity (`validate_agent_connectivity`)
 7. Agent launches wrapped in tmux session with unified status bar
+
+Network detection runs at step 3, **before** your hooks, so by the time they execute the proxy
+environment is already correct for the current network.
 
 ### Startup Sequence
 
@@ -161,9 +168,14 @@ coding --agent myagent
 | `AGENT_PROMPT_REGEX` | (none) | Regex for prompt detection (required if capture enabled) |
 | `AGENT_REQUIRES_COMMANDS` | `$AGENT_COMMAND` | Space-separated list of required CLI binaries |
 
+`AGENT_ENABLE_PIPE_CAPTURE` and `AGENT_PROMPT_REGEX` go together. An agent that writes its own
+session transcript does not need them; one that only prints to the terminal does, and the regex
+is what turns that captured stream back into discrete prompts.
+
 ### Hook Functions
 
-Define these functions in your config to customize behavior:
+Define these functions in your config to customize behavior. All are optional — an agent whose
+binary is simply on the PATH needs none of them:
 
 ```bash
 # Called after services start, before agent launch
@@ -383,8 +395,8 @@ coding --lsl-status
 
 ### OpenCode (`config/agents/opencode.sh`)
 
-- 25-line config file, zero shared code changes
-- Demonstrates the minimum integration: `AGENT_NAME` + `AGENT_COMMAND` + `agent_check_requirements()`
+- A 40-line config file (about 20 lines without comments), zero shared code changes
+- Demonstrates a minimal integration: `AGENT_NAME` + `AGENT_COMMAND` + `agent_check_requirements()`, plus an `agent_pre_launch()` that wires opencode to the LLM proxy and validates connectivity
 - **Native LSL support**: The transcript monitor reads directly from OpenCode's SQLite database (`~/.local/share/opencode/opencode.db`) — no pipe-pane capture needed for session logging
 
 ![OpenCode running in coding](../images/coding-opencode.png)
@@ -420,6 +432,12 @@ coding --lsl-status
 1. Are required ports available (8080, etc.)?
 2. Is Docker running?
 3. Does `start-services.sh` complete successfully?
+
+### Agent Missing from the Status Line
+
+Once the agent runs, its sessions should appear in the status line and logs should be written
+for the project. An agent absent from the status line has no session monitor, which usually
+means `AGENT_TRANSCRIPT_FMT` or pipe capture is not configured correctly.
 
 ### Pipe-Pane Capture Not Working
 

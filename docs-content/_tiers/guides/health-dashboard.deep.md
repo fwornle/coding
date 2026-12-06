@@ -9,7 +9,11 @@ Comprehensive health tracking and status reporting across all Claude Code sessio
 
 ![4-Layer Monitoring Architecture](../images/4-layer-monitoring-architecture.png)
 
-The system formerly implemented a 6-layer monitoring protection with 9 core classes:
+The system formerly implemented a 6-layer monitoring protection with 9 core classes. The
+reason for layering survives the consolidation: a monitor that has itself stopped reports
+nothing, which is indistinguishable from everything being fine, so each layer existed to notice
+that the one below it went quiet — and today the coordinator judges liveness by heartbeats
+("recently did something") rather than by a process being present.
 
 | Layer | Class | Purpose | Status |
 |-------|-------|---------|--------|
@@ -165,9 +169,13 @@ read and written on the proxy (`/api/job-classes/enabled`). Nothing is saved unt
 - Local proxy (px) running status
 - Auto-heal status
 
+Database health is deliberately broken into individual checks — LevelDB lock state,
+vector-store availability, graph integrity — rather than one opaque verdict.
+
 ### Dashboard Actions
 
 - **Run Verification**: Manually trigger health verification
+- **Restart**: a restart control on a violation row, for when you have decided a service needs bouncing (`POST /api/health-verifier/restart-service`)
 - **Auto-Healing**: Toggle automatic recovery mechanisms
 - **Live Updates**: Real-time status updates every 5 seconds
 - **Violation Tracking**: Detailed view of active system violations
@@ -311,7 +319,7 @@ Enable single-step mode to pause the workflow after each agent completes, allowi
 
 1. Open the UKB Workflow Monitor
 2. Toggle "Single-Step Mode" checkbox before starting a workflow
-3. Or start with: `ukb debug` in Claude chat
+3. Or say `ukb debug` in Claude chat — the `/semantic` skill runs `semantic workflow run wave-analysis --team coding --debug`
 
 **Controls:**
 
@@ -337,7 +345,7 @@ The workflow supports three LLM execution modes, configurable per-workflow or gl
 **Switching Modes:**
 
 - **Per-workflow**: Toggle in the workflow modal before starting
-- **Via Claude**: `ukb debug` (enables mock mode by default)
+- **Via Claude chat**: say `ukb debug` — the `/semantic` skill runs `semantic workflow run wave-analysis --team coding --debug` (mock LLM, single-step)
 - **Environment**: Set `SEMANTIC_LLM_MODE=local|public|mock`
 
 ### Mock LLM Mode
@@ -352,8 +360,8 @@ Mock mode returns pre-defined responses without making actual LLM calls. Useful 
 **Enable Mock Mode:**
 
 ```bash
-# Via Claude chat
-ukb debug  # Automatically enables mock mode
+# What "ukb debug" in Claude chat runs: mock LLM + single-step
+semantic workflow run wave-analysis --team coding --debug
 
 # Via environment
 export SEMANTIC_LLM_MODE=mock
@@ -472,6 +480,12 @@ The daemon writes a heartbeat file every verification cycle to prove liveness:
 
 ![Supervisor Restart Hierarchy](../images/supervisor-restart-hierarchy.png)
 
+Failures are handled two ways. Proactively, a supervisor that sees a service down restarts it
+without anyone watching. Reactively, the dashboard's restart control is there for when you have
+decided something needs bouncing. Most failures resolve by the first path — which is also why a
+service that is quietly flapping, rather than cleanly failing, can look healthy at any single
+glance.
+
 ### Plug'n'Play Behavior
 
 The system provides seamless recovery without requiring user intervention:
@@ -539,6 +553,10 @@ This is likely the VKB server. To fix:
 ## Health Data Storage
 
 ### Coordinator-Centric Architecture (Phase 33+)
+
+Health state is written by exactly one process and read by all the consumers — the dashboard,
+the status line and the prompt hooks. When two of those disagree, that is not two opinions
+about health; it means one of them is reading a stale copy, and that is the bug to chase.
 
 ETM health is no longer kept in per-project `.health/*.json` files. The
 `enhanced-transcript-monitor` POSTs `lsl_heartbeat` signals to the
@@ -666,6 +684,23 @@ Project Services:
 ---
 
 ## Troubleshooting
+
+### Reading it when things are wrong
+
+The order matters, because the failure modes nest:
+
+| Observation | What it actually means |
+|-------------|------------------------|
+| Health badge grey | The coordinator is unreachable — nothing else on the page is trustworthy |
+| State older than 180s | The writer stopped; the services may be perfectly fine |
+| One service unhealthy | Genuinely that service |
+| A project absent from sessions | No session monitor for it — not an unhealthy one |
+| Everything green, nothing happening | Look for a wedged process; sample it rather than checking it exists |
+
+That last row is the one worth internalising. A wedged process does not die: it holds its
+event loop, answers `ps`, keeps its ports open, and stops producing work. Only the heartbeat
+notices, which is precisely why liveness here is defined as "recently did something" rather
+than "is running".
 
 ### Common Issues
 

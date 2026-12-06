@@ -35,6 +35,8 @@ The **front of the prompt barely changes** turn to turn (same system, same tools
 !!! note "Definition: prefix"
     A **prefix** is a run of tokens from the very start of the prompt. Caching only works on prefixes because the provider hashes *from the beginning*: the first token that differs from a cached entry ends the reusable span. Change something in the middle and everything after it is "fresh" again.
 
+This is why an edit near the start of a conversation is expensive in a way that an edit at the end is not — it invalidates the cached computation for everything after it.
+
 ---
 
 ## 2. The "wire": which API language the provider is spoken to in
@@ -254,7 +256,25 @@ flowchart LR
 
 ---
 
-## 8. Quick answers
+## 8. Adding up cache tokens: two counting conventions
+
+The two wires also disagree on what "input" means, and that one bites anyone summing tokens:
+
+| | **Anthropic wire** | **OpenAI wire** |
+|---|---|---|
+| Fresh-input counter | `input_tokens` — **excludes** cache reads | `prompt_tokens` — everything sent, cache hits **included** |
+| Cache-read counter | `cache_read_input_tokens`, additive | `cached_tokens`, a **subset** of `prompt_tokens` |
+
+The same conceptual number is reported differently, so a column holding both conventions cannot be summed or compared across providers without normalising first. The proxy now normalises at the parse boundary (`openAIFreshInputTokens`): it subtracts `cached_tokens` from the OpenAI-side prompt count, so the cache columns are additive everywhere. `scripts/backfill-openai-wire-cache-split.mjs` repaired the rows recorded before the fix.
+
+Two practical consequences:
+
+- **Displaying consumption requires adding the cache columns back.** `total_tokens` counts fresh input plus output — it answers "what did we newly send and receive", not "what did this cost". Cache reads and writes are additive, in their own columns. A cache-heavy foreground session can otherwise read as a small fraction of its real consumption — on one 24-hour window the gap exceeded two orders of magnitude and inverted which of two consumers looked dominant.
+- **Stability at the front of the prompt is worth money.** Anything that reorders or rewrites system instructions or tool definitions between turns discards the cached prefix and pays full price for it again.
+
+---
+
+## 9. Quick answers
 
 **Q: Why is cache write 0 for opencode but not Claude Code?**
 opencode rides the OpenAI wire (Copilot gateway), whose usage schema has no cache-creation field. Claude Code rides the Anthropic wire, which reports writes. Different wire → different reportable numbers.

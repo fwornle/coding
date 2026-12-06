@@ -23,11 +23,14 @@ With only `harness` features on, the launcher never starts Docker.
 | Tool | Required | Purpose |
 |------|----------|---------|
 | **Node.js 22 LTS+** | yes | the launcher and every host service (18/20 are EOL) |
+| **curl**, **tar**, `shasum` / `sha256sum` | yes | the one-line installer: download and verify a release |
 | **Git** | yes | the repo, submodules, learning repos |
 | **jq** | yes | JSON processing in scripts |
 | **tmux** | yes | session wrapping and the status bar |
 | **Docker** | `learning` and up | container runtime (Docker Desktop or Engine), running |
-| **gh** | optional | creates private `<repo>-history` repos on first launch |
+| **gh** | optional | logged in to `bmw.ghe.com`, it lets the first launch in a repo create its private `<repo>-history` for you |
+
+macOS, Linux, and Windows through **WSL** (with systemd enabled) are supported.
 
 === "macOS"
 
@@ -77,9 +80,19 @@ Installer flags go after `bash -s --` (e.g. `curl -fsSL https://github.com/fworn
 | `--yes` | unattended; take the defaults |
 | `--global-agents` | also observe bare `claude` / `copilot` / `opencode` (writes their global configs) |
 
+An unattended install of a tier combines the two:
+
+```bash
+curl -fsSL https://github.com/fwornle/coding/releases/latest/download/coding-install.sh \
+  | bash -s -- --yes --features=learning
+```
+
+The installer first lists everything it would touch, then asks its two questions and installs
+only what the chosen tier needs.
+
 Everything is reversible with `uninstall.sh` (in the release folder or the checkout). The full
-flow, with every prompt, is on [Installation](installation.md); keeping it current is on
-[Updating](updating.md): `coding update`, `coding update --rollback`.
+flow, with every prompt, is on [Installation](installation.md); keeping it current is under
+[Staying up to date](#staying-up-to-date) below.
 
 ---
 
@@ -90,12 +103,33 @@ flow, with every prompt, is on [Installation](installation.md); keeping it curre
 | launcher, status line, health monitoring | ✓ | ✓ | ✓ | ✓ |
 | LLM proxy + token measurement | ✓ | ✓ | ✓ | ✓ |
 | live session logging (LSL) | | ✓ | ✓ | ✓ |
-| observations → digests → insights, UKB, knowledge viewer | | ✓ | ✓ | ✓ |
+| observations → digests → insights, UKB, knowledge viewer, teams | | ✓ | ✓ | ✓ |
 | performance measurement, experiments, kgbench | | | ✓ | ✓ |
-| constraints, code graph | | | | ✓ |
+| constraints, code graph, cluster tab | | | | ✓ |
 
-Switch later with `coding-features profile <tier>`, one feature with
-`coding-features set <feature> on|off`, or in **Dashboard → Features**.
+Docker is needed from `learning` up; `harness` runs without it.
+
+### Configuring what runs
+
+The tier is only a starting point. Twelve features can be switched one by one, and two
+settings decide where agents run and which ones `coding` offers:
+
+```bash
+coding-features status                 # the resolved set, with the reason for anything off
+coding-features profile everything     # switch tier (a reset: clears single overrides)
+coding-features set constraints off    # one feature
+coding-features run host               # run agents on this machine instead of the agent box
+coding-features agents set claude,pi   # offer only these agents
+```
+
+**Dashboard → Features** does the same with switches, plus a map of how the parts depend on
+each other. Click a box to switch it, or a family title to switch the whole family; nothing
+changes until **Save & apply**. A feature whose dependency is off cannot be switched on, and
+switching a dependency off takes its dependents with it.
+
+![Features tab with the map](../images/features-editor.png)
+
+API keys, ports and where things are kept: [Configuration](configuration.md).
 
 ---
 
@@ -125,6 +159,10 @@ coding --project DIR       # another directory
 coding --dry-run           # resolve everything, launch nothing
 ```
 
+The agent opens inside a tmux session with the shared status bar along the bottom. Launching
+the agent's own CLI directly skips session logging, knowledge injection and health
+monitoring — prefer `coding`.
+
 ### The learning repo
 
 With a learning tier, the first launch in a repo asks where its learned data goes:
@@ -132,7 +170,10 @@ With a learning tier, the first launch in a repo asks where its learned data goe
 ![First launch in a repo](../images/learning-repo-prompt.png)
 
 Enter creates a private `<repo>-history` (via `gh`), a teammate's URL clones and shares
-theirs, `skip` keeps the data local and untracked. Never asked again for that repo. See
+theirs, `skip` keeps the data local and untracked. Never asked again for that repo. Everything
+learned in the repo is then kept in its `.coding/` folder: session logs, observations,
+insights, knowledge-graph slice, token usage. Commits happen automatically; pushing is always
+your call (see [Share with your team](#share-with-your-team)). See
 [Per-Repo Tenancy](../architecture/tenancy.md).
 
 ### Look at what was learned
@@ -144,16 +185,17 @@ theirs, `skip` keeps the data local and untracked. Never asked again for that re
 
 ### Update the knowledge base
 
-Within a session, ask for it in chat:
+The knowledge-base update is the `wave-analysis` workflow of the `semantic` CLI:
 
-```
-"ukb"         # incremental analysis (recent changes)
-"ukb full"    # the entire history
-"ukb debug"   # single-stepping
+```bash
+semantic workflow run wave-analysis --team coding           # production pass, real LLM calls
+semantic workflow run wave-analysis --team coding --debug   # mock LLM, single-stepping
 ```
 
-Or from a shell: `semantic workflow run wave-analysis --team coding`. It runs in the
-background for 10–20 minutes; follow it on the dashboard.
+Within an agent session you can just ask for it in chat: the keyword "ukb" (or "ukb full")
+makes the agent's `/semantic` skill run the first command, "ukb debug" the second. `ukb` is
+not a shell command. The run goes on in the background for 10–20 minutes; follow it on the
+dashboard.
 
 ### Share with your team
 
@@ -162,7 +204,24 @@ coding sync               # what each learning repo has to push / pull
 coding sync --push        # asks, then pushes
 ```
 
+Group repos into teams in **Dashboard → Teams**; the knowledge viewer follows that selection.
+
 [Teams & Shared Learning](../guides/teams.md){ .md-button }
+
+### Staying up to date
+
+The health coordinator checks for a new release every six hours. When one is out, the status
+line shows `[⬆ x.y.z]` (click it to update) and the dashboard shows a banner.
+
+```bash
+coding update --check      # is there a newer release? installs nothing
+coding update              # download, verify, install beside, switch, restart
+coding update --rollback   # switch back to the release before
+coding releases status     # which releases are installed, which one is current
+```
+
+Your settings and data live outside the release folders, so an update or a rollback does not
+touch them. See [Updating](updating.md).
 
 ---
 

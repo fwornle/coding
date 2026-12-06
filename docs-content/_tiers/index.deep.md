@@ -8,11 +8,12 @@ Coding wraps around your AI coding assistant to capture conversations, build kno
 
 ## What is Coding?
 
-Coding is an infrastructure layer that enhances AI coding assistants by:
+Coding is infrastructure that sits around an AI coding assistant rather than inside it. It does four things, and they compound:
 
 - **Capturing everything** - Automatic session logging of all prompts, tool calls, and responses
 - **Learning from experience** - Build a knowledge base from your coding history and conversations
 - **Preventing mistakes** - Constraint system stops errors before they happen
+- **Measuring the work** - What each session and task costs, in tokens and time
 
 ![System Architecture](images/coding-system-architecture.png)
 
@@ -22,7 +23,7 @@ Coding is an infrastructure layer that enhances AI coding assistants by:
 
 ### Live Session Logging (LSL)
 
-Every conversation is captured automatically with intelligent 5-layer classification that routes content between projects.
+Every conversation is captured automatically into the repo's `.coding/history/`, with intelligent 5-layer classification that routes content between projects. Nothing is asked of you.
 
 ![LSL Sample Output](images/lsl-sample-output.png)
 
@@ -56,13 +57,13 @@ watch it on the dashboard or poll `semantic workflow status` rather than waiting
 vkb           # Opens http://127.0.0.1:3032/viewer/coding
 ```
 
-[Learn more about Knowledge Management](core-systems/ukb-vkb.md){ .md-button }
+[Learn more about the Knowledge Bases](knowledge-bases/index.md){ .md-button }
 
 ---
 
 ### Constraint System
 
-20+ configurable constraints enforce code quality via PreToolUse hooks - preventing mistakes before they happen.
+20+ configurable constraints enforce code quality via PreToolUse hooks - a violating call is stopped *before* execution rather than reported afterwards. The constraint dashboard at `localhost:3030` shows what fired and why.
 
 ![Constraint Dashboard](images/constraint-dashboard.png)
 
@@ -77,7 +78,7 @@ vkb           # Opens http://127.0.0.1:3032/viewer/coding
 
 ### Health Monitoring
 
-3-layer supervision architecture ensures system reliability with automatic recovery.
+3-layer supervision architecture ensures system reliability with automatic recovery. The result surfaces both on the health dashboard at `localhost:3032` and in the tmux status bar.
 
 ![Health Dashboard](images/health-mon.png)
 
@@ -117,9 +118,11 @@ While Claude Code is the primary and default agent, **coding** is fully agent-ag
 | **OpenCode** | `coding opencode` | Session logging from its SQLite store (host + box copy) |
 | **Pi** | `coding pi` | Session logging from its session JSONL |
 
-The agent is the first word after `coding`; the flag form (`--claude`, `--copilot`, `--opencode`, `--pi`) works the same. Plain `coding` always starts Claude Code.
+The agent is the first word after `coding`; the flag form (`--claude`, `--copilot`, `--opencode`, `--pi`) works the same. Plain `coding` starts Claude Code — or, if your `agents:` setting leaves Claude out, the first agent it offers.
 
-All agents share the same infrastructure: tmux session wrapping, status line, health monitoring, LSL session logging, knowledge management, and constraint enforcement. Missing agent CLIs are auto-installed on first launch.
+All agents share the same infrastructure: tmux session wrapping, status line, health monitoring, LSL session logging, knowledge management, and constraint enforcement. Missing agent CLIs are auto-installed on first launch. Adding another agent is a single config file in `config/agents/`.
+
+Always launch through `coding`. A bare `claude` session still works, but it is invisible to token accounting, because the adapters that capture it are installed per launch.
 
 ![GitHub Copilot CLI running in coding](images/coding-copilot-cli.png)
 
@@ -145,6 +148,9 @@ coding
 
 # Later: install the newest release (the status line shows [⬆ x.y.z] when one is out)
 coding update
+
+# What your tier switched on, and why
+coding-features status
 
 # View your knowledge graph (learning tier and up)
 vkb

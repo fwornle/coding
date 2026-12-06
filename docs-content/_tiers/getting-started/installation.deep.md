@@ -53,10 +53,10 @@ Required — the install aborts without these:
 | Tool | Minimum Version | Check Command |
 |------|----------------|---------------|
 | Git | 2.0+ | `git --version` |
-| Node.js | 22 LTS+ | `node --version` |
+| Node.js | 22 LTS+ (18 and 20 are EOL) | `node --version` |
 | npm | any | `npm --version` |
 | Python | 3.x | `python3 --version` |
-| curl | any | `curl --version` |
+| curl, tar, `shasum` / `sha256sum` | any | `curl --version` — the one-liner downloads and verifies a release with these |
 | Docker | 20+, running — **`learning` tiers and up only** | `docker info` |
 
 Optional — reported, never fatal:
@@ -71,9 +71,11 @@ Optional — reported, never fatal:
 
 ## Installation
 
-From the `learning` tier up, the knowledge services (semantic analysis, constraint monitor,
-code graph, dashboard) run as containers; the launcher, the agent CLI, the health coordinator,
-the LLM proxy and obs-api run on the host. The `harness` tier runs no containers at all.
+Under `harness` everything runs on the host — the launcher, the agent CLI, the LLM proxy, the
+health coordinator and the dashboard — and no container at all. From the `learning` tier up,
+the `coding-services` container adds the knowledge services (semantic analysis, dashboard);
+`everything` runs the constraint monitor and the code graph in it too. The launcher, the agent
+CLI, the health coordinator, the LLM proxy and obs-api always stay on the host.
 
 ![Docker Architecture](../images/docker-architecture.png)
 
@@ -90,30 +92,77 @@ verifies, unpacks into `~/.coding/releases/<version>/`, points `~/.coding/releas
 at it, and runs `current/install.sh`. Everything registered afterwards names `current`, so
 [`coding update`](updating.md) can swap releases without registering anything again.
 
-!!! tip "Developing coding itself"
-    Install from a checkout instead (the `dev` channel, updated with `coding update --pull`):
-    ```bash
-    git clone --recurse-submodules https://github.com/fwornle/coding ~/Agentic/coding
-    cd ~/Agentic/coding && ./install.sh
-    ```
-    Cloned without submodules? `git submodule update --init --recursive`.
+#### Developing coding itself
+
+To work on `coding`, install from a git checkout instead of a release:
+
+```bash
+git clone --recurse-submodules https://github.com/fwornle/coding ~/Agentic/coding
+cd ~/Agentic/coding && ./install.sh
+source ~/.zshrc
+```
+
+`--recurse-submodules` is not optional: several integrations are submodules, and the install
+fails confusingly without them (cloned without? `git submodule update --init --recursive`).
+A checkout is the `dev` channel: no release notice, and `coding update --pull` updates it with
+git. The developer profile `full` adds `lsl-redirect` on top of `everything`.
 
 ### Step 2: The installer
 
-Options pass through the one-liner after `bash -s --`. The installer will:
+Options pass through the one-liner after `bash -s --`.
 
-1. Print the impact manifest — everything it may touch
-2. Ask the **agent scope** (default: only `coding` launches are observed)
-3. Ask the **tier** and write `~/.coding/features.yaml`
+![Installation flow](../images/installation-flow.png)
+
+The installer will:
+
+1. Print the impact manifest — every file, hook and background service this run may touch,
+   before the first change (`--dry-run` stops here)
+2. Ask the **agent scope** (default: only `coding` launches are observed; the alternative
+   also observes bare `claude` / `copilot` / `opencode` by writing their global configs)
+3. Ask the **tier** — `harness` · `learning` · `learning-perf` · `everything` — and write
+   `~/.coding/features.yaml`. Every later step, the launcher, the container, the status line
+   and the dashboard read that one file
 
     ![Which tier](../images/install-tier-menu.png)
 
 4. Check network reachability (DNS, TCP, TLS) and configure a proxy for the install if it finds one
-5. Install the tier's parts — the LLM proxy always; Docker images, knowledge store and viewer
+5. Offer each missing **system dependency** with `y` / `N` / `skip-all` — `skip-all` declines
+   every remaining system change
+6. Ask the **machine scope** — the name of this machine's runtime home `~/.coding/data/<scope>/`
+   (caches only; what is shared lives in each repo, see
+   [Per-Repo Tenancy](../architecture/tenancy.md)). Asked once and never overwritten, because
+   renaming it moves the knowledge base
+7. With a learning tier: set up the coding checkout's own learning repo (`.coding/`)
+8. Install the tier's parts — the LLM proxy always; Docker images, knowledge store and viewer
    from `learning` up
-6. Install the tier's host services (launchd on macOS, systemd user units on Linux / WSL)
-7. Add `coding`, `coding-features`, `semantic` and friends to your PATH
-8. With a learning tier: set up the coding checkout's own learning repo (`.coding/`)
+9. Add `coding`, `coding-features`, `semantic` and friends to your PATH
+10. Install the tier's host services — launchd on macOS, systemd user units on Linux and WSL —
+    and only for the features of the chosen tier. WSL without systemd runs the same units under
+    the coding supervisor (`scripts/coding-supervisor.mjs`), which the installer starts and every
+    `coding` launch restarts; the `/etc/wsl.conf` fix is printed too, because only systemd starts
+    them at login
+11. With `constraints` (the `everything` tier): open a browser page to enrol your **override
+    factors** — how you approve an agent's rule bypass: Touch ID / Windows Hello, your phone
+    (QR code), a security key, a password. Several are allowed; save the recovery codes it
+    shows. Later: `coding guard enroll`. See [Agent Box & Overrides](../core-systems/agent-box.md)
+
+With `constraints` on and the run mode left at *Automatic*, `coding` runs the agent in the
+[agent box](../core-systems/agent-box.md): build its image once with `coding box build`, and
+log the agent in once inside the box. `coding-features run host` runs agents on this machine
+instead.
+
+Unattended:
+
+```bash
+curl -fsSL https://github.com/fwornle/coding/releases/latest/download/coding-install.sh \
+  | bash -s -- --yes --features=learning
+```
+
+The default tier is `harness`. Changing the tier later needs no re-install:
+`coding-features profile <tier>`.
+
+What the installer keeps is in three places under `~/.coding/`: the code in `releases/`, your
+settings in `features.yaml` and `teams.yaml`, runtime data in `data/`.
 
 ### Step 2a: See what it will change first
 
@@ -186,11 +235,15 @@ With a learning tier, the first launch in a repo asks where its learned data goe
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| `coding` command | `~/Agentic/coding/bin/` | Launch an agent with every enabled integration |
-| `coding-features` | `~/Agentic/coding/bin/` | Show / change the installed tier and features |
+| `coding` command | `bin/` of the install (`~/.coding/releases/current/`, or your checkout) | Launch an agent with every enabled integration |
+| `coding-features` | `bin/` of the install | Show / change the tier, single features, run mode and offered agents |
+| `coding update` / `coding releases` | (part of `coding`) | Install a newer release or roll back ([Updating](updating.md)); list installed releases and switch between them |
 | `coding sync` | (part of `coding`) | Commit, pull and push the per-repo learning repos |
-| `semantic` | `~/Agentic/coding/bin/` | Knowledge-base workflows (UKB) and ontology |
-| `vkb` | `~/Agentic/coding/bin/` | Open the knowledge viewer (`learning`+) |
+| `coding box` / `coding guard` | (part of `coding`) | Agent box image, and override approvals (`everything`) |
+| `semantic` | `bin/` of the install | Knowledge-base workflows (UKB) and ontology management (`learning`+) |
+| `vkb` | `bin/` of the install | Open the knowledge viewer (`learning`+) |
+| Dashboard | [localhost:3032](http://localhost:3032) | Health, sessions, insights, tokens, teams, features |
+| Session logging | each repo's `.coding/history/` | Automatic transcript capture (`learning`+) |
 | Host services | launchd / systemd user units | health coordinator, LLM proxy, obs-api, session capture — only the tier's |
 | Containers (`learning`+) | Docker | semantic analysis, constraints, code graph, dashboard, Qdrant, Redis |
 | Agent hooks + MCP | supplied per launch by `bin/coding` | written globally only with `--global-agents` |
@@ -210,6 +263,17 @@ With a learning tier, the first launch in a repo asks where its learned data goe
 ---
 
 ## Troubleshooting Installation
+
+Work in this order, because the failures nest:
+
+1. **Is Docker running?** (`learning` tiers and up) Not installed — running. This is the most
+   common first-run failure.
+2. **Has the shell been reloaded?** `source ~/.zshrc`, or open a new terminal.
+3. **A git checkout only:** did the submodules come down? See [Submodules Missing](#submodules-missing).
+4. **Then** the dashboard at [localhost:3032](http://localhost:3032), `coding-features status`,
+   and [Verify & Repair](verify-repair.md) for anything remaining.
+
+The sections below cover the specific cases.
 
 ### Docker Not Found
 

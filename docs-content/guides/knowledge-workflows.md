@@ -1,100 +1,53 @@
-# Knowledge Workflows
+# Building the Knowledge
 
-How knowledge is captured, processed and stored — the on-demand extraction pass and the
-continuous learning that runs beside it.
+How the coding knowledge base is built: an on-demand analysis pass over the code, alongside
+the online learning that runs in every session. For what the knowledge base *is*, see the
+[Knowledge Bases overview](../knowledge-bases/index.md).
 
 === "⚡ Quick (~3 min)"
 
-    ## Two systems, different rhythms
+    ## The analysis pass in one paragraph
 
-    | System | What it does | When |
-    |--------|--------------|------|
-    | **Semantic Analysis** | Deep extraction by a 14-agent workflow | On demand |
-    | **Continuous Learning** | Real-time capture from live sessions | Always, in the background |
+    **wave-analysis** surveys the coding repository in four waves: the project and its
+    components, their sub-components, then details, and finally an insight document for each.
+    It reads the code, the code graph, the docs and what online learning has already
+    recorded, and writes a component hierarchy plus insights into the same graph that
+    sessions feed continuously. People call it **"ukb"**; there is no `ukb` command any
+    more, but saying "ukb" in an agent chat makes the agent run it for you.
 
-    The first is a considered pass over your history; the second notices things as they happen.
-
-    ## Running the extraction pass
+    ## Start it
 
     ```bash
-    semantic workflow run wave-analysis --team coding     # production, 10-20 min
-    semantic workflow status                              # progress
+    semantic workflow run wave-analysis --team coding           # production run
+    semantic workflow run wave-analysis --team coding --debug   # mock LLM, single-step, writes nothing
     ```
 
-    Asking for it in chat works too — the agent runs the same command. It is **asynchronous**:
-    the command returns a workflow id and leaves the run going, so watch the dashboard rather
-    than waiting on the terminal.
+    The command returns at once and the run continues inside obs-api (`:12436`). Only one
+    analysis workflow runs at a time. A production run takes roughly **45–75 minutes** and
+    makes several hundred LLM calls.
 
-    Add `--debug` for a mocked-LLM, single-stepped run that spends nothing.
-
-    ## What comes out
-
-    Entities, relations and insights, written to the graph and exported as JSON under
-    `.data/knowledge-export/`. Those exports are git-tracked, so knowledge changes show up in
-    diffs and travel with the repo.
-
-    ## Looking at it
+    ## Follow it
 
     ```bash
-    vkb     # the viewer (127.0.0.1:3032/viewer/coding)
-    ```
-
-=== "📖 Standard (~15 min)"
-
-    ## The extraction pass
-
-    ![UKB Architecture](../images/ukb-architecture.png)
-
-    A 14-agent workflow reads your git history and session logs and produces entities, relations
-    and insights. An orchestrator routes between the agents and a QA agent decides, per step,
-    whether to proceed, retry, skip or escalate — so a weak result is caught inside the run
-    rather than persisted and discovered later.
-
-    ```bash
-    semantic workflow run wave-analysis --team coding
     semantic workflow status
     ```
 
-    Two things to know before you run it. It takes **10–20 minutes** and is asynchronous, so
-    treat the returned workflow id as the handle and watch the dashboard. And `--debug` runs the
-    whole thing against a mocked LLM with single-stepping, which is the way to understand the
-    workflow without paying for it.
+    Or open the dashboard (`http://localhost:3032`): the **UKB Workflows** card on the Health
+    tab opens the run view, with live progress per step, the trace and the history of past
+    runs. VKB shows a compact status panel at the bottom while a run is active.
 
-    The incremental pass starts from the last checkpoint; a full pass reprocesses everything from
-    the first commit.
+    ## See the result
 
-    ## Where knowledge is stored
+    ```bash
+    vkb     # http://127.0.0.1:3032/viewer/coding
+    ```
 
-    Two databases, because the two access patterns are genuinely different: a graph for
-    structure — what relates to what — and a vector store for similarity, which is what makes
-    retrieval work at injection time. Both are fronted by the same shared kernel, and both are
-    exported to git-tracked JSON.
+    New and updated components and insights appear in [VKB](vkb-visualization.md) as soon as
+    each wave persists. On disk they land in the coding repo's learning checkout:
+    `.coding/kb/knowledge-graph/coding.json` and `.coding/kb/insights/*.md`.
 
-    That export is what makes knowledge shareable. A teammate pulls the JSON and their instance
-    hydrates from it; nobody ships a database file.
+    The **📚 Full** tab covers each wave, debugging, costs, storage and troubleshooting.
 
-    ## Continuous learning alongside it
-
-    While the extraction pass is deliberate and occasional, the continuous learning path records
-    observations as sessions happen, consolidating them into digests and, over a longer window,
-    into persistent insights. It runs under a budget so it cannot become the dominant consumer,
-    and it applies temporal decay so that what mattered last month does not outrank what matters
-    now.
-
-    ## How this feeds back
-
-    Everything above exists to be injected. At prompt time the retrieval service searches these
-    stores and puts the most relevant material into the agent's context — see
-    [Knowledge Context Injection](../architecture/knowledge-injection.md) for the retrieval side.
-    Extraction fills the well; injection draws from it.
-
-    ## What not to do
-
-    The old `ukb` shell script is gone, and so is the MCP server that briefly replaced it. There
-    is one supported path — the `semantic` CLI, which the agent will run for you if you ask in
-    chat. Hand-editing the JSON exports is also unsupported: they are generated artefacts, and
-    the next pass overwrites them.
-
-=== "📚 Deep Dive (full)"
+=== "📚 Full"
 
     --8<-- "_tiers/guides/knowledge-workflows.deep.md"

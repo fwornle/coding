@@ -1,8 +1,26 @@
 Common issues and solutions.
 
+## Diagnosing in the right order
+
+Nearly every confusing failure here comes from checking things in the wrong order, because the
+layers nest. Docker underpins the services; the health coordinator (`:3034`) reports on them;
+the dashboard and status line read the coordinator. A failure at any level makes everything
+above it look broken.
+
+So: Docker, then the coordinator, then state freshness, then the individual service. Only the
+last of those means what it appears to mean. **Check the reporter before the thing reported** —
+a grey or stale health badge means the process writing that state has stopped, and the
+services it describes may be entirely fine.
+
 ## Quick Diagnostics
 
 ```bash
+# What the system thinks: features, status line, constraint details (no browser)
+status --no-open
+
+# The raw state document the dashboard and status line read
+curl -s localhost:3034/health/state | jq .
+
 # System health check
 ./scripts/test-coding.sh
 
@@ -13,7 +31,13 @@ node scripts/validate-lsl-config.js
 docker compose -f docker/docker-compose.yml ps
 ```
 
+If `status`, `docker compose ps` and the state document disagree with each other, that
+disagreement **is** the diagnosis — something is reading a stale copy.
+
 ## Installation Issues
+
+Almost always one of three things: Docker not running, a shell not reloaded after install, or
+submodules that did not come down with the clone.
 
 ### Commands Not Found
 
@@ -72,6 +96,11 @@ coding --claude
 
 ## LSL Issues
 
+Two different failures need different fixes: a per-project monitor that is **absent**, and one
+that is **alive but wedged**. The status line tells them apart — no `[LSL●]` badge means
+healthy, a badge means unhealthy, and a project missing from the list entirely means no monitor
+at all.
+
 ### LSL Files Not Generated
 
 ```bash
@@ -83,8 +112,9 @@ ps aux | grep enhanced-transcript-monitor
 curl -fs http://localhost:3034/health/state \
   | jq '.lsl | to_entries | map(select(.key | endswith(":coding")))'
 
-# Restart monitor
-coding --restart-monitor
+# Restart it: end the process; the process supervisor starts a fresh one
+# within ~30 s (there is no `coding` flag for this)
+pkill -TERM -f enhanced-transcript-monitor
 ```
 
 ### Classification Not Working
@@ -110,6 +140,9 @@ PROJECT_PATH=/path/to/project CODING_REPO=/path/to/coding \
 ```
 
 ## Docker Issues
+
+A container that never started is a different problem from one that keeps restarting.
+`docker ps` distinguishes them, and the container logs explain the second.
 
 ### Container Won't Start
 
@@ -165,6 +198,10 @@ docker compose -f docker/docker-compose.yml restart
 
 ## Knowledge Base Issues
 
+An empty or stale graph usually means no extraction pass has run recently, rather than a broken
+store. The pass (`semantic workflow run wave-analysis --team coding`, which the chat keyword
+`ukb` resolves to through the `/semantic` skill) is asynchronous and takes 10–20 minutes.
+
 ### VKB Won't Start
 
 ```bash
@@ -191,6 +228,11 @@ ls -la .data/knowledge-export/*.json
 
 ## Constraint Monitor Issues
 
+A blocked call is usually correct — read the message, it names the rule and usually the fix.
+When it is genuinely a false positive, the supported response is an override the user approves
+(see [Constraint Testing → Constraint Overrides](../guides/constraint-testing.md#constraint-overrides)),
+not rewording until the pattern stops matching.
+
 ### Dashboard Not Loading
 
 ```bash
@@ -215,6 +257,9 @@ ls -la integrations/constraint-monitor/src/hooks/pre-tool-hook-wrapper.js
 
 ## Performance Issues
 
+Check whether something is wedged before assuming load. A stalled process holds a slot while producing
+nothing, and looks like everything simply being slow.
+
 ### High Memory Usage
 
 ```bash
@@ -236,7 +281,9 @@ nice -n 19 node scripts/enhanced-transcript-monitor.js &
 
 ## Complete Reset
 
-If installation is corrupted:
+The last resort, not a first move: it discards caches, indexes and health state that are
+usually not the cause — and a reset that resolves a problem without identifying it is a reset
+you will perform again. Use it only if the installation itself is corrupted:
 
 ```bash
 # Uninstall

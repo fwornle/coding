@@ -164,7 +164,7 @@ extract_patterns {
 - Ontology: imported from `@fwornle/km-core/ontology` (shared upper layer with the observations API and the OKB)
 - Insights: `knowledge-management/insights/` (in the tools repo a symlink into `.coding/kb/insights/`, its learning checkout)
 
-This service is the **System B** consumer in the [three-system km-core architecture](../core-systems/ukb-vkb.md#the-three-knowledge-systems-on-km-core); System A (observations API) and System C (OKB) consume the same library.
+It builds on the same km-core library as the observations API and the operational knowledge base; see [Knowledge Bases](../knowledge-bases/index.md).
 
 ## Health Check
 

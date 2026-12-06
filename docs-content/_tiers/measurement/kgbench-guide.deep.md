@@ -50,6 +50,14 @@ look the cheapest. Recording `null` is correct but useless. Neither is a measure
 different agents, the same arm label covers a cell that was strictly confined to three tools and
 a cell that kept every tool it shipped with. Their median is arithmetic, not meaningful.
 
+**Cost is not a single number.** Raw token totals conflate the strategy's cost with the
+harness overhead around it. Two arms with identical retrieval can differ in totals purely by how
+much scaffolding each needs, which is why a measured floor must be subtracted before arms are
+compared (see [baseline](#token-accounting)).
+
+**Grading is itself a system under test.** A grader that is wrong produces results that are
+wrong in a *consistent* direction, which reads as signal rather than noise.
+
 The framework's design is a direct response to each of these.
 
 ---
@@ -414,6 +422,14 @@ The report also declines to declare a winner unless the effect is real: a median
 1.25× *and* non-overlapping spread. Anything weaker prints "tie". At these sample sizes a 1.3×
 gap is not a result.
 
+### Three questions to ask of any table
+
+1. **How many cells actually ran?** Refused combinations are reported by preflight and are easy
+   to skim past. A matrix missing cells still renders as a complete-looking table.
+2. **Was the token floor subtracted?** Without it, the comparison includes the harness.
+3. **Has the grader itself been checked against known-good and known-bad answers?** A grader
+   that has never rejected anything has not been tested.
+
 ### Where the dashboard fits
 
 **kgbench has no dashboard view of its own.** Its outputs are a markdown report and SVG figures.
@@ -474,6 +490,9 @@ parts are these, in rough order of how much grief they save:
 8. **Refuse rather than approximate.** When a combination cannot be measured honestly, decline
    it loudly and record the refusal. A matrix that quietly shrinks is worse than one that says
    what it will not do.
+
+And treat any result that looks clean on the first run as a hypothesis about your harness rather
+than about the world.
 
 ---
 

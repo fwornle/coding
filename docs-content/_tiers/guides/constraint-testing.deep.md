@@ -6,6 +6,8 @@ Real-time code quality enforcement through PreToolUse hooks integrated with Clau
 
 The Constraint Monitoring System provides **real-time enforcement** of coding standards, security policies, and architectural guidelines by intercepting Claude Code tool calls **before execution**.
 
+The hook runs *between* the agent deciding to call a tool and the tool executing. That timing is the entire design: a check that runs afterwards can only describe damage. Because it sits on the tool-call path, a blocked call never happened at all — there is nothing to undo.
+
 ### Key Features
 
 - **PreToolUse Hook Integration**: Intercepts tool calls BEFORE execution to block violations
@@ -18,6 +20,8 @@ The Constraint Monitoring System provides **real-time enforcement** of coding st
 ---
 
 ## All 18 Constraints
+
+Rules are declarative — an id, a regex pattern, a severity and the message shown when the rule fires — and live in `config/constraints/constraint-monitor.yaml`, so adding or amending one is a config change rather than code (`constraints update` writes them). The security pair matches at 100% detection, which is the bar you want for a rule whose failure mode is a leaked credential.
 
 ### Security (2 constraints) - 100% Detection
 
@@ -94,6 +98,8 @@ function calculateComplianceScore(violations) {
   return Math.max(0, Math.min(10, score));
 }
 ```
+
+Because the score is clamped to 0–10, it is a rolling indicator of recent behaviour rather than a running total.
 
 ---
 
@@ -191,6 +197,12 @@ A host agent's session is `host-<agent session id>`; a box session is the contai
 If the guard is not running, nothing can be overridden and the call stays blocked.
 Full reference: [Approving an override](../core-systems/agent-box.md#approving-an-override).
 
+### Why overriding beats rephrasing
+
+A pattern-based rule will sometimes be wrong. The supported answer is the explicit, recorded override above. The unsupported answer — quietly rephrasing until the regex stops matching — is worse than either fixing or overriding, because the rule was the only thing that knew there was a question.
+
+One known false-positive class worth recognising: a file-scoped rule can fire on the *text of a command* rather than on the file it targets, so a script that merely mentions a forbidden pattern in a string can trip a rule aimed at source files. That is an override case, not a rewrite case.
+
 ### When to Use Overrides
 
 **Legitimate uses:**
@@ -212,6 +224,10 @@ Full reference: [Approving an override](../core-systems/agent-box.md#approving-a
 ---
 
 ## Automated Testing
+
+There are two ways to test a constraint, and they answer different questions. The automated harness feeds known-violating and known-clean inputs and asserts the verdicts — that tells you the rule matches what you meant. [Interactive testing](#interactive-testing) runs it against a real tool call — that tells you the rule fires where you expected in the actual hook path.
+
+Write the negative case as well as the positive one. A pattern that matches nothing passes every test that only checks clean input, and looks identical to one that works.
 
 ### Test Script
 
@@ -301,6 +317,10 @@ PORT=3030 npm run dashboard
 - **Project Selector**: Filter violations by project
 - **Constraint Toggles**: Enable/disable constraints dynamically
 - **Risk Level Indicators**: Visual severity classification
+
+### From a terminal
+
+The `constraints` CLI (`constraints list`, `check`, `status`, `violations`) answers the same questions as the dashboard from a terminal. It works even when the container is down, because it evaluates in-process with the same engine the hooks run.
 
 ### API Server (Port 3031)
 

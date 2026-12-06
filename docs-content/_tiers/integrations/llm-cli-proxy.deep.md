@@ -11,7 +11,9 @@ The LLM Proxy Bridge enables Docker containers to access host-side LLM capabilit
 
 **Port**: 12435 (host)
 
-**Why it exists**: Inside Docker, host-side credentials and CLI tools are unavailable. Without the proxy, the LLM provider chain falls back to paid API providers (Groq, Anthropic, OpenAI). The proxy bridges this gap, letting Docker workloads use subscription-based providers at zero incremental cost.
+**Why it exists**: Inside Docker, host-side credentials and CLI tools are unavailable. Without the proxy, the LLM provider chain falls back to paid API providers (Groq, Anthropic, OpenAI) — which is both expensive and a different set of models than the interactive session is using. The proxy bridges this gap, letting Docker workloads use subscription-based providers at zero incremental cost.
+
+Because every LLM call goes through this one place, three things become possible that otherwise are not: routing decisions can be made centrally and reproducibly, fallback can be described as configuration rather than scattered code, and every call can be accounted for.
 
 ---
 
@@ -144,12 +146,31 @@ Returns proxy status and provider availability.
 
 ### `POST /api/complete`
 
-Forward a completion request to an LLM provider.
+Forward a completion request to an LLM provider. The minimal call:
+
+```bash
+curl -s localhost:12435/api/complete \
+  -H 'content-type: application/json' \
+  -d '{"process":"my-service","messages":[{"role":"user","content":"say OK"}],"complexity":"small"}'
+```
+
+Three things about that request are worth stating explicitly, because each has caused real
+confusion:
+
+- **The path is `/api/complete`.** Reaching for the OpenAI shape (`/v1/chat/completions`) gets a 404.
+- **`process` is what makes accounting work.** It names the calling service and is what the
+  token dashboard attributes by. A call without one lands under `unknown`.
+- **`complexity` is the band, and it is the field that controls cost.** A `taskType` field does
+  nothing — it is read by nothing in the proxy, which is how a background classifier once ran
+  on an expensive model while appearing to declare itself cheap.
+
+A request with more of the optional fields:
 
 **Request:**
 
 ```json
 {
+  "process": "my-service",
   "provider": "copilot",
   "messages": [
     {"role": "system", "content": "You are a helpful assistant."},
@@ -167,12 +188,15 @@ Forward a completion request to an LLM provider.
 ```json
 {
   "content": "Dependency injection is...",
-  "provider": "copilot",
+  "provider": "gh-copilot",
   "model": "claude-sonnet-4.5",
   "tokens": {"input": 25, "output": 150, "total": 175},
   "latencyMs": 2100
 }
 ```
+
+The response is not OpenAI-wrapped, and `provider` is the **account** that answered (and is
+billed), not the company.
 
 **Error Responses:**
 
@@ -223,6 +247,14 @@ node src/llm-proxy/llm-proxy.mjs
 npx @rapid/llm-proxy
 ```
 
+### Rebuilding after a change
+
+The compiled `dist/` is gitignored and the running service imports it, so a fresh clone cannot
+start the proxy until it is built, and an edit to `src/` has no effect until it is rebuilt and
+the daemon restarted (`launchctl kickstart -k gui/$(id -u)/com.coding.llm-cli-proxy` on macOS).
+Configuration is different: the routing and fallback YAML files hot-reload on save; the bridge's
+own `.mjs` files do not.
+
 ### Auto-Start
 
 The proxy starts automatically when launching `coding` (via `bin/coding`). The startup script (`scripts/start-services-robust.js`) handles:
@@ -235,6 +267,17 @@ The proxy starts automatically when launching `coding` (via `bin/coding`). The s
 
 ## Health Monitoring
 
+Two checks, which answer different questions:
+
+```bash
+curl -s localhost:12435/health | jq '.networkMode, .egress'
+curl -s 'localhost:12435/api/llm/routing/resolve?job=<job>' | jq -r .summary
+```
+
+The first answers "can this process reach the internet, and on what network"; the second
+answers "where would this call go". They fail independently, and a routing decision can be
+perfectly correct while egress is broken.
+
 The proxy is monitored by the health verification system:
 
 - **Severity**: Warning (optional service)
@@ -245,6 +288,12 @@ The proxy is monitored by the health verification system:
 ---
 
 ## Troubleshooting
+
+### `Cannot POST /api/complete`
+
+The call went to the wrong port. **12435** is this proxy; **3033** is the Health API — an
+unrelated service, which answers a completion with a bare 404 that names nothing. Inside a
+container the proxy is `host.docker.internal:12435` (pre-set as `LLM_CLI_PROXY_URL`).
 
 ### Proxy not starting
 

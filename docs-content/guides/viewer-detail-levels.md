@@ -374,5 +374,5 @@ Paths are relative to `integrations/unified-viewer/`.
 ## See also
 
 - [Ontology](../core-systems/ontology.md) — what each class is allowed to mean
-- [UKB & VKB](../core-systems/ukb-vkb.md) — where the entities this view folds come from
+- [Building the Knowledge](knowledge-workflows.md) — where the entities this view folds come from
 - [Knowledge Workflows](knowledge-workflows.md) — the pipeline that writes them

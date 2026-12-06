@@ -71,7 +71,14 @@ leading hypothesis is a cross-agent one. If the preference came from a harness's
 prompt, it would differ across three harnesses with three different prompts; if it came from
 the model or the tool descriptions, it would not. **That experiment cannot currently be run.**
 
-Everything below is therefore a claim about claude with an unmeasured generalisation.
+A second reason points the same way: only claude's arms are enforced. copilot and opencode
+keep their built-in search on every arm, so for them "the `grep` arm" means the agent merely
+wasn't configured with a graph tool, not that it couldn't reach one — their selection
+behaviour could not be measured even if their tool calls were recorded.
+
+Everything below is therefore a claim about claude with an unmeasured generalisation: one
+agent, one repository, 16 questions. It says what claude does when given both tools and no
+instruction; it does not establish what any other agent does.
 
 ### Correction 2 — the pooled rate comes from runs measuring a broken tool
 
@@ -81,9 +88,11 @@ Everything below is therefore a claim about claude with an unmeasured generalisa
 | cells touching a graph | 6/48 | 18/48 |
 | **questions** eliciting ≥1 graph call | **3/16** | **7/16** |
 
-The README's pooled figure — 1.57%, 95% CI [0.8%, 2.3%] — pools `r6`, `r7`, `x2` and `r8`.
-All four predate the index repair in `1d1720de7`. `r9` is 3.4× that rate and sits outside
-the interval.
+The README's pooled figure pools `r6`, `r7`, `x2` and `r8` — the four runs whose `hybrid` arm
+offers a byte-identical tool surface: 248 claude cells, 1,084 executed tool calls, 17 of which
+reach a graph tool, **1.57%**. No run is an outlier, which is what makes pooling legitimate
+rather than convenient. All four predate the index repair in `1d1720de7`. `r9` is 3.4× that
+rate.
 
 **The jump is not statistically significant once the clustering is right**, and the README's
 cell-level arithmetic overstates it. 48 cells are 3 reps × 16 questions, and reps of one
@@ -96,8 +105,15 @@ question are not independent draws:
 | **McNemar exact, paired by question** (4 gained, 0 lost) | **p = 0.125** |
 
 Four questions gained the graph and none lost it, which is a clean direction and worth
-recording as such. It is not an effect this corpus can resolve. The same objection applies to
-the pooled 1.57% confidence interval, which is narrower than the design supports.
+recording as such. It is not an effect this corpus can resolve.
+
+The same objection applied to the pooled 1.57% itself. Its first interval, [0.8%, 2.3%], was
+computed over tool calls. Calls within one question are not independent — one decision
+produces several calls — so that treats a few dozen effective observations as a thousand and
+reports a confidently narrow and wrong band. Clustered on the question, the interval widens
+to **[0.1%, 3.0%]**, which is what the README now quotes. The point estimate does not move.
+This is the single most transferable methodological point on the page: **the unit of
+analysis is the decision, not the action it produced.**
 
 *Appendix: [sections 2–4](analysis/tool-selection-data.md).*
 
@@ -116,11 +132,14 @@ Reps of the same question agree with each other almost perfectly, in every run:
 The agent is not sampling a strategy at some low probability. **Given a question, its
 retrieval choice is essentially deterministic.** A small, stable set of questions elicits the
 graph; the rest reliably do not. "1.57% of calls" describes an average over a bimodal
-population and misdescribes every member of it.
+population and misdescribes every member of it. Pooled over the four comparable runs, **4 of
+the 16 questions ever elicit a graph call and 12 never do**.
 
 This is why the framing matters for what to do next. A 1.57% rate suggests a weak preference
-to be nudged. A deterministic per-question policy suggests a *classifier* — which is a
-different intervention, and a tractable one.
+to be nudged — a better tool description, a hint in the prompt. A deterministic per-question
+policy suggests the agent has already decided which questions graphs are for — a
+*classifier* — and that changing the aggregate means changing which questions get asked.
+That is a different intervention, and a tractable one.
 
 ---
 
@@ -439,6 +458,9 @@ returns nothing has told the agent a *fact*: the string is not in the tree. An i
 returns nothing is ambiguous between *not indexed*, *not supported*, and *not there* — and the
 agent cannot distinguish them. Recall failures are invisible; precision failures are obvious.
 Agents recover well from noise and badly from silence.
+
+Ruling coverage out is more useful than it sounds: it is the explanation everyone reaches for
+first, and it would have implied a fix — improve coverage — that would not have worked.
 
 `tools_denied` is empty in both `r8` and `r9`, so no part of this is enforcement.
 

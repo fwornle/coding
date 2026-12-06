@@ -12,9 +12,13 @@ Observational Memory implements a three-tier memory hierarchy:
 | **Digests** | Daily thematic work session summaries | End of day (cron or manual) | ~7/day |
 | **Insights** | Persistent project knowledge | Weekly or >= 5 new digests | ~10 total |
 
-The system uses SQLite (`.observations/observations.db`) as its runtime store and exports git-tracked JSON to `.data/observation-export/` for cross-machine portability — mirroring the UKB knowledge-export pattern.
+Why a hierarchy rather than a log: raw observations are too numerous and too specific to be useful later — thirty a day, each about one exchange. Digests compress a day into themes; insights keep only what stayed true across days. The value is in the discarding — a system that kept everything would retrieve everything, and retrieval that returns everything is the same as no retrieval. Promotion is by survival, not recency: an insight exists because the pattern behind it kept recurring, which is a much stronger signal than having happened lately.
 
-The observations API is also the **only mount point** for the shared `createKMRouter()` REST surface from `@fwornle/km-core`, exposed at `/api/km/` on port 12436. This makes Observational Memory the **System A** consumer in the [three-system km-core architecture](ukb-vkb.md#the-three-knowledge-systems-on-km-core).
+Each observation is structured rather than free text (Intent/Approach/Artifacts/Result), so that consolidation has fields to work with instead of prose to re-parse.
+
+The runtime store is the km-core graph store (`.data/knowledge-graph/`); the system exports git-tracked JSON to `.data/observation-export/` for cross-machine portability — mirroring the UKB knowledge-export pattern. The SQLite store (`.observations/observations.db`) that the Architecture, Database and Error Recovery sections below describe was archived once the writer, consolidator, pruner and retrieval paths all moved to km-core; that material is kept because it explains why several current design choices exist, not because it describes what runs today.
+
+The observations API (port 12436) also serves the shared km-core REST surface from `@fwornle/km-core` at `/api/v1/` — the API the knowledge viewer reads. The operational knowledge base answers the same API from its own server; see [Knowledge Bases](../knowledge-bases/index.md#two-knowledge-bases-one-library).
 
 ![NavBar with all memory tiers](../images/memory-hierarchy-navbar.png)
 
@@ -373,6 +377,10 @@ node scripts/consolidate-observations.js --status
 # Daemon mode: run immediately, then daily at 02:00
 node scripts/consolidate-observations.js --daemon
 ```
+
+## Retrieval into prompts
+
+Observations, digests and insights are all retrievable tiers at injection time, weighted differently: insights rank above digests, which rank above raw observations (`TIER_WEIGHTS` in `src/retrieval/rrf-fusion.js`). See [Knowledge Context Injection](../architecture/knowledge-injection.md) for how the selection and budgeting work.
 
 ## API Endpoints
 

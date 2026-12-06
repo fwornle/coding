@@ -6,13 +6,17 @@ Real-time conversation monitoring and intelligent classification with zero data 
 
 ## What It Does
 
-- **Real-Time Monitoring** - Captures every coding agent conversation as it happens (Claude Code, Copilot CLI, OpenCode)
+- **Real-Time Monitoring** - Captures every coding agent conversation as it happens (Claude Code, Copilot CLI, OpenCode, Pi)
 - **Intelligent Classification** - 5-layer system routes content (LOCAL vs CODING)
 - **Zero Data Loss** - 4-layer monitoring architecture ensures reliability
 - **Multi-Project Support** - Handles multiple projects with foreign session tracking
 - **Security Redaction** - Automatic sanitization of secrets and credentials
 
 ## 5-Layer Classification
+
+Work rarely stays in one repository. You fix something in a project while the fix really
+belongs to the infrastructure, or vice versa, and a naive logger files everything under
+wherever the shell happened to be. The classifier decides where each exchange belongs.
 
 ![5-Layer Classification](../images/lsl-5-layer-classification.png)
 
@@ -24,9 +28,18 @@ Real-time conversation monitoring and intelligent classification with zero data 
 | 3 | EmbeddingClassifier | Semantic vector similarity | ~50ms |
 | 4 | SemanticAnalyzer | LLM-powered deep understanding | <10ms (cached) |
 
-Early exit optimization: Classification stops at first confident decision.
+Early exit optimization: Classification stops at first confident decision. The layers run
+cheapest first, so most content is routed by the first layers in under a millisecond and only
+the genuinely ambiguous reaches anything costly. That ordering is the design: classification
+runs on every exchange, so it has to be nearly free in the common case.
 
 ## Supervision & Recovery
+
+Capture is monitored in layers, on the assumption that the layer below might have stopped
+without saying so. A logger that dies loudly is easy; one that keeps running while quietly
+writing nothing is the case the supervision exists for, which is why liveness is judged by
+whether output (the heartbeat) is still being produced rather than by whether the process
+exists.
 
 The transcript monitor is managed by a priority-ordered supervisor chain:
 
@@ -56,6 +69,11 @@ The transcript monitor is managed by a priority-ordered supervisor chain:
 
 Rotation appends a part index before the hash (`…-1_<userhash>.jsonl`). A part
 is a *continuation*, not a standalone file — see [Session format](#session-format).
+
+**Order by filename, never by mtime.** A `git checkout`, a clone or a submodule update
+rewrites modification times across the tree, which would surface months-old files as the most
+recent. The date-encoded name carries the truth. `/sl` follows this rule when it loads recent
+logs for continuity at the start of a session.
 
 ## Session format
 
@@ -126,6 +144,12 @@ a bad batch revert cleanly.
 
 Performance: <5ms overhead per exchange.
 
+Secrets are stripped on the way in, not cleaned up afterwards: a log that is sanitised later
+has already existed unsanitised on disk. The trade-off is false positives — a redactor tuned
+to catch credentials will sometimes catch something that merely looks like one. That is the
+correct direction to err, but it means a redacted-looking value in a log is not proof that a
+real secret was there.
+
 Redaction runs on **every** exchange, on the monitor's main thread, and rewrites
 content *before* it reaches disk. Two consequences worth knowing:
 
@@ -174,21 +198,30 @@ other live.
 
 ## Transcript Sources
 
-The monitor supports three transcript sources, auto-detected per project:
+The monitor supports four transcript sources, auto-detected per project:
 
 | Source | Format | Agent |
 |--------|--------|-------|
 | **Claude Code** | `.jsonl` files in `~/.claude/projects/` | Claude Code |
 | **Copilot CLI** | `events.jsonl` in `~/.copilot/session-state/` | GitHub Copilot CLI |
 | **OpenCode** | SQLite database (`~/.local/share/opencode/opencode.db`) | OpenCode |
+| **Pi** | session files in `<project>/.observations/pi-sessions/` | Pi |
 
-All sources are normalized to a common exchange format before processing.
+All sources are normalized to a common exchange format before processing. Agents with their
+own session transcripts are read directly; an agent that only prints to a terminal is captured
+through the tmux pipe and turned back into discrete prompts by a per-agent pattern — which is
+what `AGENT_PROMPT_REGEX` in an agent's config file (`config/agents/<agent>.sh`) is for.
+
+All four are captured the same way in the agent box as on the host; only the route their
+session store takes to the host differs (OpenCode's database is exported as a copy rather
+than shared). The table is in
+[Agent Box → Session logs from the box](agent-box.md#session-logs-from-the-box).
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `scripts/enhanced-transcript-monitor.js` | Core monitoring process (all 3 transcript sources) |
+| `scripts/enhanced-transcript-monitor.js` | Core monitoring process (all 4 transcript sources) |
 | `src/live-logging/ReliableCodingClassifier.js` | 5-layer classification |
 | `src/live-logging/ConfigurableRedactor.js` | Security redaction |
 | `src/live-logging/PiSessionWriter.js` | Emits pi session entries (shared by the monitor and the backfill) |

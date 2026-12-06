@@ -169,11 +169,17 @@ that cites the ground truth. Such a row keeps its raw score as `score_if_clean` 
 ### Transferable lesson
 
 Enumerate every surface your system can read, not just the one you put the answers in. Then
-assume you have missed one, and make the run fail loudly when you did.
+assume you have missed one, and make the run fail loudly when you did. Channel 6 is the sharper
+half of the lesson: a containment mechanism you cannot see through is a containment mechanism
+you cannot verify.
 
 ---
 
 ## Part 2 — Enforcement: what the system is allowed to do
+
+Restricting what an arm may *do* — which tools it may call — is what makes an arm a strategy
+rather than a label. An arm whose restriction is not actually enforced is measuring the
+unrestricted system under a different name.
 
 ### The failure
 
@@ -289,7 +295,10 @@ than one that says what it will not do.**
 
 When your control surface is not uniform across the things you are comparing, do not paper over
 it. Refuse the combinations you cannot measure honestly, record the refusals as data, and keep
-the distinction between "cannot" and "not yet".
+the distinction between "cannot" and "not yet". Some differences between arms are properties of
+the comparison, not engineering defects, and the honest response to those is to state them
+prominently. A control that looks like it removes a bias, but does not, is worse than no
+control — it converts a known limitation into an unknown one.
 
 ---
 
@@ -445,6 +454,9 @@ It reported one cell's 121,413 tokens as **242,103**:
 in = 120,713   cache_read = 108,398   cache_write = 12,292   out = 700   total = 121,413
 ```
 
+This is exactly the kind of error that survives review: everything is internally consistent and
+merely wrong, by a consistent factor.
+
 `cache_read + cache_write ≈ input_tokens`. For that writer the cache columns are a *breakdown of*
 input, not an addition to it. Other writers store the opposite shape (input of 2 alongside a
 cache read of 277,173). There is no uniform rule.
@@ -502,7 +514,13 @@ Grading has its own detailed case notes in
 
 **Deterministic first.** The primary score comes from a checklist with no LLM involved, so it is
 reproducible and can be re-applied to stored answers offline. A grader bug costs a re-grade, not
-a re-run.
+a re-run — which is why full answers are stored rather than verdicts: a corrected grader can be
+re-applied offline, and a result that changes under the correction is recognisable as an
+artefact rather than a finding.
+
+**Test the grader against known-bad answers**, not only known-good ones. A grader that has never
+rejected anything has not been shown to discriminate, so the grader tests carry deliberate
+negative controls — answers that must *not* pass.
 
 **The judge is an alarm, not an authority.** A second LLM scorer never overrides the
 deterministic score. Its value is disagreement. But be precise about what a disagreement means:
@@ -569,6 +587,8 @@ do not. Node and edge counts are not comparable at face value.
 ---
 
 ## Checklist
+
+The checklist is a tool for reading someone else's benchmark as much as for running this one.
 
 Before trusting a run:
 

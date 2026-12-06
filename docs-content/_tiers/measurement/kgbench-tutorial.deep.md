@@ -37,8 +37,9 @@ tree that no longer exists.
 
 ## 1. Your first measurement
 
-Start with one question, one repetition, one arm. This costs a couple of minutes and exercises
-the entire pipeline.
+Start with one question, one repetition, one arm. This costs a couple of minutes, exercises
+the entire pipeline and produces the same artefacts as a full run — so you learn the output
+format before committing to a matrix.
 
 ```bash
 node scripts/kgbench-run.mjs \
@@ -75,6 +76,9 @@ aborted here rather than producing cells that compare nothing.
 
 ### Read the result
 
+Results land in `.data/kgbench/runs/<run-id>/results.jsonl`, one line per completed cell. The file
+can be inspected while the run is still going, and the run resumed later with the same `--run-id`.
+
 ```bash
 node -e 'const r=JSON.parse(require("fs").readFileSync(".data/kgbench/runs/my-first-run/results.jsonl","utf8").trim());
 process.stdout.write(JSON.stringify({outcome:r.outcome,score:r.score,detail:r.grade_detail,
@@ -110,7 +114,11 @@ node scripts/kgbench-report.mjs --run my-first-run
 node scripts/kgbench-run.mjs --set coding-v1 --reps 3 --run-id r-baseline
 ```
 
-All enabled arms, all questions, three repetitions. This runs for hours, so use the supervisor
+All enabled arms, all questions, three repetitions. Three is the practical minimum for a claim:
+the variance between identical cells is real and sometimes large, and if two arms differ by less
+than the spread within one arm, you have not measured a difference.
+
+This runs for hours, so use the supervisor
 instead — it detaches, survives a signal death, and resumes from where it stopped:
 
 ```bash
@@ -137,7 +145,8 @@ bash scripts/kgbench-supervise.sh --run-id r-cross --set coding-v1 --reps 3 \
   --agents claude,copilot,opencode
 ```
 
-Check the shape before spending anything:
+`--agents` and `--models` widen the matrix multiplicatively, so grow one axis at a time and check
+the cell count in preflight before spending anything:
 
 ```bash
 node scripts/kgbench-run.mjs --set coding-v1 --agents claude,copilot,opencode --preflight-only
@@ -229,6 +238,10 @@ set turned out to be wrong keys: the arms were right and the benchmark was wrong
 also the one defect the judge cannot catch, because the judge's prompt is built from the same
 checklist — so both graders agree and there are zero disagreements.
 
+**Write the matcher to reject a plausible wrong answer, not merely to accept the right one.** A
+pattern that accepts everything looks identical to one that works until you test it against a
+deliberately wrong answer.
+
 **Do not write a question answerable from general knowledge.** It measures the model's recall,
 not the retrieval layer. Two questions here had to be rewritten for exactly this.
 
@@ -255,7 +268,8 @@ it — catching a key that names the wrong file before it costs you a matrix.
 
 ## 5. Adding a new arm
 
-An arm is a tool surface. Add one to `config/kgbench/arms.json`:
+An arm is a tool surface: the tool restriction *is* the arm, and getting it wrong means measuring
+something other than what you named. Add one to `config/kgbench/arms.json`:
 
 ```json
 "docs": {
@@ -431,6 +445,8 @@ environment variable and wrote its answer into the live repository. Run one real
 - Did the agent honour the answer-file directive, or exit having written nothing?
 - Did the MCP config land where it actually reads it?
 - Was the model you asked for the model served?
+- Were its tokens recorded? An agent whose token accounting is not wired up leaves the cost
+  columns empty, and they stay empty after a backfill.
 - Did anything appear in the **live** repository? (`git status`)
 
 ---
@@ -450,6 +466,10 @@ environment variable and wrote its answer into the live repository. Run one real
 | Zero disagreements and suspiciously high scores | A wrong key makes both graders agree. Verify by hand |
 | Report says "3 reps/arm" when you ran 1 | You ran 3 agents. Per-agent counting was a real bug here; make sure you are on a current version |
 | A stray file appears in the live repo | Sandbox escape. Check `PWD` pinning for the agent that did it |
+| The matrix ran fewer cells than you expected | Combinations were refused. Preflight reports them loudly; the finished table does not |
+| A difference between arms smaller than the spread within one | One repetition, or too few. That is not a measurement |
+| Raw token totals favour one agent | Compare `content_tokens` — the totals include each agent's measured baseline floor |
+| A first run comes back clean | Treat it as evidence about the harness until something has failed the way you expected it to |
 
 ---
 

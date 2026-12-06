@@ -3,6 +3,10 @@ This page is the exhaustive reference for the **Performance** dashboard at
 dimension, and interactive facet, plus **every hover tooltip written out as visible prose** (the
 dashboard hides a lot of load-bearing explanation behind hover; it is all reproduced here).
 
+The Performance dashboard is the single front-end over every measured run — ambient sessions
+recorded passively, named measurement spans, and full experiment matrices. The tabs differ in how
+much they ask of you, not in where their data comes from.
+
 For a guided, screenshot-driven walkthrough, start with the [Tutorial](tutorial.md). For the model
 behind it, see the [Overview](overview.md) and [Architecture](architecture.md).
 
@@ -86,7 +90,13 @@ the shared-background disclaimer. **Esc** or a backdrop click shrinks it back.
 Runs are **grouped by experiment-run** — one collapsible parent per experiment (see
 [experiment-RUN id](#concepts-glossary)), each showing a goal summary, agent chips, cell count, and
 total tokens. Non-experiment sessions collapse into a pinned **"Other activity — ambient
-(auto-measured) sessions"** bucket. **Expand all / Collapse all** toggles every group.
+(auto-measured) sessions"** bucket. **Expand all / Collapse all** toggles every group. Selecting a
+run loads its role-lane [Timeline](#timeline), showing where its time and tokens went.
+
+Ambient runs are scored differently from experiment cells: an experiment cell is always judged
+(a no-op cell scores near zero — that is the comparison signal), while an ambient run with no
+located trace stays `pending` and one that did less than one consequential thing is
+`not_scored: "trivial"` — see [score states](#concepts-glossary).
 
 ![Runs table, groups collapsed — parents, ambient bucket, pagination, legend](../images/measurement-runs-grouped-collapsed.png)
 
@@ -167,7 +177,8 @@ judged → null`.
 An **avenue** is one variant of the same starting prompt, run on its own isolated git branch
 (`avenue/<task-id>`, backed by a worktree). Forking a span runs that prompt across **agents, models,
 frameworks, or knowledge-injection on vs off** — every avenue of one origin span is grouped into a
-single ranked table.
+single ranked table. This is the tab for "what if we had done it the other way" without
+re-typing the goal.
 
 ![Avenues tab — the "What is an avenue?" help card expanded, plus the ranked table](../images/measurement-avenues-help.png)
 
@@ -225,6 +236,11 @@ variants are shown separately and are never ranked as a winner."* The **honesty 
 - **UNSCORED** — *"Successful & gated but null/zero rubric — shown, not ranked."*
 
 ![Variant matrix — RANKED #1/#2/#3 with metrics ± variance, FAILED section below](../images/measurement-comparison-matrix.png)
+
+Only RANKED is cost-ranked, and that is deliberate — a comparison that promoted a failing variant
+because it was cheap would be worse than no comparison. When the RANKED section is empty, the honest
+reading is that nothing passed its gate, which is usually a message about the gate rather than about
+the variants.
 
 Metric rows: Total tokens, Wallclock (s), Wallclock/step (s), Rubric score, Loop count, Edit reverts,
 Redundant reads, Abandoned tools, Total steps, Goal achieved, Code quality, Test coverage, Regressions,
@@ -305,6 +321,11 @@ lists, × tier weight, × project/topic-overlap boosts."*
 ---
 
 ## Badges & status glossary
+
+Badges carry provenance as well as state — whether a figure was observed live or reconstructed
+afterwards, and whether a run's tokens are complete. Reconstructed values are badged rather than
+silently blended, because a number rebuilt against today's configuration is wrong wherever the
+configuration has since changed.
 
 | Badge | Meaning |
 |-------|---------|

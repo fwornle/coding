@@ -1,4 +1,4 @@
-The coding infrastructure consists of seven interconnected systems that work together to create a self-improving development experience.
+The coding infrastructure consists of eight interconnected systems that work together to create a self-improving development experience.
 
 ![Complete System Overview](../images/complete-system-overview.png)
 
@@ -12,12 +12,12 @@ The coding infrastructure consists of seven interconnected systems that work tog
 
     ---
 
-    Captures every Claude conversation automatically with intelligent 5-layer classification that routes content between projects.
+    Captures every conversation into `.coding/history/` without being asked. A 5-layer classifier decides which project each piece of content belongs to, so work that spans repositories is filed where it will be found again.
 
     ![LSL Architecture](../images/lsl-architecture.png)
 
     - Real-time monitoring with zero data loss
-    - Automatic secret redaction
+    - Automatic secret redaction before anything is written
     - Multi-project content routing
 
     [:octicons-arrow-right-24: Learn more](lsl.md)
@@ -34,13 +34,13 @@ The coding infrastructure consists of seven interconnected systems that work tog
     - Graph + vector database storage
     - Interactive web visualization
 
-    [:octicons-arrow-right-24: Learn more](ukb-vkb.md)
+    [:octicons-arrow-right-24: Learn more](../knowledge-bases/index.md)
 
 -   :material-eye:{ .lg .middle } **Observational Memory (online learning)**
 
     ---
 
-    Real-time observation capture across all four agents (Claude, Copilot, OpenCode, Pi), consolidated daily into thematic digests and weekly into persistent project insights.
+    Real-time observation capture across all four agents (Claude, Copilot, OpenCode, Pi), consolidated daily into thematic digests and weekly into persistent project insights. Patterns that recur across sessions are fed back into the knowledge base, so repeated friction becomes something the system knows rather than something you re-discover.
 
     - Three-tier memory hierarchy
     - Single-owner SQLite + km-core graph store
@@ -58,7 +58,7 @@ The coding infrastructure consists of seven interconnected systems that work tog
 
     - LLM-driven ingestion + governance
     - Four-tier ontology (upper + RaaS + KPI-FW + business)
-    - VOKB graph viewer
+    - VOKB graph viewer (open it with `vkb okb`)
 
     **Ports**: 8090 (OKB API), 3002 (VOKB viewer)
 
@@ -68,7 +68,7 @@ The coding infrastructure consists of seven interconnected systems that work tog
 
     ---
 
-    20+ configurable constraints enforce code quality via PreToolUse hooks - preventing mistakes before they happen.
+    20+ configurable constraints enforce code quality via PreToolUse hooks: they see a tool call *before* it runs and can block it. That timing is the whole design — a rule that reports afterwards documents damage instead of preventing it.
 
     ![Constraint Dashboard](../images/constraint-dashboard.png)
 
@@ -77,6 +77,17 @@ The coding infrastructure consists of seven interconnected systems that work tog
     - Auto-correction suggestions
 
     [:octicons-arrow-right-24: Learn more](constraints.md)
+
+-   :material-package-variant-closed:{ .lg .middle } **Agent Box**
+
+    ---
+
+    Runs the agent (claude, copilot, opencode, pi) in a container under a guard it cannot edit. The agent cannot approve its own rule bypasses; you approve an override with a factor (fingerprint, face, phone, security key or password) in a host browser page.
+
+    - `coding box`, `coding guard`
+    - `coding --no-box` to run on the host
+
+    [:octicons-arrow-right-24: Learn more](agent-box.md)
 
 -   :material-heart-pulse:{ .lg .middle } **Health Monitoring**
 
@@ -154,6 +165,14 @@ flowchart TB
     U --> T
 ```
 
+A prompt enters the agent. The session monitor records it and everything that follows. Each
+tool call passes the constraint hook first, which either blocks it with a suggested fix or lets
+it through. The resulting session log becomes input to the next knowledge extraction pass, whose
+graph is what the viewer shows and what gets injected back into later sessions. Health
+monitoring supervises every service in that chain and reports to the status line.
+
+That is the self-improving loop: today's session is tomorrow's context.
+
 ---
 
 ## Quick Command Reference
@@ -168,6 +187,12 @@ flowchart TB
 | **Constraints** | Dashboard | View at `localhost:3030` |
 | **Health** | `coding --health` | Check all service health |
 | **Health** | Dashboard | View at `localhost:3032` |
+
+UKB is the name of the extraction workflow, not a shell command (the `ukb` command was removed
+in Nov 2025). Saying "ukb" in an agent chat is resolved by the `/semantic` skill to
+`semantic workflow run wave-analysis --team coding`. The `--debug` variant runs the same pass
+with a mocked LLM, single-stepped — useful for watching the agent workflow without spending
+tokens.
 
 ---
 
@@ -202,7 +227,8 @@ flowchart LR
 
 ## System States
 
-Each system reports its status through health files and the status line:
+Each system reports its status to the health coordinator (`:3034`), which the status line and
+the dashboards read:
 
 | State | Icon | Meaning |
 |-------|------|---------|
@@ -210,6 +236,12 @@ Each system reports its status through health files and the status line:
 | :material-alert-circle:{ .yellow } Degraded | Yellow | Service running with issues |
 | :material-close-circle:{ .red } Failed | Red | Service not responding |
 | :material-progress-clock: Transitioning | Blue | Mode switch in progress |
+
+The dashboards and the status line agree by construction — they read the same coordinator
+state. When they disagree, that is itself the diagnosis: a stale status line means the process
+writing it has stopped, not that the service it describes is down. Detail on the supervision
+layers is in [Health Monitoring](../architecture/health-monitoring.md), and the data path between
+the systems is drawn in [Data Flow](../architecture/data-flow.md).
 
 ---
 

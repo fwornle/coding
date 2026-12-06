@@ -13,6 +13,9 @@ The coding infrastructure uses LLMs for:
 - **Continuous learning** (real-time session analysis)
 - **Code analysis** (pattern recognition)
 
+They differ enormously in volume: the background services make far more calls than you do
+interactively, which is why their routing matters more for cost than the model you chat with.
+
 You can use subscription providers, cloud APIs, local models, or a combination:
 
 | Mode | Providers | Cost | Privacy | Speed |
@@ -21,6 +24,37 @@ You can use subscription providers, cloud APIs, local models, or a combination:
 | **Cloud** | Groq, Anthropic, OpenAI | $$$ | Data sent externally | Fast (API) |
 | **Local** | DMR/llama.cpp | Free | Data stays local | Varies |
 | **Mock** | Simulated | Free | N/A | Instant |
+
+The ordering principle is simple — **spend nothing before spending something**. Subscription
+accounts are flat rate, so work served there has no marginal cost; metered APIs are the fallback
+for when a subscription cannot serve the request, whether through quota exhaustion or a missing
+capability.
+
+Local runners sit alongside both. They are free and private, and their cost is latency: a laptop
+generating at a few tokens a second is entirely reasonable for a turn you are sitting in front of
+and a poor choice for a queue of background jobs, which is why scope is configurable per target
+rather than globally.
+
+## Provider ids name accounts
+
+This is the single most common source of confusion in cost analysis. A provider id identifies
+**the account that gets billed**, not the company that makes the model. Two providers can serve
+the identical model at completely different cost — a flat-rate subscription and a metered API key
+are completely different money — so a bare model name is never enough to answer "what did this
+cost". Always write `<provider>/<model>`.
+
+## Routing and fallback files
+
+Two YAML files in the `rapid-llm-proxy` repo decide where every call goes:
+`config/llm-routing.yaml` maps a piece of work to a provider, a model and a complexity band, and
+`config/llm-fallback.yaml` gives each provider an ordered list of what to try when it cannot
+serve. Both hot-reload on save, and a file that will not parse aborts proxy startup rather than
+being half-applied — not knowing where calls should go is not a state to serve around.
+
+Edit them from **Token Usage → Settings** on the dashboard, which validates before writing and
+preserves the comments in both files, or edit the YAML directly. Full detail on how a route
+resolves is in [LLM Routing](../architecture/llm-routing.md); the provider layer underneath is
+[LLM Architecture](../architecture/llm-architecture.md).
 
 ---
 
@@ -299,8 +333,8 @@ All LLM requests route through the [`@rapid/llm-proxy`](https://github.com/fworn
 - **14 providers**: 2 subscription (Copilot via direct HTTP, Claude Code via CLI), 5 cloud API, 2 local, 1 mock, plus proxy and OpenAI-compatible
 - **Copilot-first parallelized routing**: Copilot scales with concurrency (0.77s @10 parallel), always tried first
 - **Tier-based routing**: Automatic provider selection based on task complexity
-- **Quota tracking**: Persistent usage tracking with exponential backoff
-- **Circuit breaker**: Prevents cascading failures (threshold: 5 failures, reset: 60s)
+- **Quota tracking**: Persistent usage tracking, optimistic — capacity is assumed until a provider says otherwise — with exponential backoff once one refuses
+- **Circuit breaker**: Prevents cascading failures (opens after 5 consecutive failures, resets after 60s), so a failing provider is dropped quickly rather than retried into the ground
 - **LRU cache**: Deduplicates requests (1000 entries, 1-hour TTL)
 - **Metrics tracking**: Cost, performance, and usage stats per provider
 
@@ -352,7 +386,9 @@ flowchart TB
 
 ### Configuration
 
-Tier routing is configured in `config/llm-providers.yaml`:
+The provider tiers and task tiers below live in `config/llm-providers.yaml`. Which provider
+actually serves a given job is resolved by the proxy's routing and fallback files (see
+[Routing and fallback files](#routing-and-fallback-files)):
 
 ```yaml
 # Copilot first — scales with parallelism (0.77s effective @10 concurrent)
@@ -463,12 +499,15 @@ For development and testing, use mock or local modes:
 Returns simulated responses without LLM calls:
 
 ```bash
-# Via Claude chat
-ukb debug  # Enables mock mode
+# Debug run of the knowledge workflow (mocked LLM, single-stepped)
+semantic workflow run wave-analysis --team coding --debug
 
 # Via environment
 export SEMANTIC_LLM_MODE=mock
 ```
+
+There is no `ukb` shell command. Saying "ukb debug" in an agent chat is resolved by the
+`/semantic` skill to the `semantic workflow run … --debug` line above.
 
 ### Local-Only Mode
 
@@ -546,6 +585,24 @@ BUDGET_EXCEEDED=local    # Switch to local when exceeded
 ---
 
 ## Troubleshooting
+
+### Ask the proxy what it would do
+
+Start here when a provider misbehaves. The resolve endpoint makes the same decision the request
+path makes:
+
+```bash
+curl -s 'localhost:12435/api/llm/routing/resolve?job=<job>' | jq -r .summary
+curl -s 'localhost:12435/api/llm/routing/resolve?job=<job>&tools=true' | jq .skipped
+```
+
+The `skipped` array names each dropped provider **and why**, which distinguishes the two cases
+that look identical from outside: a configuration problem you fix by editing YAML, and a runtime
+problem you fix with a login or a VPN connection.
+
+If routing looks right and calls still fail, check egress rather than routing — on a corporate
+network with direct egress every off-premises provider fails identically while the routing
+decision was correct.
 
 ### DMR Not Responding
 

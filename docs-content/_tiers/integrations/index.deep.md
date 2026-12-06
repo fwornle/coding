@@ -1,4 +1,6 @@
-MCP servers and tools that extend the coding infrastructure.
+MCP servers, CLIs and services that extend the coding infrastructure. The containerised ones
+run in `coding-services` and are started for you by `coding`; the LLM proxy and the
+observations API run on the host.
 
 ![Integration Architecture](../images/integration-architecture.png)
 
@@ -16,9 +18,12 @@ MCP servers and tools that extend the coding infrastructure.
 
     ![Semantic Analysis](../images/semantic-analysis-system-overview.png)
 
-    - Knowledge workflow orchestration
+    - Knowledge workflow orchestration — the extraction pass that builds the knowledge graph
+    - Ontology management and entity refresh
     - Pattern recognition
-    - Ontology mapping
+
+    Speaks HTTP/SSE on 3848, which is also what feeds the dashboard's live workflow view.
+    Reach it with the `semantic` CLI (`/semantic` skill) rather than by hand.
 
     **Port**: 3848 (Docker)
 
@@ -33,10 +38,13 @@ MCP servers and tools that extend the coding infrastructure.
     ![Constraint Monitor](../images/constraint-monitor-components.png)
 
     - 20+ configurable constraints
-    - Web dashboard
+    - Web dashboard (3030) and API (3031)
     - Violation tracking
 
-    **Port**: 3849 (Docker)
+    The `constraints` CLI works even when the container is down, because it runs the check
+    in-process on the host.
+
+    **Port**: 3849 (SSE), 3030 / 3031 (dashboard / API) (Docker)
 
     [:octicons-arrow-right-24: Details](constraint-monitor.md)
 
@@ -50,6 +58,10 @@ MCP servers and tools that extend the coding infrastructure.
     - Structural / natural language queries
     - Shortest-path finding
 
+    Answers structural questions — what calls this, where is that defined — without a database
+    and without guessing. It is a snapshot, not a live index: rebuild it with `graphify update`
+    when it goes stale.
+
     **Port**: 3851 (HTTP MCP, in `coding-services`)
 
     [:octicons-arrow-right-24: Details](graphify.md)
@@ -58,15 +70,16 @@ MCP servers and tools that extend the coding infrastructure.
 
     ---
 
-    System monitoring and knowledge visualization.
+    The single front-end for health, token usage, routing, measurement, benchmarks and
+    knowledge visualization.
 
     ![Health Dashboard](../images/health-mon.png)
 
-    - VKB knowledge viewer
+    - Knowledge viewer under `/viewer/` (opened by `vkb`)
     - Health monitoring
     - Workflow visualization
 
-    **Port**: 8080 (VKB), 3032 (Health)
+    **Port**: 3032 (dashboard and viewer), 3033 (health API behind it)
 
     [:octicons-arrow-right-24: Details](dashboard.md)
 
@@ -79,6 +92,10 @@ MCP servers and tools that extend the coding infrastructure.
     - Direct HTTP to Copilot API, CLI for Claude Code
     - Zero-cost subscription routing
     - Automatic provider fallback
+
+    The one path every LLM call takes, which is what makes routing, fallback and token
+    accounting possible at all. Its endpoint is `POST /api/complete` — not the OpenAI-shaped
+    `/v1/chat/completions`.
 
     **Port**: 12435 (Host)
 
@@ -121,16 +138,23 @@ MCP servers and tools that extend the coding infrastructure.
 | Service | Port | Protocol | Health Check |
 |---------|------|----------|--------------|
 | Semantic Analysis | 3848 | HTTP/SSE | `/health` |
-| Constraint Monitor | 3030/3031/3849 | HTTP | `/health` |
+| Constraint dashboard / API | 3030 / 3031 | HTTP | `/health` |
+| Constraint Monitor SSE | 3849 | HTTP/SSE | `/health` |
 | Graphify | 3851 | HTTP MCP | N/A |
-| VKB Server | 8080 | HTTP | `/health` |
-| Health Dashboard | 3032 | HTTP | `/health` |
+| Health Dashboard (and knowledge viewer, `/viewer/`) | 3032 | HTTP | `/health` |
 | Health API | 3033 | HTTP | `/health` |
+| Health coordinator (host) | 3034 | HTTP | `/health` |
 | Qdrant | 6333/6334 | HTTP/gRPC | `/health` |
 | LLM Proxy Bridge | 12435 | HTTP | `/health` |
 | Observations API (mounts km-core `/api/km/`) | 12436 | HTTP | `/health` |
 | OKB API (cross-repo) | 8090 | HTTP | `/health` |
 | VOKB viewer (cross-repo) | 3002 | HTTP | N/A |
+
+The former VKB server on 8080 is retired; the viewer is served by the dashboard on 3032.
+
+Two pairs are easy to confuse and worth committing to memory: **3848 runs workflows, 3033
+reports health**; and **12435 is the proxy, 12436 is observations**. Both mistakes fail as a
+404 rather than an error that names the problem.
 
 ---
 
@@ -138,10 +162,11 @@ MCP servers and tools that extend the coding infrastructure.
 
 ```mermaid
 flowchart TB
-    CC[Claude Code] --> MCP{MCP Protocol}
-    MCP --> SA[Semantic Analysis]
-    MCP --> CM[Constraint Monitor]
+    CC[Agent session] --> MCP{MCP over HTTP}
+    CC --> CLI{CLIs: semantic, constraints}
     MCP --> CGR[Graphify]
+    CLI --> SA[Semantic Analysis]
+    CLI --> CM[Constraint Monitor]
 
     SA --> GDB[(GraphDB)]
     SA --> QD[(Qdrant)]
@@ -156,25 +181,30 @@ flowchart TB
 
 ## MCP Configuration
 
-MCP servers are configured automatically by the installer. They run as HTTP/SSE services in Docker containers; Claude communicates via stdio-proxy:
-
-```
-Claude Code <-> stdio-proxy.js <-> HTTP/SSE <-> Docker Container
-```
+The only MCP server an agent sees is the code graph (Graphify, HTTP MCP at
+`localhost:3851/mcp`, present while the `codegraph` feature is on). Semantic Analysis and the
+Constraint Monitor used to be exposed as stdio-proxied MCP servers too; their tool schemas cost
+~3,500 tokens in every context window for tools that are only invoked deliberately, so they are
+now the `semantic` and `constraints` CLIs, reached through the `/semantic` and `/constraints`
+skills. Both services keep running in the container; only the agent-facing surface moved.
 
 ### Configuration Location
 
-- **macOS/Linux**: `~/.claude/settings.json`
-- **Windows**: `%APPDATA%/Claude/settings.json`
+`coding` generates the MCP configuration (`claude-code-mcp-docker.json` in the coding install,
+by `scripts/generate-docker-mcp-config.sh`) and supplies it per launch. Your global agent
+config files are written only if you installed with `--global-agents`.
 
-!!! note "Auto-Configuration"
-    The installer creates and maintains MCP configuration. Manual editing is rarely needed.
+!!! note "Nothing to start by hand"
+    The containers are brought up by `coding`, so in normal use there is nothing to start or
+    configure by hand — if a tool is missing from the agent, check the container is running
+    before suspecting the config.
 
 ---
 
 ## Available Tools
 
-Each MCP server provides tools accessible within Claude sessions:
+Graphify's tools are MCP tools inside the agent session; the other two services are reached
+through their CLIs (`semantic tools` lists every semantic-analysis tool).
 
 ### Semantic Analysis Tools
 
@@ -191,10 +221,10 @@ Each MCP server provides tools accessible within Claude sessions:
 
 | Tool | Purpose |
 |------|---------|
-| `check_constraints` | Validate code against constraints |
-| `get_violation_history` | View past violations |
-| `get_constraint_status` | Current compliance metrics |
-| `update_constraints` | Modify constraint rules |
+| `constraints check` | Validate code against constraints |
+| `constraints violations` | View past violations |
+| `constraints status` | Current compliance metrics |
+| `constraints update` | Modify constraint rules |
 
 ### Graphify Tools
 
@@ -213,13 +243,19 @@ Each MCP server provides tools accessible within Claude sessions:
 
 ```bash
 # Check all health endpoints
-for port in 3848 3849 8080 3032; do
+for port in 3848 3849 3032 3033 3034; do
   echo "Port $port: $(curl -s http://localhost:$port/health | jq -r '.status // "N/A"')"
 done
 
-# Check MCP servers are registered
-cat ~/.claude/settings.json | jq '.mcpServers | keys'
+# Which containers are actually up
+docker compose -f docker/docker-compose.yml ps
+
+# Which MCP servers coding supplies to the agent
+jq '.mcpServers | keys' claude-code-mcp-docker.json
 ```
+
+A service that is up but not answering its health check is usually mid-restart; one that is
+absent from `docker ps` never started, which is a Docker problem rather than a coding one.
 
 ---
 

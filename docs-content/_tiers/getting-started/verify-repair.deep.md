@@ -16,7 +16,31 @@ running — a feature switched off by your tier is not a failure:
 coding-features status
 ```
 
-If you see red indicators, follow the troubleshooting steps below.
+For the raw truth, read the document the dashboard renders:
+
+```bash
+curl -s localhost:3034/health/state | jq .
+```
+
+The three differ in what they can tell you. `coding-features status` says what is *supposed* to
+be running (a service that is off by tier is not broken), the dashboard and the
+[test suite](#automated-test-suite) walk through each subsystem and offer fixes, and the
+coordinator's state is useful precisely when the dashboard and the status line disagree.
+
+If you see red indicators, check them in the order below before following the troubleshooting
+steps.
+
+### Why the order matters
+
+Health is layered, and so are its failures. Checking a service before checking the thing that
+reports on it produces confident wrong answers:
+
+- **Docker down** makes everything red, including things that are fine.
+- **The coordinator unreachable** makes the dashboard grey — that is the reader having nothing
+  to read, not the services being down.
+- **Stale state** (older than roughly three minutes) means the process writing it stopped. The
+  services it describes may be perfectly healthy; you are looking at a snapshot.
+- **A single unhealthy service** is the only one of these that means what it appears to mean.
 
 ---
 
@@ -79,7 +103,9 @@ which coding
 which coding-features
 ```
 
-If commands not found, check your PATH:
+If a command is not found (`coding: command not found`), the shell has usually not been
+reloaded since the install — `source ~/.zshrc` or open a new terminal. If it still is not
+found, check your PATH:
 
 ```bash
 echo $PATH | grep -q "Agentic/coding/bin" && echo "OK" || echo "Missing from PATH"
@@ -159,6 +185,14 @@ docker compose -f docker/docker-compose.yml down
 docker compose -f docker/docker-compose.yml up -d --build
 ```
 
+### Tools Missing Inside the Agent
+
+**Symptoms**: the agent lacks tools it should have.
+
+A container did not start. Check what is actually running before suspecting configuration: a
+service absent from `docker ps` never started, which is a Docker problem rather than a coding
+one — see [Services Not Starting](#services-not-starting).
+
 ### Port Conflicts
 
 **Symptoms**: "Address already in use" errors
@@ -206,6 +240,23 @@ coding --restart-monitor
 tail -100 .logs/transcript-monitor-test.log
 ```
 
+### A Project Missing from the Status Line
+
+**Symptoms**: a project you work in does not appear in the status line at all.
+
+That project has no session monitor. This is different from having an unhealthy one (which
+shows, but in red), and the fix is different too: start the monitor for it
+(see [LSL Not Recording](#lsl-not-recording)) rather than repairing a service.
+
+### Everything Looks Fine but Nothing Is Happening
+
+**Symptoms**: health is green, yet sessions are not logged, observations do not arrive, or a
+workflow never progresses.
+
+Look for a wedged process. One that has stalled does not die: it answers `ps`, holds its ports,
+and stops doing work. Sample it (`sample <pid>` on macOS, a heartbeat or log timestamp that has
+stopped moving) rather than checking whether it exists.
+
 ### Knowledge Base Corrupted
 
 **Symptoms**: obs-api will not start or crash-loops on its store, the viewer shows errors,
@@ -241,6 +292,9 @@ node ~/Agentic/coding/dist/embedding/backfill.js
 
 ### After a bad update
 
+`coding update --rollback` switches back to the previous release and restarts the services. See
+[Updating](updating.md).
+
 ```bash
 coding update --rollback        # back to the previous release, services restarted
 coding releases status          # which releases are installed, which is current
@@ -273,6 +327,10 @@ cd docker && docker compose build --no-cache && docker compose up -d
 
 !!! warning "Data Loss"
     This removes all local data including knowledge base and session logs.
+
+Reach for it last: it discards local state — caches, indexes, health files — that is usually
+not the problem, and a reset that "fixes" an issue without identifying it tends to be a reset
+you perform repeatedly. Try the targeted repairs above first.
 
 ```bash
 # Stop everything
