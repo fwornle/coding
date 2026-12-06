@@ -501,3 +501,31 @@ describe('EtmTailSheet — stream follows tab visibility', () => {
     }
   })
 })
+
+describe('EtmTailSheet — stream frames as obs-api sends them', () => {
+  test('a raw row (summary, created_at) renders its time and summary', async () => {
+    const r = renderSheet()
+    try {
+      act(() => {
+        useViewerStore.getState().setEtmSheetOpen(true)
+      })
+      act(() => {
+        lastEventSource().onmessage?.(new MessageEvent('message', {
+          data: JSON.stringify({
+            id: 'raw-1',
+            agent: 'claude',
+            summary: 'Intent: fix the stream fields',
+            created_at: '2026-12-06T12:19:43.578Z',
+            metadata: '{"agent":"claude"}',
+          }),
+        }))
+      })
+      const row = await screen.findByTestId('etm-row-raw-1')
+      expect(row.querySelector('[data-testid="etm-row-raw-1-summary"]')?.textContent).toBe('Intent: fix the stream fields')
+      expect(row.querySelector('[data-testid="etm-row-raw-1-timestamp"]')?.textContent).toMatch(/^\d{2}:\d{2}:\d{2}$/)
+      expect(useViewerStore.getState().etmObservations[0].timestamp).toBe('2026-12-06T12:19:43.578Z')
+    } finally {
+      r.restore()
+    }
+  })
+})
