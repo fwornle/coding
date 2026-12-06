@@ -115,6 +115,11 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 // The Classes tab's settings live on the tab itself; the reference set comes from the CLI.
 const JOB_CLASSES = { controls: <JobClassSettings />, measureCommand: 'glass job-classes measure' }
 
+function Models() {
+  const sources = useSources()
+  return <ModelsPage sources={sources.control} writeHeaders={WRITE_HEADERS} />
+}
+
 function TokenUsage() {
   const { openSettings } = useOffload()
   const sources = useSources()
@@ -159,7 +164,7 @@ export function GlassApp() {
           </header>
           <Routes>
             <Route path="/token-usage" element={<TokenUsage />} />
-            <Route path="/models" element={<ModelsPage />} />
+            <Route path="/models" element={<Models />} />
             <Route path="/sessions" element={<SessionsPage />} />
             <Route path="/cluster" element={<ClusterPage />} />
             <Route path="/routing" element={<RoutingPage />} />
