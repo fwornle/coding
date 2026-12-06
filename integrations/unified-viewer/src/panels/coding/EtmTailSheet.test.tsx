@@ -460,3 +460,44 @@ describe('EtmTailSheet', () => {
     expect(hits).toBeGreaterThanOrEqual(5)
   })
 })
+
+describe('EtmTailSheet — stream follows tab visibility', () => {
+  // A hidden tab must not hold one of Chrome's six connections per host.
+  let state: DocumentVisibilityState = 'visible'
+  beforeEach(() => {
+    state = 'visible'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  })
+  afterEach(() => {
+    // @ts-expect-error — drop the instance override, back to jsdom's getter
+    delete document.visibilityState
+  })
+
+  test('hidden closes the stream and marks it disconnected; visible reconnects', async () => {
+    const r = renderSheet()
+    try {
+      expect(activeEventSources.length).toBe(1)
+      act(() => {
+        lastEventSource().onopen?.(new Event('open'))
+      })
+      expect(useViewerStore.getState().etmStreamConnected).toBe(true)
+
+      act(() => {
+        state = 'hidden'
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      expect((activeEventSources[0] as MockEventSource).closed).toBe(true)
+      expect(useViewerStore.getState().etmStreamConnected).toBe(false)
+      expect(activeEventSources.length).toBe(1)
+
+      act(() => {
+        state = 'visible'
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      expect(activeEventSources.length).toBe(2)
+      expect(lastEventSource().closed).toBe(false)
+    } finally {
+      r.restore()
+    }
+  })
+})

@@ -262,3 +262,36 @@ describe('StatsBar — Logger discipline', () => {
     expect(src).not.toMatch(/console\.(log|warn|error|info|debug)/)
   })
 })
+
+describe('StatsBar — stream follows tab visibility', () => {
+  // Each open stream holds one of the six connections Chrome allows per host,
+  // shared by every tab: a hidden tab must not hold one.
+  let state: DocumentVisibilityState = 'visible'
+  beforeEach(() => {
+    state = 'visible'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  })
+  afterEach(() => {
+    // @ts-expect-error — drop the instance override, back to jsdom's getter
+    delete document.visibilityState
+  })
+  const setVisibility = (v: DocumentVisibilityState) => {
+    state = v
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  test('hidden closes the stream; visible opens a new one', async () => {
+    const { restore } = renderStatsBar({ fetchImpl: makeStatsFetch(SAMPLE_STATS) })
+    try {
+      await waitFor(() => expect(mockEventSources.length).toBe(1))
+      act(() => setVisibility('hidden'))
+      await waitFor(() => expect(mockEventSources[0].readyState).toBe(2))
+      expect(mockEventSources.length).toBe(1)
+      act(() => setVisibility('visible'))
+      await waitFor(() => expect(mockEventSources.length).toBe(2))
+      expect(mockEventSources[1].readyState).not.toBe(2)
+    } finally {
+      restore()
+    }
+  })
+})

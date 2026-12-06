@@ -15,6 +15,7 @@
 // which is a UI-SPEC § 3.5 carve-out (item 5) from the primary-accent rule:
 // the LIVE indicator MUST be visually distinct from the primary brand accent.
 
+import { usePageVisible } from '@/hooks/usePageVisible'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiClient } from '@/api/ApiClient'
@@ -148,12 +149,20 @@ export function StatsBar({ apiClient, system }: StatsBarProps) {
     staleTime: 15_000,
   })
 
+  // The stream closes while the tab is hidden: each open stream holds one of
+  // the six connections Chrome allows per host, shared by every tab
+  // (hooks/usePageVisible).
+  const visible = usePageVisible()
+
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.EventSource !== 'function') {
       // SSE unavailable (server-side render or pre-EventSource environment).
       setChipState('polling')
       return
     }
+    if (!visible) return
+    setChipState('connecting')
+    attemptRef.current = -1
 
     let cancelled = false
 
@@ -212,7 +221,7 @@ export function StatsBar({ apiClient, system }: StatsBarProps) {
         sseRef.current = null
       }
     }
-  }, [apiClient, system])
+  }, [apiClient, system, visible])
 
   const stats: ViewerStats | null = pushedStats ?? query.data ?? null
   const hasError = query.isError && !stats

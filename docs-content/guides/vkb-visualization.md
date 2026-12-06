@@ -83,7 +83,7 @@ when it shows nothing.
     | `obs-api is not answering on :12436` | `curl -s localhost:12436/health`; Dashboard → Health |
     | "Showing 0 of 0 nodes" for a long time | `curl -s 'localhost:12436/api/v1/entities?limit=1'` — is the store hydrated? |
     | Old UI after an update | the image builds the viewer — rebuild it (as above) |
-    | A new viewer tab stays empty, or lacks teams and ontology classes, while others work | close some viewer tabs: each holds two live connections to `:12436`, and Chrome allows six per address — after three open tabs nothing more gets through |
+    | A viewer window stays empty, or lacks teams and ontology classes, while others work | close or minimise some viewer windows: each visible viewer holds two live connections to `:12436`, and Chrome allows six per address across all tabs. Background tabs let theirs go (since 2026-12-06), so this takes three or more viewers on screen at once |
 
     ## VOKB — the operational knowledge base
 

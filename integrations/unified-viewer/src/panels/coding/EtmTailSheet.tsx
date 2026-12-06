@@ -38,6 +38,7 @@
 //   logging config; the plan's NETWORK reference is mapped to API to align
 //   with the established convention. See SUMMARY.md deviations.)
 
+import { usePageVisible } from '@/hooks/usePageVisible'
 import { useEffect, useMemo, useRef } from 'react'
 import { Radio } from 'lucide-react'
 import {
@@ -120,10 +121,21 @@ export default function EtmTailSheet({ system, apiClient }: EtmTailSheetProps) {
   const pendingObsRef = useRef<Observation[]>([])
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // The stream closes while the tab is hidden (hooks/usePageVisible): each
+  // open stream holds one of the six connections Chrome allows per host,
+  // shared by every tab. Observations that arrive while hidden are not
+  // counted as unread.
+  const visible = usePageVisible()
+
   useEffect(() => {
     // Use the canonical getState() accessor for setters so the effect body
     // does not re-run when an unrelated slice changes.
     const store = useViewerStore.getState
+    if (!visible) {
+      store().setEtmStreamConnected(false)
+      return
+    }
+    attemptRef.current = 0
 
     function flushPending(): void {
       const items = pendingObsRef.current
@@ -217,7 +229,7 @@ export default function EtmTailSheet({ system, apiClient }: EtmTailSheetProps) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiClient])
+  }, [apiClient, visible])
 
   // --- Keyboard `t` toggle (UI-SPEC §10) -------------------------------------
   useEffect(() => {
