@@ -85,6 +85,13 @@ export interface SystemProfile {
 
   sidePanel: { markdownTab: boolean }
 
+  /**
+   * The backend serves the team registry (`GET /api/teams`, obs-api). The OKM
+   * server has no such route: polling it there only filled the console with a
+   * 404 every 15 seconds.
+   */
+  teamRegistry: boolean
+
   navBar: {
     observationStream: boolean
     /** The NavBar's mode switch, in order (VOKB: Issue Triage, Knowledge Graph). */
