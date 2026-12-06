@@ -3,7 +3,7 @@
 // chain and evidence, and View in Graph.
 
 import { test, expect } from '@playwright/test'
-import { openOkb, requireOkm } from './okb-support'
+import { openOkb, requireOkm, setTheme } from './okb-support'
 
 test.describe('okb — Issue Triage', () => {
   test.beforeEach(async ({ request }) => requireOkm(request))
@@ -11,7 +11,7 @@ test.describe('okb — Issue Triage', () => {
   test('opens in Issue Triage with the incident list and trending strip', async ({ page }) => {
     await openOkb(page)
     await expect(page).toHaveURL(/mode=triage/)
-    await expect(page.getByTestId('vokb-tab-triage')).toHaveClass(/border-blue/)
+    await expect(page.getByTestId('mode-item-triage')).toHaveAttribute('data-state', 'on')
     const count = page.getByText(/^\d+ of \d+ incidents$/)
     await expect(count).toBeVisible()
     const [shown, total] = ((await count.textContent()) ?? '').match(/\d+/g)!.map(Number)
@@ -44,7 +44,7 @@ test.describe('okb — Issue Triage', () => {
     ).toBeVisible()
     await page.getByRole('button', { name: 'View in Graph' }).click()
     await expect(page).not.toHaveURL(/mode=triage/)
-    await expect(page.getByTestId('vokb-tab-kg')).toHaveClass(/border-blue/)
+    await expect(page.getByTestId('mode-item-kg')).toHaveAttribute('data-state', 'on')
     await expect(page.getByTestId('vokb-entity-details')).toContainText(name)
   })
 
@@ -60,11 +60,7 @@ test.describe('okb — Issue Triage', () => {
 
   test('visual baseline: triage default (light)', async ({ page }) => {
     await openOkb(page)
-    await page.getByTestId('theme-toggle').waitFor()
-    await page.evaluate(() => {
-      if (document.documentElement.classList.contains('dark'))
-        (document.querySelector('[data-testid=theme-toggle]') as HTMLElement).click()
-    })
+    await setTheme(page, 'light')
     await expect(page).toHaveScreenshot('okb-triage-light.png', {
       maxDiffPixelRatio: 0.05,
       animations: 'disabled',

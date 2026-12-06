@@ -77,16 +77,21 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     cleanup()
   })
 
-  test('/viewer/okb renders the VOKB shell with VOKB active in the system bar', async () => {
-    // The okb profile brings its own layout (shells/vokb), lazy-loaded; the
-    // slim system bar above it marks the current system with aria-current.
+  test('/viewer/okb renders the VOKB shell under the same NavBar as VKB', async () => {
+    // The okb profile brings its own layout (shells/vokb), lazy-loaded, under
+    // the viewer's NavBar: VOKB marked current, its two modes in the switch,
+    // no renderer toggle (VOKB's canvas is fixed).
     renderAt('/viewer/okb')
     expect(await screen.findByTestId('vokb-shell')).toBeInTheDocument()
-    const active = screen.getByTestId('system-switch-okb')
+    expect(screen.getByTestId('viewer-navbar')).toBeInTheDocument()
+    const active = screen.getByTestId('nav-link-okb')
     expect(active).toHaveAttribute('aria-current', 'page')
     expect(active).toHaveTextContent('VOKB')
-    expect(screen.getByTestId('system-switch-coding')).not.toHaveAttribute('aria-current')
-    expect(screen.queryByTestId('viewer-navbar')).toBeNull()
+    expect(screen.getByTestId('nav-link-coding')).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('mode-item-triage')).toHaveTextContent('Issue Triage')
+    expect(screen.getByTestId('mode-item-kg')).toHaveTextContent('Knowledge Graph')
+    expect(screen.queryByTestId('renderer-toggle')).toBeNull()
+    expect(screen.getByTestId('theme-menu')).toBeInTheDocument()
     cleanup()
   })
 
@@ -148,7 +153,8 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
 
     // Mount fresh at /viewer/okb: a different shell, so a different tree.
     renderAt('/viewer/okb')
-    const okbActive = await screen.findByTestId('system-switch-okb')
+    await screen.findByTestId('vokb-shell')
+    const okbActive = screen.getByTestId('nav-link-okb')
     expect(okbActive).toHaveAttribute('aria-current', 'page')
     // Different mounts -> different DOM nodes -> proves no shared element survives system switch.
     expect(okbActive).not.toBe(codingActive)

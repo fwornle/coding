@@ -33,6 +33,7 @@
 //   Logger discipline: ZERO raw console.* per feedback_logger_class.md.
 
 import type { TeamRegistry } from '@/api/ApiClient'
+import { readPersistedThemeMode, resolveTheme } from '@/lib/theme-mode'
 import { create } from 'zustand'
 import type { Observation } from '@/api/schemas'
 import { PROVENANCE_RELATION_TYPES } from '@/graph/relation-types'
@@ -75,7 +76,10 @@ export function deriveDetailLevel(f: {
   }
   return 'custom'
 }
+/** The theme the page renders in — what every canvas and panel reads. */
 export type ThemePref = 'light' | 'dark'
+/** The user's choice: follow the OS (the default), or pin one theme. */
+export type ThemeMode = 'system' | 'light' | 'dark'
 export type ViewerMode = 'kg' | 'triage'
 
 // ---------- Phase 56 / 56.1 — cross-pane selection sync ----------
@@ -249,7 +253,9 @@ export interface ViewerState {
   selectedClasses: Set<string>
 
   // UI
+  /** The rendered theme: `themeMode` resolved against the OS (hooks/useThemeMode). */
   theme: ThemePref
+  themeMode: ThemeMode
   filterRailCollapsed: boolean
   // 2026-06-11: which graph renderer drives the central canvas. `d3`
   // ports VKB's original force-directed SVG view verbatim — chosen
@@ -266,6 +272,7 @@ export interface ViewerState {
   setVisibleLevels: (levels: Set<Level>) => void
   setSelectedClasses: (classes: Set<string>) => void
   setTheme: (t: ThemePref) => void
+  setThemeMode: (m: ThemeMode) => void
   setFilterRailCollapsed: (collapsed: boolean) => void
   reset: () => void
   /** System switch: `reset()` plus the filters whose values are one system's
@@ -695,23 +702,6 @@ function deriveFocal(
   return lastAdded ?? last
 }
 
-function readPersistedThemeForStore(): ThemePref {
-  // Plan 04 round 3: respect the OS-level color scheme on every fresh
-  // page load. Hard reload no longer reads localStorage — instead it
-  // probes `prefers-color-scheme: dark` and falls back to light if the
-  // media query is unavailable (jsdom / SSR). NavBar still writes
-  // localStorage on toggle for in-session consistency across remounts,
-  // but the read path uses the OS hint so the app always starts in
-  // sync with the user's system theme.
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return 'light'
-  }
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  } catch {
-    return 'light'
-  }
-}
 
 export const useViewerStore = create<ViewerState>((set, get) => ({
   // ---------- Phase 45 baseline ----------
@@ -739,7 +729,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   dashboardSelectionKey: null,
   teamSelectionLocalAt: 0,
   teamSelectionWritePending: false,
-  theme: readPersistedThemeForStore(),
+  themeMode: readPersistedThemeMode(),
+  theme: resolveTheme(readPersistedThemeMode()),
   // Default to the D3 renderer — that's the VKB-parity engine. The
   // UnifiedViewer route can override to 'sigma' for systems that
   // intentionally want the WebGL viewer (OKB / Knowledge-Graph).
@@ -1127,6 +1118,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setSelectedClasses: (classes) => set({ selectedClasses: new Set(classes) }),
 
   setTheme: (t) => set({ theme: t }),
+  setThemeMode: (m) => set({ themeMode: m, theme: resolveTheme(m) }),
   setFilterRailCollapsed: (collapsed) => set({ filterRailCollapsed: collapsed }),
 
   // IN-SYSTEM clear button. Does NOT reset visibleLevels (filter defaults

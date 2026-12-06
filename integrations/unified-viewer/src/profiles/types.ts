@@ -12,11 +12,18 @@ import type { ApiClient, Entity } from '@/api/ApiClient'
 import type { System } from '@/config/system-endpoints'
 import type { HierarchyEdge } from '@/graph/hierarchy-parents'
 import type { OntologyGroupSchema } from '@/panels/filters/OntologyFilter'
+import type { ViewerMode } from '@/store/viewer-store'
 
 /** Props every shell-level plug-in slot receives. */
 export interface ShellSlotProps {
   system: System
   apiClient: ApiClient
+}
+
+/** A shell's props: a slot's, plus what its NavBar needs from the route. */
+export interface ShellProps extends ShellSlotProps {
+  /** Opens the keyboard-shortcuts dialog (NavBar button, same as `?`). */
+  onOpenHelpDialog: () => void
 }
 
 /** Props every graph canvas receives. */
@@ -78,7 +85,13 @@ export interface SystemProfile {
 
   sidePanel: { markdownTab: boolean }
 
-  navBar: { observationStream: boolean }
+  navBar: {
+    observationStream: boolean
+    /** The NavBar's mode switch, in order (VOKB: Issue Triage, Knowledge Graph). */
+    modes: readonly ViewerMode[]
+    /** The D3 ↔ Sigma renderer toggle; only for the default shell's canvas. */
+    rendererToggle: boolean
+  }
 
   /**
    * The page layout. Null = the default shell in routes/UnifiedViewer (NavBar,
@@ -86,7 +99,7 @@ export interface SystemProfile {
    * viewer is laid out differently brings its own (VOKB). Rendered inside
    * Suspense, so a lazy component is fine.
    */
-  shell: ComponentType<ShellSlotProps> | null
+  shell: ComponentType<ShellProps> | null
 
   /** The mode a fresh visit opens in, unless the URL names one (`?mode=`). */
   defaultMode: 'kg' | 'triage'

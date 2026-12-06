@@ -3,7 +3,7 @@
 // Restore change OKM data and are never clicked here.
 
 import { test, expect } from '@playwright/test'
-import { openOkb, requireOkm } from './okb-support'
+import { openOkb, requireOkm, setTheme } from './okb-support'
 
 test.describe('okb — top bar and header modals', () => {
   test.beforeEach(async ({ request }) => requireOkm(request))
@@ -55,10 +55,7 @@ test.describe('okb — top bar and header modals', () => {
 
   test('visual baseline: LLM settings (light)', async ({ page }) => {
     await openOkb(page)
-    await page.evaluate(() => {
-      if (document.documentElement.classList.contains('dark'))
-        (document.querySelector('[data-testid=theme-toggle]') as HTMLElement).click()
-    })
+    await setTheme(page, 'light')
     await page.getByTestId('vokb-btn-llm').click()
     await expect(page.getByText('Quality Level')).toBeVisible()
     const dialog = page.getByText('Ingestion Settings').locator('xpath=ancestor::div[contains(@class,"rounded")][1]')

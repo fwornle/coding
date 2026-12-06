@@ -32,10 +32,11 @@ export async function openOkb(page: Page, path = '/viewer/okb'): Promise<void> {
   await expect(page.getByTestId('vokb-stats')).toContainText(/\d+ nodes/, { timeout: 30_000 })
 }
 
-/** Put the page in the given theme through the system bar's toggle. */
+/** Pin the page to the given theme through the NavBar's theme menu. */
 export async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
   const isDark = () => page.evaluate(() => document.documentElement.classList.contains('dark'))
-  if ((await isDark()) !== (theme === 'dark')) await page.getByTestId('theme-toggle').click()
+  await page.getByTestId('theme-menu').click()
+  await page.getByTestId(`theme-mode-${theme}`).click()
   await expect.poll(isDark).toBe(theme === 'dark')
 }
 
@@ -47,7 +48,7 @@ export function buttonStartingWith(scope: Page | Locator, text: string) {
 
 /** Pick an incident in Issue Triage and open it in the graph. Returns its name. */
 export async function openFirstIncidentInGraph(page: Page): Promise<string> {
-  await page.getByTestId('vokb-tab-triage').click()
+  await page.getByTestId('mode-item-triage').click()
   const incident = page.getByTestId('vokb-shell').locator('button:has(span:text-matches("connections$"))').first()
   const name = ((await incident.locator('span').first().textContent()) ?? '').trim()
   await incident.click()

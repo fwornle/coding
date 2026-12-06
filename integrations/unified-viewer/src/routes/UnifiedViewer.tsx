@@ -418,7 +418,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
     return (
       <TooltipProvider delayDuration={400}>
         <Suspense fallback={<InitialLoadingState system={system} />}>
-          <Shell system={system} apiClient={apiClient} />
+          <Shell system={system} apiClient={apiClient} onOpenHelpDialog={() => setHelpDialogOpen(true)} />
         </Suspense>
         <KeyboardHelpDialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen} />
       </TooltipProvider>
