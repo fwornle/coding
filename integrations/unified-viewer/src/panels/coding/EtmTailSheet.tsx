@@ -79,6 +79,31 @@ export function reconnectDelay(attempt: number): number {
   return RECONNECT_DELAYS_MS[attempt]
 }
 
+/**
+ * One stream frame → the Observation the sheet and the NavBar badge read.
+ *
+ * The stream sends obs-api's raw rows (`summary`, `created_at`, metadata as a
+ * JSON string), not the typed view the REST routes return (`content`,
+ * `timestamp`). Read as an Observation directly, every row rendered with an
+ * empty time and summary — only the agent tag showed — and the badge's
+ * "last 30 s" window never counted anything. Both shapes are accepted.
+ */
+export function toObservation(raw: unknown): Observation | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (typeof r.id !== 'string') return null
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  return {
+    ...(r as object),
+    id: r.id,
+    agent: str(r.agent),
+    project: str(r.project),
+    content: str(r.content) || str(r.summary),
+    artifacts: Array.isArray(r.artifacts) ? (r.artifacts as string[]) : [],
+    timestamp: str(r.timestamp) || str(r.created_at) || str(r.createdAt),
+  } as Observation
+}
+
 function truncateSummary(text: string): string {
   if (text.length <= SUMMARY_TRUNCATE_CHARS) return text
   return text.slice(0, SUMMARY_TRUNCATE_CHARS - 1) + '…'
@@ -167,13 +192,13 @@ export default function EtmTailSheet({ system, apiClient }: EtmTailSheetProps) {
       sse.onmessage = (event: MessageEvent) => {
         let obs: Observation | null = null
         try {
-          obs = JSON.parse(event.data) as Observation
+          obs = toObservation(JSON.parse(event.data))
         } catch {
           // Swallow per UI-SPEC §13.3 — malformed frames are operational noise,
           // not crashes (T-55-12-02 mitigation).
           return
         }
-        if (!obs || typeof obs.id !== 'string') return
+        if (!obs) return
         pendingObsRef.current.push(obs)
         if (pendingObsRef.current.length >= 2) {
           // Real burst — debounce into the next 250ms tick.
