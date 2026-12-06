@@ -1,7 +1,7 @@
-// PATTERN SOURCE: 45-UI-SPEC.md § Routing row 5 (404 page lists the three valid system slugs as links).
+// PATTERN SOURCE: 45-UI-SPEC.md § Routing row 5 (404 page lists the valid system slugs as links).
 //
 // Renders when React Router matches `*` (no other route matched). Lists the
-// three valid system links so the user can recover with a single click.
+// valid system links (VALID_SYSTEMS) so the user can recover with a single click.
 
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,7 @@ export function UnknownSystem() {
         <header>
           <h1 className="text-2xl font-semibold">Unknown system</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            The URL doesn’t match one of the three configured systems. Pick one:
+            The URL doesn’t match a configured system. Pick one:
           </p>
         </header>
         <ul className="space-y-2" data-testid="unknown-system-links">

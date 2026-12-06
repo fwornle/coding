@@ -55,8 +55,8 @@ test.describe('Unified Viewer — system routing (Phase 55)', () => {
     // Two recovery links (Coding + OKB) — CAP is not in the list.
     const links = page.getByTestId('unknown-system-links')
     await expect(links).toBeVisible()
-    await expect(links.getByRole('link', { name: 'Coding' })).toBeVisible()
-    await expect(links.getByRole('link', { name: 'OKB' })).toBeVisible()
+    await expect(links.getByRole('link', { name: 'VKB', exact: true })).toBeVisible()
+    await expect(links.getByRole('link', { name: 'VOKB', exact: true })).toBeVisible()
     await expect(links.getByRole('link', { name: 'CAP' })).toHaveCount(0)
     // D-55-01c: no `cc.bmwgroup.net` anywhere on the page; no misleading
     // `(CORS)` banner from the hallucinated Phase 45 URL.
@@ -74,8 +74,8 @@ test.describe('Unified Viewer — system routing (Phase 55)', () => {
     const links = page.getByTestId('unknown-system-links')
     await expect(links).toBeVisible()
     // Two recovery links per Phase 55 (Coding + OKB; CAP dropped).
-    await expect(links.getByRole('link', { name: 'Coding' })).toBeVisible()
-    await expect(links.getByRole('link', { name: 'OKB' })).toBeVisible()
+    await expect(links.getByRole('link', { name: 'VKB', exact: true })).toBeVisible()
+    await expect(links.getByRole('link', { name: 'VOKB', exact: true })).toBeVisible()
     await expect(links.getByRole('link', { name: 'CAP' })).toHaveCount(0)
   })
 })

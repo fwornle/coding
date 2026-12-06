@@ -47,8 +47,8 @@ test.describe('Phase 55 — CAP tab removed (D-55-01b / D-55-01c)', () => {
     await page.goto('/viewer/cap')
     const links = page.getByTestId('unknown-system-links')
     await expect(links).toBeVisible()
-    await expect(links.getByRole('link', { name: 'Coding' })).toBeVisible()
-    await expect(links.getByRole('link', { name: 'OKB' })).toBeVisible()
+    await expect(links.getByRole('link', { name: 'VKB', exact: true })).toBeVisible()
+    await expect(links.getByRole('link', { name: 'VOKB', exact: true })).toBeVisible()
     await expect(links.getByRole('link', { name: 'CAP' })).toHaveCount(0)
 
     // Forbidden-string gate (D-55-01c).
