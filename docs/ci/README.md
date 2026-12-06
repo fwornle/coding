@@ -3,7 +3,9 @@
 Four GitHub Actions workflows guard this repository. They are independent — each
 has its own triggers and its own failure meaning — and between them they cover
 the test suite, the egress policy, the published documentation, and the
-installer's portability.
+installer's portability. Keeping them separate is what makes a red run
+informative: one combined workflow would tell you something broke without
+telling you what kind of thing.
 
 ![The four workflows, their triggers, and what each one proves](../images/ci-workflows.png)
 
@@ -12,6 +14,13 @@ explicitly asks for macOS or Windows. None of them has access to Docker, the
 agent CLIs, the private `integrations/*` submodules, or a corporate proxy; what
 that costs, and where those gaps are covered instead, is set out under
 [Cross-platform](#cross-platform-installer-portability) below.
+
+So green means: the suite passes on a clean machine with none of this project's
+runtime around it. That cuts both ways. It is a genuine portability guarantee —
+a contributor with none of the local setup can still be told whether their
+change is sound — and it is a real gap: anything that only manifests with the
+containers running is not covered here, and is covered by the local suite
+instead.
 
 | Workflow | File | Triggers | Proves |
 |---|---|---|---|
@@ -45,6 +54,13 @@ ownership, and it classifies **by content — does the file import `node:test`?*
 the import is the fact that actually decides which runner can execute the file.
 Most `node:test` suites are `.test.mjs`, which jest's `testMatch` never collects
 at all, so a misfiled suite would be invisible rather than failing.
+
+Both runners read the same inventory, so a file cannot be claimed by both or
+silently dropped by both. That matters because the failure it prevents is
+invisible: jest collects `.test.js` files but cannot see a `node:test`
+registration, so it used to report "your test suite must contain at least one
+test" for suites that were in fact fine — while other suites ran under no runner
+at all.
 
 `node:test` suites are not confined to `tests/`. The inventory walks `tests`,
 `test`, `src`, `scripts` and `lib/lsl`, because assertions live in
@@ -210,7 +226,8 @@ The pattern it matches covers `docs/`, `docs-content/`, `mkdocs.yml` and the
 workflow file itself. **`docs/` is not redundant with `docs-content/`**: several
 files under `docs-content/` are symlinks into `docs/`, and updating one changes
 the symlink's *target*, not the symlink, so `git diff --name-only` reports only
-the `docs/` path.
+the `docs/` path. This has happened: with a `docs-content`-only pattern, five
+consecutive green runs published nothing.
 
 ### `freshness` — the guard for a wrong gate
 
@@ -325,6 +342,19 @@ Used by CI, usable by any automation:
 ---
 
 ## Reading a red run
+
+Read which workflow failed first — they mean entirely different things:
+
+| Red workflow | Means |
+|---|---|
+| **tests** | A genuine code failure, or a test that depends on local setup |
+| **Egress Lint** | New code reaches a provider cloud directly, bypassing the proxy |
+| **Deploy Documentation** | The build failed, or the site no longer matches `main` |
+| **Cross-platform** | The installer is not portable — usually a shell or path assumption |
+
+Cross-platform failures are the ones most likely to be real and least likely to
+reproduce locally, because they are usually about a shell or a path that only
+behaves differently on another operating system.
 
 **Start from the failing step, not the annotations.** The Actions summary lists
 annotations from the whole run, and in `tests` the `src/ontology/*.ts` type

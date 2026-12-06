@@ -95,6 +95,10 @@ dig +short +timeout=2 +tries=1 muc.proxy-pac.bmwgroup.net
 If it resolves to an IP → `INSIDE_CN=true`; otherwise it asks the coordinator. Then it pins
 the session's proxy environment (next section) and checks that the agent's API is reachable.
 
+It is DNS-based on purpose: the previous version fetched a corporate URL, which required the
+proxy to already be configured, which required knowing the network. Once the coordinator is
+running, everything defers to it.
+
 ![Network Detection Flow](../images/network-detection-flow.png)
 
 ### Startup Sequence
@@ -162,6 +166,35 @@ restart needed (`proxy-bridge/egress-decision.mjs`):
 It decides again every 30 s, at once on the coordinator's nudge, and when a request through the
 pin fails to connect (that request is retried once if the pin moved). A private address — the
 Qwen cluster — always goes direct. `curl -s localhost:12435/health | jq .egress` shows the pin.
+
+Egress can fail while routing is perfect. *Where was this call routed* and *could the process
+reach the internet at all* look identical from the outside: on the corporate network with direct
+egress, every off-premises provider fails with a bare connection error while the routing decision
+was entirely correct. The tell is one on-premises provider succeeding while everything else
+fails. Fallback depth does not help — every hop in a chain shares the same egress pin, so a stale
+pin fails all of them identically.
+
+### The two network vocabularies
+
+The coordinator speaks `corporate | vpn | open`; the LLM proxy speaks `corporate | public`.
+**`vpn` and `corporate` are the same network under two names.** Any code comparing the two must
+map them to one network class first (`classifyNetClass()` in the coordinator), and the flip
+detector compares against the last *settled* classification (`settledProxyClass`) rather than
+the last raw reading — otherwise a single transitional sample triggers a restart. Comparing the
+raw strings has caused real restart loops.
+
+The bug this describes is invisible on a public network, where both sides happen to spell it the
+same way. Diagnose it on the VPN specifically:
+
+```bash
+curl -s localhost:3034/health/state | jq .network       # what the coordinator sees
+curl -s localhost:12435/health | jq '.networkMode'      # what the proxy believes
+```
+
+If those two disagree after mapping `vpn` to `corporate` for three ticks (~15 s,
+`PROXY_STALE_CONFIRM_TICKS`), the coordinator nudges the proxy and, if that does not settle it,
+restarts it. `network.proxy_heal_cause` and `.logs/health-coordinator.log` say what it decided
+and why.
 
 ### Kerberos
 

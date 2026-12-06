@@ -1,5 +1,9 @@
 Comprehensive reference guides with detailed explanations, complete configurations, and visual walkthroughs.
 
+The [Core Systems](../core-systems/index.md) pages explain what each system *is*. These guides
+are about *doing* something with them — adding an agent, chasing a failure, changing a
+provider — and so carry complete configurations and worked examples rather than overviews.
+
 <div class="thumbnail-grid">
 
 <a href="agent-integration/" class="thumbnail-card">
@@ -80,15 +84,27 @@ Comprehensive reference guides with detailed explanations, complete configuratio
 
 | Guide | Use When... |
 |-------|-------------|
-| **Agent Integration** | Adding a new AI coding assistant to the system |
-| **Status Line** | You need to understand status bar indicators |
-| **Health Dashboard** | Investigating health issues or understanding the monitoring architecture |
-| **Constraint Testing** | Adding new constraints, debugging detection, or testing enforcement |
-| **VKB Visualization** | Exploring knowledge graphs or integrating VKB programmatically |
-| **Knowledge Workflows** | Understanding how knowledge is captured, processed, and stored |
-| **Continuous Integration** | A CI run went red, or you need to know what a green one actually proves |
-| **Network Configuration** | Working behind a corporate proxy or VPN, or routing an agent's API traffic |
-| **LLM Providers** | Adding, switching, or troubleshooting a cloud or local LLM provider |
+| **[Composing What Runs](features.md)** | Deciding which of the twelve features to run — presets, dependencies, and what a pared-down install costs you |
+| **[Agent Integration](agent-integration.md)** | Adding a new AI coding assistant to the system — the config contract, hooks and API |
+| **[Network Configuration](network-configuration.md)** | Working behind a corporate proxy or VPN, or an agent's API traffic is being routed unexpectedly |
+| **[Status Line](status-line.md)** | Decoding the tmux status bar — every indicator, and how to configure it |
+| **[Health Dashboard](health-dashboard.md)** | A service is unhealthy, or you want to understand the supervision architecture |
+| **[LLM Providers](llm-providers.md)** | Adding, switching, or troubleshooting a cloud or local LLM provider |
+| **[Constraint Testing](constraint-testing.md)** | Adding new constraints, debugging detection, testing enforcement, or one is firing when it should not |
+| **[VKB Visualization](vkb-visualization.md)** | Exploring knowledge graphs or integrating VKB programmatically |
+| **[Knowledge Workflows](knowledge-workflows.md)** | Understanding how knowledge is captured, processed, and stored |
+| **[Continuous Integration](../ci/README.md)** | A CI run went red, or you need to know what a green one actually proves |
+| **[Skills System](skills-system.md)** | Writing a skill, or working out why one did not trigger |
+
+## Two that pay off early
+
+**Status Line.** It is on screen the entire time you work, and it reports health, cost and
+logging state continuously. Learning to read it turns most "is something broken?" questions
+into a glance.
+
+**Health Dashboard.** When something *is* broken, this is where the answer is. It also
+explains the layered supervision model, which is what makes an unresponsive-but-alive process
+detectable at all.
 
 ## Quick Links
 

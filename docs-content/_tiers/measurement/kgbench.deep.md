@@ -1,6 +1,7 @@
 `kgbench` answers one question: **is a code-graph backend worth its cost, compared to
 an agent that just greps?** It runs the same questions through several *arms* — each a
-headless `claude` restricted to one retrieval strategy — and scores correctness, tokens,
+headless coding agent (`claude` unless `--agents` names others) restricted to one retrieval
+strategy — and scores correctness, tokens,
 latency and failure rate.
 
 Because the whole point is to inform a keep-or-drop decision, the harness is built to
@@ -13,7 +14,7 @@ the benchmark got a wrong answer past its own author on the first real run.
 # check every arm is available before spending anything
 node scripts/kgbench-run.mjs --set coding-v1 --preflight-only
 
-# the full matrix (17 questions x 3 arms x 3 reps)
+# the full matrix (17 questions x the 4 enabled arms x 3 reps)
 node scripts/kgbench-run.mjs --set coding-v1 --reps 3 --run-id my-run
 
 # across agents (see Cross-agent cells below — some combinations are refused)
@@ -35,7 +36,8 @@ earlier runs.
 Results stream to `.data/kgbench/runs/<run-id>/results.jsonl` as they complete, so a run
 can be inspected mid-flight and resumed with the same `--run-id`. Full answers are
 stored, which means a fixed grader can be re-applied offline instead of re-running the
-matrix.
+matrix — and a result that changes under a corrected grader was never a finding about
+retrieval.
 
 Useful flags: `--arms grep,graphify` to select arms, `--agents`/`--models` for the other
 axes, `--only L1,T3` to select questions, `--no-judge` to skip the LLM cross-check,
@@ -43,7 +45,7 @@ axes, `--only L1,T3` to select questions, `--no-judge` to skip the LLM cross-che
 probes measure each token floor.
 
 `--preflight-only` prints the (arm, agent, model) combinations that will run **and the ones
-that will be refused, with reasons**, before anything is spent.
+that will be refused, with reasons**, before anything is spent. Always start with it.
 
 ## Prerequisites
 
@@ -207,6 +209,9 @@ reporting that as a finding. The grader and containment contracts run there too.
   compresses every ratio.
 - A **winner** is declared only at a ≥1.25x median gap with non-overlapping IQR.
   Anything weaker prints "tie" — at these sample sizes a 1.3x gap is not a result.
+- **Check the refusals, not just the successes.** A matrix that quietly ran fewer cells than
+  you think still produces a tidy table; `run.json` lists what was refused (see
+  [Cross-agent cells](#cross-agent-cells)).
 - **Failed runs are counted, never dropped.** An arm that stalls is not cheap; it is
   unavailable, and averaging only its successes reports the opposite.
 - Arms other than `hybrid` are *forced* onto one strategy, which is not how an agent
@@ -295,3 +300,9 @@ some writers and an addition for others, and only `total_tokens = input + output
 across all of them. `content_tokens`, which subtracts a baseline measured on claude, is
 therefore strictly comparable only *within* a token source. The report prints the source
 next to every figure for exactly this reason.
+
+## See also
+
+- [Benchmarking Agent Systems](kgbench-guide.md) — the framework and its vocabulary
+- [Tutorial](kgbench-tutorial.md) — run one, then extend it
+- [Experimental Design](kgbench-experimental-design.md) — every control and the failure that motivated it

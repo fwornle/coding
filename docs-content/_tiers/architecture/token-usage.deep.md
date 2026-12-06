@@ -1,6 +1,8 @@
 ## Overview
 
-The Token Usage page provides real-time visibility into LLM token consumption across every cognitive process in the project. Every call through the LLM Proxy Bridge is logged with provider, model, process attribution, token counts, latency, and a prompt preview. The page makes it possible to spot runaway consumers, see provider mix at a glance, and force a specific service to a specific provider+model when auto-routing picks wrong.
+The Token Usage page provides real-time visibility into LLM token consumption across every cognitive process in the project. Every call through the LLM Proxy Bridge is logged with provider, model, process attribution, token counts, latency, and a prompt preview. The page makes it possible to spot runaway consumers, see provider mix at a glance, and open the routing configuration when a service is served by the wrong provider or model.
+
+Every request through the proxy carries a `process` identifier naming the cognitive service that made it. That single field is what makes per-process attribution possible, and it is why a call arriving without one shows up as `unknown` rather than being dropped.
 
 **Dashboard URL:** [http://localhost:3032/token-usage](http://localhost:3032/token-usage)
 
@@ -196,6 +198,8 @@ sqlite3 .data/llm-proxy/token-usage.db \
   "SELECT provider, COUNT(*), SUM(total_tokens) FROM token_usage GROUP BY provider"
 ```
 
+When you write your own, add `cache_read_tokens` and `cache_write_tokens` to `total_tokens` — otherwise a cache-heavy foreground session reads as a fraction of its real consumption.
+
 ---
 
 ## Architecture
@@ -205,11 +209,11 @@ sqlite3 .data/llm-proxy/token-usage.db \
 ### Data flow
 
 1. **Cognitive processes** (observation-writer, consolidator-digest/insight, wave-analysis agents, health-coordinator probes) send completion requests to the LLM Proxy Bridge (`:12435`).
-2. Each request includes a **`process`** identifier. If a row in `/api/llm/settings` has a pin for that process, the proxy honors it; otherwise the auto-route runs.
-3. The proxy routes to one of the five providers.
+2. Each request includes a **`process`** identifier. The proxy resolves the route for it from `llm-routing.yaml` (the legacy per-process pins in `/api/llm/settings` are no longer consulted — see [Where routing is actually configured](#llm-routing-settings-the-dialog)).
+3. The proxy sends the call to the provider account that route selects.
 4. After completion, the proxy logs the call to the SQLite DB and schedules the debounced JSON export.
 5. The Health Dashboard server (`server.js`) reverse-proxies `/api/token-usage/*` and `/api/llm/settings` to the proxy.
-6. The frontend (`token-usage.tsx`) renders the four tabs from the aggregated data; the Settings dialog renders the LLM Routing dropdowns from the same source.
+6. The frontend (`token-usage.tsx`) renders the tabs from the aggregated data; the Settings dialog renders the LLM Routing dropdowns from the same source.
 
 ### Key files
 

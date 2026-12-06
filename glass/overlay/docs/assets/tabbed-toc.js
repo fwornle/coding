@@ -2,7 +2,7 @@
  * Synchronises the right-sidebar TOC with the active content tab.
  *
  * Pages are tiered: the whole body sits in one pymdownx.tabbed set with a "Quick" and a
- * "Deep Dive" block (coding's pages may add "Standard"). Markdown does not know about tabs,
+ * full-text block ("Deep Dive" in glass, "Full" in coding). Markdown does not know about tabs,
  * so the `toc` extension emits headings from EVERY tier into a single sidebar list — a reader
  * on the 3-minute Quick tab would otherwise be looking at a contents list mostly made of
  * headings that are not on screen and cannot be scrolled to.

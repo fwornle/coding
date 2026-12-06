@@ -38,7 +38,9 @@ The pipeline is fully agent-agnostic: Claude, Copilot, OpenCode, and Pi all rece
 
 ### Request Flow
 
-The retrieval service (`POST /api/retrieve` on port 3033) processes each request through:
+The retrieval service (`POST /api/retrieve`, served by obs-api on `:12436`; the adapters call
+port 3033 by default, the dashboard API, which is a thin forwarder to obs-api —
+`CODING_RETRIEVAL_PORT` overrides it) processes each request through:
 
 1. **Working Memory (Step 0)**: Queries VKB for Project + Component entities, parses STATE.md for current milestone/phase, checks for cross-agent session state. Fixed 300-token budget.
 
@@ -52,7 +54,7 @@ The retrieval service (`POST /api/retrieve` on port 3033) processes each request
    - Per-agent profile multipliers from `config/agent-profiles.json`
    - Context boost (project name 1.15x, cwd 1.10x, recent files 1.20x)
 
-4. **Token-Budgeted Assembly (Step 3)**: Constructs markdown with tier headers, capped at 700 tokens for semantic results + 300 tokens for working memory = 1000 total.
+4. **Token-Budgeted Assembly (Step 3)**: Constructs markdown with tier headers. Working memory takes its 300 tokens; retrieved items get the rest of the caller's budget (at least 100). The Claude hook asks for 3000 tokens, the other adapters for 1000. (A literal `Math.min(…, 700)` used to clamp the semantic part to 700 whatever the caller asked for; the caller's budget now governs.)
 
 ### What limits the injected payload: the stored preview
 
@@ -70,11 +72,18 @@ that regime: **every** preview was ≤200 chars, median 2 items per turn, and me
 mid-sentence, before anything actionable. The budget was never the binding constraint; the preview
 was.
 
-It is now **1200 chars**, chosen from where useful content actually sits rather than by feel:
+It was first raised to **1200 chars**, chosen from where useful content actually sits rather than by feel:
 insight bodies have a median length of 2246 chars, and the decisive fact in the top-ranked insights
 for three sample tasks sat at offsets 520, 592 and 769 — all lost at 200, all captured at 1200. At
-~3.5-4 chars/token that is ~300-340 tokens, so two items fill most of the 700-token semantic budget
-and a third truncates gracefully, preserving the multi-tier breadth the pipeline is designed around.
+~3.5-4 chars/token that is ~300-340 tokens, so two items filled most of the then 700-token semantic budget
+and a third truncated gracefully, preserving the multi-tier breadth the pipeline is designed around.
+
+It has since been raised again, to **3300 chars**: the p90 of indexed insight summaries (measured
+2026-08-23 over 713 insights — median 2,239, p90 3,220), so 90% of insights are delivered
+complete rather than mid-sentence; at 1,200 the cap still truncated 96% of them. Together with the
+larger Claude budget, about three complete insights now fit in one injection. This is a
+*delivery* limit, not a retrieval one: all-MiniLM-L6-v2 truncates its input at 512 tokens
+(~2,050 chars), so content past that point is invisible to ranking however large the preview is.
 
 **Changing it requires a re-index.** The preview is written into the Qdrant payload at index time,
 so a new value only affects items indexed afterwards. Every payload carries `preview_version`, and
@@ -104,10 +113,11 @@ silently a no-op — 636 indexed insights against 709 real ones, and 12,660 obse
 against 8,026 surviving records (the rest pointed at rows the 7-day pruner had already removed).
 All four collections now match the source exactly.
 
-The relevance judge deliberately still sees only the first 240 chars of a preview
-(`src/retrieval/relevance-judge.js`): it decides topical usefulness, which the title plus opening
-conveys, and feeding it 12 × 1200 chars would multiply its input tokens fivefold against a 2500 ms
-interactive timeout — buying explainability with fail-opens.
+The relevance judge deliberately sees only the first 600 chars of a preview
+(`src/retrieval/relevance-judge.js`), not the whole of it. It used to see 240, which on a median
+insight was just the `## Purpose` preamble — plausibly relevant to almost any query, so the gate
+was weakest exactly where it mattered. 600 costs well under 1k extra tokens in one batched call,
+and the judge stays inside its 3500 ms timeout (it fails open past that).
 
 ### Response Shape
 
@@ -172,7 +182,7 @@ The Claude adapter runs as a `UserPromptSubmit` hook registered in `~/.claude/se
 3. Writes JSON to stdout with `additionalContext` field
 4. Claude sees the knowledge as a `<system-reminder>` block
 
-**Fail-open**: 2-second HTTP timeout, 5-second safety ceiling. Any error exits 0 with no output.
+**Fail-open**: 4.5-second HTTP timeout (room for the server-side relevance judge), 5-second safety ceiling — 12 s and 15 s inside an experiment cell. Any error exits 0 with no output, so a retrieval outage gives you an ordinary conversation rather than a hung prompt.
 
 ### OpenCode, Copilot, Pi (session-start baseline)
 
@@ -216,7 +226,7 @@ This deliberately rejects "emit everywhere, then suppress after the first hit": 
 
 Retrieval runs **at most once per turn** — the retrieved block is cached in a per-session stash (`$TMPDIR/coding-copilot-kb/<sid>.json`), so the fail-safe second channel reuses it rather than making a second HTTP call. Fail-open throughout: a disabled toggle, a short/slash prompt, no plan, or any error emits a no-op and never blocks a request.
 
-**Prerequisites.** Copilot gates all filesystem hooks behind two settings that are OFF by default; `install.sh install_copilot_file_hooks` sets both:
+**Prerequisites.** Copilot gates all filesystem hooks behind two settings that are OFF by default — without them the hooks never fire, silently; `install.sh install_copilot_file_hooks` sets both:
 
 - `enableFileHooks: true` in `~/.copilot/settings.json`
 - the repo folder present in `trustedFolders` in `~/.copilot/config.json`
@@ -257,19 +267,20 @@ When you switch agents mid-task (e.g., Claude → OpenCode), the new agent recei
 2. Written to `.coding/session-state.json` (gitignored)
 3. On next agent start, working memory reads the state file
 4. If the previous agent is different AND within 2 hours: injects a "Previous Session" section
-5. Same agent restart or stale session: no injection
+5. Same agent restart or stale session: no injection — the aim is handover, not repetition
 
 ## Configuration
 
 | Setting | Location | Default | Purpose |
 |---------|----------|---------|---------|
-| Token budget | retrieval call parameter | 1000 | Total injection size |
+| Token budget | retrieval call parameter | 3000 (Claude), 1000 (other adapters) | Total injection size |
 | Working memory budget | `working-memory.js` WM_BUDGET | 300 | Fixed WM prefix size |
-| Relevance threshold | retrieval call parameter | 0.75 | Minimum score for inclusion |
-| HTTP timeout | `retrieval-client.js` | 2000ms | Retrieval call timeout |
-| Safety timeout | `knowledge-injection-hook.js` | 5000ms | Absolute hook ceiling |
+| Relevance threshold | retrieval call parameter | 0.70 (Claude, Copilot per-turn), 0.65 (session-start adapters) | Minimum score for inclusion |
+| HTTP timeout | `retrieval-client.js` / `knowledge-injection-hook.js` | 4500ms (12000ms in an experiment cell) | Retrieval call timeout |
+| Safety timeout | `knowledge-injection-hook.js` | 5000ms (15000ms in an experiment cell) | Absolute hook ceiling |
 | Min words for injection | `knowledge-injection-hook.js` | 4 | Short prompt filter |
 | Agent profiles | `config/agent-profiles.json` | per-agent | Tier weight multipliers |
+| Preview length | `src/embedding/preview.ts` `SUMMARY_PREVIEW_CHARS` | 3300 chars | Most any item can contribute (re-index to change) |
 | Session staleness | `working-memory.js` | 2 hours | Cross-agent window |
 | Copilot channel set | `COPILOT_KB_CHANNELS` env | version-resolved | Force Copilot injection channel(s), or `none` to disable |
 | Copilot version override | `COPILOT_VERSION` env | detected | Version the channel resolver reasons about (tests) |

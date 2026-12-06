@@ -1,7 +1,9 @@
 Everything here was learned by getting it wrong first, on the `coding-v1` set across runs
 r5 through r7. It is written down because the same defects keep reappearing in different
 costumes, and because the tooling that is supposed to detect them has a blind spot that is
-not obvious until it bites.
+not obvious until it bites. The defects share a shape: something other than the system under
+test is varying, and the machinery built to detect that has a blind spot in exactly the same
+place.
 
 Read this before writing a question, changing a matcher, or believing a table.
 
@@ -30,7 +32,8 @@ at the question. Two ended at the answer key, two at a matcher, one at the judge
 
 The judge's prompt is built from the same checklist the deterministic grader uses. So when
 the **key** is wrong, both graders are wrong in the same direction, they agree, and the
-detector stays silent.
+detector stays silent. Agreement is not correctness — it is only the absence of one
+particular kind of error.
 
 L2 is the worked example. All 12 cells — every arm, no exceptions — named
 `lib/kgbench/report.mjs` as the implementer, which is correct. Score was decided entirely
@@ -81,7 +84,8 @@ Four separate cells were failed by *decoration* rather than content:
 | `Observations API` | `observations-api` | space for hyphen |
 
 Each was individually fixable by widening one regex, and widening one regex fixes one
-phrasing and leaves the next. So normalisation happens **once, centrally**, in
+phrasing and leaves the next — fixing one normalisation failure reliably surfaces its
+siblings, so treat the first as evidence of a class. So normalisation happens **once, centrally**, in
 `lib/kgbench/graders.mjs`: `stripEmphasis()` removes `*` and backticks, `foldSeparators()`
 folds hyphens, unicode dashes and whitespace runs to a single space.
 
@@ -152,7 +156,8 @@ baseline` — expressing subtraction as a *formula* rather than the word. The ch
 "proved" they omitted it was a regex looking for `subtract|minus|empty`, which is the same
 narrow-vocabulary error the fix was meant to repair.
 
-Full answers are stored precisely so grading can be redone offline. Use them:
+A matcher that looks right and has never been run against real output is a hypothesis. Full
+answers are stored precisely so grading can be redone offline. Use them:
 
 ```bash
 # Never adopt a matcher change before seeing its blast radius across the whole run
@@ -172,7 +177,9 @@ its own intent and never checked the response.
 The requested name was simply stale — there is no `claude-opus-4.8`. Opus itself is very
 much available: `claude-code`, on the personal Max subscription, serves **`claude-opus-5`**
 and `claude-sonnet-5`. What it will not do is serve a version that no longer exists, and the
-proxy answers such a request with its own default instead of an error.
+proxy answers such a request with its own default instead of an error. The gap between what
+was requested and what was served is where several of these failures hid, and it is invisible
+unless the served value is written down.
 
 **Do not conclude a model is unavailable from a catalog or a single probe.** Both mislead,
 in opposite directions, and the second one is not even deterministic:
@@ -250,7 +257,9 @@ judge was right more often than the deterministic checklist** — including once
 hand-written check.
 
 Every substantive judge error found this week traced to the **prompt or key it was handed**,
-not to its judgment. Spend effort on keys and rubrics before model tiers.
+not to its judgment. The instinct on a bad judging result is to reach for a stronger judge, but
+a stronger judge would have applied the same wrong standard more consistently. Spend effort
+on keys and rubrics before model tiers.
 
 *Caveat: 18 cells, deliberately drawn from cases already understood. This does not prove
 haiku is adequate everywhere.*

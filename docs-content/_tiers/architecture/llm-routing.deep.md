@@ -119,12 +119,17 @@ pinned model across "similar" providers and could hand Groq a Claude model id.
 
 ### `complexity: from-caller`
 
-One route uses it: `fg-chat/opencode`. OpenCode picks its own model per call — sonnet for
-the agentic loop, haiku for titles — and flattening that to a single band would make every
-cheap call expensive. The caller supplies the band; if it sends none, the class default
-applies. **The provider is still ours to decide.**
+Three routes use it: `fg-chat/opencode`, `fg-chat/pi` and `fg-chat/copilot`. OpenCode and pi
+pick their own model per call — a strong one for the agentic loop, a cheap one for titles —
+and flattening that to a single band would make every cheap call expensive. The caller
+supplies the band; if it sends none, the class default applies. **The provider is still ours
+to decide.**
 
-Two routes use it: `fg-chat/opencode` and `fg-chat/pi`.
+`fg-chat/copilot` is `from-caller` so that the three agents you reach for on corporate do not
+differ in *policy* by which one you launched. In practice it still resolves to
+`defaults.fg-chat` (**high**): the Copilot CLI cannot set request headers and does not send
+`reasoning_effort`, so it has no per-turn seam to declare a band through. The day it sends
+one, it participates with no config change.
 
 This is the *only* caller input to routing. `body.provider` and `body.subscription` are
 deliberately ignored: a caller that can re-route itself is a caller that can quietly move
@@ -191,6 +196,9 @@ fg-chat/pi:
   complexity: from-caller
   honor_model_choice: true
 ```
+
+`honor_model_choice: true` is set on the three OpenAI-wire agent routes — `fg-chat/pi`,
+`fg-chat/opencode` and `fg-chat/copilot`.
 
 | Requested id | Who answers | Band, classifier, offload |
 |---|---|---|
@@ -276,6 +284,15 @@ semantic_routing:
       scope: [ fg ]            # never background — see the same note
 ```
 
+| Target | What it is | Network | Serves |
+|---|---|---|---|
+| `qwen-local` | on-prem V100 cluster | corporate only | foreground and background |
+| `qwen-laptop` | llama.cpp on this laptop, `127.0.0.1:8081` | public only | foreground only, **off by default** |
+
+Three switches gate every offload, and each defaults safe: `offload_bands` (how hard a call
+may be — a target may narrow this list, never widen it), `scope` (who may be waiting on it)
+and `enabled` (whether work is actually sent there).
+
 Ordered; the first **enabled** entry whose network matches wins; an entry with no
 `require_network` matches everywhere. Two entries claiming one network is refused at boot —
 the second could never be reached, and whoever wrote it believes it can.
@@ -331,6 +348,19 @@ refuses to send work to `qwen-local` off corporate, so a probe there could only 
 private-range address, carrying the corporate bearer token, on whatever network the laptop
 happens to be on. `10.143.242.184` is not ours at a cafe, and something there may well answer.
 The endpoint is marked unavailable without being touched, which is the honest state anyway.
+
+### The cluster's endpoint and key
+
+`qwen-local` calls a gateway of the on-prem cluster with **`CLUSTER_OPS_KEY`**. The key
+belongs to the application that runs the proxy, not to the proxy: coding's launcher
+(`scripts/llm-proxy-service.sh`) names `coding/.env` as the proxy's env file
+(`LLM_PROXY_ENV_FILE`), so the key lives there. glass, which runs its own offload, keeps its
+copy in `~/.glass/.env`. Each installation holds its own copy — rotating the key means
+setting it in every application that offloads to the cluster.
+
+Set the endpoint URL and the key in the dashboard: **LLM Routing → Settings → Endpoint**, or
+**Offload settings** on the Cluster tab (the same dialog). The URL is saved in the routing
+config; the key is written to `coding/.env` and applies to the next call.
 
 > **Why `qwen-laptop` ships switched off.** Reachability is not usability, and the probe
 > above can only establish the first: the laptop answers `/models` on loopback in
@@ -480,6 +510,9 @@ Claude Code speaks the **Anthropic wire protocol**. The proxy forwards those req
 verbatim to `api.anthropic.com` (`/v1/messages`) rather than selecting a provider — so only
 a provider marked `fg_transport: anthropic-passthrough` can serve it. Today that is
 `claude-code-max` alone.
+
+A practical consequence: foreground Claude can **never** be offloaded to a local model, on
+any network — no local provider carries `fg_transport`.
 
 Routing it anywhere else is refused **loudly**:
 

@@ -241,11 +241,18 @@ and gates mined from treatment output — and it is not the unconditional probab
 helps. Reported alongside it is the **effect size on the tasks that discriminate**, because a rate
 without an effect size says nothing about whether the wins are worth having.
 
+Stated honestly: *on tasks constructed from knowledge the codebase does not contain, an agent
+without that knowledge failed 82% of the time, while burning several times the resources doing so.*
+The tempting paraphrase — "injection helps 82% of the time" — silently swaps the population. The
+tasks were selected to be ones where knowledge could matter; how often such tasks occur in real
+work is **not measured here**.
+
 ### Measurement
 
 Same model (`claude-sonnet-4-6`), same snapshot, same goal text, same tooling; the injected block is
 the only difference between arms. Three repeats per arm. Grading is mechanical — regular expressions
-over the produced file — so it cannot drift. Tokens, tool-call counts and wall-clock are recorded
+over the produced file — so it cannot drift, and no model sits on both sides of the experiment as
+it would if a model graded the thing being measured. Tokens, tool-call counts and wall-clock are recorded
 per cell from the proxy that meters every LLM call. A task counts as discriminating when a
 *majority* of the treatment arm's repeats are accepted and a majority of the control arm's are not;
 the stricter all-or-nothing reading is reported beside it, because the choice moves the number.
@@ -496,7 +503,9 @@ Per task, accepted repeats out of graded repeats:
 Three times the steps, nearly twice the wall-clock and **6.8x the tokens** — to reach an answer the
 control arm mostly did not reach at all. Because these measures are continuous rather than binary,
 they carry far more statistical power per cell than the pass/fail gate, and they stay informative
-even where correctness ties.
+even where correctness ties. They are also the part of the result that generalises most
+comfortably: a failing agent does not fail quickly — it searches, re-reads and retries, which is
+where the control arm's extra tokens went.
 
 #### The recoverability audit, as a column
 
@@ -632,7 +641,10 @@ Three things genuinely get harder, and should be planned for rather than discove
 machinery that already works, and it produces the discrimination rate — the single number that
 justifies or condemns the whole knowledge-injection system. Then pilot one programming task purely
 to measure its noise. Then decide whether a full programming matrix is worth its cost, on evidence
-rather than on intuition about how noisy such a matrix would be.
+rather than on intuition about how noisy such a matrix would be. Alongside that, a second
+repository would test whether the effect is a property of this codebase rather than of knowledge
+injection — and the negative case from round 1, where injection hurt, deserves its own
+investigation before the positive result is scaled.
 
 ---
 

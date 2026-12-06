@@ -96,7 +96,7 @@ The hypothesis the set was designed to test — that a graph index answers *"tha
 better than grep — **did not reproduce**. All four arms abstained correctly on every trap.
 
 Read this as a **null result on 16 questions**, not as proof that code graphs are worthless.
-One per-question difference runs against the graph arms and **two now run in their favour**.
+One per-question difference runs against the graph arms and **three now run in their favour**.
 
 **A1 is the finding that survives, and it is the only one left against the graph arms.**
 CodeGraph misses **all three** of its A1 cells (median 0.65); Graphify and hybrid miss one of
@@ -110,7 +110,8 @@ failing every one of its L2 cells and called it "the finding — nothing else is
 was an artefact of an index that never covered the tree under test. With the index repaired
 the arm takes all of them, and its median tool calls on L2 drop from **12 to 2**: it had been
 flailing against a tool that returned nothing. **The cleanest result on the page was the
-cleanest measurement of a defect.**
+cleanest measurement of a defect.** Two lessons travel with that: a benchmark's most striking finding
+deserves the most suspicion, and a cost comparison against a broken backend measures the breakage.
 
 **And three questions tip the other way — by one or two cells each, which is not a finding
 and is reported as such.** On **B3** and on **T1** (an abstain probe) grep drops a single cell

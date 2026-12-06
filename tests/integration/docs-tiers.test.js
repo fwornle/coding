@@ -1,17 +1,20 @@
 /**
- * Structural guards for the 3-tier documentation pages.
+ * Structural guards for the tiered documentation pages.
  *
- * Long pages under docs-content/ are split into "Quick", "Standard" and "Deep Dive" content
- * tabs. The tiers are markdown, so nothing about them is type-checked — every rule below is
+ * Long pages under docs-content/ are split into two content tabs: "Quick" (a summary that
+ * reads in three minutes) and "Full" (everything). There used to be a "Standard" tier in
+ * between; it was a thin second summary (about 2.5x Quick, while the full text ran 5-20x
+ * that) and on four pages it had outgrown the tier meant to be deeper, so it was folded into
+ * Full in 2026-12. The tiers are markdown, so nothing about them is type-checked — every rule below is
  * one that would otherwise fail silently and publish a broken page while the build reports
  * success. That failure mode has bitten this repo twice already (see the gate essay in
  * .github/workflows/deploy-docs.yml), so the guards are structural rather than advisory.
  *
  * The rule that earns its keep most is the duplicate-heading one. Markdown does not know
- * about tabs: the toc extension sees all three tiers as one document, so a heading whose text
- * is reused in a later tier has its id renamed (#foo -> #foo_1). The Deep Dive tier is
+ * about tabs: the toc extension sees all tiers as one document, so a heading whose text
+ * is reused in a later tier has its id renamed (#foo -> #foo_1). The Full tier is
  * rendered last and carries every anchor the site was linking to before it was tiered, so a
- * careless heading in Quick silently moves a Deep Dive anchor and breaks inbound deep links
+ * careless heading in Quick silently moves a Full anchor and breaks inbound deep links
  * with no warning anywhere. The docs of a sibling project have accumulated ~10 such ids.
  *
  * Companion guards, same reasoning, different surface:
@@ -37,7 +40,10 @@ const TIERS = path.join(DOCS, '_tiers');
  * tier differently silently opts out of that, so a reader who picked Quick lands on whatever
  * that page's first tab happens to be.
  */
-const TIER_LABELS = ['⚡ Quick (~3 min)', '📖 Standard (~15 min)', '📚 Deep Dive (full)'];
+const TIER_LABELS = ['⚡ Quick (~3 min)', '📚 Full'];
+
+/** Labels of the retired three-tier scheme. A page still carrying one was not converted. */
+const RETIRED_LABELS = ['📖 Standard (~15 min)', '📚 Deep Dive (full)'];
 
 const TAB_RE = /^=== "(.+)"$/;
 const SNIPPET_RE = /^\s*--8<--\s+"(.+)"\s*$/;
@@ -86,7 +92,7 @@ function tieredPages() {
     .filter((f) => !f.startsWith(TIERS + path.sep))
     .filter((f) => {
       const text = fs.readFileSync(f, 'utf8');
-      return TIER_LABELS.some((label) => text.includes(`=== "${label}"`));
+      return [...TIER_LABELS, ...RETIRED_LABELS].some((label) => text.includes(`=== "${label}"`));
     });
 }
 
@@ -127,10 +133,10 @@ function parseTiers(file) {
 /**
  * Heading text within a tier, normalised for comparison.
  *
- * Includes are EXPANDED. The Deep Dive tier is a single `--8<--` line, so reading only the
- * shell page finds no headings for it at all — and Deep Dive is the tier that carries every
+ * Includes are EXPANDED. The Full tier is a single `--8<--` line, so reading only the
+ * shell page finds no headings for it at all — and Full is the tier that carries every
  * anchor the site already links to, which makes it the one a clash actually damages. Without
- * this the rule silently checked Quick against Standard and nothing else.
+ * this the rule would check nothing at all on a two-tier page.
  */
 function headings(tier) {
   const out = [];
@@ -160,6 +166,23 @@ function headings(tier) {
     if (m) out.push({ line: n, text: m[2].replace(/\s+/g, ' ').trim() });
   }
   return out;
+}
+
+/** Words in a tier, includes expanded (line ranges honoured), code fences included. */
+function tierWords(tier) {
+  let text = '';
+  for (const [, line, fenced] of tier.lines) {
+    const include = fenced ? null : SNIPPET_RE.exec(line);
+    if (include) {
+      const base = resolveSnippet(include[1]);
+      if (!base) continue;
+      const from = splitSnippetTarget(include[1]).start || 1;
+      text += fs.readFileSync(base, 'utf8').split('\n').slice(from - 1).join('\n') + '\n';
+    } else {
+      text += line + '\n';
+    }
+  }
+  return (text.match(/[A-Za-z0-9_'-]+/g) || []).length;
 }
 
 /** Tier includes whose target does not exist under either snippets base_path. */
@@ -198,7 +221,7 @@ function headingClashes(file, rel) {
 
 const PAGES = tieredPages();
 
-describe('docs-content 3-tier pages', () => {
+describe('docs-content tiered pages', () => {
   test('at least one page is tiered (the guard is not silently vacuous)', () => {
     expect(PAGES.length).toBeGreaterThan(0);
   });
@@ -208,6 +231,16 @@ describe('docs-content 3-tier pages', () => {
     (rel, file) => {
       const labels = parseTiers(file).map((t) => t.label);
       expect(labels).toEqual(TIER_LABELS);
+    },
+  );
+
+  test.each(PAGES.map((p) => [path.relative(REPO, p), p]))(
+    '%s: Full is longer than Quick',
+    (rel, file) => {
+      // Quick summarises; Full is the whole story. A Full shorter than its Quick means
+      // content was written into the summary and never reached the full text.
+      const [quick, full] = parseTiers(file);
+      expect(full && quick && tierWords(full) > tierWords(quick)).toBe(true);
     },
   );
 

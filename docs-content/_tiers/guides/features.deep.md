@@ -1,6 +1,67 @@
 Twelve features, two settings, one resolver, four surfaces that must agree about them. This tier is the
-mechanism: how a decision is reached, who is allowed to act on it, and which failures are
-deliberately asymmetric.
+whole story: what each feature is, how to change the set, how a decision is reached, who is allowed
+to act on it, and which failures are deliberately asymmetric.
+
+## Feature catalogue
+
+| id | what it is | needs Docker |
+|----|------------|--------------|
+| `lsl` | Verbatim session transcripts, kept per repo in `<repo>/.coding/history/` | no |
+| `lsl-redirect` | Route tools-infrastructure turns from other projects into the tools repo (developer only) | no |
+| `observations` | The observation → digest → insight pipeline | no |
+| `knowledge` | Semantic analysis, UKB workflows, the knowledge graph, VKB | **yes** |
+| `codegraph` | The graphify code knowledge graph and its MCP endpoint | **yes** |
+| `constraints` | Guardrail rules checked before every tool call | **yes** |
+| `llm-proxy` | Provider routing, fallback and token accounting | no |
+| `performance` | Per-task measurement, experiments, the kgbench benchmark | no |
+| `teams` | Share learning with a team: the Teams tab, teammates' shared repos, team-wide insight injection | no |
+| `cluster` | The on-prem GPU cluster tab: nodes, models, jobs and the routing decisions beside them | no |
+| `health` | Health coordinator, auto-healing, the monitoring dashboard | no |
+| `statusline` | The tmux / agent status line | no |
+
+`llm-proxy` carries one sub-switch, **Job-class labelling** — label each turn with its job class
+(Token Usage → Classes); it is described under [Settings beside the features](#settings-beside-the-features).
+
+## Changing the set
+
+From the terminal:
+
+```bash
+coding-features                    # what is on, and why
+coding-features set knowledge off  # one feature
+coding-features profile learning   # a tier or profile
+coding-features explain knowledge  # why is this off? — names the layer that decided
+coding-features run host           # where agents run
+coding-features agents set claude,pi
+```
+
+`set` and `profile` apply the change at once (see [Apply tiers](#apply-tiers)); `--no-apply`
+records it without starting or stopping anything. A feature switched on after install may need
+install steps that never ran — `coding-features repair` runs them, and is idempotent.
+
+### The Features editor
+
+The dashboard edits the same file: **Health → Features**, or
+[localhost:3032/features](http://localhost:3032/features) directly.
+
+![The Features editor](../images/features-editor.png)
+
+Each row carries its id, when the change takes effect, and whether it needs Docker. Beside the
+list, **How the parts fit** draws the same switches as the system they compose: click a box to
+switch that feature, or a family title — Learning, LLM & measurement, Guardrails & code,
+Monitoring — to switch the whole family. Below the features, **Run agents in** and the agent list
+edit the `run` and `agents` settings. Nothing happens until **Save & apply**.
+
+The editor previews the whole dependency cascade before you commit to it. One click on Live
+Session Logging takes LSL Redirect, Teams, Observations, Knowledge Base and Cluster with it — each
+greyed out, each saying which dependency it is waiting on, and the footer counting what would
+survive the save:
+
+![Dependent features switching themselves off](../images/features-editor-dependencies.png)
+
+A blocked feature's toggle is not merely greyed — it will not move. Turning Knowledge Base back on
+from that state would be undone by the resolver a moment later, and a switch that silently flips
+itself back is worse than one that refuses.
 
 ## The resolver
 
@@ -62,8 +123,11 @@ Two keys in the same layered files are choices rather than on/off switches:
 
 | key | values | resolved by |
 |-----|--------|-------------|
-| `run` | `auto`, `box`, `strict-box`, `host` | `resolveRun()`: `auto` is the box while `constraints` is on, else the host; an explicit `box` or `strict-box` with `constraints` off falls back to the host, with the reason recorded |
+| `run` | `auto` (default), `box`, `strict-box`, `host` | where agents run. `resolveRun()`: `auto` is the box while `constraints` is on, else the host; an explicit `box` or `strict-box` with `constraints` off falls back to the host, with the reason recorded |
 | `agents` | a list of `config/agents/*.sh` names | unknown names and an empty list are config errors; without the key every agent is offered, and plain `coding` launches `claude` while it is offered, else the first one |
+
+Both live in layers 2 and 3, last one wins; with neither set, `run` is `auto` and every agent is
+offered.
 
 The box is how `constraints` is enforced (it runs under the guard), so the run mode follows
 the same rule as a dependency: it is never switched back on for you.
@@ -92,6 +156,14 @@ tools repo, which for anyone not developing `coding` moves their own sessions ou
 project. Older names (`km`, `km-perf`, `proxy-only`, `logging-only`) still resolve as
 aliases so an old `features.yaml` keeps working, but they are never listed.
 
+The installer always asks for a tier, and each tier includes the one before. Pass it up front to
+skip the prompt — from a checkout or through the release bootstrap:
+
+```bash
+./install.sh --features=learning
+curl -fsSL https://github.com/fwornle/coding/releases/latest/download/coding-install.sh | bash -s -- --features=learning
+```
+
 ## Fail-open and fail-closed are deliberately asymmetric
 
 | kind of code | on an unparseable config | why |
@@ -101,14 +173,58 @@ aliases so an old `features.yaml` keeps working, but they are never listed.
 
 ## Apply tiers
 
-| tier | covers | mechanism |
-|------|--------|-----------|
-| `live` | status line, dashboard gating, coordinator checks, CLI gates | all read the mtime-cached resolver on next use |
-| `apply` | host daemons and container programs | `scripts/apply-features.mjs` diffs and starts/stops only the delta |
-| `session` | agent hooks | `--settings` is fixed at launch, so new sessions only |
+Not everything can apply instantly, and the editor labels each row with its tier rather than
+implying they are all the same.
+
+| tier | editor label | covers | mechanism |
+|------|--------------|--------|-----------|
+| `live` | `live` | status line, dashboard gating, coordinator checks, CLI gates | all read the mtime-cached resolver on next use — no restart |
+| `apply` | `on save` | host daemons and container programs | `scripts/apply-features.mjs` diffs and starts/stops only the delta, immediately |
+| `session` | `new sessions` | agent hooks | `--settings` is fixed at launch, so the next agent launch |
 
 `apply` deliberately does not restart the world: `coding --claude` already does a full start,
 and a config edit should cost the smallest disruption that makes the config true.
+
+### Turning off the thing you are looking at
+
+The dashboard is served *by* the `health` feature. Saving `minimal`, or switching Health
+Monitoring off, from the editor therefore stops the editor. It asks first, and whatever terminal or
+log the apply lands in prints the way back:
+
+```
+⚠️  Health Monitoring is now off: the coordinator and the dashboard have stopped.
+    The dashboard cannot turn it back on, because the dashboard is part of it.
+    To restore everything:  coding-features profile full
+```
+
+## What a pared-down install looks like
+
+The status line is the fastest way to see the effect — a disabled feature contributes no badge at
+all, rather than a greyed-out one:
+
+`full` — everything on:
+
+<span class="statusline">[🏥<span class="sl-green">●</span>] [AX<span class="sl-green">●</span><span class="sl-under">C</span><span class="sl-green">●</span>] [🔒72%<span class="sl-amber">●</span>7] [📚<span class="sl-green">●</span>] [N:OPEN P:AUTO] [🧠<span class="sl-green">●</span>] <span class="gauge gauge-ok">███░░░░░  46%</span> [📋8-9] 08:19</span>
+
+`learning` — health, sessions, observations and the log tranche; the constraint badge goes with
+its feature:
+
+<span class="statusline">[🏥<span class="sl-green">●</span>] [AX<span class="sl-green">●</span><span class="sl-under">C</span><span class="sl-green">●</span>] [📚<span class="sl-green">●</span>] [N:OPEN P:AUTO] [🧠<span class="sl-green">●</span>] <span class="gauge gauge-ok">███░░░░░  47%</span> [📋8-9] 08:19</span>
+
+`harness` — health, the network badge and the proxy badge; no session or knowledge badges,
+because `lsl` and `observations` are off:
+
+<span class="statusline">[🏥<span class="sl-green">●</span>] [N:OPEN P:AUTO] [🧠<span class="sl-green">●</span>] <span class="gauge gauge-ok">███░░░░░  47%</span> 08:19</span>
+
+`minimal`:
+
+<span class="statusline"><span class="gauge gauge-ok">███░░░░░  47%</span> 08:19</span>
+
+The context gauge and the clock are core, not a feature, so they survive every profile. The
+examples above come from real renders of `scripts/combined-status-line.js` with each tier's
+features set through `CODING_FEATURE_<ID>` overrides (markup as produced by
+`scripts/render-statusline-png.mjs --spans`), not typed from memory — hand-written bars on this
+site had already drifted to ten-cell gauges and a split `[N:] [P:]` pair months after both changed.
 
 ## The three kinds of artifact
 
@@ -143,7 +259,8 @@ implementation, `lib/features/write.mjs`.
 ## Docker
 
 Only `knowledge`, `codegraph` and `constraints` need the container. With all three off,
-`_start_services()` skips it entirely and the launcher never demands a daemon.
+`_start_services()` skips it entirely and the launcher never demands a daemon — which is what
+makes `harness` and `minimal` work on a machine without Docker Desktop.
 
 `health` deliberately does **not** need Docker: the coordinator and both dashboard servers
 have host implementations, which is what lets `harness` run a dashboard on a machine with no

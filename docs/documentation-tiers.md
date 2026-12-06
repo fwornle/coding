@@ -1,27 +1,32 @@
 # Tiering a documentation page
 
-The published site (`docs-content/`, rendered by `mkdocs.yml`) presents long pages as three
+The published site (`docs-content/`, rendered by `mkdocs.yml`) presents long pages as two
 content tabs. This is the recipe for converting one, and the reasoning behind the rules that
 are enforced by `tests/integration/docs-tiers.test.js`.
 
 Not every page is tiered. Pages under ~250 lines already read in a few minutes and are left
 alone; tabs on a short page are overhead, not navigation.
 
-## The three tiers
+## The two tiers
 
 | Tier | Budget | Contains | Excludes |
 |------|--------|----------|----------|
-| `⚡ Quick (~3 min)` | ≤ 60 lines | What this is, in 2–3 sentences; the commands or facts you actually need; at most one table or diagram; a pointer to the next tier | Caveats, history, alternatives, rationale |
-| `📖 Standard (~15 min)` | ≤ 200 lines | Everything needed for general-purpose use: the concepts, the main workflows, the configuration most people touch, the common failure modes | Internal mechanism, edge cases, historical rationale, benchmark data, exhaustive option tables |
-| `📚 Deep Dive (full)` | unchanged | The page as it was before tiering | — |
+| `⚡ Quick (~3 min)` | ≤ 60 lines | What this is, in 2–3 sentences; the commands or facts you actually need; a screenshot or diagram where it says more than prose; a pointer to Full | Caveats, history, alternatives, rationale, exhaustive tables |
+| `📚 Full` | none | Everything: concepts, workflows, configuration, screenshots, failure modes, internals, rationale | — |
 
-Each tier must read **standalone**. A reader on Quick should never have to switch tabs to
-make sense of what they are reading — the tiers are three depths of the same story, not three
-consecutive parts of one.
+Quick **summarises**; Full is the whole story and is always the longer of the two (the lint
+checks it). Each tier must read **standalone**: a reader on Quick should never have to switch
+tabs to make sense of what they are reading — the tiers are two depths of the same story, not
+two consecutive parts of one. Anything worth saying lives in Full, even if Quick says it
+briefly too.
+
+There used to be a `📖 Standard (~15 min)` tier between the two. It was a thin second summary
+(about 2.5× Quick, while the full text ran 5–20× that), it drifted — on four pages it had
+outgrown the tier meant to be deeper — and it was folded into Full in 2026-12.
 
 ## Converting a page
 
-The Deep Dive tier is a snippet include, so the existing body is never re-indented under a
+The Full tier is a snippet include, so the existing body is never re-indented under a
 tab and stays an ordinary markdown file to edit and diff:
 
 ```bash
@@ -42,12 +47,7 @@ One sentence of shared context, outside the tabs.
     ## A heading unique to this page
     ...
 
-=== "📖 Standard (~15 min)"
-
-    ## Another unique heading
-    ...
-
-=== "📚 Deep Dive (full)"
+=== "📚 Full"
 
     --8<-- "_tiers/<section>/<page>.deep.md"
 ```
@@ -63,9 +63,9 @@ tab across pages by label text and persists the choice. A page that spells a tie
 silently opts out, so a reader who chose Quick lands on whatever that page's first tab is.
 
 **No heading text may be reused across tiers of one page.** Markdown does not know about
-tabs: the `toc` extension sees all three tiers as one document, so the second use of a heading
-is renamed `#foo` → `#foo_1`. The Deep Dive tier renders last and carries every anchor the
-site already links to, so a careless heading in Quick silently moves a Deep Dive anchor and
+tabs: the `toc` extension sees all tiers as one document, so the second use of a heading
+is renamed `#foo` → `#foo_1`. The Full tier renders last and carries every anchor the
+site already links to, so a careless heading in Quick silently moves a Full anchor and
 breaks inbound links with no warning. Give each tier its own framing — which is the right
 outcome anyway, since a tier that reuses the headings of another is usually a truncated copy
 rather than a genuine summary.

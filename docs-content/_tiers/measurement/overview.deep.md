@@ -45,7 +45,7 @@ If nothing passed the gate, the **ranked** section is empty — and the dashboar
 
 Measurement happens at three levels, and only the top two ask anything of you:
 
-- **Ambient (always-on).** Every LLM call that routes through the `rapid-llm-proxy` is recorded passively, and the `auto-measure-foreground` daemon (`com.coding.auto-measure-foreground`, every 120s) writes one dashboard **Run per OpenCode session** — including bypass-provider sessions (e.g. copilot-BYOK) that never hit the proxy. You get a token/route timeline for *all* work without asking. It attributes cost but does **not** run the judge, so ambient Runs carry no quality **Score**.
+- **Ambient (always-on).** Every LLM call that routes through the `rapid-llm-proxy` is recorded passively, and the `auto-measure-foreground` daemon (`com.coding.auto-measure-foreground`, every 120s) writes one dashboard **Run per OpenCode or Copilot CLI session** — including bypass-provider sessions (e.g. copilot-BYOK) that never hit the proxy. You get a token/route timeline for *all* work without asking. It attributes cost but does **not** run the judge, so ambient Runs carry no quality **Score**.
 - **Measurement** — a **named span** with a `task_id` + one-sentence goal, so a specific task's tokens attribute to a stable `task_hash` (`sha256(goal)`) and its **Stop** triggers the heavy close (token-aggregate + judge + score) that ambient skips. This span can open two ways:
     - **Always-on (default).** The **measurement reconciler** keeps a span bound to each live **claude / opencode / copilot** foreground session automatically, so interactive sessions get a *real* context-window breakdown with no clicks — **provided the session routes through the proxy** (a `rapid-proxy/<model>` model, not a direct `github-copilot/<model>` one, which bypasses the wire-tap and yields only the illustrative band). A single **Always-on auto measurement** checkbox on the Performance tab toggles it; when on, the manual form becomes a **Reset** button (clear-and-rebind). See [Architecture → Always-on per-agent measurement](architecture.md#always-on-per-agent-measurement).
     - **Manual.** With always-on off, the **Start measurement** button opens the span with a `task_id` + goal you choose — reach for it when you want *one* hand-run task to be a scored, re-runnable, comparable unit (effectively a single manual experiment cell).
@@ -59,6 +59,12 @@ The **Performance** tab surfaces all of it: a grouped **Runs** table (every meas
 - **Choosing an agent** — Claude vs OpenCode vs Copilot on the same goal.
 - **Choosing a methodology** — straight prompting vs TDD framework, KB-injection on vs off.
 - **Justifying a switch** — turning "Haiku feels fine" into "Haiku is 0.85 quality at ⅓ the tokens on `new-feature` tasks, n=5."
+
+Which layer to use:
+
+- Just want to see what a session cost? **Ambient** already recorded it.
+- Want *this* task scored and comparable later? Open a **measurement** span.
+- Want to decide between options? Run an **experiment** — one variant measured once is an anecdote.
 
 ## Where to look
 

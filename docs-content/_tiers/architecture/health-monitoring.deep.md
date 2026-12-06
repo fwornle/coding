@@ -1,5 +1,7 @@
 Coordinator-centric health architecture (Phase 33). One process — the **health coordinator at :3034** — owns the live health state. Reporters POST signals, consumers (statusline, dashboard, prompt hooks) GET state. There is no longer a host-side `health-verifier` daemon, no `.health/verification-status.json` file, and no `.logs/statusline-health-status.txt` rollup.
 
+Health state used to be assembled from several files written by several processes, so the dashboard and the status line could disagree with neither of them being wrong. With one writer, every surface reads the same document — and when two surfaces disagree today, the disagreement is itself the diagnosis: one of them is reading a cached copy.
+
 ![Health Coordinator Architecture](../images/health-coordinator-architecture.png)
 
 ## Roles
@@ -51,7 +53,7 @@ Coordinator-centric health architecture (Phase 33). One process — the **health
 - LSL entries are marked `status=stopped` automatically after **>15 s** without a fresh `lsl_heartbeat` from their reporter.
 - ETM service status is **derived** from `lsl_heartbeats` — there is no `service_status` signal kind for ETM. Other services are probed directly by the coordinator.
 - Database sub-checks (`leveldb_lock_check`, `qdrant_availability`, `graph_integrity`) are probed on every coordinator tick and mapped to `passed` / `failed`. The dashboard's `toUiStatus()` function maps these to UI-friendly states.
-- Network environment (`network.location`: `vpn` / `corporate` / `open`) is probed every 15 s (5 s while the corporate path is broken), at once on an OS network-change event (macOS, Linux) and after sleep: (1) Cisco VPN CLI `vpn state`, (2) the PAC host resolves via `dig`, (3) on-site latency to it (<100 ms → `corporate`). Network location is fully decoupled from proxy state. The same block carries the proxy and Kerberos facts and the last heal verdict — see [Connectivity & Recovery](../architecture/connectivity.md).
+- Network environment (`network.location`: `vpn` / `corporate` / `open`) is probed every 15 s (5 s while the corporate path is broken), at once on an OS network-change event (macOS, Linux) and after sleep: (1) Cisco VPN CLI `vpn state`, (2) the PAC host resolves via `dig`, (3) on-site latency to it (<100 ms → `corporate`). Network location is fully decoupled from proxy state — conflating the two is how "am I on the VPN?" and "is the proxy working?" became the same question. The same block carries the proxy and Kerberos facts and the last heal verdict — see [Connectivity & Recovery](../architecture/connectivity.md).
 - Process checks (`stale_pids`) actively probe for orphaned consolidation heartbeat files; placeholder rules without implementations (`process_uptime`, `high_cpu_usage`, `memory_usage`, `disk_usage`) are disabled.
 - `generated_at` is updated on every state refresh; consumers use it for staleness detection (`>180 s` is a `[🏥⏰]` stale badge). Knowledge pipeline staleness uses graduated fading (matching the session activity lifecycle icons) rather than red for stalled state; red is reserved exclusively for `obs_api` unreachable.
 
@@ -355,7 +357,7 @@ curl -fs http://localhost:3034/health/state | jq '.generated_at'
 
 ### LSL pipeline stalled (no new files / no observations)
 
-The most common cause is the ETM hitting an init error after which a half-baked redactor singleton blocks all subsequent transcript processing. Symptoms: ETMs are alive and heartbeating (`status=running`) but `exchangeCount=0` for hours and no LSL files / observations appear.
+The most common cause is the ETM hitting an init error after which a half-baked redactor singleton blocks all subsequent transcript processing. Symptoms: ETMs are alive and heartbeating (`status=running`) but `exchangeCount=0` for hours and no LSL files / observations appear. That is the case the heartbeat design exists for: a wedged process does not die, so checking that it exists proves nothing — sample what it is doing (its log, its counters) instead.
 
 ```bash
 # ETM log for redactor / ENOENT errors
@@ -374,13 +376,24 @@ nohup env -i HOME=$HOME PATH=$PATH \
   >> .logs/etm-coding.log 2>&1 &
 ```
 
+### Project missing from the status line
+
+The status line renders one dot per project the coordinator has an `lsl` entry for, so a missing project usually has no session monitor (ETM) at all — check for one before suspecting the renderer:
+
+```bash
+curl -fs http://localhost:3034/health/state | jq '.lsl_by_project'
+pgrep -fl 'enhanced-transcript-monitor.js'
+```
+
+The coordinator's [safety net](#1-coordinator-driven-safety-net-proactive) spawns an ETM for any project with a transcript written in the last 2 minutes, so a project that has been idle longer than that stays absent until it is used again.
+
 ### Status line shows residual chars (`12:411`, `13:0656`)
 
 See [Status Line / Right-edge stability](../guides/status-line.md#right-edge-stability-cell-width-consistency) — verify the wrapper preserves trailing whitespace and the producer pads to ≥220 codepoints + NBSP terminator.
 
 ### Project shows 🟢 despite hours idle
 
-The cooling lifecycle depends on `transcriptPath` mtime. If the project shows 🟢 but should be ⚫, either the transcript path is wrong or the file isn't being read:
+The cooling lifecycle depends on the newest timestamped record in the coordinator's `transcriptPath` (not the file's mtime — see [Session activity lifecycle](#session-activity-lifecycle)). If the project shows a bright green dot but should be grey, either the transcript path is wrong or the file isn't being read:
 
 ```bash
 # Coordinator's transcriptPath for the project

@@ -109,10 +109,16 @@ nav:
   - Core Systems:
     - Overview: core-systems/index.md
     - Live Session Logging: core-systems/lsl.md
-    - Ontology: core-systems/ontology.md
     - Constraints: core-systems/constraints.md
     - Agent Box & Overrides: core-systems/agent-box.md
     - Observational Memory: core-systems/observational-memory.md
+  - Knowledge Bases:
+    - Overview: knowledge-bases/index.md
+    - 'VKB: Coding Knowledge': guides/vkb-visualization.md
+    - Reading the Graph: guides/viewer-detail-levels.md
+    - 'VOKB: Operational Knowledge': knowledge-bases/vokb.md
+    - Building the Knowledge: guides/knowledge-workflows.md
+    - Ontology: core-systems/ontology.md
   - Architecture:
     - Overview: architecture/index.md
     - Per-Repo Tenancy: architecture/tenancy.md
@@ -157,8 +163,6 @@ nav:
     - LLM Providers: guides/llm-providers.md
     - Constraint Testing: guides/constraint-testing.md
     - Continuous Integration: ci/README.md
-    - Knowledge Workflows: guides/knowledge-workflows.md
-    - Reading the Graph: guides/viewer-detail-levels.md
     - Skills System: guides/skills-system.md
   - Reference:
     - Overview: reference/index.md

@@ -58,7 +58,7 @@ The [`@rapid/llm-proxy`](https://github.com/fwornle/rapid-llm-proxy) unified LLM
 
 ### Consumers
 
-The unified layer serves three primary consumers:
+The unified layer serves three primary consumers — all of which previously carried their own provider handling:
 
 1. **SemanticAnalyzer** (`integrations/semantic-analysis/`)
    - Batch analysis workflows
@@ -79,6 +79,11 @@ The unified layer serves three primary consumers:
 
 The library ships 12 concrete provider implementations under `src/providers/` with
 tier-based model selection:
+
+The distinction that matters is not which company makes the model but **which account gets
+billed**. Subscription accounts are flat-rate: work served there costs nothing marginal.
+Metered API keys cost per token. The layer prefers the former and treats the latter as
+fallback, which is why quota tracking exists at all.
 
 ### Subscription Providers (Zero Cost)
 
@@ -353,6 +358,8 @@ Request → Check Copilot quota (primary — parallelism-optimized)
        → Use DMR (local)
 ```
 
+**When the only capable provider is exhausted**: the failure worth understanding is what happens when the *only* provider with a needed capability (tool use, for instance) runs out — every chain that requires that capability collapses at once. The answer is to keep more than one capable provider configured, not to relax the capability check, because a provider that silently drops a capability returns confident nonsense.
+
 **Cost Impact**:
 - If subscriptions available: $0
 - If subscriptions exhausted: Standard API costs apply
@@ -382,7 +389,7 @@ The system supports three routing modes:
 - Uses Mock provider exclusively
 - Returns simulated responses
 - No API calls or costs
-- Ideal for testing and development
+- Ideal for testing and development — it is what the debug variant of the knowledge workflow (`semantic workflow run wave-analysis --team coding --debug`) uses, which makes a workflow single-steppable without spending anything
 
 ### 2. Local Mode
 **Environment**: `SEMANTIC_ANALYSIS_MODE=local`
@@ -403,7 +410,7 @@ The system supports three routing modes:
 
 ## Dependency Injection Hooks
 
-The system provides interfaces for extending functionality:
+The system provides three interfaces for substituting behaviour without touching the layer. They exist so that cost policy and data-handling policy can be project decisions rather than library ones:
 
 ### 1. MockServiceInterface
 ```typescript
@@ -573,7 +580,7 @@ All LLM calls pass through the **LLM Proxy Bridge** (`:12435`), which logs every
 
 ### How It Works
 
-Every cognitive process that calls the LLM proxy includes a `process` identifier in the request body. The proxy logs the call with provider, model, token counts, latency, and subscription type to `.observations/token-usage.db`.
+Every cognitive process that calls the LLM proxy includes a `process` identifier in the request body. The proxy logs the call with provider, model, token counts, latency, and subscription type to `.observations/token-usage.db`. The `process` field is what makes per-service attribution possible; a call without one is attributed to `unknown`.
 
 ### Logged Fields
 

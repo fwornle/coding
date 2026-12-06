@@ -20,7 +20,7 @@ The current pane's project is rendered with an underline (`#[underscore]…#[nou
 | Constraint | `[🔒77%]` | Code quality % (with optional `●N` (amber) violations sub-segment when non-zero) |
 | Knowledge Pipeline | `[📚●]` green | Observation/digest/insight pipeline freshness |
 | Network + egress | `[N:VPN P:ON]` | Where the machine is (VPN / CN / OPEN / ??) and how it gets out (ON / AUTO / OFF), in one bracket |
-| Prompt Downgrades | `[D:12]` | Turns the prompt classifier moved to a cheaper band since proxy start — absent when the classifier is off |
+| Prompt Downgrades | `[D:12]` | Turns the prompt classifier moved to a cheaper band since proxy start — absent when the classifier is off or has downgraded nothing |
 | Local Execution | `[L:3]` | Completions served by hardware we own — absent at zero |
 | Context Window | `███░░░░░&nbsp;&nbsp;42%` | How full THIS pane's agent conversation is — see [Context Window Gauge](#context-window-gauge) |
 | LSL Time Window | `[📋18-19]` | Session time range (HHMM-HHMM) |
@@ -28,7 +28,26 @@ The current pane's project is rendered with an underline (`#[underscore]…#[nou
 | Time | `18:34` | Local HH:MM, anchored to the right edge |
 
 The context gauge is the one segment with no `[…]` brackets and no leading emoji: it
-carries a tinted background instead, which delimits it on its own.
+carries a tinted background instead, which delimits it on its own. It describes the agent in
+**this** pane — not a system metric, and not shared between panes — so it should read as a
+different kind of thing at a glance.
+
+### Why some badges are missing
+
+Several segments are hidden in their healthy or zero state, on the principle that a bar full
+of "everything is fine" is harder to scan than one that only speaks up when it has something
+to say:
+
+| Segment | Hidden when |
+|---------|-------------|
+| `[LSL●]` | Session logging for this pane is healthy |
+| `[L:n]` | No completions served locally |
+| `[D:n]` | The prompt classifier is off, or nothing was downgraded |
+| `●N` in the constraint badge | No violations |
+| `[⬆ x.y.z]` | No newer release is out |
+
+A badge belonging to a feature you have switched off is absent too — see
+[Composing What Runs](features.md).
 
 ### Box vs. host
 
@@ -167,8 +186,7 @@ Both count **since the proxy started**. A proxy restart resets them at the sourc
 | Display | Meaning | Action |
 |---------|---------|--------|
 | `[D:12]` | The prompt classifier has moved 12 turns to a cheaper band since proxy start | Informational |
-| `[D:0]` | Classifier is on and has downgraded nothing — it may simply have seen no eligible traffic | Informational |
-| *(absent)* | Classifier is off (`enabled !== true`), or the coordinator is unreachable | Expected on a machine that does not use it |
+| *(absent)* | Classifier is on and has downgraded nothing (it may simply have seen no eligible traffic), the classifier is off (`enabled !== true`), or the coordinator is unreachable | Expected on a quiet or classifier-less machine |
 
 | Display | Meaning | Action |
 |---------|---------|--------|
@@ -185,10 +203,10 @@ Neither badge ever colours the bar. A classifier that has downgraded nothing and
 
     "How much did the classifier save" and "how much ran on our own hardware" are two real and different questions, so they get two counters. `[L:]` is read off the provider that **answered**, so an offload that timed out at 20 s and fell back to `gh-copilot` does not appear — that work ran on a paid account, whatever the route intended.
 
-!!! note "Why `[L:]` hides at zero but `[D:0]` renders"
-    Off VPN with `qwen-laptop` disabled, zero is the correct and *permanent* answer for `[L:]`, so a badge that always read `[L:0]` would be a line of noise on every render. `[D:0]`, by contrast, is a live figure that can change on the next turn, and the classifier's own `enabled` flag already suppresses the badge entirely on machines that do not use it.
+!!! note "Why both counters hide at zero"
+    Off VPN with `qwen-laptop` disabled, zero is the correct and *permanent* answer for `[L:]`, so a badge that always read `[L:0]` would be a line of noise on every render. `[D:0]` is hidden for the same reason, and that has a cost worth naming: `getClassifierStatus()` returns `null` for "no data", so `[D:0]` was a genuine *measurement* of zero, and hiding it folds "the classifier is alive and has downgraded nothing" into the same absence as "no classifier". That is acceptable only because liveness is carried next door — `[🧠●]` is the proxy's semantic readiness, and a dead classifier shows up there.
 
-    Both distinguish **"measured zero"** from **"no data"**. `getExecutionStatus()` returns `null` unless `execution.last_poll` is set: zeroes from a coordinator that has never reached the proxy are an absence of data, not a measurement, and rendering them as one was the exact mistake `[D:]` was fixed for.
+    The reader still distinguishes **"measured zero"** from **"no data"**. `getExecutionStatus()` returns `null` unless `execution.last_poll` is set: zeroes from a coordinator that has never reached the proxy are an absence of data, not a measurement, and treating them as one was the exact mistake `[D:]` was fixed for.
 
 !!! note "Diagnosing an absent `[L:]`"
     An absent badge is usually correct, not broken. Confirm the chain rather than guessing:
@@ -540,7 +558,8 @@ Two things do not reach the dispatcher and have to be recovered:
 
 ### Tab reuse
 
-Pages are opened through AppleScript rather than `open`, matching an existing tab by URL
+A status line is clicked often, so opening a new tab each time would bury the browser in
+duplicates. Pages are opened through AppleScript rather than `open`, matching an existing tab by URL
 prefix — the origin for dashboards, the full URL for a repository. A matching tab is navigated
 to the requested route (this is what selects the sub-tab); a tab already on the target is
 focused without reloading, preserving scroll position and filters. Any scripting failure falls
@@ -549,6 +568,30 @@ through to a plain open, so a refused automation prompt still gets the page.
 Only top-level routes are addressable. Nested tabs inside Token Usage and Performance are
 component state with no URL, so deep-linking them would require adding URL state to the
 dashboard.
+
+### Popups
+
+A two-cell badge can say *that* something is wrong but never *what*, so the three fields whose
+subject has no page of its own (`net`, `semantic`, `ctx`) open a report over the pane instead,
+dismissed with any key.
+
+The network badge answers where your traffic actually goes — which is not obvious from
+`[N:OPEN P:ON]`, and changes with the network:
+
+![Network and routing popup](../images/status-line-click-network.png)
+
+The semantic badge explains its own colour. `recent-real-traffic` is the healthy case — the
+coordinator saw genuine traffic succeed and skipped its probe — which reads like a fault
+until something says so:
+
+![Semantic readiness popup](../images/status-line-click-semantic.png)
+
+The gauge popup gives the context in tokens against the real window, and explains why it
+reads higher than the raw percentage: Claude Code reserves part of the window for
+auto-compaction (~16.5% by default, or whatever `CLAUDE_CODE_AUTO_COMPACT_WINDOW` sets), and
+the gauge measures against the usable remainder:
+
+![Context window popup](../images/status-line-click-context.png)
 
 ### When a click does nothing
 
@@ -729,6 +772,11 @@ Project names are automatically abbreviated:
 
 ### Status Line Configuration
 
+The bar is configured per project and rendered by a shared script, so a change affects every
+agent's session. Sessions can override global tmux settings, so when a setting appears not to
+apply, read the live environment of the running session (`tmux show-options -t <session>`)
+rather than the config file.
+
 The renderer reads a small set of environment variables and the coordinator endpoint; legacy `config/status-line-config.json` `health_source` / `lsl_registry` keys are no longer consulted.
 
 | Env var | Purpose | Default |
@@ -821,6 +869,13 @@ Terminal Tab: "C● | UT● CA●"
 ---
 
 ## Troubleshooting
+
+The status line is a *reader*. A grey or stale health badge means the thing it reads from has
+stopped, not that the services it describes have — check the coordinator first. A project
+missing from the session list means that project has no session monitor running, which is
+different from its monitor being unhealthy. And a stale bar after a code change is usually a
+long-lived tmux session still executing an older binary; check what is actually on disk before
+chasing the rendering.
 
 ### Trailing junk after the clock (`15:322`, `07:407`)?
 

@@ -1,15 +1,89 @@
-Highlights since the v6.0 Knowledge Context Injection milestone (commit `0fdb7665`). Grouped by subsystem. Since 8.0.0 `coding` is also published as numbered releases; those
-entries come first, newest first.
+Highlights since the v6.0 Knowledge Context Injection milestone (commit `0fdb7665`). Since
+8.0.0 `coding` is also published as numbered releases; those entries come first, newest first.
+Older entries are grouped by **subsystem** rather than strictly by date, newest first within
+each, so that catching up on one area does not mean reading everything — read the subsystem you
+work in; each group is self-contained.
+
+Entries are written to be useful after the fact rather than at release time: alongside what
+changed, they record what the change revealed, which is usually the part that transfers. Each
+names its commits, so anything here can be traced back to the change that made it. Where a
+change altered a contract — a storage format, a routing key, a command — the entry says what the
+old behaviour was, because that is what you need when something in your own setup still assumes
+it.
+
+Read enough of them together and one shape dominates: **a process that reported success while
+doing nothing**. A docs gate that skipped a build and went green. A backfill that was silently a
+no-op. An index serving the wrong tree, producing a benchmark result clean enough to be called
+"the finding". A classifier routed by a field nothing read. None of these announced themselves.
+Each was found by measuring an outcome against ground truth rather than trusting the report —
+which is why so many entries here pair a fix with a guard, and why several guards have their own
+negative controls.
+
+`coding release-notes [-n N]` prints the newest releases' notes in a terminal, and each release's
+full notes are on its GitHub release page.
 
 ---
 
-## Unreleased — a map on the Features tab
+## Release 8.3.0 (2026-12-05)
 
-The dashboard's Features tab gains **How the parts fit**, a clickable map beside the feature
-list. Click a box to switch that feature, or a family title (Learning, LLM & measurement,
-Guardrails & code, Monitoring) to switch the whole family. Dependencies are honoured exactly
-as in the list — a box whose dependency is off will not switch on and says what is missing —
-and nothing is saved until **Save & apply**. See [Composing What Runs](guides/features.md).
+- **`coding release-notes [-n N]`** prints what the newest N releases changed (default 5), the
+  installed one marked; `coding update` prints the notes of the releases it brought in
+  (`306b709d`).
+- **glass** releases carry their own notes — coding's merged PRs since the release before — and
+  `glass release-notes` reads them back (`f948d4e2`).
+- **kgbench** labels opencode cells' calls with the cell id, and glass files kgbench calls under
+  `kgbench-<agent>` (`84c19a22`, `c02eb189`).
+
+---
+
+## Release 8.2.3 (2026-12-05)
+
+- The generated release notes also list the other conventional commits (`af4ec19e`).
+- GitHub workflows are linted with `actionlint` — in CI, and before a commit by the pre-commit
+  hook, which runs the checkout's own guard; the installer offers to install `actionlint`
+  (`cb02f21c`, `ce1959c8`, `eba0df5e`).
+- Release jobs GitHub cancelled for want of a runner are re-run (`c6207d2d`).
+
+---
+
+## Release 8.2.2 (2026-12-04)
+
+- **kgbench:** the report covers every pass's arms, not only the last pass's (`e0ead6db`), and
+  every cell starts without an answer file, whatever its agent (`f219f08c`).
+- **install:** the image build survives npm connection resets and explains them (`d87ea9af`).
+
+---
+
+## Release 8.2.1 (2026-12-02)
+
+- **Guard:** an override request needs an explanation the user can check (`bf03fdb5`).
+- **glass:** keeps the answer out of glass A/B trials (`3ce93bda`) and relays plain-HTTP
+  providers — Copilot's BYOK provider and those in opencode's project config (`c3976654`,
+  `7fe7bcb0`).
+- **install:** on WSL without systemd the host daemons run under the coding supervisor
+  (`368b8475`); fixes from release installs on WSL/Linux — symlinked release, Copilot CLI,
+  Docker proxy, guard links (`b2c1aa10`). The `coding-services` build fails loudly on npm errors
+  (`c716371c`).
+
+---
+
+## Release 8.2.0 (2026-11-29)
+
+- The dashboard links to the knowledge viewer from the nav bar and the knowledge pages
+  (`d2b0269b`).
+
+---
+
+## Release 8.1.0 (2026-11-28)
+
+- **A map on the Features tab.** The dashboard's Features tab gains **How the parts fit**, a
+  clickable map beside the feature list. Click a box to switch that feature, or a family title
+  (Learning, LLM & measurement, Guardrails & code, Monitoring) to switch the whole family.
+  Dependencies are honoured exactly as in the list — a box whose dependency is off will not
+  switch on and says what is missing — and nothing is saved until **Save & apply**
+  (`68422fbb`, `8676d469`). See [Composing What Runs](guides/features.md).
+- **Knowledge viewer in the container.** The container serves the knowledge viewer on
+  `:3032/viewer/` (`546a89f7`).
 
 ---
 
