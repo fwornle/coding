@@ -25,11 +25,14 @@
 // PRECONDITION: obs-api on :12436 serves /api/teams and holds the coding graph.
 
 import { test, expect } from '@playwright/test'
+import { openNavigator, openRailSection } from './vkb-support'
 
 test.describe('Teams / Views rail', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/viewer/coding')
     await expect(page.getByTestId('viewer-filter-rail')).toBeVisible()
+    // Teams / Views sits in the rail's collapsed Scope section.
+    await openRailSection(page, 'scope')
   })
 
   test('groups the registry by kind and collapses dynamic views', async ({ page }) => {
@@ -71,9 +74,11 @@ test.describe('Teams / Views rail', () => {
     expect(await rail.locator('label[data-testid^="filter-team-kgbench"]').count()).toBe(0)
 
     await page.getByTestId('filter-team-group-toggle-kgbench').click()
-    expect(
-      await rail.locator('label[data-testid^="filter-team-kgbench-tree-"]').count(),
-    ).toBeGreaterThan(0)
+    // The rows appear inside the kgbench node. Which ones depends on the data:
+    // `kgbench-tree-<id>` per run, or just `kgbench` once old runs are pruned.
+    await expect(
+      page.getByTestId('filter-team-group-kgbench').locator('label[data-testid^="filter-team-kgbench"]').first(),
+    ).toBeVisible()
   })
 
   test('a group all/none affects only that group', async ({ page }) => {
@@ -94,6 +99,8 @@ test.describe('Hierarchy Navigator', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/viewer/coding')
     await expect(page.getByTestId('viewer-filter-rail')).toBeVisible()
+    // A collapsed navigator section of the rail.
+    await openNavigator(page, 'hierarchy')
   })
 
   test('renders a tree rather than its empty state', async ({ page }) => {
@@ -179,8 +186,11 @@ test.describe('Provenance edges hidden by default', () => {
     await expect.poll(() => paths.count(), { timeout: 30_000 }).toBeGreaterThan(0)
     const structureOnly = await paths.count()
 
-    // The Legend is a <details>, collapsed by default (UI-SPEC §7 row 12).
-    await page.getByTestId('viewer-legend-panel').locator('summary').click()
+    // The Legend is a <details>; make sure it is open (a summary click would
+    // toggle it, and its default state has changed before).
+    await page.getByTestId('viewer-legend-panel').evaluate((el) => {
+      ;(el as HTMLDetailsElement).open = true
+    })
 
     // Hidden rows render struck-through rather than vanishing, so the operator
     // can see what is being withheld.

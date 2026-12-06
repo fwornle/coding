@@ -28,6 +28,7 @@
 //   - integrations/unified-viewer/src/panels/NavBar.tsx (etm-tail-trigger)
 
 import { test, expect } from '@playwright/test'
+import { openNavigator } from './vkb-support'
 
 test.describe('Phase 55 — Coding-only surfaces (D-55-02b)', () => {
   test('/viewer/coding: HierarchyNavigator mounts (or its Suspense fallback)', async ({
@@ -35,14 +36,14 @@ test.describe('Phase 55 — Coding-only surfaces (D-55-02b)', () => {
   }) => {
     await page.goto('/viewer/coding')
     await expect(page.getByTestId('viewer-filter-rail')).toBeVisible()
+    // The navigator sits in a collapsed section of the rail.
+    await openNavigator(page, 'hierarchy')
 
     // Either the real component OR its lazy fallback. Both signal that
     // the gating predicate fired.
-    const real = page.getByTestId('hierarchy-navigator')
-    const fallback = page.getByTestId('hierarchy-navigator-fallback')
-    const realCount = await real.count()
-    const fallbackCount = await fallback.count()
-    expect(realCount + fallbackCount).toBeGreaterThan(0)
+    await expect(
+      page.getByTestId('hierarchy-navigator').or(page.getByTestId('hierarchy-navigator-fallback')).first(),
+    ).toBeVisible()
 
     // Forbidden-string gate (D-55-01c).
     const body = (await page.locator('body').textContent()) ?? ''
