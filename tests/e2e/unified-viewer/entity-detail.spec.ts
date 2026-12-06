@@ -21,8 +21,8 @@ test.describe('Unified Viewer — entity detail panel', () => {
     await openVkb(page)
     await selectFirstD3Node(page)
     await expect(page.getByTestId('entity-detail-panel')).toBeVisible()
-    await expect(page.getByTestId('entity-name')).not.toHaveText('')
-    await expect(page.getByTestId('entity-class-badge')).toBeVisible()
+    await expect(page.getByTestId('identity-name')).not.toHaveText('')
+    await expect(page.getByTestId('identity-class-badge')).toBeVisible()
   })
 
   test('camelCase wire shape: digest.observationIds is the array key', async ({
