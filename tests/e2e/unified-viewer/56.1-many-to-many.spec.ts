@@ -51,6 +51,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
+import { clickTickSelecting } from './vkb-support'
 
 // -----------------------------------------------------------------------
 // Helpers
@@ -96,10 +97,8 @@ test.describe('Unified Viewer — Phase 56.1 many-to-many bridge', () => {
     // setSelection. D3GraphCanvas.applySelectionStyling (Plan 03) then paints
     // the focal red ring + lighter blue halo on touched nodes; SidePanel
     // (Plan 04) mounts BucketCardList.
-    const firstTick = page.locator('[data-testid^="lsl-tick-"]:not([aria-disabled="true"])').first()
-    await expect(firstTick).toBeVisible({ timeout: 10_000 })
-    await firstTick.click()
-    await page.waitForTimeout(200)
+    // A tick whose bucket resolves to ≥2 drawn nodes (multi-set mode).
+    await clickTickSelecting(page, 2)
 
     // Focal ring: Plan 03 sets data-focal="true" on the parent <g> of the
     // focal node. Exactly one focal at any time per deriveFocal invariant.
@@ -246,7 +245,9 @@ test.describe('Unified Viewer — Phase 56.1 many-to-many bridge', () => {
     // touches at all — that's a fixture problem, not an implementation bug.
     const nodeLocators = page.locator('.node')
     const nodeCount = await nodeLocators.count()
-    const triesMax = Math.min(5, nodeCount)
+    // Up to 30, as the bug-2 regression below: few drawn nodes touch a
+    // bucket in the current timeline window.
+    const triesMax = Math.min(30, nodeCount)
     expect(triesMax).toBeGreaterThan(0)
 
     let succeeded = false
@@ -256,8 +257,10 @@ test.describe('Unified Viewer — Phase 56.1 many-to-many bridge', () => {
       await page.keyboard.press('Escape')
       await page.waitForTimeout(80)
 
+      // Dispatch on the element: the force layout keeps moving nodes, and a
+      // coordinate click lands on whatever drifted there (or off-screen).
       const candidate = nodeLocators.nth(i)
-      await candidate.click({ force: true })
+      await candidate.dispatchEvent('click')
       await page.waitForTimeout(200)
 
       lastFocalCount = await page.locator('.node[data-focal="true"]').count()
@@ -449,16 +452,23 @@ test.describe('Unified Viewer — Phase 56.1 many-to-many bridge', () => {
     page,
   }) => {
     // Setup: tick click → multi-mode (as AC #1).
-    const firstTick = page.locator('[data-testid^="lsl-tick-"]:not([aria-disabled="true"])').first()
-    await firstTick.click()
-    await page.waitForTimeout(200)
+    await clickTickSelecting(page, 2)
     await expect(page.getByTestId('bucket-card-list')).toBeVisible({ timeout: 3_000 })
 
     // Drill: click the first bucket card. BucketCardList.onCardClick (Plan 04)
     // writes nodeIds=Set([id]), bucketKeys=Set(), focal={nodeId:id, bucketKey:null},
     // source='history'. SidePanel mode-switches to EntityDetailPanel.
-    const firstCard = page.locator('[data-testid^="bucket-card-"]').first()
-    await expect(firstCard).toBeVisible({ timeout: 3_000 })
+    // A card for a node the canvas draws: the list holds every entity in
+    // the bucket, and some (Observations, a debug entity type) are not
+    // graph nodes, so their card opens Entity Details with no graph focal.
+    await expect(page.locator('button[data-testid^="bucket-card-"]').first()).toBeVisible({ timeout: 3_000 })
+    const drawnId = await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('button[data-testid^="bucket-card-"]')]
+        .map((b) => (b.getAttribute('data-testid') ?? '').replace('bucket-card-', ''))
+      return ids.find((id) => document.querySelector(`svg g.node[data-node-id="${CSS.escape(id)}"]`)) ?? null
+    })
+    expect(drawnId, 'no card in this bucket is a drawn graph node').not.toBeNull()
+    const firstCard = page.getByTestId(`bucket-card-${drawnId}`)
     await firstCard.click()
     await page.waitForTimeout(200)
 
@@ -517,8 +527,11 @@ test.describe('Unified Viewer — Phase 56.1 many-to-many bridge', () => {
     // selectedBucketKeys is empty) or multi-mode (when the new node has
     // touching buckets). The graph side cleanly collapses to single focal
     // regardless — that's the AC#4 lock.
-    const firstHalo = page.locator('.node[data-halo="true"]').first()
-    await firstHalo.click({ force: true })
+    // Pin the node by id: once clicked it stops being a halo, so a
+    // `[data-halo]` locator would re-resolve to a different node.
+    const haloId = await page.locator('.node[data-halo="true"]').first().getAttribute('data-node-id')
+    const firstHalo = page.locator(`.node[data-node-id="${haloId}"]`)
+    await firstHalo.dispatchEvent('click')
     await page.waitForTimeout(200)
 
     await expect(page.locator('.node[data-focal="true"]')).toHaveCount(1)
@@ -539,9 +552,7 @@ test.describe('Unified Viewer — Phase 56.1 many-to-many bridge', () => {
     page,
   }) => {
     // Setup: tick click → multi-mode.
-    const firstTick = page.locator('[data-testid^="lsl-tick-"]:not([aria-disabled="true"])').first()
-    await firstTick.click()
-    await page.waitForTimeout(200)
+    await clickTickSelecting(page, 2)
     await expect(page.locator('.node[data-focal="true"]')).toHaveCount(1)
     await expect(page.getByTestId('bucket-card-list')).toBeVisible({ timeout: 3_000 })
 

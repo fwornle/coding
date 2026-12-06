@@ -97,3 +97,35 @@ export async function useSigma(page: Page): Promise<void> {
     })
     .toBeGreaterThan(0)
 }
+
+/**
+ * Click enabled LSL ticks in order until one selects at least `minNodes`
+ * entities, with the focal one drawn on the canvas; returns that tick's index.
+ * An enabled tick only promises observations: whether any of them resolves to
+ * a drawn node depends on the data, so "the first tick" is not a fixture.
+ * One resolved node drills straight into it; two or more open the bucket
+ * card list.
+ */
+export async function clickTickSelecting(page: Page, minNodes = 1): Promise<number> {
+  const ticks = page.locator('[data-testid^="lsl-tick-"]:not([aria-disabled="true"])')
+  const n = await ticks.count()
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press('Escape')
+    await ticks.nth(i).click()
+    const hit = await page
+      .waitForFunction(
+        (min) => {
+          const st = (window as unknown as {
+            __viewerStore?: { getState(): { focalNodeId: string | null; selectedNodeIds: ReadonlySet<string> } }
+          }).__viewerStore?.getState()
+          if (!st?.focalNodeId || st.selectedNodeIds.size < min) return false
+          return !!document.querySelector(`svg g.node[data-node-id="${CSS.escape(st.focalNodeId)}"]`)
+        },
+        minNodes,
+        { timeout: 1_500 },
+      )
+      .then(() => true, () => false)
+    if (hit) return i
+  }
+  throw new Error(`none of ${n} live LSL ticks selects ≥${minNodes} drawn node(s): the timeline data has no fixture for this test`)
+}
