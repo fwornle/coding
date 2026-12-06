@@ -63,7 +63,7 @@ test.describe('Unified Viewer — cross-system state reset', () => {
 
     // The coding selection MUST NOT carry over: in the graph view the right
     // sidebar shows Recent Entities, not Entity Details.
-    await page.getByTestId('vokb-tab-kg').click()
+    await page.getByTestId('mode-item-kg').click()
     await expect(page.getByTestId('vokb-recent-entities')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('vokb-entity-details')).toHaveCount(0)
   })

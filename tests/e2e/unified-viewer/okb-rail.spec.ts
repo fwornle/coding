@@ -86,7 +86,7 @@ test.describe('okb — left rail', () => {
 
   test('search hit selects the entity', async ({ page }) => {
     await openOkb(page)
-    await page.getByTestId('vokb-tab-kg').click()
+    await page.getByTestId('mode-item-kg').click()
     await page.getByPlaceholder('Search entities...').fill('credential')
     const hit = page.getByTestId('vokb-search').locator('button:not([aria-label="Clear search"])').first()
     await expect(hit).toBeVisible({ timeout: 10_000 })

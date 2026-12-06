@@ -13,15 +13,20 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Keyboard, Moon, Radio, Sun, Workflow } from 'lucide-react'
+import { Keyboard, Radio, Workflow } from 'lucide-react'
 import { SYSTEM_LABELS, VALID_SYSTEMS, isValidSystem, type System } from '@/config/system-endpoints'
 import { profileFor } from '@/profiles'
-import { useThemeToggle } from '@/hooks/useThemeToggle'
+import { ThemeMenu } from './ThemeMenu'
 import { IconButton } from '@/components/IconButton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useViewerStore, type ViewerMode } from '@/store/viewer-store'
 import type { Entity } from '@/api/ApiClient'
 import { Logger } from '@/lib/logging'
+
+const MODE_LABELS: Record<ViewerMode, string> = {
+  triage: 'Issue Triage',
+  kg: 'Knowledge Graph',
+}
 
 export interface NavBarProps {
   /**
@@ -39,9 +44,9 @@ export interface NavBarProps {
 export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   const params = useParams<{ system: string }>()
   const currentSystem = params.system as string | undefined
-  const showObservationStream =
-    isValidSystem(currentSystem) && profileFor(currentSystem).navBar.observationStream
-  const { theme, toggleTheme } = useThemeToggle()
+  const navBarProfile = isValidSystem(currentSystem) ? profileFor(currentSystem).navBar : null
+  const showObservationStream = navBarProfile?.observationStream ?? false
+  const modes = navBarProfile?.modes ?? (['kg'] as const)
   const mode = useViewerStore((s) => s.mode)
   const setMode = useViewerStore((s) => s.setMode)
 
@@ -85,10 +90,6 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
 
   const hasEntities = entities.length > 0
 
-  // Theme state, persistence and the <html class="dark"> sync: useThemeToggle.
-
-  const handleThemeToggle = toggleTheme
-
   return (
     <nav
       data-testid="viewer-navbar"
@@ -125,7 +126,7 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
           })}
         </div>
 
-        {hasEntities && (
+        {(hasEntities || modes.length > 1) && (
           <ToggleGroup
             type="single"
             value={mode}
@@ -141,9 +142,19 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
             data-testid="viewer-mode-toggle"
             aria-label="View mode"
           >
-            <ToggleGroupItem value="kg" aria-label="Knowledge Graph mode" data-testid="mode-item-kg">
-              Knowledge Graph
-            </ToggleGroupItem>
+            {modes.map((m) => (
+              <ToggleGroupItem
+                key={m}
+                value={m}
+                aria-label={`${MODE_LABELS[m]} mode`}
+                data-testid={`mode-item-${m}`}
+                // The current mode reads as a raised segment: the item's own
+                // `accent` is the bar's colour in dark mode, so it vanished.
+                className="data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+              >
+                {MODE_LABELS[m]}
+              </ToggleGroupItem>
+            ))}
           </ToggleGroup>
         )}
       </div>
@@ -178,32 +189,30 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
             )}
           </div>
         )}
-        {/* 2026-06-11: renderer toggle — `d3` is the VKB-parity SVG view
-            (default), `sigma` is the WebGL canvas used by OKB. Visible
-            on the coding system so the user can A/B-compare both ports
-            without a code change. */}
-        <IconButton
-          icon={Workflow}
-          ariaLabel="Toggle graph renderer"
-          tooltipText={
-            useViewerStore.getState().renderer === 'd3'
-              ? 'Renderer: D3 (click for Sigma)'
-              : 'Renderer: Sigma (click for D3)'
-          }
-          onClick={() => {
-            const next = useViewerStore.getState().renderer === 'd3' ? 'sigma' : 'd3'
-            useViewerStore.setState({ renderer: next })
-            Logger.info(Logger.Categories.STORE, `Renderer → ${next}`)
-          }}
-          data-testid="renderer-toggle"
-        />
-        <IconButton
-          icon={theme === 'dark' ? Sun : Moon}
-          ariaLabel="Toggle theme"
-          tooltipText={theme === 'dark' ? 'Light' : 'Dark'}
-          onClick={handleThemeToggle}
-          data-testid="theme-toggle"
-        />
+        {navBarProfile?.rendererToggle && (
+          <>
+            {/* 2026-06-11: renderer toggle — `d3` is the VKB-parity SVG view
+                (default), `sigma` is the WebGL canvas used by OKB. Visible
+                on the coding system so the user can A/B-compare both ports
+                without a code change. */}
+            <IconButton
+              icon={Workflow}
+              ariaLabel="Toggle graph renderer"
+              tooltipText={
+                useViewerStore.getState().renderer === 'd3'
+                  ? 'Renderer: D3 (click for Sigma)'
+                  : 'Renderer: Sigma (click for D3)'
+              }
+              onClick={() => {
+                const next = useViewerStore.getState().renderer === 'd3' ? 'sigma' : 'd3'
+                useViewerStore.setState({ renderer: next })
+                Logger.info(Logger.Categories.STORE, `Renderer → ${next}`)
+              }}
+              data-testid="renderer-toggle"
+            />
+          </>
+        )}
+        <ThemeMenu />
         <IconButton
           icon={Keyboard}
           ariaLabel="Show keyboard shortcuts"

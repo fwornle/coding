@@ -3,21 +3,23 @@
 //
 //   Test 1: Three Link components with SYSTEM_LABELS, active link styled
 //           with font-bold + accent underline.
-//   Test 2: Theme-toggle IconButton has aria-label='Toggle theme';
-//           clicking toggles `theme` in the store.
+//   Test 2: Theme menu — System (follows the OS, the default), Light, Dark;
+//           the choice persists, System clears it.
 //   Test 3: Keyboard-help IconButton has aria-label='Show keyboard shortcuts'
 //           and calls onOpenHelpDialog.
 //
 // Phase 55:
 //   Mode toggle: center-cluster <ToggleGroup type="single">, hidden when
-//   entities.length === 0. It holds only Knowledge Graph: Issue Triage is
-//   the okb profile's own shell (shells/vokb, plan step S5), not this chrome.
+//   entities.length === 0 unless the profile offers more than one mode. Its
+//   items are the profile's `navBar.modes`: VKB only Knowledge Graph, VOKB
+//   Issue Triage and Knowledge Graph.
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useViewerStore } from '@/store/viewer-store'
+import { THEME_MODE_KEY } from '@/lib/theme-mode'
 import type { Entity } from '@/api/ApiClient'
 import { NavBar } from './NavBar'
 
@@ -53,7 +55,8 @@ function ent(id: string, ontologyClass: string, entityType?: string): Entity {
 
 describe('NavBar', () => {
   beforeEach(() => {
-    useViewerStore.setState({ theme: 'light' })
+    useViewerStore.setState({ theme: 'light', themeMode: 'system' })
+    window.localStorage.removeItem(THEME_MODE_KEY)
     cleanup()
   })
 
@@ -72,15 +75,51 @@ describe('NavBar', () => {
     expect(screen.getByTestId('nav-link-okb').className).toMatch(/underline/)
   })
 
-  test('Test 2: Theme-toggle IconButton has aria-label "Toggle theme" and toggles store', () => {
-    renderAt('/viewer/coding')
-    const btn = screen.getByRole('button', { name: 'Toggle theme' })
-    expect(btn).toBeInTheDocument()
-    expect(useViewerStore.getState().theme).toBe('light')
-    fireEvent.click(btn)
-    expect(useViewerStore.getState().theme).toBe('dark')
-    fireEvent.click(btn)
-    expect(useViewerStore.getState().theme).toBe('light')
+  test('Test 2: theme menu pins Light / Dark, persists, and System follows the OS', () => {
+    // A controllable OS colour scheme.
+    let osDark = true
+    const listeners = new Set<() => void>()
+    const original = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('dark') ? osDark : false,
+      media: q,
+      addEventListener: (_: string, f: () => void) => listeners.add(f),
+      removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+    })) as unknown as typeof window.matchMedia
+    try {
+      renderAt('/viewer/coding')
+      const trigger = screen.getByTestId('theme-menu')
+      expect(trigger).toHaveAttribute('aria-label', 'Theme')
+      expect(trigger).toHaveAttribute('data-mode', 'system')
+      // System: the OS says dark, so the page is dark — and follows a switch.
+      expect(useViewerStore.getState().theme).toBe('dark')
+      expect(document.documentElement.classList.contains('dark')).toBe(true)
+      osDark = false
+      act(() => listeners.forEach((f) => f()))
+      expect(useViewerStore.getState().theme).toBe('light')
+
+      fireEvent.click(trigger)
+      fireEvent.click(screen.getByTestId('theme-mode-dark'))
+      expect(useViewerStore.getState().themeMode).toBe('dark')
+      expect(useViewerStore.getState().theme).toBe('dark')
+      expect(window.localStorage.getItem(THEME_MODE_KEY)).toBe('dark')
+      // Pinned: an OS switch no longer moves it.
+      act(() => listeners.forEach((f) => f()))
+      expect(useViewerStore.getState().theme).toBe('dark')
+
+      fireEvent.click(screen.getByTestId('theme-menu'))
+      expect(screen.getByTestId('theme-mode-dark')).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(screen.getByTestId('theme-mode-light'))
+      expect(useViewerStore.getState().theme).toBe('light')
+
+      fireEvent.click(screen.getByTestId('theme-menu'))
+      fireEvent.click(screen.getByTestId('theme-mode-system'))
+      expect(useViewerStore.getState().themeMode).toBe('system')
+      expect(useViewerStore.getState().theme).toBe('light') // the OS is light now
+      expect(window.localStorage.getItem(THEME_MODE_KEY)).toBeNull()
+    } finally {
+      window.matchMedia = original
+    }
   })
 
   test('Test 3: Keyboard-help IconButton aria-label "Show keyboard shortcuts" + opens dialog binding', () => {
@@ -114,6 +153,18 @@ describe('NavBar', () => {
     expect(screen.getByTestId('mode-item-kg')).toHaveTextContent('Knowledge Graph')
     expect(screen.getByLabelText('Knowledge Graph mode')).toBeInTheDocument()
     expect(screen.queryByTestId('mode-item-triage')).toBeNull()
+  })
+
+  test('okb: the mode switch offers Issue Triage and Knowledge Graph, even before data; no renderer toggle', () => {
+    useViewerStore.setState({ mode: 'triage' })
+    renderAt('/viewer/okb', vi.fn(), [])
+    expect(screen.getByTestId('mode-item-triage')).toHaveTextContent('Issue Triage')
+    expect(screen.getByTestId('mode-item-triage')).toHaveAttribute('data-state', 'on')
+    fireEvent.click(screen.getByTestId('mode-item-kg'))
+    expect(useViewerStore.getState().mode).toBe('kg')
+    expect(screen.queryByTestId('renderer-toggle')).toBeNull()
+    renderAt('/viewer/coding', vi.fn(), [])
+    expect(screen.getByTestId('renderer-toggle')).toBeInTheDocument()
   })
 
   // ------------------------- Phase 55-12 ETM tail trigger -------------------------

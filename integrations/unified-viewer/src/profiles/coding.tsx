@@ -41,7 +41,7 @@ export const codingProfile: SystemProfile = {
     ],
   },
   sidePanel: { markdownTab: false },
-  navBar: { observationStream: true },
+  navBar: { observationStream: true, modes: ['kg'], rendererToggle: true },
   slots: {
     aboveFooter: LslTimelineStrip,
     belowFooter: WorkflowStatusPanel,
