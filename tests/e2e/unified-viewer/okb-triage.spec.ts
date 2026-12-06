@@ -65,6 +65,8 @@ test.describe('okb — Issue Triage', () => {
     await expect(page.getByTestId('mode-item-triage')).toHaveAttribute('data-state', 'on')
     const section = page.getByRole('button', { name: /^Trending Patterns\s*\d+/ })
     await section.click()
+    // The counts are measured back from the last ingestion, and say so.
+    await expect(page.getByTestId('trending-as-of')).toContainText(/as of \d{1,2} \w{3} \d{4} \(last ingestion\)/)
     const first = section.locator('xpath=following-sibling::div[1]').locator('button').first()
     const name = ((await first.locator('span[title]').first().getAttribute('title')) ?? '').trim()
     await first.click()

@@ -258,14 +258,16 @@ export class OkmClient {
   }
 
   /**
-   * Get trending patterns.
+   * Get trending patterns, with `asOf`: the last ingestion, which the server
+   * measures the 7/30/90-day windows back from (null on an older server, or
+   * when no pattern has occurrences).
    */
-  async getTrendingPatterns(limit?: number): Promise<TrendingPattern[]> {
+  async getTrendingPatterns(limit?: number): Promise<{ asOf: string | null; patterns: TrendingPattern[] }> {
     const params = limit !== undefined ? `?limit=${limit}` : '';
-    const data = await this.get<{ patterns: TrendingPattern[] }>(
+    const data = await this.get<{ patterns: TrendingPattern[]; asOf?: string | null }>(
       `/api/okm/patterns/trending${params}`
     );
-    return data.patterns || [];
+    return { asOf: data.asOf ?? null, patterns: data.patterns || [] };
   }
 
   /**

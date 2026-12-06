@@ -13,7 +13,7 @@
 import React, { useState } from 'react';
 import { entityIdOf, type ApiClient } from '@/api/ApiClient';
 import { showInGraph } from './navigation';
-import { useTrendingPatterns } from './okmState';
+import { useTrendingAsOf, useTrendingPatterns } from './okmState';
 
 /** Score dot color: green = rising, amber = stable, gray = flat */
 function scoreColor(score: number): string {
@@ -30,6 +30,7 @@ function scoreBadgeClass(score: number): string {
 
 export const TrendingPanel: React.FC<{ apiClient: ApiClient }> = ({ apiClient }) => {
   const trendingPatterns = useTrendingPatterns(apiClient);
+  const asOf = useTrendingAsOf(apiClient);
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -51,6 +52,15 @@ export const TrendingPanel: React.FC<{ apiClient: ApiClient }> = ({ apiClient })
 
       {expanded && (
         <div className="mt-1.5 space-y-1">
+          {asOf && trendingPatterns.length > 0 && (
+            <div
+              data-testid="trending-as-of"
+              className="text-[10px] text-gray-400 dark:text-gray-500 px-1"
+              title="The 7 / 30 / 90-day counts are measured back from the last ingestion"
+            >
+              as of {asOf} (last ingestion)
+            </div>
+          )}
           {trendingPatterns.length === 0 ? (
             <div className="text-[10px] text-gray-400 dark:text-gray-500 space-y-1 px-1">
               <p>No recurring patterns detected yet.</p>
@@ -87,8 +97,8 @@ export const TrendingPanel: React.FC<{ apiClient: ApiClient }> = ({ apiClient })
                       <span
                         className={`text-[10px] ${allZero ? 'text-gray-300 dark:text-gray-600' : 'text-gray-400 dark:text-gray-500'}`}
                         title={allZero
-                          ? 'No occurrences recorded yet \u2014 counts update on new ingestions (7d / 30d / 90d)'
-                          : `Occurrences: ${trends.last7Days} in 7 days, ${trends.last30Days} in 30 days, ${trends.last90Days} in 90 days`
+                          ? `No occurrences in the 90 days before ${asOf ?? 'now'} (7d / 30d / 90d)`
+                          : `Occurrences in the 7 / 30 / 90 days before ${asOf ?? 'now'}: ${trends.last7Days} / ${trends.last30Days} / ${trends.last90Days}`
                         }
                       >
                         {trends.last7Days}/{trends.last30Days}/{trends.last90Days}

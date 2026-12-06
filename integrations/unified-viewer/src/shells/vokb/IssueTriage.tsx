@@ -12,7 +12,7 @@ import { entityIdOf, type ApiClient } from '@/api/ApiClient';
 import type { System } from '@/config/system-endpoints';
 import { useVokbGraph, type ViewerEntity } from './model';
 import { showInGraph } from './navigation';
-import { useTrendingPatterns } from './okmState';
+import { useTrendingAsOf, useTrendingPatterns } from './okmState';
 
 /* ---- Evidence link types & display metadata (shared with NodeDetails) ---- */
 type EvidenceLinkType =
@@ -98,6 +98,7 @@ interface ChainItem {
 export const IssueTriage: React.FC<{ apiClient: ApiClient; system: System }> = ({ apiClient, system }) => {
   const { entities, edges } = useVokbGraph(apiClient, system);
   const trendingPatterns = useTrendingPatterns(apiClient);
+  const trendingAsOf = useTrendingAsOf(apiClient);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [trendingExpanded, setTrendingExpanded] = useState(false);
@@ -295,7 +296,9 @@ export const IssueTriage: React.FC<{ apiClient: ApiClient; system: System }> = (
               onClick={() => setTrendingExpanded(!trendingExpanded)}
               className="w-full text-left text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-2 flex items-center justify-between"
             >
-              <span>Trending Patterns ({trendingPatterns.length})</span>
+              <span title={trendingAsOf ? `Measured back from the last ingestion, ${trendingAsOf}` : undefined}>
+                Trending Patterns ({trendingPatterns.length})
+              </span>
               <span className="text-amber-500">{trendingExpanded ? '▲' : '▼'}</span>
             </button>
             <div className="space-y-1">
