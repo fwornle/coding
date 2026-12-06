@@ -54,3 +54,10 @@ command — leaving the viewer reachable only through its dev server until `vkb`
 this launcher. From 2026-10-05 obs-api served a host build (`:12436/viewer/`, built by the
 installer and by `vkb` when stale); since 2026-11-28 the container serves the image's build on
 `:3032`, so the host needs no npm and no build for it.
+
+On 2026-12-05 VOKB moved into the unified viewer: `/viewer/okb` renders VOKB's own shell
+(Issue Triage, its rail and plug-ins, Entity Details, the guided tour) from the OKM viewer's
+source, with only the data wiring changed. Since
+2026-12-06 both systems share the viewer's top bar, and a switch between them clears the
+selection, search and per-system filters, which the store (module state) had carried across.
+

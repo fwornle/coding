@@ -57,14 +57,19 @@ when it shows nothing.
 
     ## Exploring the graph
 
-    ![Node Details Panel](../images/viewer-details.png)
+    ![A component selected: its ancestry path on the canvas, and the Entity panel with description, identity, provenance and relationships](../images/viewer-details.png)
 
     | Panel | Does |
     |---|---|
-    | Filters (left) | search, detail level (Full · Overview · Summary), legend, teams / projects / views, ontology class, source |
-    | Canvas | the graph; drag to pan, scroll to zoom, click a node to select it |
-    | Entity / History (right) | the selected node's details, or the newest insights |
-    | Timeline (bottom) | when knowledge was learned; click a bar to jump to it |
+    | Filters (left) | search, detail level (Full · Overview · Summary) and the legend; then collapsible sections: **Scope** (teams / projects / views, level, ontology class), **Knowledge source**, **Content** (documentation, stale and debug entity types), **Structure** (roll-ups, aggregates, sub-components); then the navigators **Trending insights**, **Hierarchy** and **Graph quality** |
+    | Canvas | the graph; drag to pan, scroll to zoom, click a node to select it; the renderer button in the top bar switches between D3 (default) and Sigma |
+    | Entity / History (right) | the selected node's details (Default, Evolution, Confidence and Timeline tabs; keys 1–4), or the newest insights |
+    | Timeline (bottom) | when knowledge was learned (24h · 7d · 30d · 1y); click a bar to select what it touched |
+
+    ![The filter rail with the Scope section open: Teams / Views grouped into projects, teams and views, then the levels](../images/viewer-filter-rail.png){ width="260" }
+
+    Switching between VKB and VOKB starts the other system clean: the selection, the search
+    and the layer / domain / ontology filters belong to one system and are cleared.
 
     [Reading the Graph](viewer-detail-levels.md) explains the detail levels.
 
@@ -78,6 +83,37 @@ when it shows nothing.
     | `obs-api is not answering on :12436` | `curl -s localhost:12436/health`; Dashboard → Health |
     | "Showing 0 of 0 nodes" for a long time | `curl -s 'localhost:12436/api/v1/entities?limit=1'` — is the store hydrated? |
     | Old UI after an update | the image builds the viewer — rebuild it (as above) |
+    | A new viewer tab stays empty, or lacks teams and ontology classes, while others work | close some viewer tabs: each holds two live connections to `:12436`, and Chrome allows six per address — after three open tabs nothing more gets through |
+
+    ## VOKB — the operational knowledge base
+
+    `vkb okb` opens [127.0.0.1:3032/viewer/okb](http://127.0.0.1:3032/viewer/okb): incidents,
+    their root causes and resolutions from the OKM server (`:8090`), in the same viewer and
+    under the same top bar as VKB. It opens in **Issue Triage**; **Knowledge Graph** next to it
+    switches to the graph.
+
+    ![Issue Triage: the incident list with Trending Patterns, and an incident's RCA chain — root causes, resolutions, risks, decisions](../images/vokb-issue-triage.png)
+
+    **View in Graph** opens the incident in the graph, with its neighbourhood highlighted and
+    its details on the right:
+
+    ![The incident in the Knowledge Graph: related nodes highlighted, Entity Details with relationships and sources](../images/vokb-entity-details.png)
+
+    **Tour** walks the selected entity's related nodes one at a time; **Exit** returns to where
+    the tour started, and **Back** / **Forward** move through everything visited:
+
+    ![A guided tour at step 3 of 11, on the incident's resolution](../images/vokb-guided-tour.png)
+
+    | Part | Does |
+    |---|---|
+    | Left rail | search; Layer (evidence / pattern), Domain and Ontology Class filters; Show All Relations, Show Clusters, Merged Only, Hide Documentation; Trending Patterns, Cross-Pipeline Correlations, RCA Operations |
+    | **LLM** · **Stats** · **Logger** | ingestion LLM settings (quality level, provider priority, models); ingestion history and KB snapshots; the viewer's log levels |
+    | Right panel | Recent Entities, or the selected entity's details, sub-tabs, relationships, sources and raw metadata |
+
+    ![LLM Ingestion Settings: quality level, provider priority and models per provider](../images/vokb-llm-settings.png)
+
+    **Run Analysis**, **Ingest**, **Save** (LLM settings) and **Restore** (snapshots) change
+    OKM's data: they act on the operational knowledge base, not just the view.
 
     ## Developing the viewer
 
