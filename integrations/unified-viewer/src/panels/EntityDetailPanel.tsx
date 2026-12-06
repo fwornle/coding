@@ -14,7 +14,7 @@
 //   - Raw is <Collapsible defaultOpen={false}>.
 //
 // Phase 55 additions:
-//   - EntityIdentityHeader (shared with MarkdownViewerPanel) replaces the
+//   - EntityIdentityHeader replaces the
 //     inline Identity block.
 //   - 4 sub-tabs (Default / Evolution / Confidence / Timeline) with the
 //     visibility predicate locked verbatim from UI-SPEC §8.
@@ -913,7 +913,7 @@ export function EntityDetailPanel({ apiClient, system }: EntityDetailPanelProps)
 
       {/* 2026-06-11: VKB-style "View Insight Document" card. Opens an
           in-app modal that fetches the .md from VKB and renders it with
-          react-markdown — same chain MarkdownViewerPanel uses for OKB.
+          react-markdown with the sanitize-markdown pre-pass.
           User feedback: "why don't you just re-use the code?!" — done. */}
       {insightDocUrl && (
         <>

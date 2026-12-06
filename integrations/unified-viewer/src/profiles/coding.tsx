@@ -40,7 +40,6 @@ export const codingProfile: SystemProfile = {
       },
     ],
   },
-  sidePanel: { markdownTab: false },
   teamRegistry: true,
   navBar: { observationStream: true, modes: ['kg'], rendererToggle: true },
   slots: {

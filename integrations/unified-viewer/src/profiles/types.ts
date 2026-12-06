@@ -83,8 +83,6 @@ export interface SystemProfile {
     navigatorSections: readonly RailSection[]
   }
 
-  sidePanel: { markdownTab: boolean }
-
   /**
    * The backend serves the team registry (`GET /api/teams`, obs-api). The OKM
    * server has no such route: polling it there only filled the console with a

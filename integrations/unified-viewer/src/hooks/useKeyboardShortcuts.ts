@@ -82,7 +82,13 @@ function isInputFocused(): boolean {
 // site; the registry is just a shared lookup.
 const sequenceRegistry: Map<string, SequenceRegistration[]> = new Map()
 
-function registerSequenceImpl(
+/**
+ * Register a two-key sequence against the ONE document listener that
+ * `useKeyboardShortcuts` installs in ViewerCore. Components that only need a
+ * sequence call this directly — calling the hook again would install a second
+ * listener and every shortcut (`f`, `Esc`, …) would fire twice.
+ */
+export function registerSequence(
   key1: string,
   key2: string,
   handler: () => void,
@@ -219,7 +225,7 @@ export function useKeyboardShortcuts(
         return
       }
 
-      // The remaining shortcuts (`/` `?` `f` + registered sequences) skip
+      // The remaining shortcuts (`/` `?` `f` `[` `]` + registered sequences) skip
       // when an input/textarea has focus, so the user can type these
       // characters normally.
       if (isInputFocused()) {
@@ -303,6 +309,17 @@ export function useKeyboardShortcuts(
           bindingsRef.current.onOpenHelpDialog()
           Logger.debug(Logger.Categories.PANELS, '?: opened keyboard help')
           break
+        case '[':
+        case ']': {
+          event.preventDefault()
+          const collapse = event.key === '['
+          useViewerStore.getState().setFilterRailCollapsed(collapse)
+          Logger.debug(
+            Logger.Categories.FILTERS,
+            `${event.key}: filter rail ${collapse ? 'collapsed' : 'expanded'}`,
+          )
+          break
+        }
         case 'f':
         case 'F': {
           event.preventDefault()
@@ -332,6 +349,6 @@ export function useKeyboardShortcuts(
     registerSearchInputRef: (input: HTMLInputElement | null) => {
       searchInputRef.current = input
     },
-    registerSequence: registerSequenceImpl,
+    registerSequence,
   }
 }

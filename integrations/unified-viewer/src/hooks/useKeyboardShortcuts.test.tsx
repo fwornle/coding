@@ -175,6 +175,25 @@ describe('useKeyboardShortcuts', () => {
     expect(useViewerStore.getState().focalNodeId).toBe('node-99')
   })
 
+  test('`[` collapses and `]` expands the filter rail (idempotent, not a toggle)', () => {
+    render(<Harness />)
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      act(() => {
+        document.dispatchEvent(event)
+      })
+      return event
+    }
+    expect(press('[').defaultPrevented).toBe(true)
+    expect(useViewerStore.getState().filterRailCollapsed).toBe(true)
+    press('[')
+    expect(useViewerStore.getState().filterRailCollapsed).toBe(true)
+    press(']')
+    expect(useViewerStore.getState().filterRailCollapsed).toBe(false)
+    press(']')
+    expect(useViewerStore.getState().filterRailCollapsed).toBe(false)
+  })
+
   // ---- Phase 55-11 Task 1: registerSequence two-key sequence support ----
 
   test('Test 7 (Phase 55-11): registerSequence(g, h) fires handler when g then h pressed within 800ms', () => {

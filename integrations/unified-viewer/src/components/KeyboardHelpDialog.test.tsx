@@ -26,8 +26,6 @@ const PHASE_45_BASELINE_ROWS: ReadonlyArray<{ keys: string; description: string 
   { keys: '/', description: 'Focus the search input' },
   { keys: 'Esc', description: 'Blur search, close dialog, or deselect node' },
   { keys: 'Tab / Shift+Tab', description: 'Roving focus across NavBar, filters, canvas, side panel' },
-  { keys: 'Enter', description: 'Activate focused node (same as click)' },
-  { keys: 'Space', description: 'Expand neighbors of focused node (same as double-click)' },
   { keys: 'f', description: 'Toggle filter rail collapse' },
   { keys: '?', description: 'Open this keyboard shortcuts dialog' },
 ]
@@ -70,10 +68,17 @@ describe('KeyboardHelpDialog (Phase 55 extension)', () => {
     expect(screen.getByText('Keyboard shortcuts')).toBeInTheDocument()
   })
 
-  test('Total row count = 7 baseline + 6 Phase 55 = 13', () => {
+  test('Total row count = 5 baseline + 6 Phase 55 = 11', () => {
     render(<KeyboardHelpDialog open={true} onOpenChange={() => undefined} />)
     const table = screen.getByTestId('keyboard-shortcuts-table')
     const rows = table.querySelectorAll('tbody tr')
-    expect(rows.length).toBe(13)
+    expect(rows.length).toBe(11)
+  })
+
+  test('lists no Enter/Space node actions: canvas nodes take no keyboard focus', () => {
+    render(<KeyboardHelpDialog open={true} onOpenChange={() => undefined} />)
+    const table = screen.getByTestId('keyboard-shortcuts-table')
+    expect(table.textContent).not.toContain('Activate focused node')
+    expect(table.textContent).not.toContain('Expand neighbors of focused node')
   })
 })

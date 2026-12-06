@@ -3,14 +3,12 @@
 //
 // CONTRACT: 45-UI-SPEC.md § Layout Contract row 4
 //   - default w-96; expands to w-[30rem] on the harmonized predicate:
-//       (tab === 'markdown' && entity.metadata.markdown_url)
-//       || (entity.description.length > 800)
-//       || (tab === 'entity' && subTab is 'evolution' or 'timeline')
+//       (entity.description.length > 800)
+//       || (subTab is 'evolution' or 'timeline')
 //   - Transition: transition-[width] duration-150 (UI-SPEC §11)
-//   - Entity tab always present; Markdown only when the profile's
-//     sidePanel.markdownTab is set (okb)
-//   - Phase 55 D-55-01b: cap system dropped → side-panel tab inventory is
-//     entity + (markdown when the profile has it).
+//   - One tab, Entity. The Markdown tab (MarkdownViewerPanel) was removed
+//     2026-12-06: only okb enabled it, and okb renders its own shell
+//     (shells/vokb), so no page ever mounted this SidePanel with it.
 //
 // Width state subscribes to selectedNodeId + the entity payload via
 // useGraphData so we don't need to plumb a callback through EntityDetailPanel.
@@ -22,7 +20,7 @@
 // trigger (UI-SPEC §11 accepts this approximation per the "OR" predicate —
 // a sufficient condition is enough).
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { ApiClient } from '@/api/ApiClient'
 import type { System } from '@/config/system-endpoints'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -31,19 +29,13 @@ import { useViewerStore } from '@/store/viewer-store'
 import { BucketCardList } from './BucketCardList'
 import { EntityDetailPanel } from './EntityDetailPanel'
 import { HistorySidebar } from './HistorySidebar'
-import { MarkdownViewerPanel } from './MarkdownViewerPanel'
-import { Logger } from '@/lib/logging'
-import { profileFor } from '@/profiles'
 
 export interface SidePanelProps {
   apiClient: ApiClient
   system: System
 }
 
-type TabValue = 'entity' | 'markdown'
-
 export function SidePanel({ apiClient, system }: SidePanelProps) {
-  const [tab, setTab] = useState<TabValue>('entity')
   const { entities } = useGraphData(apiClient, system)
   // Phase 56.1: subscription migrated from selectedNodeId → focalNodeId
   // (Plan 01 deleted the scalar field; focal is the derived "currently in
@@ -59,8 +51,6 @@ export function SidePanel({ apiClient, system }: SidePanelProps) {
   // lands in BucketCardList with zero resolvable candidates → "0 items".
   const selectionSource = useViewerStore((s) => s.selectionSource)
   const lslFilterEntityIds = useViewerStore((s) => s.lslFilterEntityIds)
-
-  const showMarkdown = profileFor(system).sidePanel.markdownTab
 
   const entity = useMemo(() => {
     if (!focalNodeId) return null
@@ -112,24 +102,19 @@ export function SidePanel({ apiClient, system }: SidePanelProps) {
   const widthClass = useMemo(() => {
     if (!entity) return 'w-96'
     const metadata = (entity.metadata as Record<string, unknown> | undefined) ?? {}
-    const markdownUrl = (metadata.markdown_url as string | undefined) ?? null
     const description = (entity.description as string | undefined) ?? ''
     const descriptionSegments =
       (metadata.descriptionSegments as unknown[] | undefined) ?? []
     const occurrences = (metadata.occurrences as unknown[] | undefined) ?? []
-    if (tab === 'markdown' && markdownUrl) return 'w-[30rem]'
     if (description.length > 800) return 'w-[30rem]'
-    if (
-      tab === 'entity' &&
-      (descriptionSegments.length > 0 || occurrences.length > 0)
-    ) {
+    if (descriptionSegments.length > 0 || occurrences.length > 0) {
       // Approximates "Evolution/Timeline sub-tab likely active" — sub-tab
       // state itself is local to EntityDetailPanel (UI-SPEC §8), but this
       // predicate-level overlap is the UI-SPEC §11 approximation contract.
       return 'w-[30rem]'
     }
     return 'w-96'
-  }, [tab, entity])
+  }, [entity])
 
   return (
     <aside
@@ -137,19 +122,7 @@ export function SidePanel({ apiClient, system }: SidePanelProps) {
       className={`${widthClass} bg-card border-l border-border overflow-y-auto transition-[width] duration-150`}
     >
       <Tabs
-        value={tab}
-        onValueChange={(next) => {
-          // Defensive: narrow whatever Radix hands us back to a known TabValue.
-          // The UI cannot produce 'rca' (no trigger renders one), but a
-          // future regression would silently render unknown content if we
-          // skipped this guard.
-          if (next === 'entity' || next === 'markdown') {
-            setTab(next)
-            Logger.info(Logger.Categories.PANELS, `SidePanel tab → ${next}`)
-          } else {
-            Logger.warn(Logger.Categories.PANELS, `Unknown SidePanel tab "${next}" — ignored`)
-          }
-        }}
+        value="entity"
         className="h-full"
       >
         <div className="flex items-center justify-between m-2">
@@ -157,11 +130,6 @@ export function SidePanel({ apiClient, system }: SidePanelProps) {
             <TabsTrigger value="entity" data-testid="tab-entity">
               Entity
             </TabsTrigger>
-            {showMarkdown && (
-              <TabsTrigger value="markdown" data-testid="tab-markdown">
-                Markdown
-              </TabsTrigger>
-            )}
           </TabsList>
           {/* 2026-06-11: close button — VKB has one + ESC. ESC alone isn't
               discoverable. Routes through the canonical store action
@@ -215,11 +183,6 @@ export function SidePanel({ apiClient, system }: SidePanelProps) {
           )}
         </TabsContent>
 
-        {showMarkdown && (
-          <TabsContent value="markdown" className="px-4 pb-4 h-[calc(100vh-8rem)]">
-            <MarkdownViewerPanel apiClient={apiClient} system={system} />
-          </TabsContent>
-        )}
       </Tabs>
     </aside>
   )
