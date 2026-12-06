@@ -59,6 +59,17 @@ export function selectInViewer(key: string | null) {
   })
 }
 
+/**
+ * Select an entity and switch to the Knowledge Graph, where the selection is
+ * shown. From Issue Triage a bare selection changes nothing visible: the
+ * Trending Patterns rail section is on screen in both modes, and its clicks
+ * did nothing until something else had switched to the graph.
+ */
+export function showInGraph(key: string) {
+  selectInViewer(key)
+  useViewerStore.getState().setMode('kg')
+}
+
 export const useVokbNavigation = create<VokbNavigationState>((set, get) => ({
   selectedEntityKey: null,
   entityKeyHistory: [],
