@@ -94,6 +94,11 @@ export class OkmClient {
   private static readonly FETCH_TIMEOUT_MS = 30_000;
   private static readonly MAX_RETRIES = 2;
   private static readonly RETRY_DELAY_MS = 1_000;
+  /**
+   * A full correlation analysis over the whole graph takes minutes, and the
+   * server answers only when it is done.
+   */
+  private static readonly ANALYSIS_TIMEOUT_MS = 10 * 60_000;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
@@ -106,14 +111,17 @@ export class OkmClient {
   /**
    * Fetch with AbortController timeout.
    */
-  private fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
+  private fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = OkmClient.FETCH_TIMEOUT_MS): Promise<Response> {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), OkmClient.FETCH_TIMEOUT_MS);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timeoutId));
   }
 
   /**
-   * Retry wrapper: retries on TypeError (network failure) with exponential backoff.
+   * Retry wrapper: retries on TypeError (network failure) or timeout with
+   * exponential backoff. For reads only: a write that timed out may still be
+   * running on the server, and retrying it starts it again behind the first
+   * (a correlation run retried twice kept the server busy for minutes).
    */
   private async withRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
     let lastError: unknown;
@@ -160,12 +168,15 @@ export class OkmClient {
     return json as T;
   }
 
-  private async post<T>(path: string): Promise<T> {
+  /** POST once — never retried (see withRetry). */
+  private async post<T>(path: string, timeoutMs?: number): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     Logger.debug(LogCategories.API, `POST ${url}`);
 
-    const response = await this.withRetry(`POST ${path}`, () =>
-      this.fetchWithTimeout(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    const response = await this.fetchWithTimeout(
+      url,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' } },
+      timeoutMs,
     );
 
     if (!response.ok) {
@@ -261,7 +272,10 @@ export class OkmClient {
    * Run cross-pipeline correlation analysis.
    */
   async analyzeCorrelations(): Promise<{ correlations: Correlation[]; edgesCreated: number }> {
-    return this.post<{ correlations: Correlation[]; edgesCreated: number }>('/api/okm/analyze/correlations');
+    return this.post<{ correlations: Correlation[]; edgesCreated: number }>(
+      '/api/okm/analyze/correlations',
+      OkmClient.ANALYSIS_TIMEOUT_MS,
+    );
   }
 
   // --- LLM Settings & Metrics ---
@@ -356,13 +370,12 @@ export class OkmClient {
     const url = `${this.baseUrl}/api/okm/restore`;
     Logger.info(LogCategories.API, `POST ${url} (restore to ${commitHash.slice(0, 7)})`);
 
-    const response = await this.withRetry('POST /api/okm/restore', () =>
-      this.fetchWithTimeout(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ commitHash }),
-      })
-    );
+    // Not retried: a restore that timed out may still be running (see withRetry).
+    const response = await this.fetchWithTimeout(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commitHash }),
+    });
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');

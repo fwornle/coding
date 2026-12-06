@@ -26,6 +26,7 @@ describe('system profiles', () => {
     expect(p.filterRail.navigatorSections.map((s) => s.value)).toEqual(['hierarchy'])
     expect(p.sidePanel.markdownTab).toBe(false)
     expect(p.navBar.observationStream).toBe(true)
+    expect(p.teamRegistry).toBe(true)
     // Phase 55-11 / 55-12 surfaces and their UI-SPEC positions.
     expect(p.slots.aboveFooter).toBe(LslTimelineStrip)
     expect(p.slots.belowFooter).toBe(WorkflowStatusPanel)
@@ -45,6 +46,7 @@ describe('system profiles', () => {
     expect(p.filterRail.navigatorSections).toEqual([])
     expect(p.sidePanel.markdownTab).toBe(true)
     expect(p.navBar.observationStream).toBe(false)
+    expect(p.teamRegistry).toBe(false)
     expect(p.slots).toEqual({})
   })
 

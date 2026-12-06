@@ -115,7 +115,8 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   const { entities, relations, ontology, isLoading, error } = useGraphData(apiClient, system)
   // Team registry + the dashboard's team selection, live (refetched on focus and
   // every 15s) whether or not the rail's Scope section is open.
-  useTeamRegistry(apiClient)
+  // Only where the backend serves it (profile.teamRegistry).
+  useTeamRegistry(profile.teamRegistry ? apiClient : undefined)
 
   // Post-filter visible entity set (same predicate the canvas applies) so the
   // LegendPanel lists only classes actually on screen — no phantom rows for
