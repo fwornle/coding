@@ -9,14 +9,16 @@ for i in $(seq 1 90); do t=$(gsd-browser eval '(document.body.innerText.match(/S
 sleep 3
 # The baseline starts light, but a fresh load follows the OS colour scheme (prefers-color-scheme),
 # so after dusk on a Mac in auto mode the page opens dark. Toggle to light first.
-gsd-browser eval '(()=>{if(window.__viewerStore.getState().theme==="dark")document.querySelector("[data-testid=theme-toggle]").click();return window.__viewerStore.getState().theme})()' >/dev/null 2>&1
+# The theme is a menu (System / Light / Dark) since 2026-12-06: set the mode through the store.
+gsd-browser eval '(()=>{window.__viewerStore.getState().setThemeMode("light");return window.__viewerStore.getState().theme})()' >/dev/null 2>&1
 sleep 2
 gsd-browser eval "$FP" 2>&1 | tail -1 > $OUT/fp-default-light.json; python3 .planning/vokb-migration/fpdiff.py $B/fp-default-light.json $OUT/fp-default-light.json | head -3
 gsd-browser eval '(()=>{const t=[...document.querySelectorAll("svg g.node")].find(g=>(g.textContent||"").trim()==="CodingCoding (Project)");if(!t)return "notfound";const c=t.querySelector(".node-shape")||t;for(const ev of ["pointerdown","mousedown","pointerup","mouseup","click"])c.dispatchEvent(new MouseEvent(ev,{bubbles:true,cancelable:true,view:window}));return "clicked"})()' | tail -1
 sleep 4
 gsd-browser eval "$FP" 2>&1 | tail -1 > $OUT/fp-selected-light.json; python3 .planning/vokb-migration/fpdiff.py $B/fp-selected-light.json $OUT/fp-selected-light.json | head -3
-gsd-browser eval 'document.querySelector("[data-testid=theme-toggle]").click()' >/dev/null; sleep 2
+gsd-browser eval 'window.__viewerStore.getState().setThemeMode("dark")' >/dev/null; sleep 2
 gsd-browser eval "$FP" 2>&1 | tail -1 > $OUT/fp-selected-dark.json; python3 .planning/vokb-migration/fpdiff.py $B/fp-selected-dark.json $OUT/fp-selected-dark.json | head -3
-gsd-browser eval '(()=>{document.querySelector("[data-testid=theme-toggle]").click();document.querySelector("[data-testid=renderer-toggle]").click();return 1})()' >/dev/null; sleep 5
+gsd-browser eval '(()=>{window.__viewerStore.getState().setThemeMode("light");document.querySelector("[data-testid=renderer-toggle]").click();return 1})()' >/dev/null; sleep 5
 gsd-browser eval "$FP" 2>&1 | tail -1 > $OUT/fp-selected-sigma.json; python3 .planning/vokb-migration/fpdiff.py $B/fp-selected-sigma.json $OUT/fp-selected-sigma.json | head -3
 gsd-browser eval 'document.querySelector("[data-testid=renderer-toggle]").click()' >/dev/null
+gsd-browser eval 'window.__viewerStore.getState().setThemeMode("system")' >/dev/null

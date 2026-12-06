@@ -7,12 +7,11 @@
 //                    (visibleCount predicate)
 //
 // What this spec asserts:
-//   1. Loading /viewer/coding renders the search input + footer status line.
-//   2. Typing a search query reduces `Showing X of Y` so X < Y (the
-//      `visibleCount` predicate kicked in).
-//   3. Unchecking a level checkbox further reduces the visible count.
-//   4. Toggling a class checkbox via the multi-select changes the visible
-//      count again (independent dimension).
+//   1. Typing a search query lowers `Showing X of Y` below the detail
+//      level's count; a query matching nothing empties it.
+//   2. Unchecking a level checkbox (rail Scope section) does not raise it.
+//   3. The Ontology tree (rail Scope section) lists classes, and a group's
+//      none / all hides and restores that group.
 
 import { test, expect } from '@playwright/test'
 import { openRailSection, openVkb } from './vkb-support'

@@ -51,7 +51,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
-import { clickTickSelecting } from './vkb-support'
+import { clickTickSelecting, waitForGraph } from './vkb-support'
 
 // -----------------------------------------------------------------------
 // Helpers
@@ -65,6 +65,8 @@ import { clickTickSelecting } from './vkb-support'
  */
 async function waitForBucketsLoaded(page: Page): Promise<void> {
   await expect(page.getByTestId('viewer-canvas')).toBeVisible()
+  // The graph first (up to 60 s, as every VKB spec), then the nodes + ticks.
+  await waitForGraph(page)
   await expect(async () => {
     const nodes = await page.evaluate(() => document.querySelectorAll('.node').length)
     expect(nodes).toBeGreaterThan(0)

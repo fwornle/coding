@@ -29,6 +29,15 @@ import { openNavigator, openRailSection } from './vkb-support'
 
 test.describe('Teams / Views rail', () => {
   test.beforeEach(async ({ page }) => {
+    // A rail click is written back as the dashboard's team selection
+    // (PUT /api/teams/active → ~/.coding/teams.yaml, 800 ms debounce). Answer
+    // it here so a test can never change the operator's real selection, nor
+    // the one every other test running alongside reads.
+    await page.route('**/api/teams/active', (route) =>
+      route.request().method() === 'GET'
+        ? route.continue()
+        : route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }),
+    )
     await page.goto('/viewer/coding')
     await expect(page.getByTestId('viewer-filter-rail')).toBeVisible()
     // Teams / Views sits in the rail's collapsed Scope section.
@@ -85,8 +94,16 @@ test.describe('Teams / Views rail', () => {
     const codingBox = page.getByTestId('filter-team-coding').locator('button')
     await expect(codingBox).toHaveAttribute('data-state', 'checked')
 
+    const writeBack = page.waitForRequest(
+      (r) => r.url().endsWith('/api/teams/active') && r.method() !== 'GET',
+    )
     await page.getByLabel('Clear all in Projects').click()
     await expect(codingBox).toHaveAttribute('data-state', 'unchecked')
+    // The click is written back as the dashboard selection, and the stub in
+    // beforeEach answered it: the real selection is untouched.
+    const put = await writeBack
+    expect((put.postDataJSON() as { active: string[] }).active).not.toContain('coding')
+    expect((await put.response())?.headers()['content-type']).toBe('application/json')
     // A team in a different group is untouched.
     await expect(page.getByTestId('filter-team-resi').locator('button')).toHaveAttribute(
       'data-state',
