@@ -4,13 +4,6 @@
 title Per-Agent LLM Mode Control
 top to bottom direction
 
-' LLM Mode Types
-package "LLM Modes" {
-  rectangle "**Mock**\n(fake responses)" as mock #FFE0B2
-  rectangle "**Local**\n(DMR/llama.cpp)" as local #E1BEE7
-  rectangle "**Public**\n(Cloud APIs)" as public #C8E6C9
-}
-
 ' UI Controls
 package "Dashboard UI" {
   component "Global LLM Dropdown" as globalDropdown <<cli>>
@@ -21,7 +14,7 @@ package "Dashboard UI" {
 ' State Management
 package "State Management" {
   component "Redux ukbSlice" as redux <<core>>
-  database "workflow-progress.json" as progress
+  database "workflow-progress.json" as progress <<storage>>
 }
 
 note right of redux
@@ -31,38 +24,41 @@ end note
 
 ' Backend
 package "Backend Services" {
-  component "Dashboard Server" as dashServer <<api>>
   component "SemanticAnalyzer" as analyzer <<core>>
+  component "Mock service\n(canned responses)" as mock <<util>>
 }
 
-' LLM Providers
-package "Local LLM Providers" {
-  component "Docker Model Runner\n(port 12434)" as dmr <<infra>>
-  component "llama.cpp Server\n(custom port)" as llamacpp <<infra>>
+' The proxy decides provider and model
+package "rapid-llm-proxy (:12435)" {
+  component "Route lookup\nllm-routing.yaml" as routes <<api>>
+  component "Fallback chains\nllm-fallback.yaml" as fallback <<core>>
 }
 
-package "Subscription CLI Providers" {
-  component "Copilot\n(parallelized)" as copilot <<cli>>
+package "Providers" {
+  component "gh-copilot\n(default)" as copilot <<cli>>
+  component "qwen-local\n(small band, corporate network)" as qwen <<infra>>
+  component "claude-code-max · groq\nopenai · anthropic-api" as others <<external>>
 }
 
-cloud "Cloud APIs" {
-  component "Groq" as groq <<external>>
-  component "Anthropic" as anthropic <<external>>
-}
+note right of analyzer
+  local is no longer a separate path:
+  it reaches the proxy like public, and
+  the step records the fallback.
+  Local offload is the proxy's decision.
+end note
 
 ' Flows
 globalDropdown --> redux : set globalMode
 agentButton --> redux : set perAgentOverride
+nodeBadge --> redux : read mode
 redux --> progress : persist
 progress --> analyzer : read llmState
 
-analyzer --> mock : if mode=mock
-analyzer --> dmr : if mode=local
-analyzer ..> llamacpp : fallback
-analyzer --> copilot : if mode=public (primary)
-analyzer ..> groq : fallback
-analyzer ..> anthropic : fallback
-
-nodeBadge --> redux : read mode
+analyzer --> mock : mode=mock
+analyzer --> routes : mode=public or local
+routes --> copilot : route / default
+routes ..> qwen : semantic offload
+routes --> fallback : on failure
+fallback ..> others
 
 @enduml

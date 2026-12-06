@@ -334,19 +334,26 @@ Enable single-step mode to pause the workflow after each agent completes, allowi
 
 ![LLM Mode Control](../images/llm-mode-control.png)
 
-The workflow supports three LLM execution modes, configurable per-workflow or globally:
+The workflow has three LLM modes, set globally or per agent:
 
-| Mode | Description | Cost | Use Case |
-|------|-------------|------|----------|
-| **Public** | Use configured cloud providers (Groq, Anthropic, OpenAI) | $$ | Production, high-quality analysis |
-| **Local** | Use DMR/llama.cpp local models | Free | Development, privacy, offline |
-| **Mock** | Return simulated responses | Free | Testing, UI development |
+| Mode | What happens | Cost |
+|------|--------------|------|
+| **Public** | The call goes to `rapid-llm-proxy`, which picks provider and model from the step's route in `llm-routing.yaml` (normally `gh-copilot`) | Subscription first; metered only on fallback |
+| **Local** | Same path as Public: the proxy owns local models, so this mode no longer selects one. The step records the mismatch as a fallback | As Public |
+| **Mock** | Canned responses from the mock service; nothing leaves the process | Free |
 
-**Switching Modes:**
+Whether a call runs on a free local model is the proxy's decision: `small`-band work is offloaded
+to `qwen-local` when the on-prem cluster is reachable. See
+[LLM Providers](llm-providers.md#local-offload).
 
-- **Per-workflow**: Toggle in the workflow modal before starting
-- **Via Claude chat**: say `ukb debug` — the `/semantic` skill runs `semantic workflow run wave-analysis --team coding --debug` (mock LLM, single-step)
-- **Environment**: Set `SEMANTIC_LLM_MODE=local|public|mock`
+**Switching modes:**
+
+- **In the dashboard**: the global LLM dropdown in the workflow modal, or the per-agent cycle
+  button on a graph node
+- **Via agent chat**: say `ukb debug` — the `/semantic` skill runs
+  `semantic workflow run wave-analysis --team coding --debug` (mock LLM, single-step)
+
+There is no environment variable for the mode; `SEMANTIC_LLM_MODE` is read by nothing.
 
 ### Mock LLM Mode
 
@@ -357,44 +364,10 @@ Mock mode returns pre-defined responses without making actual LLM calls. Useful 
 - CI/CD pipeline testing
 - Developing new agents
 
-**Enable Mock Mode:**
-
 ```bash
-# What "ukb debug" in Claude chat runs: mock LLM + single-step
+# What "ukb debug" in agent chat runs: mock LLM + single-step
 semantic workflow run wave-analysis --team coding --debug
-
-# Via environment
-export SEMANTIC_LLM_MODE=mock
 ```
-
-### Local LLM Mode (DMR/llama.cpp)
-
-Run workflows using locally-hosted models via Docker Model Runner or llama.cpp:
-
-**Prerequisites:**
-
-1. DMR running on configured port (default: 12434)
-2. Model downloaded and available
-
-**Configuration:**
-
-```env
-# .env.ports
-DMR_PORT=12434
-DMR_HOST=localhost
-
-# .env
-LOCAL_MODEL=llama-3.2-3b  # Or your preferred model
-```
-
-**Benefits:**
-
-- Zero API costs
-- Data privacy (no external calls)
-- Offline operation
-- Faster iteration during development
-
-See [LLM Providers Guide](llm-providers.md) for complete local model setup.
 
 ### Tracer View
 
@@ -407,8 +380,8 @@ The tracer provides detailed execution logs for every LLM call:
 | Field | Description |
 |-------|-------------|
 | **Agent** | Which agent made the call |
-| **Provider** | LLM provider used (groq, local, mock) |
-| **Model** | Specific model (llama-3.3-70b, etc.) |
+| **Provider** | Provider id that served the call (e.g. `gh-copilot`, `mock`) |
+| **Model** | Model id sent on the wire (e.g. `claude-sonnet-5`) |
 | **Input Tokens** | Prompt token count |
 | **Output Tokens** | Response token count |
 | **Duration** | Call latency in milliseconds |

@@ -43,10 +43,10 @@ The coding infrastructure consists of eight interconnected systems that work tog
     Real-time observation capture across all four agents (Claude, Copilot, OpenCode, Pi), consolidated daily into thematic digests and weekly into persistent project insights. Patterns that recur across sessions are fed back into the knowledge base, so repeated friction becomes something the system knows rather than something you re-discover.
 
     - Three-tier memory hierarchy
-    - Single-owner SQLite + km-core graph store
+    - km-core graph store (the legacy SQLite store was archived in June 2026)
     - Truthfulness verification and coverage tracking
 
-    **Port**: 12436 (observations API, mounts km-core `/api/km/`)
+    **Port**: 12436 (observations API, serves km-core at `/api/v1/`)
 
     [:octicons-arrow-right-24: Learn more](observational-memory.md)
 
@@ -198,30 +198,39 @@ tokens.
 
 ## Data Flow
 
-The systems interact through shared data stores:
+The systems meet in a few shared stores (paths under the data home are `~/.coding/data/<tenant>/`):
 
 ```mermaid
 flowchart LR
     subgraph Storage["Data Storage"]
-        A[(".coding/history/\nLSL Files")]
-        B[(".data/knowledge-graph/\nGraph DB")]
-        C[(".data/vector-store/\nVector DB")]
-        D[(".health/\nHealth Files")]
+        A[("&lt;repo&gt;/.coding/history/<br/>LSL files")]
+        B[("data home var/knowledge-graph/<br/>km-core graph (LevelDB)")]
+        K[("&lt;repo&gt;/.coding/kb/<br/>exports, shared by git")]
+        C[("Qdrant :6333<br/>vectors")]
     end
 
     subgraph Systems
         E[LSL Monitor] --> A
-        A --> F[UKB Workflow]
-        F --> B
-        F --> C
-        G[Health Monitor] --> D
+        A --> O[obs-api :12436]
+        O --> B
+        O --> K
+        O --> C
+        F[Wave analysis<br/>runs inside obs-api] --> O
+        G[Health Coordinator :3034]
     end
 
     subgraph Viewers
-        B --> H[VKB Web UI]
-        D --> I[Health Dashboard]
+        O --> H[VKB viewer]
+        G --> I[Health Dashboard<br/>and status line]
     end
 ```
+
+obs-api owns the graph and is the only writer into each repo's `.coding/kb/`. Wave analysis
+runs inside obs-api too: `semantic workflow run` asks the `coding-services` container, which hands
+the run to obs-api over HTTP, because a separate process could not open the single-owner store. Health has no files:
+every service POSTs its signals to the coordinator, which keeps the state in memory and serves
+it at `/health/state`. The `.health/` directory that remains holds only the transcript monitors'
+crash-recovery state.
 
 ---
 

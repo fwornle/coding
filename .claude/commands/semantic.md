@@ -13,7 +13,7 @@ workflow state machine, and the broadcaster subscribed to it is what feeds the d
 `/workflow-events` view. Running the same handler in a one-shot process would start the workflow
 and leave the UI blind to it.
 
-- **Dashboard:** http://localhost:3032 → Performance → UKB
+- **Dashboard:** http://localhost:3032 → Health tab, **UKB Workflows** card
 - **Service health:** `curl -s localhost:3848/health`
 - **Every available tool:** `semantic tools`
 
@@ -21,7 +21,7 @@ and leave the UI blind to it.
 
 | User says | Mode | Command |
 |---|---|---|
-| "ukb", "full ukb", "ukb full" | **PRODUCTION** — real LLM calls, runs for 10–20 min | `semantic workflow run wave-analysis --team coding` |
+| "ukb", "full ukb", "ukb full" | **PRODUCTION** — real LLM calls, runs for 45–75 min | `semantic workflow run wave-analysis --team coding` |
 | "ukb full debug", "ukb debug" | **DEBUG** — mock LLM, single-step, step-into-substeps | `semantic workflow run wave-analysis --team coding --debug` |
 
 - **NEVER default to debug** unless the user explicitly said "debug".
