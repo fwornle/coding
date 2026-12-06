@@ -18,6 +18,10 @@ agent's own loop rather than side requests.
     | Answered by | The account that served the call (GitHub Copilot, Anthropic, OpenAI, or the account an LLM proxy names) |
     | Via | The host the call went to — the agent's own API host, or a proxy it is configured to use |
 
+    The page counts the same accounts as Token Usage. An account switched off there is left
+    out here too, and the **Accounts** button beside the time window says so (`Accounts · 1
+    hidden`). Click it to change which accounts count; the choice applies to every view.
+
     The headline says how many calls were side calls and what share of the tokens they
     took. Above, OpenCode asked a small model for a session title in both of its sessions.
 

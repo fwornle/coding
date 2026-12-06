@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { AccountsDialog } from '@/components/cost/AccountsDialog'
+import { fetchAccountSelection, type AccountSelection, type SourcesControl } from '@/components/cost/account-selection'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { normalizeModel } from '@/components/performance/models'
@@ -259,12 +262,29 @@ const WINDOWS: Array<{ hours: number; label: string }> = [
  * account that answered, the host and the call kind. One session's view is the
  * card under Sessions (SessionModels).
  */
-export function ModelsPage() {
+export function ModelsPage({ sources, writeHeaders }: {
+  /** The Accounts dialog's Sources section (glass: coding's figures). */
+  sources?: SourcesControl
+  /** Headers glass's daemon wants on a settings write. */
+  writeHeaders?: Record<string, string>
+} = {}) {
   const off = useOffload()
   const cfg = off.view?.config
   const [hours, setHours] = useState(24)
   const [groups, setGroups] = useState<MixGroup[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // The machine's account selection (the same one Token Usage edits): an
+  // excluded account's calls leave this page too, so the header says so.
+  const [accountSel, setAccountSel] = useState<AccountSelection | null>(null)
+  const [accountsOpen, setAccountsOpen] = useState(false)
+  const [accountsRev, setAccountsRev] = useState(0)
+  const hidden = accountSel?.excluded ?? []
+
+  useEffect(() => {
+    let alive = true
+    fetchAccountSelection('').then((s) => { if (alive) setAccountSel(s) })
+    return () => { alive = false }
+  }, [accountsRev])
 
   useEffect(() => {
     let alive = true
@@ -276,7 +296,7 @@ export function ModelsPage() {
     load()
     const t = setInterval(load, POLL_MS)
     return () => { alive = false; clearInterval(t) }
-  }, [hours])
+  }, [hours, accountsRev])
 
   const rows = useMemo(() => (groups ?? []).map(byJob), [groups])
   const aliases = useMemo(() => targetAliases(rows, cfg?.target.url || ''), [rows, cfg?.target.url])
@@ -298,7 +318,20 @@ export function ModelsPage() {
             Every call goes to the agent&apos;s own provider unless offload is on for that agent (header, top right).
           </p>
         </div>
-        <div className="flex shrink-0 gap-1" role="group" aria-label="Time window">
+        <div className="flex shrink-0 items-center gap-1">
+          {accountSel && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={cn('mr-2', hidden.length ? 'border-amber-400 text-amber-700' : '')}
+              data-testid="models-accounts"
+              title={hidden.length ? `${hidden.map(accountLabel).join(', ')} left out of this page` : 'Which accounts count — all of them'}
+              onClick={() => setAccountsOpen(true)}
+            >
+              Accounts{hidden.length ? ` · ${hidden.length} hidden` : ''}
+            </Button>
+          )}
+          <div className="flex gap-1" role="group" aria-label="Time window">
           {WINDOWS.map((w) => (
             <button
               key={w.hours}
@@ -310,8 +343,18 @@ export function ModelsPage() {
               {w.label}
             </button>
           ))}
+          </div>
         </div>
       </div>
+      <AccountsDialog
+        open={accountsOpen}
+        onOpenChange={setAccountsOpen}
+        proxyBase=""
+        selection={accountSel}
+        onSaved={(next) => { setAccountSel(next); setAccountsRev((r) => r + 1) }}
+        sources={sources}
+        writeHeaders={writeHeaders}
+      />
       {rows.length > 0 && (
         <Card data-testid="models-flow-card">
           <CardHeader>
