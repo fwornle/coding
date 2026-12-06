@@ -23,10 +23,11 @@ export default defineConfig({
       testDir: 'tests/e2e/unified-viewer',
       use: {
         ...devices['Desktop Chrome'],
-        // 127.0.0.1, not localhost: the viewer fetches its APIs from 127.0.0.1
-        // literals (config/system-endpoints.ts), and Chrome stalls every
-        // fetch from a `localhost` page to a 127.0.0.1 address for ~60 s,
-        // longer than most waits here.
+        // 127.0.0.1, the address `vkb` opens and the backends use
+        // (config/system-endpoints.ts). (A localhost origin loads just as
+        // fast in a fresh context; the ~60 s stalls once blamed on it came
+        // from Chrome's 6-connections-per-host limit, which open viewer tabs
+        // fill with their live streams.)
         baseURL: 'http://127.0.0.1:5173',
         headless: true,
         screenshot: 'only-on-failure',
