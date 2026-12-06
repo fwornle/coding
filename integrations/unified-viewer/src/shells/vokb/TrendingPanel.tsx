@@ -12,7 +12,7 @@
 
 import React, { useState } from 'react';
 import { entityIdOf, type ApiClient } from '@/api/ApiClient';
-import { selectInViewer } from './navigation';
+import { showInGraph } from './navigation';
 import { useTrendingPatterns } from './okmState';
 
 /** Score dot color: green = rising, amber = stable, gray = flat */
@@ -69,7 +69,7 @@ export const TrendingPanel: React.FC<{ apiClient: ApiClient }> = ({ apiClient })
                 <button
                   key={pattern.nodeId}
                   onClick={() => {
-                    selectInViewer(entityIdOf(pattern.nodeId));
+                    showInGraph(entityIdOf(pattern.nodeId));
                   }}
                   className="w-full flex items-center justify-between text-left px-1 py-0.5 rounded hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >

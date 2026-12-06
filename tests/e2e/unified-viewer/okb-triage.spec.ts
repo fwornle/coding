@@ -58,6 +58,20 @@ test.describe('okb — Issue Triage', () => {
     await expect(page.getByTestId('vokb-entity-details')).toContainText(name, { timeout: 15_000 })
   })
 
+  test('a click in the rail\'s Trending Patterns opens it in the graph, starting from triage', async ({ page }) => {
+    // The rail section is on screen in Issue Triage too; a bare selection there
+    // changed nothing visible until something else had switched to the graph.
+    await openOkb(page)
+    await expect(page.getByTestId('mode-item-triage')).toHaveAttribute('data-state', 'on')
+    const section = page.getByRole('button', { name: /^Trending Patterns\s*\d+/ })
+    await section.click()
+    const first = section.locator('xpath=following-sibling::div[1]').locator('button').first()
+    const name = ((await first.locator('span[title]').first().getAttribute('title')) ?? '').trim()
+    await first.click()
+    await expect(page.getByTestId('mode-item-kg')).toHaveAttribute('data-state', 'on')
+    await expect(page.getByTestId('vokb-entity-details')).toContainText(name, { timeout: 15_000 })
+  })
+
   test('visual baseline: triage default (light)', async ({ page }) => {
     await openOkb(page)
     await setTheme(page, 'light')

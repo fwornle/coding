@@ -10,9 +10,8 @@
 import React, { useMemo, useState } from 'react';
 import { entityIdOf, type ApiClient } from '@/api/ApiClient';
 import type { System } from '@/config/system-endpoints';
-import { useViewerStore } from '@/store/viewer-store';
 import { useVokbGraph, type ViewerEntity } from './model';
-import { selectInViewer } from './navigation';
+import { showInGraph } from './navigation';
 import { useTrendingPatterns } from './okmState';
 
 /* ---- Evidence link types & display metadata (shared with NodeDetails) ---- */
@@ -99,7 +98,6 @@ interface ChainItem {
 export const IssueTriage: React.FC<{ apiClient: ApiClient; system: System }> = ({ apiClient, system }) => {
   const { entities, edges } = useVokbGraph(apiClient, system);
   const trendingPatterns = useTrendingPatterns(apiClient);
-  const setMode = useViewerStore((s) => s.setMode);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [trendingExpanded, setTrendingExpanded] = useState(false);
@@ -251,8 +249,7 @@ export const IssueTriage: React.FC<{ apiClient: ApiClient; system: System }> = (
 
   /* ---- Helpers ---- */
   const handleViewInGraph = (nodeKey: string) => {
-    selectInViewer(entityIdOf(nodeKey));
-    setMode('kg');
+    showInGraph(entityIdOf(nodeKey));
   };
 
   const formatDate = (d?: string) => {
