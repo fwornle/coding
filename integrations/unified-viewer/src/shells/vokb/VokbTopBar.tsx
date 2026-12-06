@@ -1,12 +1,11 @@
-// VOKB's top bar (OKM viewer KnowledgeGraph/index.tsx): Issue Triage /
-// Knowledge Graph tabs on the left, the OKM stats strip and LIVE (or the
-// active snapshot) on the right. Stats come from the shared stats query
+// VOKB's stats strip over the graph (OKM viewer KnowledgeGraph/index.tsx): the
+// OKM stats and LIVE (or the active snapshot). The Issue Triage / Knowledge
+// Graph switch lives in the NavBar. Stats come from the shared stats query
 // (panels/useViewerStats), polled every 30 s.
 
 import type { ApiClient } from '@/api/ApiClient'
 import type { System } from '@/config/system-endpoints'
 import { useViewerStats } from '@/panels/useViewerStats'
-import { useViewerStore, type ViewerMode } from '@/store/viewer-store'
 
 interface OkmStats {
   nodes?: number
@@ -20,38 +19,15 @@ interface OkmStats {
 
 const SEP = <span className="text-xs text-gray-400 dark:text-gray-500">|</span>
 
-const TABS: readonly { mode: ViewerMode; label: string }[] = [
-  { mode: 'triage', label: 'Issue Triage' },
-  { mode: 'kg', label: 'Knowledge Graph' },
-]
-
 export function VokbTopBar({ apiClient, system }: { apiClient: ApiClient; system: System }) {
-  const mode = useViewerStore((s) => s.mode)
-  const setMode = useViewerStore((s) => s.setMode)
   const statsQ = useViewerStats(apiClient, system)
   const stats = statsQ.data as OkmStats | undefined
 
   return (
     <div
       data-testid="vokb-top-bar"
-      className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-3 flex items-center justify-between"
+      className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-3 flex items-center justify-end min-h-[45px]"
     >
-      <div className="flex items-center gap-4">
-        {TABS.map(({ mode: m, label }) => (
-          <button
-            key={m}
-            data-testid={`vokb-tab-${m}`}
-            onClick={() => setMode(m)}
-            className={`text-sm font-semibold pb-1 border-b-2 transition-colors ${
-              mode === m
-                ? 'text-blue-600 dark:text-blue-400 border-blue-600 dark:border-blue-400'
-                : 'text-gray-500 dark:text-gray-400 border-transparent hover:text-gray-700 dark:hover:text-gray-300'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       {stats && (
         <div className="flex items-center gap-3" data-testid="vokb-stats">
           <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{stats.nodes ?? 0} nodes</span>

@@ -10,7 +10,7 @@ test.describe('okb — Knowledge Graph', () => {
 
   test('no selection: VOKB canvas with all edges, Recent Entities sidebar', async ({ page }) => {
     await openOkb(page)
-    await page.getByTestId('vokb-tab-kg').click()
+    await page.getByTestId('mode-item-kg').click()
     const canvas = page.getByTestId('viewer-canvas')
     await expect(canvas.locator('svg')).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => canvas.locator('svg circle, svg path, svg rect').count(), { timeout: 30_000 }).toBeGreaterThan(500)

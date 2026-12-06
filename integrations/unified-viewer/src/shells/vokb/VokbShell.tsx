@@ -1,15 +1,16 @@
 // VOKB's page layout (OKM viewer App.tsx + KnowledgeGraph/index.tsx), the
 // okb profile's shell: left rail · (top bar over triage or graph) · right
 // sidebar (Recent Entities, or the selected entity's details in graph mode).
-// Below the slim system bar that keeps VKB reachable (decision 2026-12-05).
+// Under the viewer's NavBar, the same header VKB has: system switch, the
+// Issue Triage / Knowledge Graph mode switch, theme and keyboard help.
 
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ShellSlotProps } from '@/profiles/types'
+import type { ShellProps } from '@/profiles/types'
 import { useGraphData } from '@/graph/useGraphData'
 import { OkbGraphCanvas } from '@/graph/okb/OkbGraphCanvas'
 import { useViewerStore } from '@/store/viewer-store'
-import { SystemSwitchBar } from '@/panels/SystemSwitchBar'
+import { NavBar } from '@/panels/NavBar'
 import { VokbRail } from './VokbRail'
 import { VokbTopBar } from './VokbTopBar'
 import { RecentEntities } from './RecentEntities'
@@ -32,7 +33,7 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <div className="absolute inset-0 flex items-center justify-center">{children}</div>
 }
 
-export function VokbShell({ system, apiClient }: ShellSlotProps) {
+export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
   const { entities, ontology, isLoading, error } = useGraphData(apiClient, system)
   const queryClient = useQueryClient()
   const [loggingOpen, setLoggingOpen] = useState(false)
@@ -103,7 +104,7 @@ export function VokbShell({ system, apiClient }: ShellSlotProps) {
       style={{ colorScheme: theme === 'dark' ? 'dark' : 'normal' }}
       data-testid="vokb-shell"
     >
-      <SystemSwitchBar />
+      <NavBar onOpenHelpDialog={onOpenHelpDialog} entities={entities} />
       <div className="flex flex-1 min-h-0 bg-gray-100 dark:bg-gray-900">
         <VokbRail
           apiClient={apiClient}

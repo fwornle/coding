@@ -26,6 +26,6 @@ export const okbProfile: SystemProfile = {
     navigatorSections: [],
   },
   sidePanel: { markdownTab: true },
-  navBar: { observationStream: false },
+  navBar: { observationStream: false, modes: ['triage', 'kg'], rendererToggle: false },
   slots: {},
 }

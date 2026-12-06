@@ -40,8 +40,8 @@ test.describe('Unified Viewer — system routing (Phase 55)', () => {
     await page.goto('/viewer/okb')
     await expect(page.getByTestId('vokb-shell')).toBeVisible()
     await expect(page.getByTestId('viewer-canvas')).toBeVisible()
-    await expect(page.getByTestId('system-switch-okb')).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByTestId('vokb-tab-triage')).toBeVisible()
+    await expect(page.getByTestId('nav-link-okb')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('mode-item-triage')).toBeVisible()
     await expect(page).toHaveURL(/\/viewer\/okb\?mode=triage$/)
   })
 
