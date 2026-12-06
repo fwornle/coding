@@ -5,7 +5,6 @@
 //   Test 1b: system='okb' → Entity + Markdown tabs
 //   Test 2:  RCA tab is GONE — no TabsTrigger matching /rca/i exists
 //            for ANY system
-//   Test 3:  Markdown tab (okb) renders MarkdownViewerPanel's empty state
 //   Test 4:  TabValue type rejects 'rca' (negative @ts-expect-error)
 //   Test 5:  SidePanel renders without throwing when unknown tab passed
 //            (defensive default — the union narrowed but defensive code stays)
@@ -58,9 +57,7 @@ import type { ApiClient } from '@/api/ApiClient'
 
 function renderPanel(system: 'coding' | 'okb') {
   const apiClient = { base: 'http://test.local' } as ApiClient
-  // QueryClientProvider is required because the okb Markdown tab hosts
-  // MarkdownViewerPanel, which uses TanStack Query to fetch markdown_url
-  // content.
+  // QueryClientProvider: the Entity tab's panels fetch through TanStack Query.
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } },
   })
@@ -88,10 +85,10 @@ describe('SidePanel (Phase 55 — RCA tab dropped)', () => {
     expect(screen.queryByTestId('tab-rca')).toBeNull()
   })
 
-  test('Test 1b: system="okb" — Entity + Markdown tabs both rendered, no RCA', () => {
+  test('Test 1b: system="okb" — only the Entity tab is rendered (no Markdown, no RCA)', () => {
     renderPanel('okb')
     expect(screen.getByTestId('tab-entity')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-markdown')).toBeInTheDocument()
+    expect(screen.queryByTestId('tab-markdown')).toBeNull()
     expect(screen.queryByTestId('tab-rca')).toBeNull()
   })
 
@@ -106,21 +103,6 @@ describe('SidePanel (Phase 55 — RCA tab dropped)', () => {
     renderPanel('okb')
     const list = screen.getByTestId('side-panel-tabs-list')
     expect(list.textContent ?? '').not.toMatch(/rca/i)
-  })
-
-  test('Test 3: switching to Markdown tab (okb) renders MarkdownViewerPanel empty state', () => {
-    renderPanel('okb')
-    const trigger = screen.getByTestId('tab-markdown')
-    // Radix Tabs use a mouse-down + click pair internally; mousedown
-    // is what flips data-state to active.
-    fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 0 })
-    fireEvent.mouseDown(trigger)
-    fireEvent.click(trigger)
-    // Since selectedNodeId is null in beforeEach, the panel renders its
-    // empty state (data-testid="markdown-empty").
-    expect(screen.getByTestId('markdown-empty')).toHaveTextContent(
-      'Select a node with a description to view its markdown.',
-    )
   })
 
   test('Test 4: TabValue type rejects "rca" (negative @ts-expect-error)', () => {
@@ -148,19 +130,6 @@ describe('SidePanel (Phase 55 — RCA tab dropped)', () => {
     // Transition class present per UI-SPEC §11 (150ms transition-[width])
     expect(aside!.className).toContain('transition-[width]')
     expect(aside!.className).toContain('duration-150')
-  })
-
-  test('Phase 55 — width expands to w-[30rem] when entity has markdown_url + Markdown tab', () => {
-    // Mount with a selected entity that carries markdown_url; click Markdown tab.
-    useViewerStore.getState().setSelectedNode('mdurl')
-    const { container } = renderPanel('okb')
-    // Switch to Markdown tab
-    const trigger = screen.getByTestId('tab-markdown')
-    fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 0 })
-    fireEvent.mouseDown(trigger)
-    fireEvent.click(trigger)
-    const aside = container.querySelector('[data-testid="viewer-side-panel"]')
-    expect(aside!.className).toMatch(/w-\[30rem\]/)
   })
 
   test('Phase 55 — width expands to w-[30rem] when entity.description.length > 800', () => {

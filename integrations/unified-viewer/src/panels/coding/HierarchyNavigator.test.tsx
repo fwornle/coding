@@ -26,6 +26,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import HierarchyNavigator from './HierarchyNavigator'
 import { useViewerStore } from '@/store/viewer-store'
+import { useKeyboardShortcuts, _resetSequenceRegistryForTests } from '@/hooks/useKeyboardShortcuts'
 import type { Entity } from '@/api/ApiClient'
 import type { HierarchyEdge } from '@/graph/hierarchy-parents'
 
@@ -113,6 +114,13 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
 })
+
+
+/** The page's single shortcut listener (ViewerCore) next to the navigator. */
+function WithViewerShortcuts() {
+  useKeyboardShortcuts({ onOpenHelpDialog: () => {}, onCloseHelpDialog: () => false })
+  return <HierarchyNavigator system="coding" />
+}
 
 describe('HierarchyNavigator', () => {
   test('Test 1: returns null when system !== "coding"', () => {
@@ -269,7 +277,10 @@ describe('HierarchyNavigator', () => {
 
   test('Test 7: `g h` keyboard shortcut focuses the search input (via hook registerSequence)', async () => {
     vi.useFakeTimers()
-    render(<HierarchyNavigator system="coding" />)
+    _resetSequenceRegistryForTests()
+    // ViewerCore owns the one shortcut listener; the navigator only registers
+    // its sequence on it. Mount both, as the page does.
+    render(<WithViewerShortcuts />)
     // The navigator must register the sequence handler — fire g then h
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))
@@ -280,6 +291,17 @@ describe('HierarchyNavigator', () => {
     const input = document.querySelector('[data-testid="hierarchy-search-input"]') as HTMLInputElement | null
     expect(input).toBeTruthy()
     expect(document.activeElement).toBe(input)
+  })
+
+  test('an open navigator does not double-fire global shortcuts (`f` toggles once)', () => {
+    _resetSequenceRegistryForTests()
+    useViewerStore.setState({ filterRailCollapsed: false } as unknown as Parameters<typeof useViewerStore.setState>[0])
+    render(<WithViewerShortcuts />)
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }))
+    })
+    // Two listeners flipped it twice and it ended where it began.
+    expect(useViewerStore.getState().filterRailCollapsed).toBe(true)
   })
 
   test('Test 8: empty state — "No hierarchy data yet." + sub-text when no hierarchy entities', () => {

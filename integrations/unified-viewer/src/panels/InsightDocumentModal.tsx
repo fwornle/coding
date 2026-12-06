@@ -1,10 +1,10 @@
 // InsightDocumentModal — renders an `.md` file under
 // knowledge-management/insights/ as a modal overlay using react-markdown
-// (same renderer the MarkdownViewerPanel uses for the OKB system).
+// (react-markdown + sanitize-markdown, as EntityDetailPanel uses).
 //
 // Added 2026-06-11 so the "View Insight Document" link no longer opens
 // raw text in a new tab — user feedback: "why don't you just re-use the
-// code?!". Re-uses MarkdownViewerPanel's sanitize + GFM + highlight chain.
+// code?!". Sanitize + GFM + highlight chain, as in EntityDetailPanel.
 //
 // 2026-06-11 (later): in-place navigation. Cross-doc links inside the
 // modal (e.g. `[Pipeline](Pipeline.md)`) used to open a new browser tab

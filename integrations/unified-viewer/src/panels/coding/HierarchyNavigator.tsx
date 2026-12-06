@@ -68,7 +68,7 @@ import {
 } from '@/components/ui/accordion'
 import { Logger } from '@/lib/logging'
 import { useViewerStore } from '@/store/viewer-store'
-import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
+import { registerSequence } from '@/hooks/useKeyboardShortcuts'
 import type { Entity } from '@/api/ApiClient'
 import type { HierarchyEdge } from '@/graph/hierarchy-parents'
 import {
@@ -400,18 +400,13 @@ export default function HierarchyNavigator({
     }
   }, [searchOpen, focusRequest])
 
-  // useKeyboardShortcuts handle — register the `g h` sequence to focus
-  // the search input (UI-SPEC §10). The hook owns ALL two-key sequence
-  // state — we never wire ad-hoc per-component state machines (closes
-  // plan-checker W-6).
-  const shortcuts = useKeyboardShortcuts({
-    onOpenHelpDialog: () => {},
-    onCloseHelpDialog: () => false,
-  })
-
-  // Register `g h` sequence on mount; unregister on unmount.
+  // Register the `g h` sequence (UI-SPEC §10) on mount; unregister on
+  // unmount. The sequence lives on ViewerCore's single shortcut listener —
+  // this component must NOT call useKeyboardShortcuts itself: a second
+  // listener made `f` toggle the rail twice and `Esc` step back two levels
+  // whenever the navigator was open.
   useEffect(() => {
-    const unregister = shortcuts.registerSequence('g', 'h', () => {
+    const unregister = registerSequence('g', 'h', () => {
       setSearchOpen(true)
       setFocusRequest((n) => n + 1)
     })

@@ -28,21 +28,19 @@ interface ShortcutRow {
 // UI-SPEC § Keyboard table (lines 195-204) + 55-UI-SPEC § 10 (Phase 55 row extension).
 // NOTE: This dialog only DOCUMENTS shortcuts; binding the keys is the
 // responsibility of the consuming surface:
-//   - `/`, `Esc`, `Tab/Shift+Tab`, `f`, `?` — useKeyboardShortcuts hook (Phase 45)
+//   - `/`, `Esc`, `Tab/Shift+Tab`, `f`, `?`, `[`, `]` — useKeyboardShortcuts hook
 //   - `m`               — UnifiedViewer.tsx (Plan 55-07 Task 2)
 //   - `t`               — Plan 55-12 (EtmTailSheet trigger)
 //   - `1 / 2 / 3 / 4`   — Plan 55-09 (EntityDetailPanel sub-tabs)
-//   - `[` / `]`         — preserved Phase 45 collapse semantic (extended hook)
 //   - `g then h`        — Plan 55-11 (HierarchyNavigator focus)
 //   - `Shift+/`         — Phase 45 `?` is the canonical binding; Shift+/ documented
 //                         for keyboards where `?` requires the modifier explicitly.
 const SHORTCUTS: ReadonlyArray<ShortcutRow> = [
-  // Phase 45 baseline — DO NOT remove or modify (verbatim per UI-SPEC § Copywriting).
+  // Phase 45 baseline. Enter/Space rows dropped 2026-12-06: canvas nodes take
+  // no keyboard focus and there is no double-click action, so nothing bound them.
   { keys: '/', description: 'Focus the search input' },
   { keys: 'Esc', description: 'Blur search, close dialog, or deselect node' },
   { keys: 'Tab / Shift+Tab', description: 'Roving focus across NavBar, filters, canvas, side panel' },
-  { keys: 'Enter', description: 'Activate focused node (same as click)' },
-  { keys: 'Space', description: 'Expand neighbors of focused node (same as double-click)' },
   { keys: 'f', description: 'Toggle filter rail collapse' },
   { keys: '?', description: 'Open this keyboard shortcuts dialog' },
   // Phase 55 additions — verbatim from 55-UI-SPEC § 10.

@@ -25,7 +25,6 @@ export const okbProfile: SystemProfile = {
     layerFilter: true,
     navigatorSections: [],
   },
-  sidePanel: { markdownTab: true },
   teamRegistry: false,
   navBar: { observationStream: false, modes: ['triage', 'kg'], rendererToggle: false },
   slots: {},

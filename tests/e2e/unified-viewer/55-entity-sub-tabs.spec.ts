@@ -27,7 +27,6 @@
 //   - integrations/unified-viewer/src/panels/EntityDetailPanel.tsx
 //   - integrations/unified-viewer/src/panels/SidePanel.tsx (widthClass)
 //   - integrations/unified-viewer/src/panels/EntityIdentityHeader.tsx
-//   - integrations/unified-viewer/src/panels/MarkdownViewerPanel.tsx
 
 import { test, expect } from '@playwright/test'
 import { clickD3Node, d3NodeIds, openVkb, selectFirstD3Node } from './vkb-support'

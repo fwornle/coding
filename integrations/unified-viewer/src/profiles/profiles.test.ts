@@ -24,7 +24,6 @@ describe('system profiles', () => {
     expect(p.filterRail.ontologySchema).toBeUndefined()
     expect(p.filterRail.layerFilter).toBe(false)
     expect(p.filterRail.navigatorSections.map((s) => s.value)).toEqual(['hierarchy'])
-    expect(p.sidePanel.markdownTab).toBe(false)
     expect(p.navBar.observationStream).toBe(true)
     expect(p.teamRegistry).toBe(true)
     // Phase 55-11 / 55-12 surfaces and their UI-SPEC positions.
@@ -44,7 +43,6 @@ describe('system profiles', () => {
     expect(p.filterRail.ontologySchema).toBe(VOKB_SCHEMA)
     expect(p.filterRail.layerFilter).toBe(true)
     expect(p.filterRail.navigatorSections).toEqual([])
-    expect(p.sidePanel.markdownTab).toBe(true)
     expect(p.navBar.observationStream).toBe(false)
     expect(p.teamRegistry).toBe(false)
     expect(p.slots).toEqual({})

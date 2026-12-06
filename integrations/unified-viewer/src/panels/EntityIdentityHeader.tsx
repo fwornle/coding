@@ -1,9 +1,8 @@
 // PATTERN SOURCE: 55-PATTERNS.md § EntityIdentityHeader.tsx
 // CONTRACT: 55-09-PLAN.md Task 1 (Identity behaviors) + UI-SPEC §11 width harmonization
 //
-// Shared identity-header chip block consumed by BOTH:
-//   - EntityDetailPanel (Default sub-tab + every sub-tab carries this header)
-//   - MarkdownViewerPanel (mounted above the markdown body)
+// Identity-header chip block consumed by EntityDetailPanel (the Default
+// sub-tab and every other sub-tab carry this header).
 //
 // Renders:
 //   - <h2 entity.name> in text-xl font-semibold

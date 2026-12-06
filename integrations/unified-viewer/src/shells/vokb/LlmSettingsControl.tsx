@@ -180,7 +180,7 @@ export const LlmSettingsControl: React.FC<LlmSettingsControlProps> = ({ apiClien
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={handleClose}>
       <div
-        className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-hidden flex flex-col"
+        className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[85vh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -380,8 +380,10 @@ export const LlmSettingsControl: React.FC<LlmSettingsControlProps> = ({ apiClien
                   </p>
 
                   {/* Flow diagram */}
-                  <div className="flex items-center justify-center mb-6">
-                    <div className="flex items-center gap-0">
+                  {/* w-max + mx-auto centres it without clipping: justify-center on an
+                      overflowing row pushes both ends past the dialog's edges. */}
+                  <div className="overflow-x-auto mb-6">
+                    <div className="flex items-center gap-0 w-max mx-auto">
                       {/* Input */}
                       <div className="flex flex-col items-center">
                         <div className="w-16 h-10 rounded-lg bg-gray-100 dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-600 flex items-center justify-center">
