@@ -52,6 +52,8 @@ interface OkbNode extends SimNode {
   entityType: string
   ontologyClass?: string
   sourceAuthority?: SourceAuthority
+  /** What the source page is (DocumentSource only): 'documentation', 'release', ... */
+  docKind?: string
 }
 
 interface OkbLink extends d3.SimulationLinkDatum<OkbNode> {
@@ -193,6 +195,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
         entityType: e.entityType ?? 'unknown',
         ontologyClass: e.ontologyClass,
         sourceAuthority: asSourceAuthority((e.metadata as { sourceAuthority?: unknown } | undefined)?.sourceAuthority),
+        docKind: (e.metadata as { docKind?: unknown } | undefined)?.docKind as string | undefined,
         x: cached?.x,
         y: cached?.y,
         fx: null,
@@ -331,8 +334,8 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     node.append('path')
       .attr('class', 'node-shape')
       .attr('d', (d) => nodeShapePath(d.domain, d.size))
-      .attr('fill', (d) => nodeFill(d.layer, d.ontologyClass))
-      .attr('stroke', (d) => nodeStroke(d.layer, d.ontologyClass, d.sourceAuthority))
+      .attr('fill', (d) => nodeFill(d.layer, d.ontologyClass, d.docKind))
+      .attr('stroke', (d) => nodeStroke(d.layer, d.ontologyClass, d.sourceAuthority, d.docKind))
       .attr('stroke-width', (d) => nodeStrokeWidth(d.sourceAuthority))
       .attr('stroke-dasharray', (d) => nodeStrokeDasharray(d.sourceAuthority))
 

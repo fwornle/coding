@@ -23,6 +23,16 @@ describe('VOKB encoding (values from OKM GraphVisualization.tsx)', () => {
     expect(nodeFill('evidence', 'Decision')).toBe('#047857')
     expect(nodeFill('pattern', 'Risk')).toBe('#065f46')
   })
+  test('a source page is green only when its ingest classified it as documentation', () => {
+    expect(nodeFill('evidence', 'DocumentSource', 'documentation')).toBe('#047857')
+    expect(nodeStroke('evidence', 'DocumentSource', 'official_doc', 'documentation')).toBe('#6ee7b7')
+    for (const kind of [undefined, 'release', 'status']) {
+      expect(nodeFill('evidence', 'DocumentSource', kind)).toBe('#64748b')
+      expect(nodeStroke('evidence', 'DocumentSource', 'official_doc', kind)).toBe('#94a3b8')
+    }
+    // Decisions and other knowledge classes keep their green regardless.
+    expect(nodeFill('evidence', 'Decision')).toBe('#047857')
+  })
   test('stroke: business palette, then source authority, then layer', () => {
     expect(nodeStroke('evidence', 'Decision', 'user_input')).toBe('#6ee7b7')
     expect(nodeStroke('evidence', 'Job', 'official_doc')).toBe('#10b981')
