@@ -81,19 +81,25 @@ copy of it with a new name.
 - Each page links to the pages that prove its claims; no orphan claims.
 - No marketing words ("seamless", "cutting-edge"). No emojis outside the tier labels.
 - Headings are statements or nouns, never "Introduction"/"Overview" twice on one page.
-- Mermaid: `<br/>` for line breaks, `<i>…</i>` for sub-labels, quote every label, no `;`.
+- Mermaid: `<br/>` for line breaks, `<i>…</i>` for sub-labels, quote every label, no `;` —
+  and that includes HTML entities: `&gt;` / `&amp;` contain a `;`. Write "over 80 %", not `&gt;80 %`.
+  Avoid back-edges into an earlier subgraph (e.g. vehicle → fleet); they make the layout sprawl.
+  Say "triggers feed the next loop" in a label instead.
+- **Links inside a `_tiers/` partial resolve relative to the SHELL page**, not the partial:
+  in `docs/_tiers/architecture.deep.md` (shell `docs/architecture.md`) write `compute.md`,
+  not `../compute.md`. `--strict` catches it; get it right first time.
 
 ## 4. Verify (mandatory before reporting done)
 
 ```bash
 make check            # pytest tier/nav rules + Mermaid parser + mkdocs build --strict
-make serve PORT=8000  # live reload; run in the background for the user
+make serve PORT=8000  # live reload; run in the background for the user (needs Python ≥ 3.10; the Makefile picks one)
 ```
 
 Then check the rendered site with **gsd-browser** (never infer from source):
 
 ```bash
-gsd-browser navigate "http://127.0.0.1:8000/"
+$CODING_REPO/bin/gsd-browser navigate "http://127.0.0.1:8000/"
 gsd-browser eval 'document.querySelectorAll(".mermaid svg").length'          # diagrams rendered
 gsd-browser eval 'document.querySelectorAll("details.background, details.excursion").length'
 gsd-browser eval 'document.querySelector("#ds-presentation-link")?.href'      # deck button present
@@ -102,7 +108,9 @@ gsd-browser eval '(()=>{document.getElementById("mode").click();return document.
 gsd-browser screenshot --output /tmp/<site>-home.png --format png
 ```
 
-Check at least: a tiered page in both tabs, one inset opened, dark mode
+Material renders Mermaid into a **closed shadow root**: `.mermaid svg` is always 0. Measure
+`[...document.querySelectorAll(".mermaid")].map(e=>e.offsetHeight)` instead (0 = hidden tab or
+not rendered) and look at a screenshot. Check at least: a tiered page in both tabs, one inset opened, dark mode
 (`document.body.setAttribute("data-md-color-scheme","slate")`), the deck in Essential and Full.
 
 ## 5. Publishing
