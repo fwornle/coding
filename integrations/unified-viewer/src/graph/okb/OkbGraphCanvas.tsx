@@ -108,7 +108,10 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const showMergedOnly = useViewerStore((s) => s.showMergedOnly)
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
   const focusClass = useViewerStore((s) => s.vokbFocusClass)
-  const showEdges = useViewerStore((s) => s.showEdges)
+  // A focused drill-down (one class + its neighbours) always draws its relations:
+  // without them the neighbourhood is just a cloud of unconnected dots.
+  const showAllEdges = useViewerStore((s) => s.showEdges)
+  const showEdges = showAllEdges || !!focusClass
   const showRelationLabels = useViewerStore((s) => s.showRelationLabels)
   const showClusters = useViewerStore((s) => s.showClusters)
   const guidedTourActive = useVokbNavigation((s) => s.guidedTourActive)

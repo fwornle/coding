@@ -107,7 +107,7 @@ export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
             data-testid="vokb-focus-chip"
             className="absolute top-2 left-3 z-10 flex items-center gap-2 text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-full px-3 py-1 shadow-sm text-gray-700 dark:text-gray-200"
           >
-            <span>Focus: <strong>{vokbFocusClass}</strong> and its direct neighbours</span>
+            <span>Focus: <strong>{vokbFocusClass}</strong> and its direct neighbours, relations shown</span>
             <button
               type="button"
               aria-label="Clear focus"
