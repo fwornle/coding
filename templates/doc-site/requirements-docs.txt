@@ -1,0 +1,11 @@
+# Documentation toolchain. Pinned so a CI build and a local `mkdocs serve`
+# render the same site — Material ships breaking theme changes in minor
+# releases, and `--strict` turns a nav or plugin regression into a red build.
+mkdocs-material==9.7.7
+mkdocs-minify-plugin==0.8.0
+
+# Pinned explicitly, above what mkdocs-material requires (>=10.2, uncapped).
+# 10.x carries two advisories that the org's Wiz Vulnerability Scanner blocks
+# PRs on (one High, one Medium); both are fixed in 11.x. Material is compatible,
+# but resolves to the newest 10.x on its own, so the floor has to be stated here.
+pymdown-extensions==11.0.1

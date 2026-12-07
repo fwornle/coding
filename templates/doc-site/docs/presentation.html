@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{SITE_NAME}} — Overview presentation</title>
+<script>
+  /* Apply the saved theme before first paint (no flash). Without storage the deck follows the system. */
+  try {
+    var saved = localStorage.getItem('ds-deck-theme');
+    if (saved) document.documentElement.setAttribute('data-theme', saved);
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'system');
+  }
+</script>
+<link rel="stylesheet" href="deck/deck.css">
+</head>
+
+<!-- data-deck names the localStorage key for this deck's Essential/Full choice. -->
+<body data-deck="overview">
+
+<!-- Shared arrowheads, one per line colour. Zero-size rather than display:none (which hides markers). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="a-line" viewBox="0 0 12 12" refX="0" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L12 6 L0 12 z" class="mk-line"/></marker>
+    <marker id="a-blue" viewBox="0 0 12 12" refX="0" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L12 6 L0 12 z" class="mk-blue"/></marker>
+    <marker id="a-teal" viewBox="0 0 12 12" refX="0" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L12 6 L0 12 z" class="mk-teal"/></marker>
+    <marker id="a-sand" viewBox="0 0 12 12" refX="0" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L12 6 L0 12 z" class="mk-sand"/></marker>
+  </defs>
+</svg>
+
+<header class="bar">
+  <div class="brand">
+    <span class="mark">{{DECK_MARK}}</span>
+    <div><b>{{SITE_NAME}}</b><small>OVERVIEW PRESENTATION</small></div>
+  </div>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="tools">
+    <span class="count" id="count">1 / 2</span>
+    <!-- data-short-label names the short view; slides with data-short form it. -->
+    <button id="mode" data-short-label="Essential" title="Show the essential deck" aria-label="Show the essential deck"><span>Essential</span></button>
+    <button id="full" title="Fullscreen (f)" aria-label="Fullscreen">⛶</button>
+    <button id="theme" title="Theme: system" aria-label="Theme: system. Click for light"><b>◐</b><span>System</span></button>
+    <a href="./" title="Back to the documentation" aria-label="Close">✕</a>
+  </div>
+</header>
+
+<main id="deck">
+
+  <!-- 1 ── Title ─────────────────────────────────── -->
+  <section class="slide on center" data-short>
+    <div class="cols">
+      <div>
+        <p class="eyebrow">Overview · as of {{DATE}}</p>
+        <h1>{{SITE_NAME}}</h1>
+        <p class="lede">{{SITE_DESCRIPTION}}</p>
+        <div class="kpis">
+          <div class="kpi"><b>…</b><span>key figure</span></div>
+          <div class="kpi"><b>…</b><span>key figure</span></div>
+          <div class="kpi"><b>…</b><span>key figure</span></div>
+          <div class="kpi"><b>…</b><span>key figure</span></div>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="n">1 · Theme</div><h3>Headline</h3><p>One or two sentences.</p></div>
+        <div class="card teal"><div class="n">2 · Theme</div><h3>Headline</h3><p>One or two sentences.</p></div>
+        <div class="card green"><div class="n">3 · Theme</div><h3>Headline</h3><p>One or two sentences.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 ── Detail (Full deck only: no data-short) ─── -->
+  <section class="slide">
+    <div>
+      <p class="eyebrow">Section</p>
+      <h2>Slide title states the conclusion</h2>
+      <p class="lede">One sentence of context.</p>
+    </div>
+    <ul class="points">
+      <li>Point <span>— supporting detail</span></li>
+    </ul>
+  </section>
+
+</main>
+
+<nav class="pager">
+  <button id="prev" aria-label="Previous slide">‹</button>
+  <div class="dots" id="dots"></div>
+  <button id="next" aria-label="Next slide">›</button>
+</nav>
+
+<script src="deck/deck.js"></script>
+</body>
+</html>

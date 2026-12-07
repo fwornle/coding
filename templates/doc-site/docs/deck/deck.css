@@ -1,0 +1,196 @@
+/* Three themes: "system" follows the OS, "light" and "dark" are fixed.
+   Dark tokens are the default; light tokens apply when the reader picks
+   light, or picks system on a light OS.
+   Colour carries meaning in the diagrams, the same on every slide:
+   blue = the on-prem path, sand = cloud and host DRAM, teal = GPU servers,
+   green = good / CPU pool, red = the cost being avoided.
+   Every line colour is opaque, so a line and its arrowhead always match. */
+:root {
+  --bg-1: #07101d;
+  --bg-2: #0f2440;
+  --ink: #f4f7fb;
+  --muted: #9fb2c8;
+  --faint: rgba(255,255,255,.12);
+  --panel: rgba(255,255,255,.05);
+  --panel-2: rgba(255,255,255,.08);
+  --line: #8396ad;
+  --bar: rgba(7,16,29,.85);
+  --blue: #3d9be9;
+  --teal: #22b8c9;
+  --sand: #e0b43c;
+  --red: #ef5a4c;
+  --green: #4cc38a;
+  --tint: .16;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg-1: #f3f6fb; --bg-2: #dfe9f6; --ink: #0b1628; --muted: #526479;
+    --faint: rgba(11,22,40,.13); --panel: rgba(255,255,255,.75); --panel-2: #ffffff;
+    --line: #6a7b90; --bar: rgba(255,255,255,.9);
+    --blue: #0a6fc2; --teal: #0d8796; --sand: #a77c00; --red: #c9372a; --green: #1f8a57;
+    --tint: .12;
+  }
+}
+:root[data-theme="light"] {
+  --bg-1: #f3f6fb; --bg-2: #dfe9f6; --ink: #0b1628; --muted: #526479;
+  --faint: rgba(11,22,40,.13); --panel: rgba(255,255,255,.75); --panel-2: #ffffff;
+  --line: #6a7b90; --bar: rgba(255,255,255,.9);
+  --blue: #0a6fc2; --teal: #0d8796; --sand: #a77c00; --red: #c9372a; --green: #1f8a57;
+  --tint: .12;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background:
+    radial-gradient(900px 600px at 85% 10%, color-mix(in srgb, var(--blue) 18%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--bg-2), var(--bg-1) 65%);
+  background-color: var(--bg-1);
+  color: var(--ink);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- top bar ---------- */
+.bar {
+  display: flex; align-items: center; gap: 24px;
+  padding: 10px 20px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--faint);
+  flex: 0 0 auto;
+}
+.brand { display: flex; align-items: center; gap: 12px; min-width: 250px; }
+.mark {
+  width: 34px; height: 34px; border-radius: 9px; background: var(--blue);
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 800; letter-spacing: .5px; color: #fff;
+}
+.brand b { display: block; font-size: 14px; line-height: 1.2; }
+.brand small { display: block; font-size: 9.5px; letter-spacing: 1.6px; color: var(--muted); }
+.progress { flex: 1; height: 4px; border-radius: 4px; background: var(--faint); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 8%; background: var(--blue); transition: width .25s ease; }
+.tools { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.count { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; margin-right: 4px; }
+.tools button, .tools a {
+  background: none; border: 0; color: var(--muted); cursor: pointer;
+  height: 30px; min-width: 30px; padding: 0 6px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  text-decoration: none; font-size: 17px; line-height: 1; font-family: inherit;
+}
+.tools button:hover, .tools a:hover { background: var(--panel-2); color: var(--ink); }
+.tools #theme span, .tools #mode span { font-size: 12px; letter-spacing: .4px; }
+.tools #mode { border: 1px solid var(--faint); padding: 0 10px; }
+.tools #mode[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
+
+/* ---------- slides ---------- */
+main { flex: 1 1 auto; position: relative; overflow: hidden; }
+.slide {
+  position: absolute; inset: 0;
+  padding: 40px 64px 24px;
+  display: none;
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  overflow: auto;
+}
+.slide.on { display: grid; animation: in .3s ease; }
+.slide.center { align-content: center; }
+@keyframes in { from { opacity: 0; } to { opacity: 1; } }
+
+.eyebrow { font-size: 12px; letter-spacing: 2.2px; color: var(--blue); font-weight: 800; margin: 0 0 12px; text-transform: uppercase; }
+h1 { font-size: clamp(36px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -1.2px; margin: 0 0 18px; font-weight: 800; }
+h2 { font-size: clamp(24px, 2.8vw, 38px); line-height: 1.12; letter-spacing: -.6px; margin: 0 0 10px; font-weight: 800; }
+.lede { font-size: clamp(15px, 1.4vw, 19px); color: var(--muted); max-width: 70ch; margin: 0 0 4px; line-height: 1.5; }
+.foot { font-size: 13px; color: var(--muted); margin-top: 18px; }
+code { font-size: .92em; }
+
+.cols { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+
+/* key figures */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 22px; }
+.kpi { background: var(--panel); border: 1px solid var(--faint); border-radius: 12px; padding: 12px 14px; }
+.kpi b { display: block; font-size: clamp(20px, 2vw, 28px); font-weight: 800; font-variant-numeric: tabular-nums; }
+.kpi span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+
+/* cards */
+.cards { display: grid; gap: 14px; align-content: start; }
+.card {
+  --c: var(--blue);
+  background: var(--panel); border: 1px solid var(--faint); border-radius: 12px;
+  padding: 16px 18px; border-left: 4px solid var(--c);
+}
+.card .n { font-size: 12px; font-weight: 800; letter-spacing: 1.6px; color: var(--c); text-transform: uppercase; }
+.card h3 { font-size: clamp(16px, 1.4vw, 19px); margin: 6px 0 6px; line-height: 1.25; }
+.card p { font-size: clamp(13px, 1.1vw, 15.5px); color: var(--muted); margin: 0; line-height: 1.45; }
+.card.teal { --c: var(--teal); } .card.sand { --c: var(--sand); } .card.green { --c: var(--green); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chip { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--faint); color: var(--ink); background: var(--panel); white-space: nowrap; }
+.chip.ok { border-color: var(--green); color: var(--green); }
+.chip.part { border-color: var(--sand); color: var(--sand); }
+.chip.no { border-color: var(--line); color: var(--muted); }
+
+ul.points { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+ul.points li { font-size: clamp(14.5px, 1.25vw, 17.5px); line-height: 1.45; padding-left: 22px; position: relative; }
+ul.points li::before { content: ""; position: absolute; left: 0; top: .62em; width: 10px; height: 3px; border-radius: 2px; background: var(--blue); }
+ul.points li span { color: var(--muted); }
+
+table.spec { border-collapse: collapse; width: 100%; font-size: clamp(13.5px, 1.15vw, 16px); }
+table.spec th { text-align: left; font-size: 11.5px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+table.spec td { padding: 8px 10px; border-bottom: 1px solid var(--faint); vertical-align: top; line-height: 1.4; }
+table.spec td:first-child { font-weight: 700; white-space: nowrap; }
+table.spec td.m { color: var(--muted); }
+table.spec tr.group td { color: var(--blue); font-size: 11.5px; letter-spacing: 1.6px; text-transform: uppercase; font-weight: 800; padding-top: 14px; border-bottom: 0; }
+
+figure { margin: 0; min-height: 0; display: grid; align-content: center; }
+svg { width: 100%; height: auto; max-height: 100%; display: block; }
+svg text { font-family: inherit; fill: var(--ink); }
+svg .lbl { font-size: 21px; font-weight: 700; }
+svg .big { font-size: 40px; font-weight: 800; }
+svg .sub { font-size: 16.5px; fill: var(--muted); }
+svg .tag { font-size: 14.5px; font-weight: 800; fill: var(--muted); letter-spacing: 1.6px; }
+svg .box { fill: var(--panel); stroke: var(--faint); stroke-width: 2; }
+svg .box.blue  { stroke: var(--blue);  fill: color-mix(in srgb, var(--blue)  calc(var(--tint) * 100%), transparent); stroke-width: 2.5; }
+svg .box.teal  { stroke: var(--teal);  fill: color-mix(in srgb, var(--teal)  calc(var(--tint) * 100%), transparent); stroke-width: 2.5; }
+svg .box.sand  { stroke: var(--sand);  fill: color-mix(in srgb, var(--sand)  calc(var(--tint) * 100%), transparent); stroke-width: 2.5; }
+svg .box.red   { stroke: var(--red);   fill: color-mix(in srgb, var(--red)   calc(var(--tint) * 100%), transparent); stroke-width: 2.5; }
+svg .box.green { stroke: var(--green); fill: color-mix(in srgb, var(--green) calc(var(--tint) * 100%), transparent); stroke-width: 2.5; }
+svg .box.dim { stroke: var(--line); stroke-dasharray: 6 6; }
+svg .t-blue { fill: var(--blue); } svg .t-teal { fill: var(--teal); } svg .t-sand { fill: var(--sand); }
+svg .t-green { fill: var(--green); } svg .t-red { fill: var(--red); }
+/* Lines. An arrowhead is drawn from the shared markers below and starts where the
+   line ends, so a line that carries one is drawn up to the target minus 12 units. */
+svg .ln { stroke: var(--line); stroke-width: 2.5; fill: none; }
+svg .ln.blue { stroke: var(--blue); stroke-width: 3.5; }
+svg .ln.teal { stroke: var(--teal); stroke-width: 3; }
+svg .ln.sand { stroke: var(--sand); stroke-width: 3; }
+svg .ln.dash { stroke-dasharray: 9 8; }
+.mk-line { fill: var(--line); } .mk-blue { fill: var(--blue); } .mk-teal { fill: var(--teal); } .mk-sand { fill: var(--sand); }
+
+/* ---------- pager ---------- */
+.pager { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 12px; }
+.pager button {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 1.5px solid var(--faint); background: var(--panel); color: var(--ink);
+  cursor: pointer; font-size: 17px; line-height: 1;
+}
+.pager button:hover { background: var(--panel-2); }
+.pager button:disabled { opacity: .3; cursor: default; }
+.dots { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); cursor: pointer; transition: width .2s; }
+.dots i.on { width: 26px; border-radius: 5px; background: var(--blue); }
+
+@media (max-width: 900px) {
+  .slide { padding: 22px 16px 14px; }
+  .cols { grid-template-columns: 1fr; gap: 20px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .brand { min-width: 0; }
+  .brand small, .tools #theme span { display: none; }
+  .bar { gap: 12px; padding: 10px 12px; }
+  table.spec td:first-child { white-space: normal; }
+  /* The wide diagrams (1180 units) would scale their text to ~5 px on a phone.
+     Keep them at a readable minimum width and let only the diagram scroll sideways,
+     never the page. */
+  :has(> svg[viewBox^="0 0 1180"]) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  svg[viewBox^="0 0 1180"] { min-width: 860px; }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "mermaid-check",
+  "private": true,
+  "description": "Parses every Mermaid diagram in docs/ with Mermaid's own parser, so a diagram that would show 'Syntax error in text' in the browser fails CI instead.",
+  "type": "module",
+  "scripts": {
+    "check": "node check.mjs ../../docs"
+  },
+  "dependencies": {
+    "jsdom": "26.1.0",
+    "mermaid": "11.17.2"
+  }
+}
