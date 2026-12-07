@@ -43,8 +43,22 @@ export const BUSINESS_CLASSES: ReadonlySet<string> = new Set([
   'Decision', 'Requirement', 'Risk', 'ActionItem', 'DocumentSource',
 ])
 
-export function nodeFill(layer: string, ontologyClass?: string): string {
+/**
+ * A source page is documentation only when its ingest classified it so
+ * (`metadata.docKind === 'documentation'`), not merely because it came from
+ * Confluence: release notes, status trackers or meeting outcomes are sources
+ * too. Those get a neutral slate instead of the documentation green.
+ */
+export function isUnclassifiedSource(ontologyClass?: string, docKind?: string): boolean {
+  return ontologyClass === 'DocumentSource' && docKind !== 'documentation'
+}
+
+const SOURCE_FILL = '#64748b' // slate-500
+const SOURCE_STROKE = '#94a3b8' // slate-400
+
+export function nodeFill(layer: string, ontologyClass?: string, docKind?: string): string {
   const isFailure = !!ontologyClass && FAILURE_MODEL_CLASSES.has(ontologyClass)
+  if (isUnclassifiedSource(ontologyClass, docKind)) return SOURCE_FILL
   if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
     switch (layer) {
       case 'evidence': return '#047857' // emerald-700
@@ -59,7 +73,8 @@ export function nodeFill(layer: string, ontologyClass?: string): string {
   }
 }
 
-export function nodeStroke(layer: string, ontologyClass?: string, sourceAuthority?: SourceAuthority): string {
+export function nodeStroke(layer: string, ontologyClass?: string, sourceAuthority?: SourceAuthority, docKind?: string): string {
+  if (isUnclassifiedSource(ontologyClass, docKind)) return SOURCE_STROKE
   if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
     switch (layer) {
       case 'evidence': return '#6ee7b7' // emerald-300

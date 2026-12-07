@@ -396,7 +396,8 @@ function LegendPanel() {
               {([
                 ['#3b82f6', 'Evidence (Execution)'], ['#93c5fd', 'Evidence (Failure)'],
                 ['#f59e0b', 'Pattern (Execution)'], ['#fdba74', 'Pattern (Failure)'],
-                ['#047857', 'Business (Documentation)'],
+                ['#047857', 'Knowledge (documentation, decisions)'],
+                ['#64748b', 'Source page (not documentation)'],
               ] as const).map(([c, l]) => (
                 <div key={l} className={LEGEND_ROW}><div className="w-3 h-3 rounded-full" style={{ backgroundColor: c }} /><span>{l}</span></div>
               ))}
