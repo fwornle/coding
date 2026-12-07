@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+# ANCHORED: the MkDocs output directory only, not any docs/**/site/ folder.
+/site/
+.coding/
+node_modules/
+.vscode/
+*.code-workspace

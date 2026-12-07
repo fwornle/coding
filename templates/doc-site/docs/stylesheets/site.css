@@ -1,0 +1,189 @@
+/*
+ * Site styles for a doc-site (see $CODING_REPO/.claude/commands/doc-site.md).
+ *
+ * 1. Two collapsible inset types, so optional material never bloats the main text:
+ *      ??? background "Background: <tool or technique>"   what a thing IS (for newcomers)
+ *      ??? excursion  "Excursion: <mechanism> (about N minutes)"   how it WORKS in detail
+ *    Both are closed by default (`???`); `???+` opens one.
+ * 2. Figure primitives drawn in HTML/CSS (proportions, strips, KPI tiles, cards),
+ *    for what Mermaid cannot show: "how much of what".
+ *
+ * Every colour is a token on :root, redefined for Material's slate (dark) scheme,
+ * so every figure follows the System / Light / Dark toggle.
+ */
+:root {
+  --ds-c1: #4f6bed;
+  --ds-c2: #e07b39;
+  --ds-c3: #2a9d8f;
+  --ds-c4: #c2477a;
+  --ds-c5: #8a6fd1;
+  --ds-c6: #a88f1f;
+  --ds-free: #e6e8ef;
+  --ds-line: #c9cdd8;
+  --ds-ink: #1f2330;
+  --ds-muted: #5f6577;
+  --ds-panel: #f7f8fb;
+  --ds-excursion: #2a9d8f;
+  --ds-background: #8a6fd1;
+}
+
+[data-md-color-scheme="slate"] {
+  --ds-free: #2c3142;
+  --ds-line: #454b60;
+  --ds-ink: #e6e8ef;
+  --ds-muted: #a5abbd;
+  --ds-panel: #232737;
+}
+
+/* ---------- collapsible insets ---------- */
+.md-typeset .admonition.excursion,
+.md-typeset details.excursion { border-color: var(--ds-excursion); }
+.md-typeset .excursion > .admonition-title,
+.md-typeset .excursion > summary {
+  background-color: color-mix(in srgb, var(--ds-excursion) 12%, transparent);
+}
+.md-typeset .excursion > .admonition-title::before,
+.md-typeset .excursion > summary::before {
+  background-color: var(--ds-excursion);
+  -webkit-mask-image: var(--md-admonition-icon--example);
+  mask-image: var(--md-admonition-icon--example);
+}
+.md-typeset .excursion > summary::after { color: var(--ds-excursion); }
+
+.md-typeset .admonition.background,
+.md-typeset details.background { border-color: var(--ds-background); }
+.md-typeset .background > .admonition-title,
+.md-typeset .background > summary {
+  background-color: color-mix(in srgb, var(--ds-background) 12%, transparent);
+}
+.md-typeset .background > .admonition-title::before,
+.md-typeset .background > summary::before {
+  background-color: var(--ds-background);
+  -webkit-mask-image: var(--md-admonition-icon--abstract);
+  mask-image: var(--md-admonition-icon--abstract);
+}
+.md-typeset .background > summary::after { color: var(--ds-background); }
+
+/* ---------- figures ---------- */
+.ds-fig {
+  border: 1px solid var(--ds-line);
+  border-radius: 6px;
+  background: var(--ds-panel);
+  padding: 0.9rem 1rem 0.7rem;
+  margin: 1.2em 0;
+  color: var(--ds-ink);
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+.ds-fig .ds-title { font-weight: 700; font-size: 0.74rem; margin-bottom: 0.6rem; }
+.ds-fig .ds-cap { color: var(--ds-muted); margin-top: 0.6rem; font-size: 0.64rem; }
+
+/* One labelled row: a label column and a proportional strip whose segment
+   widths come from style="flex: <amount>". */
+.ds-row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 22%) 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0.25rem 0;
+}
+.ds-lab { color: var(--ds-muted); text-align: right; font-size: 0.64rem; }
+.ds-strip { display: flex; gap: 2px; min-height: 1.5rem; }
+.ds-seg {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 3px;
+  color: #fff;
+  font-size: 0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 0 3px;
+}
+.ds-seg.ds-empty { background: var(--ds-free); color: var(--ds-muted); }
+.ds-c1 { background: var(--ds-c1); }
+.ds-c2 { background: var(--ds-c2); }
+.ds-c3 { background: var(--ds-c3); }
+.ds-c4 { background: var(--ds-c4); }
+.ds-c5 { background: var(--ds-c5); }
+.ds-c6 { background: var(--ds-c6); }
+
+.ds-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.55rem;
+  color: var(--ds-muted);
+  font-size: 0.62rem;
+}
+.ds-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  margin-right: 0.3rem;
+  vertical-align: -0.1rem;
+  background: var(--ds-key, var(--ds-free));
+}
+
+/* Side-by-side panels that stack on a phone. */
+.ds-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
+}
+
+/* KPI tiles: <div class="ds-kpis"><div><b>1,000</b><span>GPUs</span></div>…</div> */
+.ds-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.6rem;
+  margin: 1em 0;
+}
+.ds-kpis > div {
+  border: 1px solid var(--ds-line);
+  border-radius: 6px;
+  background: var(--ds-panel);
+  padding: 0.55rem 0.7rem;
+}
+.ds-kpis b { display: block; font-size: 1.15rem; color: var(--ds-ink); font-variant-numeric: tabular-nums; }
+.ds-kpis span { display: block; font-size: 0.62rem; color: var(--ds-muted); line-height: 1.3; }
+
+/* Layered stack (architecture layers): one band per layer, top to bottom. */
+.ds-stack { display: grid; gap: 4px; margin: 1em 0; }
+.ds-layer {
+  display: grid;
+  grid-template-columns: minmax(7rem, 20%) 1fr;
+  gap: 0.6rem;
+  align-items: stretch;
+}
+.ds-layer > b {
+  border-radius: 4px;
+  color: #fff;
+  font-size: 0.62rem;
+  display: flex;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+}
+.ds-layer > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.ds-layer > div > span {
+  border: 1px solid var(--ds-line);
+  background: var(--ds-panel);
+  border-radius: 4px;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.6rem;
+  color: var(--ds-ink);
+}
+
+@media (max-width: 44em) {
+  .ds-row, .ds-layer { grid-template-columns: 1fr; gap: 0.2rem; }
+  .ds-lab { text-align: left; }
+}
+
+/* Wide inline SVG charts: geometry in the SVG, colour from tokens; scroll sideways on a phone. */
+.ds-chart-wrap { overflow-x: auto; }
+.ds-chart { display: block; width: 100%; min-width: 560px; height: auto; }
+.ds-chart text { font-size: 12.5px; fill: var(--ds-ink); }

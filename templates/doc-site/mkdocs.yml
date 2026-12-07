@@ -1,0 +1,101 @@
+site_name: "{{SITE_NAME}}"
+site_description: >-
+  {{SITE_DESCRIPTION}}
+# repo_url / repo_name: set when the repo has a browsable remote (adds the header repo link).
+{{REPO_LINES}}
+docs_dir: docs
+
+theme:
+  name: material
+  # Three states, cycled by the header toggle: follow the system, light, dark.
+  palette:
+    - media: "(prefers-color-scheme)"
+      primary: {{PRIMARY}}
+      accent: {{PRIMARY}}
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: {{PRIMARY}}
+      accent: {{PRIMARY}}
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: {{PRIMARY}}
+      accent: {{PRIMARY}}
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    # Syncs the reading tier across every page and remembers it. Matches tabs BY
+    # LABEL TEXT: tier labels must be byte-identical everywhere (tests enforce it).
+    - content.tabs.link
+    - content.tooltips
+    - search.highlight
+    - search.suggest
+
+plugins:
+  - search
+  - minify:
+      minify_html: true
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  # ```mermaid fences render client-side (and also in the GitHub blob view).
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  # The Deep Dive tier of a tiered page is a one-line include of docs/_tiers/<page>.deep.md.
+  # check_paths: a mistyped include fails the build instead of publishing an empty tab.
+  # auto_append: the hover glossary (includes/abbreviations.md) on every page.
+  - pymdownx.snippets:
+      base_path: [docs, includes]
+      check_paths: true
+      auto_append: [abbreviations.md]
+  - abbr
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+
+# Tier partials and shared excursions are pulled in by snippets; never pages of their own.
+exclude_docs: |
+  _tiers/
+
+# A link to a missing #heading is INFO by default; promote it so --strict catches it.
+validation:
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Start here:
+      - Glossary: basics/glossary.md
+  - Example tiered page: example.md
+
+extra_css:
+  - stylesheets/site.css
+
+extra_javascript:
+  - javascripts/tabbed-toc.js
+  # Header button(s) to the slide deck(s): static HTML in docs/, copied verbatim.
+  - javascripts/header-links.js
