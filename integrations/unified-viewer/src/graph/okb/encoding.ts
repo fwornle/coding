@@ -32,7 +32,12 @@ export const FAILURE_MODEL_CLASSES: ReadonlySet<string> = new Set([
   'FailurePattern', 'Incident', 'Resolution', 'RootCause', 'Symptom',
 ])
 
-/** Business (documentation-sourced) classes get the emerald palette. */
+/**
+ * Business (documentation-sourced) classes get a DEEP green fill with a light
+ * outline, so they read as their own family next to blue/amber operational
+ * nodes and the mid-greens used elsewhere (Resolutions in Issue Triage,
+ * official_doc strokes).
+ */
 export const BUSINESS_CLASSES: ReadonlySet<string> = new Set([
   'Decision', 'Requirement', 'Risk', 'ActionItem', 'DocumentSource',
 ])
@@ -41,9 +46,9 @@ export function nodeFill(layer: string, ontologyClass?: string): string {
   const isFailure = !!ontologyClass && FAILURE_MODEL_CLASSES.has(ontologyClass)
   if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
     switch (layer) {
-      case 'evidence': return '#10b981'
-      case 'pattern': return '#34d399'
-      default: return '#6ee7b7'
+      case 'evidence': return '#047857' // emerald-700
+      case 'pattern': return '#065f46' // emerald-800
+      default: return '#064e3b' // emerald-900
     }
   }
   switch (layer) {
@@ -56,9 +61,9 @@ export function nodeFill(layer: string, ontologyClass?: string): string {
 export function nodeStroke(layer: string, ontologyClass?: string, sourceAuthority?: SourceAuthority): string {
   if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
     switch (layer) {
-      case 'evidence': return '#059669'
-      case 'pattern': return '#10b981'
-      default: return '#34d399'
+      case 'evidence': return '#6ee7b7' // emerald-300
+      case 'pattern': return '#a7f3d0' // emerald-200
+      default: return '#a7f3d0'
     }
   }
   switch (sourceAuthority) {

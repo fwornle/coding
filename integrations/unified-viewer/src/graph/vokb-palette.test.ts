@@ -61,14 +61,14 @@ describe('vokb-palette — nodeFill (VOKB GraphVisualization.tsx:70-85)', () => 
   test('standard pattern is amber-500 (#f59e0b) — line :82', () => {
     expect(nodeFill('pattern', 'Component')).toBe('#f59e0b')
   })
-  test('business override on evidence layer is emerald-500 (#10b981) — line :75', () => {
-    expect(nodeFill('evidence', 'Decision')).toBe('#10b981')
+  test('business override on evidence layer is emerald-700 (#047857)', () => {
+    expect(nodeFill('evidence', 'Decision')).toBe('#047857')
   })
-  test('business override on pattern layer is emerald-400 (#34d399) — line :76', () => {
-    expect(nodeFill('pattern', 'Requirement')).toBe('#34d399')
+  test('business override on pattern layer is emerald-800 (#065f46)', () => {
+    expect(nodeFill('pattern', 'Requirement')).toBe('#065f46')
   })
-  test('business override on default layer is emerald-300 (#6ee7b7) — line :77', () => {
-    expect(nodeFill('unknown', 'Risk')).toBe('#6ee7b7')
+  test('business override on default layer is emerald-900 (#064e3b)', () => {
+    expect(nodeFill('unknown', 'Risk')).toBe('#064e3b')
   })
   test('unknown layer with no class is gray-500 (#6b7280) — line :83', () => {
     expect(nodeFill('unknown', undefined)).toBe('#6b7280')
@@ -79,11 +79,11 @@ describe('vokb-palette — nodeFill (VOKB GraphVisualization.tsx:70-85)', () => 
 })
 
 describe('vokb-palette — nodeStroke (VOKB GraphVisualization.tsx:87-110)', () => {
-  test('business evidence is emerald-600 (#059669) — line :92', () => {
-    expect(nodeStroke('evidence', 'Decision')).toBe('#059669')
+  test('business evidence is emerald-300 (#6ee7b7)', () => {
+    expect(nodeStroke('evidence', 'Decision')).toBe('#6ee7b7')
   })
-  test('business pattern is emerald-500 (#10b981) — line :93', () => {
-    expect(nodeStroke('pattern', 'Requirement')).toBe('#10b981')
+  test('business pattern is emerald-200 (#a7f3d0)', () => {
+    expect(nodeStroke('pattern', 'Requirement')).toBe('#a7f3d0')
   })
   test('official_doc source authority is emerald-500 (#10b981) — line :99', () => {
     expect(nodeStroke('evidence', 'Component', 'official_doc')).toBe('#10b981')

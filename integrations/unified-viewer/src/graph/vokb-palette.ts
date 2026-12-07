@@ -29,9 +29,10 @@ export const FAILURE_MODEL_CLASSES: ReadonlySet<string> = new Set([
   'FailurePattern', 'Incident', 'Resolution', 'RootCause', 'Symptom',
 ])
 
-// Business ontology classes get a distinct green palette to separate
-// documentation-sourced entities from operational/RCA entities
-// (GraphVisualization.tsx:66-68).
+// Business ontology classes (documentation-sourced) get a deep green fill with
+// a light outline so they stand apart from operational/RCA entities and from
+// the mid-greens used for Resolutions and official_doc strokes. (Was the
+// emerald-500 scale of VOKB GraphVisualization.tsx:66-68.)
 export const BUSINESS_CLASSES: ReadonlySet<string> = new Set([
   'Decision', 'Requirement', 'Risk', 'ActionItem', 'DocumentSource',
 ])
@@ -48,9 +49,9 @@ export function nodeFill(layer: string, ontologyClass?: string): string {
   const isBusiness = ontologyClass && BUSINESS_CLASSES.has(ontologyClass)
   if (isBusiness) {
     switch (layer) {
-      case 'evidence': return '#10b981' // emerald-500
-      case 'pattern':  return '#34d399' // emerald-400
-      default:         return '#6ee7b7' // emerald-300
+      case 'evidence': return '#047857' // emerald-700
+      case 'pattern':  return '#065f46' // emerald-800
+      default:         return '#064e3b' // emerald-900
     }
   }
   switch (layer) {
@@ -76,9 +77,9 @@ export function nodeStroke(
   const isBusiness = ontologyClass && BUSINESS_CLASSES.has(ontologyClass)
   if (isBusiness) {
     switch (layer) {
-      case 'evidence': return '#059669' // emerald-600
-      case 'pattern':  return '#10b981' // emerald-500
-      default:         return '#34d399' // emerald-400
+      case 'evidence': return '#6ee7b7' // emerald-300
+      case 'pattern':  return '#a7f3d0' // emerald-200
+      default:         return '#a7f3d0' // emerald-200
     }
   }
   // Source authority overrides default layer-based stroke for non-business entities
