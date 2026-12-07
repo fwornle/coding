@@ -12,6 +12,12 @@ export interface OkbFilters {
   selectedOntologyClasses: readonly string[]
   showMergedOnly: boolean
   hideDocNodes: boolean
+  /**
+   * Focus on one ontology class: its entities plus every visible entity linked
+   * to one of them, and only the edges that touch the class (the drill-down
+   * from the overview map). Unset/null = no focus.
+   */
+  focusClass?: string | null
 }
 
 export function entityDomain(e: Entity): string {
@@ -59,9 +65,22 @@ export function okbVisibleGraph(
   relations: readonly Relation[],
   f: OkbFilters,
 ): { entities: Entity[]; relations: Relation[] } {
-  const visible = entities.filter((e) => isOkbEntityVisible(e, f))
-  const ids = new Set(visible.map((e) => e.id))
-  const edges = relations.filter((r) => ids.has(r.from) && ids.has(r.to))
+  let visible = entities.filter((e) => isOkbEntityVisible(e, f))
+  let ids = new Set(visible.map((e) => e.id))
+  let edges = relations.filter((r) => ids.has(r.from) && ids.has(r.to))
+  if (f.focusClass) {
+    const core = new Set(visible.filter((e) => e.ontologyClass === f.focusClass).map((e) => e.id))
+    edges = edges.filter((r) => core.has(r.from) || core.has(r.to))
+    const keep = new Set(core)
+    for (const r of edges) {
+      keep.add(r.from)
+      keep.add(r.to)
+    }
+    visible = visible.filter((e) => keep.has(e.id))
+    ids = keep
+    // Isolated members of the focused class stay visible.
+    return { entities: visible, relations: edges }
+  }
   if (edges.length === 0) return { entities: visible, relations: edges }
   const connected = new Set<string>()
   for (const r of edges) {

@@ -19,8 +19,10 @@ import { useQuery } from '@tanstack/react-query'
 import { entityIdOf, type ApiClient, type SearchResult } from '@/api/ApiClient'
 import type { Entity } from '@/graph/types'
 import { useViewerStore } from '@/store/viewer-store'
+import { Logger } from '@/lib/logging'
 import { entityDomain, entityLayer } from '@/graph/okb/visibility'
 import { deselectClasses, isClassSelected, selectClasses, toggleClass } from '@/panels/filters/ontology-selection'
+import { categoryColor, groupClassesByCategory, type OntologyHierarchy, type VokbLevel } from '@/graph/okb/ontologyLevels'
 
 const CARD = 'bg-white dark:bg-gray-800 rounded-lg shadow p-2'
 const COUNT = 'text-[10px] text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded'
@@ -190,11 +192,13 @@ const LAYERS = [
   { value: 'pattern', label: 'Pattern', colorClass: 'text-amber-600' },
 ] as const
 
-const DOMAINS = [
-  { value: 'raas', label: 'RaaS' },
-  { value: 'kpifw', label: 'KPI-FW' },
-  { value: 'general', label: 'General' },
-] as const
+const DOMAIN_LABELS: Record<string, string> = { raas: 'RaaS', kpifw: 'KPI-FW', rdq: 'RDQ', general: 'General' }
+
+/** Domains from the ontology files (business classes carry no domain of their own) plus "general". */
+function domainItems(h: OntologyHierarchy | undefined): Array<{ value: string; label: string }> {
+  const fromOntology = (h?.domains ?? ['raas', 'kpifw']).filter((d) => d !== 'business' && d !== 'upper')
+  return [...fromOntology, 'general'].map((d) => ({ value: d, label: DOMAIN_LABELS[d] ?? d }))
+}
 
 function countBy(entities: readonly Entity[], key: (e: Entity) => string | undefined): Record<string, number> {
   const map: Record<string, number> = {}
@@ -206,14 +210,6 @@ function countBy(entities: readonly Entity[], key: (e: Entity) => string | undef
 }
 
 // ── Ontology ─────────────────────────────────────────────────────────────
-
-const EXECUTION_MODEL = new Set(['Component', 'DataAsset', 'Infrastructure', 'Job', 'Pipeline', 'Service', 'Session', 'Step'])
-const FAILURE_MODEL = new Set(['FailurePattern', 'Incident', 'Resolution', 'RootCause', 'Symptom'])
-const UPPER_ONTOLOGY = new Set([...EXECUTION_MODEL, ...FAILURE_MODEL])
-const RAAS_CLASSES = new Set(['ArgoWorkflow', 'DataQualityCheck', 'RPU', 'RPUType', 'RPUVersion', 'S3DataPath'])
-const KPIFW_CLASSES = new Set(['GrafanaDashboard', 'KPIDefinition', 'KPIPipeline', 'MetricsAggregation', 'SignalExtraction'])
-const BUSINESS_GROUP = new Set(['ActionItem', 'Decision', 'DocumentSource', 'Requirement', 'Risk'])
-const KNOWN_LOWER = new Set([...RAAS_CLASSES, ...KPIFW_CLASSES, ...BUSINESS_GROUP])
 
 function GroupHeader({
   label, sub, collapsed, onToggle, onAll, onNone,
@@ -238,28 +234,19 @@ function GroupHeader({
   )
 }
 
-function OntologyFilter({ entities, available }: { entities: readonly Entity[]; available: readonly string[] }) {
+function OntologyFilter({ entities, available, hierarchy }: { entities: readonly Entity[]; available: readonly string[]; hierarchy?: OntologyHierarchy }) {
   const selected = useViewerStore((s) => s.selectedOntologyClasses)
   const setSelected = useViewerStore((s) => s.setSelectedOntologyClasses)
-  const [open, setOpen] = useState<Record<string, boolean>>({
-    all: true, upper: true, lower: false, exec: true, fail: true, raas: true, kpifw: true, business: true, other: true,
-  })
+  const [open, setOpen] = useState<Record<string, boolean>>({ all: true })
   const flip = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
 
   const counts = useMemo(() => countBy(entities, (e) => e.ontologyClass || undefined), [entities])
-  const g = useMemo(() => {
-    const upper = available.filter((c) => UPPER_ONTOLOGY.has(c)).sort()
-    const lower = available.filter((c) => !UPPER_ONTOLOGY.has(c)).sort()
-    return {
-      upper, lower,
-      exec: upper.filter((c) => EXECUTION_MODEL.has(c)),
-      fail: upper.filter((c) => FAILURE_MODEL.has(c)),
-      raas: lower.filter((c) => RAAS_CLASSES.has(c)),
-      kpifw: lower.filter((c) => KPIFW_CLASSES.has(c)),
-      business: lower.filter((c) => BUSINESS_GROUP.has(c)),
-      other: lower.filter((c) => !KNOWN_LOWER.has(c)),
-    }
-  }, [available])
+  // One group per upper-ontology category (GET /api/okm/ontology), in display
+  // order; only classes that occur in the data are listed.
+  const groups = useMemo(
+    () => groupClassesByCategory(hierarchy, available.filter((c) => (counts[c] ?? 0) > 0)),
+    [hierarchy, available, counts],
+  )
 
   // VOKB semantics ("all" adds the group, "none" removes it) on the store's
   // sentinels, so "none" and a single untick work from the all-selected start
@@ -269,22 +256,20 @@ function OntologyFilter({ entities, available }: { entities: readonly Entity[]; 
   const deselectGroup = (classes: string[]) => setSelected(deselectClasses(selected, available, classes))
   const toggle = (cls: string) => setSelected(toggleClass(selected, available, cls))
 
-  const row = (cls: string) => (
+  const row = (cls: string, domain: string | null) => (
     <label key={cls} className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 p-1 rounded">
       <input type="checkbox" checked={isSelected(cls)} onChange={() => toggle(cls)} className="rounded text-purple-600 focus:ring-purple-500 w-3 h-3" />
-      <span className="text-xs text-gray-700 dark:text-gray-300 flex-1">{cls}</span>
+      <span className="text-xs text-gray-700 dark:text-gray-300 flex-1">
+        {cls}
+        {domain && DOMAIN_LABELS[domain] && (
+          <span className="ml-1 text-[9px] text-gray-400 dark:text-gray-500">{DOMAIN_LABELS[domain]}</span>
+        )}
+      </span>
       <span className={COUNT}>{counts[cls] || 0}</span>
     </label>
   )
-  const sub = (key: string, label: string, classes: string[], first = false) =>
-    classes.length > 0 && (
-      <div className={first ? '' : 'mt-0.5'}>
-        <GroupHeader sub label={label} collapsed={!open[key]} onToggle={() => flip(key)} onAll={() => selectGroup(classes)} onNone={() => deselectGroup(classes)} />
-        {open[key] && classes.map(row)}
-      </div>
-    )
 
-  if (available.length === 0) return null
+  if (groups.length === 0) return null
   return (
     <div className={CARD} data-testid="vokb-ontology-filter">
       <button
@@ -295,33 +280,69 @@ function OntologyFilter({ entities, available }: { entities: readonly Entity[]; 
         <span className={`transform transition-transform ${open.all ? 'rotate-90' : ''}`}>v</span>
       </button>
       {open.all && (
-        <div className="space-y-1 max-h-60 overflow-y-auto">
-          {g.upper.length > 0 && (
-            <div>
-              <GroupHeader label="Upper Ontology" collapsed={!open.upper} onToggle={() => flip('upper')} onAll={() => selectGroup(g.upper)} onNone={() => deselectGroup(g.upper)} />
-              {open.upper && (
-                <>
-                  {sub('exec', 'Execution Model', g.exec, true)}
-                  {sub('fail', 'Failure Model', g.fail)}
-                </>
-              )}
-            </div>
-          )}
-          {g.lower.length > 0 && (
-            <div className={g.upper.length > 0 ? 'border-t border-gray-100 dark:border-gray-700 pt-1 mt-1' : ''}>
-              <GroupHeader label="Lower Ontology" collapsed={!open.lower} onToggle={() => flip('lower')} onAll={() => selectGroup(g.lower)} onNone={() => deselectGroup(g.lower)} />
-              {open.lower && (
-                <>
-                  {sub('raas', 'RaaS', g.raas, true)}
-                  {sub('kpifw', 'KPI-FW', g.kpifw)}
-                  {sub('business', 'Business', g.business)}
-                  {sub('other', 'Other', g.other)}
-                </>
-              )}
-            </div>
-          )}
+        <div className="space-y-1 max-h-72 overflow-y-auto">
+          {groups.map((g) => {
+            const names = g.classes.map((c) => c.name)
+            const total = names.reduce((n, c) => n + (counts[c] ?? 0), 0)
+            return (
+              <div key={g.category} data-testid={`vokb-category-${g.category}`}>
+                <div className="flex items-center gap-1">
+                  <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: categoryColor(g.category) }} />
+                  <div className="flex-1">
+                    <GroupHeader
+                      label={`${g.category} (${total})`}
+                      collapsed={!open[g.category]}
+                      onToggle={() => flip(g.category)}
+                      onAll={() => selectGroup(names)}
+                      onNone={() => deselectGroup(names)}
+                    />
+                  </div>
+                </div>
+                {open[g.category] && g.classes.map((c) => row(c.name, c.domain))}
+              </div>
+            )
+          })}
         </div>
       )}
+    </div>
+  )
+}
+
+const LEVELS: ReadonlyArray<{ value: VokbLevel; label: string; hint: string }> = [
+  { value: 'summary', label: 'Summary', hint: 'One node per ontology category (System, Workflow, Execution, Data, Failure, Knowledge, Organization)' },
+  { value: 'overview', label: 'Overview', hint: 'One node per ontology class, sized by how many nodes it holds' },
+  { value: 'full', label: 'Full', hint: 'Every node and relation' },
+]
+
+/** Summary / Overview / Full — the graph's level of detail (VKB's DetailLevel for the OKB). */
+function DetailLevelSwitch() {
+  const level = useViewerStore((s) => s.vokbLevel)
+  const setLevel = useViewerStore((s) => s.setVokbLevel)
+  const setFocusClass = useViewerStore((s) => s.setVokbFocusClass)
+  return (
+    <div className={CARD} data-testid="vokb-detail-level">
+      <div className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Detail</div>
+      <div className="grid grid-cols-3 gap-1">
+        {LEVELS.map((l) => (
+          <button
+            key={l.value}
+            type="button"
+            title={l.hint}
+            aria-pressed={level === l.value}
+            data-testid={`vokb-level-${l.value}`}
+            onClick={() => {
+              Logger.info(Logger.Categories.FILTERS, `VOKB detail level: ${l.value}`)
+              setFocusClass(null)
+              setLevel(l.value)
+            }}
+            className={level === l.value
+              ? 'text-xs py-1 rounded bg-purple-600 text-white font-medium'
+              : 'text-xs py-1 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}
+          >
+            {l.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -355,7 +376,7 @@ function LegendPanel() {
         {s.showEdges && <Toggle nested checked={s.showRelationLabels} onChange={s.toggleShowRelationLabels} label="Labels" />}
         <Toggle checked={s.showClusters} onChange={s.toggleShowClusters} label="Show Clusters" hint="Halos = connectivity clusters (densely linked groups)" />
         <Toggle checked={s.showMergedOnly} onChange={s.toggleShowMergedOnly} label="Merged Only" hint="Nodes with content from multiple ingestion runs" />
-        <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides green business/doc nodes (Decision, Requirement, DocumentSource, etc.)" />
+        <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides the dark-green Knowledge nodes (documents, decisions, requirements, risks, action items)" />
       </div>
       <details className="group">
         <summary className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide cursor-pointer select-none">Legend</summary>
@@ -365,6 +386,7 @@ function LegendPanel() {
             <div className="space-y-0.5">
               <div className={LEGEND_ROW}><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="#3b82f6" /></svg><span>RaaS</span></div>
               <div className={LEGEND_ROW}><svg width="14" height="14"><polygon points="7,2 12,7 7,12 2,7" fill="#3b82f6" /></svg><span>KPI-FW</span></div>
+              <div className={LEGEND_ROW}><svg width="14" height="14"><polygon points="7,2 12,12 2,12" fill="#3b82f6" /></svg><span>RDQ</span></div>
               <div className={LEGEND_ROW}><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="#3b82f6" /></svg><span>General</span></div>
             </div>
           </div>
@@ -408,19 +430,22 @@ export interface VokbRailProps {
   apiClient: ApiClient
   entities: readonly Entity[]
   ontologyClasses: readonly string[]
+  /** Category → class hierarchy from GET /api/okm/ontology (undefined until loaded). */
+  hierarchy?: OntologyHierarchy
   /** Header-card buttons (LLM, Stats, Logger) — plug-ins, plan step S5. */
   headerButtons?: ReactNode
   /** Sections below the legend (Trending, Correlations, RCA) — plug-ins, S5. */
   extraSections?: ReactNode
 }
 
-export function VokbRail({ apiClient, entities, ontologyClasses, headerButtons, extraSections }: VokbRailProps) {
+export function VokbRail({ apiClient, entities, ontologyClasses, hierarchy, headerButtons, extraSections }: VokbRailProps) {
   const selectedLayers = useViewerStore((s) => s.selectedLayers)
   const selectedDomains = useViewerStore((s) => s.selectedDomains)
   const toggleLayer = useViewerStore((s) => s.toggleLayer)
   const toggleDomain = useViewerStore((s) => s.toggleDomain)
   const layerCounts = useMemo(() => countBy(entities, entityLayer), [entities])
   const domainCounts = useMemo(() => countBy(entities, entityDomain), [entities])
+  const domains = useMemo(() => domainItems(hierarchy), [hierarchy])
   return (
     <div
       data-testid="vokb-rail"
@@ -428,9 +453,10 @@ export function VokbRail({ apiClient, entities, ontologyClasses, headerButtons, 
     >
       <HeaderCard apiClient={apiClient} buttons={headerButtons} />
       <SearchFilter apiClient={apiClient} />
+      <DetailLevelSwitch />
       <CheckGroup title="Layer" testId="vokb-layer-filter" items={LAYERS} selected={selectedLayers} counts={layerCounts} onToggle={toggleLayer} />
-      <CheckGroup title="Domain" testId="vokb-domain-filter" items={DOMAINS} selected={selectedDomains} counts={domainCounts} onToggle={toggleDomain} />
-      <OntologyFilter entities={entities} available={ontologyClasses} />
+      <CheckGroup title="Domain" testId="vokb-domain-filter" items={domains} selected={selectedDomains} counts={domainCounts} onToggle={toggleDomain} />
+      <OntologyFilter entities={entities} available={ontologyClasses} hierarchy={hierarchy} />
       <LegendPanel />
       {extraSections}
     </div>

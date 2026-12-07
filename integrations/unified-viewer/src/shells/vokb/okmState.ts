@@ -18,12 +18,27 @@ import { ENTITIES_KEY, ONTOLOGY_KEY, RELATIONS_KEY } from '@/graph/useGraphData'
 import { statsQueryKey } from '@/panels/useViewerStats'
 import { Logger } from '@/lib/logging'
 import { OkmClient, type Correlation, type TrendingPattern } from './okmClient'
+import type { OntologyHierarchy } from '@/graph/okb/ontologyLevels'
 
 const LogCategories = Logger.Categories
 
 /** One OkmClient per API base (VOKB used a module singleton). */
 export function useOkmClient(apiClient: ApiClient): OkmClient {
   return useMemo(() => new OkmClient(apiClient.base), [apiClient])
+}
+
+const ONTOLOGY_HIERARCHY_KEY = 'okm-ontology'
+
+/** Category → class hierarchy (GET /api/okm/ontology); undefined until loaded or on an older server. */
+export function useOkmOntology(apiClient: ApiClient): OntologyHierarchy | undefined {
+  const client = useOkmClient(apiClient)
+  return useQuery({
+    queryKey: [ONTOLOGY_HIERARCHY_KEY, apiClient.base],
+    queryFn: () => client.getOntologyHierarchy(),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  }).data
 }
 
 const TRENDING_KEY = 'okm-trending'

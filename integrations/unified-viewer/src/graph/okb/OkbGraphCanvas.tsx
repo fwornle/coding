@@ -107,6 +107,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const selectedOntologyClasses = useViewerStore((s) => s.selectedOntologyClasses)
   const showMergedOnly = useViewerStore((s) => s.showMergedOnly)
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
+  const focusClass = useViewerStore((s) => s.vokbFocusClass)
   const showEdges = useViewerStore((s) => s.showEdges)
   const showRelationLabels = useViewerStore((s) => s.showRelationLabels)
   const showClusters = useViewerStore((s) => s.showClusters)
@@ -127,9 +128,9 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
 
   const visible = useMemo(
     () => okbVisibleGraph(entities, relations, {
-      selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes,
+      selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, focusClass,
     }),
-    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes],
+    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, focusClass],
   )
 
   // Dimensions exactly as VOKB measures them: now, after 100 ms and after

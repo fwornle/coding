@@ -1,6 +1,6 @@
 // VOKB node and edge encoding, ported verbatim from the original VOKB
 // (OKM viewer/src/components/KnowledgeGraph/GraphVisualization.tsx):
-//   shape  = domain          (circle = raas, diamond = kpifw, square = general)
+//   shape  = domain          (circle = raas, diamond = kpifw, triangle = rdq, square = general)
 //   fill   = layer × class   (blue evidence / amber pattern, lighter tints for
 //                             failure-model classes, emerald for business classes)
 //   stroke = source authority (non-business entities)
@@ -23,6 +23,7 @@ export function nodeShapePath(domain: string, size: number): string {
   switch (domain) {
     case 'raas': return d3.symbol().type(d3.symbolCircle).size(size * size * Math.PI)() || ''
     case 'kpifw': return d3.symbol().type(d3.symbolDiamond).size(size * size * 2)() || ''
+    case 'rdq': return d3.symbol().type(d3.symbolTriangle).size(size * size * 1.8)() || ''
     default: return d3.symbol().type(d3.symbolSquare).size(size * size * 2)() || ''
   }
 }

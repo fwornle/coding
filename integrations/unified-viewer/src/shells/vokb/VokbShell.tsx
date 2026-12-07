@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { ShellProps } from '@/profiles/types'
 import { useGraphData } from '@/graph/useGraphData'
 import { OkbGraphCanvas } from '@/graph/okb/OkbGraphCanvas'
+import { OkbOntologyMap } from '@/graph/okb/OkbOntologyMap'
 import { useViewerStore } from '@/store/viewer-store'
 import { NavBar } from '@/panels/NavBar'
 import { VokbRail } from './VokbRail'
@@ -23,7 +24,7 @@ import { RcaOperationsPanel } from './RcaOperationsPanel'
 import { LlmSettingsControl } from './LlmSettingsControl'
 import { IngestionStats } from './IngestionStats'
 import { LoggingControl } from './LoggingControl'
-import { reloadOkmGraph } from './okmState'
+import { reloadOkmGraph, useOkmOntology } from './okmState'
 import { Logger } from '@/lib/logging'
 
 const HEADER_BUTTON =
@@ -44,6 +45,10 @@ export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
   const theme = useViewerStore((s) => s.theme)
   const focalNodeId = useViewerStore((s) => s.focalNodeId)
   const ontologyClasses = ontology.map((c) => c.name)
+  const hierarchy = useOkmOntology(apiClient)
+  const vokbLevel = useViewerStore((s) => s.vokbLevel)
+  const vokbFocusClass = useViewerStore((s) => s.vokbFocusClass)
+  const setVokbFocusClass = useViewerStore((s) => s.setVokbFocusClass)
 
   // Every selection, whoever made it (canvas, search, Recent Entities, triage),
   // goes through VOKB's selectEntityByKey: history for Back / Forward, and a
@@ -92,7 +97,30 @@ export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
         </Centered>
       )
     }
-    return <OkbGraphCanvas apiClient={apiClient} system={system} />
+    if (vokbLevel !== 'full') {
+      return <OkbOntologyMap apiClient={apiClient} system={system} hierarchy={hierarchy} level={vokbLevel} />
+    }
+    return (
+      <>
+        {vokbFocusClass && (
+          <div
+            data-testid="vokb-focus-chip"
+            className="absolute top-2 left-3 z-10 flex items-center gap-2 text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-full px-3 py-1 shadow-sm text-gray-700 dark:text-gray-200"
+          >
+            <span>Focus: <strong>{vokbFocusClass}</strong> and its direct neighbours</span>
+            <button
+              type="button"
+              aria-label="Clear focus"
+              onClick={() => setVokbFocusClass(null)}
+              className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+        <OkbGraphCanvas apiClient={apiClient} system={system} />
+      </>
+    )
   })()
 
   return (
@@ -110,6 +138,7 @@ export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
           apiClient={apiClient}
           entities={entities}
           ontologyClasses={ontologyClasses}
+          hierarchy={hierarchy}
           headerButtons={
             <>
               <button

@@ -370,6 +370,12 @@ export interface ViewerState {
   selectedDomains: string[]
   selectedOntologyClasses: string[] // NEW canonical, replaces selectedClasses
   hideDocNodes: boolean
+  // VOKB graph detail: summary (one node per ontology category), overview (one
+  // node per class), full (entities). Non-persistent; resets on page load.
+  vokbLevel: 'summary' | 'overview' | 'full'
+  // Full-graph focus on one ontology class plus its direct neighbours (set by
+  // the overview map's drill-down; null = no focus). Non-persistent.
+  vokbFocusClass: string | null
   // VOKB graph toggles (filtersSlice parity). Read only by the okb canvas and
   // the okb filter rail; VKB never sets them.
   /** "Show All Relations": draw every non-backbone edge, not just the focus edges. */
@@ -506,6 +512,8 @@ export interface ViewerState {
   toggleOntologyClass: (cls: string) => void
   setSelectedOntologyClasses: (classes: string[]) => void
   toggleHideDocNodes: () => void
+  setVokbLevel: (level: 'summary' | 'overview' | 'full') => void
+  setVokbFocusClass: (cls: string | null) => void
   toggleShowEdges: () => void
   toggleShowRelationLabels: () => void
   toggleShowClusters: () => void
@@ -1172,6 +1180,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   selectedDomains: [],
   selectedOntologyClasses: [],
   hideDocNodes: false,
+  vokbLevel: 'overview',
+  vokbFocusClass: null,
   showEdges: false,
   showRelationLabels: false,
   showClusters: false,
@@ -1320,6 +1330,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setHiddenNodeTypes: (types) => set({ hiddenNodeTypes: new Set(types) }),
 
   toggleHideDocNodes: () => set((s) => ({ hideDocNodes: !s.hideDocNodes })),
+  setVokbLevel: (vokbLevel) => set({ vokbLevel }),
+  setVokbFocusClass: (vokbFocusClass) => set({ vokbFocusClass }),
   toggleShowEdges: () => set((s) => ({ showEdges: !s.showEdges })),
   toggleShowRelationLabels: () => set((s) => ({ showRelationLabels: !s.showRelationLabels })),
   toggleShowClusters: () => set((s) => ({ showClusters: !s.showClusters })),

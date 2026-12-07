@@ -86,6 +86,7 @@ export interface ConfidenceBreakdown {
 // --- Client ---
 
 import { Logger } from '@/lib/logging';
+import type { OntologyHierarchy } from '@/graph/okb/ontologyLevels';
 
 const LogCategories = Logger.Categories;
 
@@ -222,6 +223,14 @@ export class OkmClient {
       `/api/v1/clusters${params}`
     );
     return data.clusters || [];
+  }
+
+  /**
+   * Ontology hierarchy: the seven upper categories in display order and every
+   * class with parent, category and domain (GET /api/okm/ontology).
+   */
+  async getOntologyHierarchy(): Promise<OntologyHierarchy> {
+    return this.get<OntologyHierarchy>('/api/okm/ontology');
   }
 
   /**

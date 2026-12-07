@@ -74,6 +74,24 @@ describe('VOKB filter pipeline (graphHelpers.ts)', () => {
     const none = okbVisibleGraph([ent('x')], [], NO_FILTERS)
     expect(none.entities.map((e) => e.id)).toEqual(['x'])
   })
+  test('focus class: its nodes, their direct neighbours and only the edges touching it', () => {
+    const es = [
+      ent('i1', { ontologyClass: 'Incident' }), ent('i2', { ontologyClass: 'Incident' }),
+      ent('rc', { ontologyClass: 'RootCause' }), ent('doc', { ontologyClass: 'DocumentSource' }),
+      ent('far', { ontologyClass: 'Component' }),
+    ]
+    const rs = [
+      { from: 'i1', to: 'rc', type: 'HAS_ROOT_CAUSE' },
+      { from: 'rc', to: 'far', type: 'LOCATED_IN' }, // two hops away: excluded
+      { from: 'doc', to: 'rc', type: 'DESCRIBES' },
+    ]
+    const g = okbVisibleGraph(es, rs, { ...NO_FILTERS, focusClass: 'Incident' })
+    expect(g.entities.map((e) => e.id).sort()).toEqual(['i1', 'i2', 'rc'])
+    expect(g.relations).toEqual([{ from: 'i1', to: 'rc', type: 'HAS_ROOT_CAUSE' }])
+    // the other filters still apply to the neighbours
+    const hidden = okbVisibleGraph(es, [...rs, { from: 'i2', to: 'doc', type: 'DOCUMENTED_IN' }], { ...NO_FILTERS, focusClass: 'Incident', hideDocNodes: true })
+    expect(hidden.entities.map((e) => e.id)).not.toContain('doc')
+  })
   test('search needs 2+ characters and matches name, description, type, class', () => {
     const es = [ent('a', { name: 'Argo step', description: 'pod OOM' }), ent('b', { name: 'other' })]
     expect(searchMatches(es, 'o').size).toBe(0)
