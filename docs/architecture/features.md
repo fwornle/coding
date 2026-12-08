@@ -42,6 +42,7 @@ or when an item below goes missing.
 - bin/coding (the launcher, agent selection, run mode) and coding.bat (the WSL pointer)
 - the feature resolver and writer (lib/features/), bin/coding-features, the Features tab
 - config/ and the data home (~/.coding/, bin/coding-data-home)
+- how the Docker stack is composed: bin/coding-compose (GPU passthrough on Linux, the torch build)
 - the repo → project mapping (lib/teams/config.cjs projectIdFor, attribution, the kb layout)
 - machine status and housekeeping: bin/status, bin/mcp-status, bin/cleanup-orphans
 - agent plumbing every agent needs: bin/claude-mcp, bin/gsd-browser (browser automation), bin/llm (Docker Model Runner, deliberately not the proxy)

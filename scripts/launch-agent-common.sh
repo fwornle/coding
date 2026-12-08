@@ -312,6 +312,15 @@ _container_has_unbound_ports() {
   echo "$port_bindings" | grep -q "UNBOUND"
 }
 
+# `docker compose` on coding's compose files via bin/coding-compose, which adds
+# GPU passthrough on a Linux host with an NVIDIA GPU (lib/docker/compose.mjs).
+# Every up/build goes through it, or a GPU host gets a container without its GPU.
+# $1 = the docker dir (…/coding/docker); the rest are compose arguments.
+_coding_compose() {
+  local docker_dir="$1"; shift
+  "$(dirname "$docker_dir")/bin/coding-compose" "$@"
+}
+
 # Force-recreate coding-services after resolving port conflicts.
 # Returns 0 on successful recovery, 1 on failure.
 _recover_stale_container() {
@@ -321,7 +330,7 @@ _recover_stale_container() {
   _agent_log "⚠️  Container has unbound ports — resolving conflicts and recreating..."
   _resolve_port_conflicts "$docker_dir/docker-compose.yml"
 
-  docker compose -f "$docker_dir/docker-compose.yml" up -d --force-recreate coding-services 2>/dev/null
+  _coding_compose "$docker_dir" up -d --force-recreate coding-services 2>/dev/null
 
   for j in $(seq 1 "$max_wait"); do
     if _coding_services_ready; then
@@ -476,12 +485,12 @@ _start_services() {
       _resolve_port_conflicts "$docker_dir/docker-compose.yml"
       _agent_log "🐳 Recreating coding-services (stale port bindings)..."
       export CODING_REPO
-      docker compose -f "$docker_dir/docker-compose.yml" up -d --force-recreate coding-services
+      _coding_compose "$docker_dir" up -d --force-recreate coding-services
     else
       _resolve_port_conflicts "$docker_dir/docker-compose.yml"
       _agent_log "🐳 Starting coding services via Docker..."
       export CODING_REPO
-      if ! docker compose -f "$docker_dir/docker-compose.yml" up -d; then
+      if ! _coding_compose "$docker_dir" up -d; then
         _agent_log "Error: Failed to start Docker containers"
         exit 1
       fi

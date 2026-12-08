@@ -145,6 +145,14 @@ describe('svc vocabulary', () => {
     assert.throws(() => svcPlan('up', ['-v', '/:/host'], ctx), SvcError);
   });
 
+  test('up and rebuild use the compose files the host decided (GPU passthrough)', () => {
+    const files = ['-f', '/r/docker/docker-compose.yml', '-f', '/r/docker/docker-compose.gpu.yml'];
+    const plan = svcPlan('rebuild', [], { ...ctx, composeFileArgs: files });
+    assert.deepEqual(plan.steps.map((s) => s.slice(0, 5)), [['compose', ...files], ['compose', ...files]]);
+    // Without a host decision the main file alone, as before.
+    assert.deepEqual(svcPlan('up', [], ctx).steps[0].slice(0, 3), ['compose', '-f', path.join(ctx.codingRepo || '.', 'docker', 'docker-compose.yml')]);
+  });
+
   test('nothing outside the vocabulary — and no step ever mounts, runs an image or execs a shell', () => {
     for (const verb of ['run', 'exec', 'cp', 'build', 'compose']) assert.throws(() => svcPlan(verb, [], ctx), SvcError);
     for (const verb of ['status', 'up', 'rebuild']) {
