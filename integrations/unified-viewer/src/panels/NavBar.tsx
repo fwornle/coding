@@ -150,7 +150,10 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
                 data-testid={`mode-item-${m}`}
                 // The current mode reads as a raised segment: the item's own
                 // `accent` is the bar's colour in dark mode, so it vanished.
-                className="data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+                // flex-auto: the group item's default `flex-1 min-w-0` splits
+                // the bar into equal widths, and the longer label ("Knowledge
+                // Graph") ran past its segment's border.
+                className="flex-auto px-3 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
               >
                 {MODE_LABELS[m]}
               </ToggleGroupItem>
