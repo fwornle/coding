@@ -108,11 +108,18 @@ RUN uv venv --python 3.12 .venv && \
     . .venv/bin/activate && \
     uv pip install ".[mcp,pdf,office,openai]"
 
-# Embedding model for KG operators
+# Embedding model for KG operators.
+# TORCH_BACKEND picks the PyTorch build (uv --torch-backend): `cpu` by default,
+# a CUDA tag such as `cu128` on a host with an NVIDIA GPU (compose passes
+# CODING_TORCH_BACKEND). Without it uv takes torch from PyPI, which on Linux
+# pulls the full CUDA toolkit (several GB of nvidia-* wheels) even where no GPU
+# exists, e.g. Docker Desktop on a Mac. `auto` does not help here: it detects
+# the driver at install time, and a docker build never sees one.
+ARG TORCH_BACKEND=cpu
 WORKDIR /coding/integrations/semantic-analysis
 RUN uv venv --python 3.12 .embedding-venv && \
     . .embedding-venv/bin/activate && \
-    uv pip install sentence-transformers numpy && \
+    uv pip install --torch-backend "${TORCH_BACKEND}" sentence-transformers numpy && \
     python3 -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
 # ============================================================

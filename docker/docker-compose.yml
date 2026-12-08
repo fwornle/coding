@@ -22,6 +22,11 @@ services:
         - http_proxy
         - https_proxy
         - no_proxy
+        # PyTorch build for the embedding venv: cpu (default; Docker Desktop on
+        # a Mac has no GPU) or a CUDA tag such as cu128 on an NVIDIA host. The
+        # container has no GPU passthrough yet, so a CUDA build only pays off
+        # once one is added here.
+        - TORCH_BACKEND=${CODING_TORCH_BACKEND:-cpu}
     container_name: coding-services
     restart: unless-stopped
     depends_on:
