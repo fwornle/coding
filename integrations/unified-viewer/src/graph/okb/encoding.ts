@@ -56,8 +56,20 @@ export function isUnclassifiedSource(ontologyClass?: string, docKind?: string): 
 const SOURCE_FILL = '#64748b' // slate-500
 const SOURCE_STROKE = '#94a3b8' // slate-400
 
+/**
+ * Synthetic node of the documentation map (./docsMap.ts): an ancestor page in
+ * a documentation page's Confluence path that is not itself in the graph.
+ * Drawn dark with a bright dashed outline, so it reads as structure, not content.
+ */
+export const DOC_SECTION_CLASS = 'DocSection'
+const SECTION_FILL = '#022c22' // emerald-950
+const SECTION_STROKE = '#34d399' // emerald-400
+/** Colour of the documentation map's tree edges. */
+export const DOC_TREE_COLOR = '#34d399'
+
 export function nodeFill(layer: string, ontologyClass?: string, docKind?: string): string {
   const isFailure = !!ontologyClass && FAILURE_MODEL_CLASSES.has(ontologyClass)
+  if (ontologyClass === DOC_SECTION_CLASS) return SECTION_FILL
   if (isUnclassifiedSource(ontologyClass, docKind)) return SOURCE_FILL
   if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
     switch (layer) {
@@ -74,6 +86,7 @@ export function nodeFill(layer: string, ontologyClass?: string, docKind?: string
 }
 
 export function nodeStroke(layer: string, ontologyClass?: string, sourceAuthority?: SourceAuthority, docKind?: string): string {
+  if (ontologyClass === DOC_SECTION_CLASS) return SECTION_STROKE
   if (isUnclassifiedSource(ontologyClass, docKind)) return SOURCE_STROKE
   if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
     switch (layer) {

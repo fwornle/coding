@@ -30,6 +30,8 @@ import { Logger } from '@/lib/logging'
 import { attachZoom, makeDrag, type SimNode } from '../d3-core'
 import {
   asSourceAuthority,
+  DOC_SECTION_CLASS,
+  DOC_TREE_COLOR,
   edgeStyle,
   isBackboneEdge,
   nodeFill,
@@ -42,6 +44,14 @@ import {
   type SourceAuthority,
 } from './encoding'
 import { entityDomain, entityLayer, okbVisibleGraph, searchMatches } from './visibility'
+import {
+  applyDocsMap,
+  DOC_TREE_EDGE,
+  docsMapOpacity,
+  isDocSectionId,
+  isDocsMapEdge,
+  type DocsMapView,
+} from './docsMap'
 import { useVokbNavigation } from '@/shells/vokb/navigation'
 
 interface OkbNode extends SimNode {
@@ -73,6 +83,27 @@ const NO_CLUSTERS: readonly GraphCluster[] = []
 function linkEnd(d: OkbLink, which: 'source' | 'target'): string {
   const v = d[which]
   return typeof v === 'string' ? v : v.id
+}
+
+/**
+ * Documentation-map edge opacity: the tree stays clearly visible, page links
+ * are fainter (there are ~1200 of them), and with a selection only the edges
+ * touching the selected node stand out.
+ */
+function docEdgeOpacity(d: OkbLink, activeKey: string | null, only: boolean): number {
+  const tree = d.type === DOC_TREE_EDGE
+  if (activeKey) {
+    const touches = linkEnd(d, 'source') === activeKey || linkEnd(d, 'target') === activeKey
+    if (touches) return 0.9
+    return tree ? 0.25 : 0.04
+  }
+  if (tree) return 0.85
+  return only ? 0.4 : 0.18
+}
+
+/** Node opacity without selection or search: 1, or the map's distance fade. */
+function baseNodeOpacity(id: string, view: DocsMapView | null): number {
+  return view ? docsMapOpacity(id, view) : 1
 }
 
 function isDarkDom(): boolean {
@@ -109,6 +140,8 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const selectedOntologyClasses = useViewerStore((s) => s.selectedOntologyClasses)
   const showMergedOnly = useViewerStore((s) => s.showMergedOnly)
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
+  const docsMap = useViewerStore((s) => s.docsMap)
+  const docsOnly = useViewerStore((s) => s.docsOnly)
   const focusClass = useViewerStore((s) => s.vokbFocusClass)
   // A focused drill-down (one class + its neighbours) always draws its relations:
   // without them the neighbourhood is just a cloud of unconnected dots.
@@ -131,12 +164,23 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   })
   const clusters: readonly GraphCluster[] = clustersQ.data ?? NO_CLUSTERS
 
-  const visible = useMemo(
+  const filtered = useMemo(
     () => okbVisibleGraph(entities, relations, {
-      selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, focusClass,
+      selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly,
+      hideDocNodes: hideDocNodes && !docsMap,
+      focusClass,
     }),
-    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, focusClass],
+    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, docsMap, focusClass],
   )
+  // Documentation map (./docsMap.ts): adds the docs tree and, in docs-only
+  // mode, keeps just the pages and their direct neighbours.
+  const docsView: DocsMapView | null = useMemo(
+    () => (docsMap ? applyDocsMap(filtered, docsOnly ? 'only' : 'dim') : null),
+    [filtered, docsMap, docsOnly],
+  )
+  const visible = docsView ?? filtered
+  const docsViewRef = useRef<DocsMapView | null>(null)
+  docsViewRef.current = docsView
 
   // Dimensions exactly as VOKB measures them: now, after 100 ms and after
   // 500 ms, and on window resize — each measurement a NEW object, so each one
@@ -224,8 +268,18 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     linkGroupRef.current = linkGroup
     const nodeGroup = g.append('g').attr('class', 'nodes')
 
+    // Documentation map: in dim mode the tree edges barely pull, so the pages
+    // stay where the normal layout puts them (that placement is the point); in
+    // docs-only mode they pull the pages into a backbone the neighbours hang off.
+    const linkForce = d3.forceLink<OkbNode, OkbLink>(links).id((d) => d.id)
+    const defaultStrength = linkForce.strength()
+    linkForce
+      .distance((d) => (d.type === DOC_TREE_EDGE ? (docsOnly ? 70 : 150) : 150))
+      .strength((d, i, all) => (d.type === DOC_TREE_EDGE
+        ? (docsOnly ? 0.9 : 0.03)
+        : (defaultStrength as (l: OkbLink, i: number, links: OkbLink[]) => number)(d, i, all)))
     const simulation = d3.forceSimulation<OkbNode>(nodes)
-      .force('link', d3.forceLink<OkbNode, OkbLink>(links).id((d) => d.id).distance(150))
+      .force('link', linkForce)
       .force('charge', d3.forceManyBody<OkbNode>().strength(-400))
       .force('center', d3.forceCenter<OkbNode>(width / 2, height / 2))
       .force('collide', d3.forceCollide<OkbNode>().radius((d) => d.size + 5))
@@ -275,7 +329,9 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .attr('stroke-width', 0.75)
       .attr('stroke-dasharray', (d) => edgeStyle(d.type).dasharray)
 
-    const nonBackbone = links.filter((d) => !d.isBackbone)
+    const docIds = docsView?.docIds
+    const isMapEdge = (d: OkbLink) => !!docIds && isDocsMapEdge(d.sourceKey, d.targetKey, d.type, docIds)
+    const nonBackbone = links.filter((d) => !d.isBackbone && !isMapEdge(d))
     let link = linkGroup.selectAll<SVGLineElement, OkbLink>('.graph-link')
     let edgeLabels = linkGroup.selectAll<SVGTextElement, OkbLink>('.edge-label')
     if (showEdges) {
@@ -303,6 +359,19 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
         .text((d) => d.type)
     }
 
+    // Documentation map edges, drawn whatever "Show All Relations" says: the
+    // tree (bright, solid) and the edges touching a page (in their type colour).
+    const docEdge = linkGroup
+      .selectAll<SVGLineElement, OkbLink>('.doc-edge')
+      .data(docsView ? links.filter(isMapEdge) : [])
+      .join('line')
+      .attr('class', (d) => (d.type === DOC_TREE_EDGE ? 'doc-edge doc-tree-edge' : 'doc-edge'))
+      .attr('stroke', (d) => (d.type === DOC_TREE_EDGE ? DOC_TREE_COLOR : edgeStyle(d.type).color))
+      .attr('stroke-width', (d) => (d.type === DOC_TREE_EDGE ? 2.5 : 1))
+      .attr('stroke-dasharray', (d) => (d.type === DOC_TREE_EDGE ? '' : edgeStyle(d.type).dasharray))
+      .attr('stroke-opacity', (d) => docEdgeOpacity(d, null, docsOnly))
+    docEdge.append('title').text((d) => (d.type === DOC_TREE_EDGE ? 'documentation tree' : d.type))
+
     const node = nodeGroup
       .selectAll<SVGGElement, OkbNode>('.node')
       .data(nodes)
@@ -310,10 +379,12 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .attr('class', 'node')
       .attr('data-node-id', (d) => d.id)
       .style('cursor', 'pointer')
-      .attr('opacity', (d) => (!hasSearch ? 1 : matches.has(d.id) ? 1 : 0.2))
+      .attr('opacity', (d) => (!hasSearch ? baseNodeOpacity(d.id, docsView) : matches.has(d.id) ? 1 : 0.2))
       .call(makeDrag<OkbNode, OkbLink>(simulation))
       .on('click', (event: MouseEvent, d) => {
         event.stopPropagation()
+        // Section nodes are synthetic (no entity behind them): nothing to select.
+        if (isDocSectionId(d.id)) return
         useViewerStore.getState().setSelection({
           nodeIds: new Set<string>([d.id]),
           bucketKeys: new Set<string>(),
@@ -337,7 +408,9 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .attr('fill', (d) => nodeFill(d.layer, d.ontologyClass, d.docKind))
       .attr('stroke', (d) => nodeStroke(d.layer, d.ontologyClass, d.sourceAuthority, d.docKind))
       .attr('stroke-width', (d) => nodeStrokeWidth(d.sourceAuthority))
-      .attr('stroke-dasharray', (d) => nodeStrokeDasharray(d.sourceAuthority))
+      .attr('stroke-dasharray', (d) => (d.ontologyClass === DOC_SECTION_CLASS
+        ? '3,2'
+        : nodeStrokeDasharray(d.sourceAuthority)))
 
     node.append('text')
       .attr('class', 'node-label')
@@ -348,6 +421,9 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .attr('fill', isDark ? '#e5e7eb' : '#333')
 
     node.append('title').text((d) => {
+      if (d.ontologyClass === DOC_SECTION_CLASS) {
+        return `${d.name} (documentation section: a parent page that is not in the graph)`
+      }
       const parts = [d.name, `(${d.entityType}, ${d.layer})`]
       if (d.sourceAuthority) parts.push(`[${d.sourceAuthority}]`)
       return parts.join(' ')
@@ -419,6 +495,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
         setLine(link)
         if (showRelationLabels) setMid(edgeLabels)
       }
+      if (docsView) setLine(docEdge)
       setLine(linkGroup.selectAll<SVGLineElement, OkbLink>('.focus-edge'))
       setMid(linkGroup.selectAll<SVGTextElement, OkbLink>('.focus-edge-label'))
       node.attr('transform', (d) => `translate(${d.x || 0},${d.y || 0})`)
@@ -449,7 +526,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       positionCacheRef.current = cache
       simulation.stop()
     }
-  }, [visible, clusters, dims, theme, searchQuery, showEdges, showRelationLabels, showClusters])
+  }, [visible, docsView, docsOnly, clusters, dims, theme, searchQuery, showEdges, showRelationLabels, showClusters])
 
   // Focus mode: restyles the live DOM on selection, no relayout.
   applyFocusRef.current = ({ refit = true } = {}) => {
@@ -535,7 +612,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
           return 0.15
         }
         if (hasSearch) return matches.has(d.id) ? 1 : 0.2
-        return 1
+        return baseNodeOpacity(d.id, docsViewRef.current)
       })
       .each(function (d) {
         const secondary = guidedTourActive && dependents.has(d.id)
@@ -587,9 +664,13 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     const linkGroup = linkGroupRef.current
     linkGroup?.selectAll('.focus-edge').remove()
     linkGroup?.selectAll('.focus-edge-label').remove()
+    svg.selectAll<SVGLineElement, OkbLink>('.doc-edge')
+      .attr('stroke-opacity', (d) => docEdgeOpacity(d, activeKey, docsOnly))
+    // With the map on, the remaining (non-page) edges recede.
+    const plainEdge = docsViewRef.current ? 0.12 : 0.6
     if (showEdges) {
       svg.selectAll<SVGLineElement, OkbLink>('.graph-link').attr('stroke-opacity', (d) => {
-        if (!activeKey) return searchFade(d, 0.6, 0.15, 0.05)
+        if (!activeKey) return searchFade(d, plainEdge, 0.15, 0.05)
         if (touchesActive(d)) return d.type === 'CORRELATED_WITH' ? 0.25 : 0.6
         return 0.05
       })
@@ -673,7 +754,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
 
   useEffect(() => {
     applyFocusRef.current?.()
-  }, [focalNodeId, relations, showEdges, showRelationLabels, searchQuery, guidedTourActive, guidedSequence, guidedIndex, tourPreviewKey])
+  }, [focalNodeId, relations, docsView, showEdges, showRelationLabels, searchQuery, guidedTourActive, guidedSequence, guidedIndex, tourPreviewKey])
 
   return (
     <div

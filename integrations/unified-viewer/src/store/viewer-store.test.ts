@@ -269,6 +269,27 @@ describe('useViewerStore — Phase 55 action setters (Task 2)', () => {
     expect(useViewerStore.getState().hideDocNodes).toBe(false)
   })
 
+  test('documentation map: switches to Full, excludes Hide Documentation, docs-only implies the map', () => {
+    useViewerStore.setState({ docsMap: false, docsOnly: false, hideDocNodes: true, vokbLevel: 'overview' })
+    useViewerStore.getState().toggleDocsMap()
+    let s = useViewerStore.getState()
+    expect([s.docsMap, s.hideDocNodes, s.vokbLevel]).toEqual([true, false, 'full'])
+
+    useViewerStore.getState().toggleDocsOnly()
+    expect(useViewerStore.getState().docsOnly).toBe(true)
+    // Turning the map off also clears docs-only.
+    useViewerStore.getState().toggleDocsMap()
+    s = useViewerStore.getState()
+    expect([s.docsMap, s.docsOnly]).toEqual([false, false])
+
+    // Docs-only from cold turns the map on; hiding documentation turns both off.
+    useViewerStore.getState().toggleDocsOnly()
+    expect(useViewerStore.getState().docsMap).toBe(true)
+    useViewerStore.getState().toggleHideDocNodes()
+    s = useViewerStore.getState()
+    expect([s.hideDocNodes, s.docsMap, s.docsOnly]).toEqual([true, false, false])
+  })
+
   test("setMode('triage') updates mode; setMode('kg') reverts", () => {
     useViewerStore.getState().setMode('triage')
     expect(useViewerStore.getState().mode).toBe('triage')
