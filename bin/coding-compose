@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+/**
+ * `docker compose` on coding's compose files, with GPU passthrough decided by
+ * lib/docker/compose.mjs (Linux + NVIDIA driver + NVIDIA Container Toolkit, or
+ * CODING_GPU=on). Use it wherever the stack is built or (re)created, so a
+ * GPU host never gets a container without its GPU:
+ *
+ *   coding-compose up -d coding-services
+ *   coding-compose build coding-services
+ *   coding-compose --explain          what it would decide, and why
+ */
+import process from 'node:process';
+import { main } from '../lib/docker/compose.mjs';
+
+process.exitCode = await main();

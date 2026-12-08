@@ -229,6 +229,11 @@ RUN export NODE_USE_ENV_PROXY=1 && \
 # ============================================================
 FROM base AS production
 
+# Which torch build the embedding venv has, so bin/coding-compose can warn when
+# the container gets a GPU but its torch cannot use one (rebuild needed).
+ARG TORCH_BACKEND=cpu
+LABEL coding.torch-backend="${TORCH_BACKEND}"
+
 WORKDIR /coding
 
 # Copy Node.js modules and builds

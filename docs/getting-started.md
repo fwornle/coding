@@ -286,6 +286,39 @@ curl http://localhost:3849/health  # constraint-monitor
 | Qdrant | 6333/6334 | HTTP/gRPC |
 | Redis | 6379 | TCP |
 
+### GPU on Linux (optional)
+
+On a Linux host (WSL included) with an NVIDIA GPU, the `coding-services`
+container gets the GPU and a matching CUDA build of PyTorch for its embedding
+model. Everything that builds or starts the stack decides this the same way
+(`bin/coding-compose`, `lib/docker/compose.mjs`): the launcher, `install.sh`,
+the updater and the agent box's approved `coding svc up` / `rebuild`.
+
+| Needs | Check |
+|-------|-------|
+| an NVIDIA driver | `nvidia-smi` works |
+| the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), registered with Docker | `docker info` lists an `nvidia` runtime |
+
+```bash
+coding-compose --explain     # what this host gets, and why
+```
+
+- `CODING_GPU=auto` (default) passes the GPU through only when both checks
+  pass; `off` never does; `on` skips the runtime check (Docker Desktop's WSL
+  backend serves GPUs without listing one) and fails when there is no Linux
+  host or no driver.
+- PyTorch follows the driver: the newest of `cu130`/`cu129`/`cu128`/`cu126` it
+  supports, else `cpu`. `CODING_TORCH_BACKEND=<tag>` overrides it. macOS always
+  builds `cpu` (Docker Desktop has no GPU access).
+- The image records its torch build. If a host gains its GPU after the image
+  was built, `coding-compose up` warns that it needs a rebuild:
+  `coding-compose build coding-services && coding-compose up -d coding-services`.
+- **Box mode:** the agent box itself never gets a GPU. The decision is made on
+  the host from the host's environment; an agent in the box has no Docker
+  socket and reaches compose only through the guard's signed-grant
+  `svc up`/`svc rebuild`, which the guard daemon runs on the host with the same
+  decision. `box` and `strict-box` therefore need no separate GPU setting.
+
 See [Docker Deployment Guide](../docker/README.md) for detailed configuration.
 
 ---

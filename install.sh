@@ -2727,11 +2727,15 @@ configure_docker_mode() {
         # problem surfaced only then. The output is kept to classify a failure.
         # A failure is an install FAILURE naming what is lost: the dockerized
         # features are on, and without their images they cannot run.
-        local compose_file="$CODING_REPO/docker/docker-compose.yml" build_log rc=0
+        # bin/coding-compose adds GPU passthrough and the matching torch build
+        # on a Linux host with an NVIDIA GPU (lib/docker/compose.mjs); say
+        # which it decided before the long build starts.
+        local compose="$CODING_REPO/bin/coding-compose" build_log rc=0
         build_log="$(mktemp "${TMPDIR:-/tmp}/coding-docker-build.XXXXXX")"
+        info "GPU: $("$compose" --explain 2>&1 | head -1)"
         info "Building Docker images (this may take a few minutes)..."
         ( _docker_build_proxy_env
-          docker compose -f "$compose_file" build && docker compose -f "$compose_file" pull qdrant redis
+          "$compose" build && "$compose" pull qdrant redis
         ) 2>&1 | tee "$build_log" || rc=$?
         if [[ $rc -eq 0 ]]; then
             success "Docker images built"

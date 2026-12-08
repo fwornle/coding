@@ -1,0 +1,20 @@
+# GPU passthrough for coding-services, layered over docker-compose.yml.
+#
+# Never pass this file by hand: lib/docker/compose.mjs adds it (through
+# bin/coding-compose, install.sh, the updater and the guard's `svc up`/
+# `svc rebuild`) only on a Linux host with an NVIDIA driver and the NVIDIA
+# Container Toolkit, or with CODING_GPU=on. On any other host the device
+# request below makes the container fail to start ("could not select device
+# driver nvidia"), which is why it is not part of docker-compose.yml.
+#
+# The same decision picks the image's PyTorch build (CODING_TORCH_BACKEND →
+# build arg TORCH_BACKEND), so torch matches the passed-through GPU.
+services:
+  coding-services:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -28,7 +28,13 @@ import { verifyAudit, readAudit } from '../../lib/guard/audit.mjs';
 import { SoftAuthenticator } from './helpers/soft-authenticator.mjs';
 
 const SESSION = 'coding-box-claude-42';
-const COMPOSE = ['compose', '-f', '/repo/docker/docker-compose.yml'];
+// Gated compose steps use the files the HOST decided (lib/docker/compose.mjs):
+// here a GPU host, so the GPU file and a CUDA torch build come along.
+const COMPOSE = ['compose', '-f', '/repo/docker/docker-compose.yml', '-f', '/repo/docker/docker-compose.gpu.yml'];
+const GPU_SETUP = {
+  gpu: true, torchBackend: 'cu128', reason: 'test',
+  fileArgs: COMPOSE.slice(1), env: { CODING_TORCH_BACKEND: 'cu128' },
+};
 // What the compose file requires (`${CODING_SCOPE:?…}` etc.); the daemon must
 // hand it to compose steps, since it is not started by the launcher.
 const COMPOSE_ENV = { CODING_REPO: '/repo', CODING_DATA_HOME: '/data', CODING_SCOPE: 'acme' };
@@ -86,6 +92,7 @@ before(async () => {
     openApproval: (url) => openedPages.push(url),
     codingRepo: '/repo',
     composeEnv: async () => COMPOSE_ENV,
+    composeGpu: async () => GPU_SETUP,
     runDocker: async (argv, opts = {}) => {
       dockerCalls.push(argv);
       dockerEnvs.push(opts.env);
@@ -329,7 +336,8 @@ describe('svc broker', () => {
     const second = await svc(box, { verb: 'rebuild' });
     assert.equal(second.status, 200);
     assert.deepEqual(dockerCalls, [[...COMPOSE, 'build', 'coding-services'], [...COMPOSE, 'up', '-d', 'coding-services']]);
-    assert.deepEqual(dockerEnvs.slice(-2), [COMPOSE_ENV, COMPOSE_ENV], 'compose steps get the launcher env');
+    const env = { ...COMPOSE_ENV, ...GPU_SETUP.env };
+    assert.deepEqual(dockerEnvs.slice(-2), [env, env], 'compose steps get the launcher env and the host torch build');
 
     assert.equal((await svc(box, { verb: 'rebuild' })).status, 403);
   });

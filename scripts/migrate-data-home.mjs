@@ -245,7 +245,7 @@ log('Done. Restart the services:');
 log('  launchctl kickstart -k gui/$(id -u)/com.coding.obs-api');
 log('  export CODING_DATA_HOME="$(bin/coding-data-home)"');
 log('  export CODING_SCOPE="$(bin/coding-data-home --scope)"');
-log('  docker compose -f docker/docker-compose.yml up -d coding-services');
+log('  bin/coding-compose up -d coding-services');
 log('');
 log('Then untrack what used to be committed (separate, reviewable step):');
 log('  git rm -r --cached --quiet .data/knowledge-graph/exports .data/knowledge-graph/insights \\');

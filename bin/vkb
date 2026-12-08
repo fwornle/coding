@@ -48,8 +48,8 @@ case "$mark" in
       exit 1
     fi
     echo "vkb: the container on :${PORT} has no viewer build — its image predates it." >&2
-    echo "     Rebuild: docker compose -f \"$CODING_REPO/docker/docker-compose.yml\" build coding-services" >&2
-    echo "              docker compose -f \"$CODING_REPO/docker/docker-compose.yml\" up -d coding-services" >&2
+    echo "     Rebuild: \"$CODING_REPO/bin/coding-compose\" build coding-services" >&2
+    echo "              \"$CODING_REPO/bin/coding-compose\" up -d coding-services" >&2
     exit 1 ;;
 esac
 if ! curl -sf -m 3 "http://127.0.0.1:${DATA_PORT}/health" >/dev/null 2>&1; then

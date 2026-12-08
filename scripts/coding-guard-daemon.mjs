@@ -75,7 +75,8 @@ import { signGrant, SCOPES, expiryFor } from '../lib/guard/grants.mjs';
 import { FactorStore } from '../lib/guard/factors.mjs';
 import { Ceremonies } from '../lib/guard/ceremonies.mjs';
 import { appendAudit, readAudit, verifyAudit } from '../lib/guard/audit.mjs';
-import { svcPlan, parsePrograms, SvcError, SERVICES_CONTAINER } from '../lib/guard/svc.mjs';
+import { svcPlan, parsePrograms, SvcError, SERVICES_CONTAINER, GATED_VERBS } from '../lib/guard/svc.mjs';
+import { composeSetup } from '../lib/docker/compose.mjs';
 import { peekClipboardImage, readClipboardImage } from '../lib/guard/clipboard.mjs';
 import { VcsError, gitRequest, ghPlan, parseRemoteUrl, parseRefs, normaliseRemotes, pinRemotes } from '../lib/guard/vcs.mjs';
 import { listenLocal, isAllowedHost } from '../lib/network/local-only.mjs';
@@ -241,6 +242,7 @@ export function createGuard({
   clipboard = { peek: peekClipboardImage, read: readClipboardImage },
   clipboardEnabled = () => process.env.CODING_GUARD_CLIPBOARD !== 'off',
   runHost = hostRunner, ghPath = findGh(), composeEnv = () => resolveComposeEnv(codingRepo),
+  composeGpu = () => composeSetup(codingRepo),
   openApproval = () => {},
 } = {}) {
   const keys = ensureGuardHome(paths);
@@ -428,9 +430,21 @@ export function createGuard({
       const res = await runDocker(['exec', SERVICES_CONTAINER, 'supervisorctl', 'status']);
       programs = parsePrograms(res.stdout || '');
     }
+    // up/rebuild act on the compose files: decide GPU passthrough and the torch
+    // build here, on the host (lib/docker/compose.mjs), before asking for
+    // approval — a bad CODING_GPU is refused rather than approved and failed.
+    let gpuSetup = null;
+    if (GATED_VERBS.includes(verb)) {
+      try {
+        gpuSetup = await composeGpu();
+      } catch (err) {
+        audit({ event: 'svc.env_failed', verb, session, error: err.message });
+        throw new HttpError(500, `cannot decide the compose files: ${err.message}`);
+      }
+    }
     let plan;
     try {
-      plan = svcPlan(verb, args, { programs, codingRepo });
+      plan = svcPlan(verb, args, { programs, codingRepo, composeFileArgs: gpuSetup?.fileArgs });
     } catch (err) {
       if (err instanceof SvcError) {
         audit({ event: 'svc.refused', verb: clip(verb, 40), args: args.map?.((a) => clip(a, 200)), session, error: err.message });
@@ -452,7 +466,7 @@ export function createGuard({
     let env;
     if (plan.steps.some((argv) => argv[0] === 'compose')) {
       try {
-        env = await composeEnv();
+        env = { ...(await composeEnv()), ...(gpuSetup?.env ?? {}) };
       } catch (err) {
         audit({ event: 'svc.env_failed', verb, session, error: err.message });
         throw new HttpError(500, `cannot resolve the compose environment: ${err.message}`);
