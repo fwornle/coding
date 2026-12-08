@@ -157,7 +157,7 @@ home|~/.coding/features.yaml|create|yes|which tier (or features) of coding you c
 home|~/.coding/scope|create|no|which tenant owns this machine's knowledge; also names the data root below. Not written if you decline to name one, and never overwritten
 home|~/.coding/data/<scope>/|create|no|your knowledge base and session history, optionally a checkout of YOUR private <scope>-history repo (cloned if it exists, never pushed without confirmation). uninstall.sh never deletes it — removing the scope while leaving this would strand the data behind an unresolvable name
 home|~/bin/coding|symlink|yes|makes the `coding` command available on PATH
-home|$SHELL_RC|one marker block|yes|exports CODING_REPO and adds bin/ to PATH
+home|$SHELL_RC|one marker block|yes|exports CODING_REPO and NODE_USE_ENV_PROXY=1 (so Node's fetch honours your proxy), and adds bin/ to PATH
 home|~/.gsd-browser/|create|yes|gsd-browser CLI, the mandated browser-automation tool; installer reuses a system Chrome when present and otherwise downloads Chrome for Testing. On macOS also writes config.toml [browser] path + a chromium.app symlink, pinning automation to Chrome for Testing so it cannot intercept AppleScript aimed at your own Chrome
 home|~/.gsd-browser/src/|create|yes|only with Rust installed and your consent: gsd-browser and chromiumoxide source plus build output (~2 GB), used to replace the stock binary with one patched for the #fragment-navigation hang (scripts/build-gsd-browser.sh)
 home|~/.local/pipx/venvs/mkdocs-material/|create|no|the docs toolchain (mkdocs-material + mkdocs-minify-plugin, as CI and the agent box install it) for `mkdocs build --strict`, via pipx, so nothing lands in a system Python. Remove with `pipx uninstall mkdocs-material`
@@ -701,6 +701,14 @@ _proxy_candidates() {
 }
 
 configure_proxy_for_install() {
+    # Node >= 24's built-in fetch() ignores HTTP(S)_PROXY unless this is set, so
+    # every Node step behind a proxy fails with `fetch failed` (ENOTFOUND) while
+    # curl through the same proxy works. Harmless without proxy vars (Node then
+    # connects directly) and ignored by older Node — so set it unconditionally,
+    # including under CODING_INSTALL_PROXY=0, where it makes Node honour the
+    # environment "as-is" just like curl and npm do.
+    export NODE_USE_ENV_PROXY=1
+
     if [[ "${CODING_INSTALL_PROXY:-1}" == "0" ]]; then
         info "Proxy auto-configuration disabled (CODING_INSTALL_PROXY=0) — using the environment as-is"
         return 0
@@ -1864,6 +1872,10 @@ configure_shell_environment() {
     
     local claude_path_export="export PATH=\"$CODING_REPO/bin:\$PATH\""
     local claude_repo_export="export CODING_REPO=\"$CODING_REPO\""
+    # Node >= 24's fetch() ignores HTTP(S)_PROXY without this — agents, hooks and
+    # MCP servers then report `fetch failed` behind proxydetox while curl works.
+    # No-op without proxy vars, so it is safe on every network.
+    local node_proxy_export="export NODE_USE_ENV_PROXY=1"
     
     # ── REMOVED: the four-file "clean up old aliases" scrub ─────────────────
     #
@@ -1897,6 +1909,7 @@ configure_shell_environment() {
 
 export CODING_REPO="$CODING_REPO"
 export PATH="$CODING_REPO/bin:\$PATH"
+export NODE_USE_ENV_PROXY=1
 EOF
         chmod +x "$CODING_REPO/.activate"
 
@@ -1907,17 +1920,19 @@ EOF
     fi
 
     # NORMAL MODE: Modify shell config (ONLY ONE FILE based on detected shell)
-    if grep -q "CODING_REPO.*$CODING_REPO" "$SHELL_RC" 2>/dev/null && grep -q "PATH.*$CODING_REPO/bin" "$SHELL_RC" 2>/dev/null; then
+    if grep -q "CODING_REPO.*$CODING_REPO" "$SHELL_RC" 2>/dev/null && grep -q "PATH.*$CODING_REPO/bin" "$SHELL_RC" 2>/dev/null \
+       && grep -q "^export NODE_USE_ENV_PROXY=1" "$SHELL_RC" 2>/dev/null; then
         info "Shell already configured with correct paths in $SHELL_RC"
     else
         # Ask for confirmation before modifying shell config
         if ! confirm_system_change \
             "Modify shell configuration file: $SHELL_RC" \
-            "This adds CODING_REPO and PATH exports. Changes can be reversed by uninstall.sh."; then
+            "This adds CODING_REPO, PATH and NODE_USE_ENV_PROXY exports. Changes can be reversed by uninstall.sh."; then
             warning "Skipped shell configuration modification"
             info "You can manually add these to your shell config:"
             info "  $claude_repo_export"
             info "  $claude_path_export"
+            info "  $node_proxy_export"
             SKIPPED_SYSTEM_DEPS+=("shell-config")
         else
             # ONE-TIME pristine backup. The previous version wrote a new
@@ -1950,6 +1965,7 @@ EOF
                 echo "# === CODING TOOLS START (installed: $(date +%Y-%m-%d)) ==="
                 echo "$claude_repo_export"
                 echo "$claude_path_export"
+                echo "$node_proxy_export"
                 echo "# === CODING TOOLS END ==="
             } >> "$SHELL_RC"
 
