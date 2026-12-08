@@ -370,6 +370,12 @@ export interface ViewerState {
   selectedDomains: string[]
   selectedOntologyClasses: string[] // NEW canonical, replaces selectedClasses
   hideDocNodes: boolean
+  // VOKB documentation map: the documentation pages as a tree (from their
+  // Confluence paths) with their links, everything else faded by its distance
+  // to the nearest page. `docsOnly` hides what is further than one link away.
+  // Mutually exclusive with hideDocNodes. Non-persistent.
+  docsMap: boolean
+  docsOnly: boolean
   // VOKB graph detail: summary (one node per ontology category), overview (one
   // node per class), full (entities). Non-persistent; resets on page load.
   vokbLevel: 'summary' | 'overview' | 'full'
@@ -512,6 +518,8 @@ export interface ViewerState {
   toggleOntologyClass: (cls: string) => void
   setSelectedOntologyClasses: (classes: string[]) => void
   toggleHideDocNodes: () => void
+  toggleDocsMap: () => void
+  toggleDocsOnly: () => void
   setVokbLevel: (level: 'summary' | 'overview' | 'full') => void
   setVokbFocusClass: (cls: string | null) => void
   toggleShowEdges: () => void
@@ -1180,6 +1188,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   selectedDomains: [],
   selectedOntologyClasses: [],
   hideDocNodes: false,
+  docsMap: false,
+  docsOnly: false,
   vokbLevel: 'overview',
   vokbFocusClass: null,
   showEdges: false,
@@ -1329,7 +1339,17 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setHiddenRelationTypes: (types) => set({ hiddenRelationTypes: new Set(types) }),
   setHiddenNodeTypes: (types) => set({ hiddenNodeTypes: new Set(types) }),
 
-  toggleHideDocNodes: () => set((s) => ({ hideDocNodes: !s.hideDocNodes })),
+  // Hiding the documentation and mapping it exclude each other.
+  toggleHideDocNodes: () => set((s) => (s.hideDocNodes
+    ? { hideDocNodes: false }
+    : { hideDocNodes: true, docsMap: false, docsOnly: false })),
+  // The map is drawn on the entity graph, so turning it on switches to Full.
+  toggleDocsMap: () => set((s) => (s.docsMap
+    ? { docsMap: false, docsOnly: false }
+    : { docsMap: true, hideDocNodes: false, vokbLevel: 'full' })),
+  toggleDocsOnly: () => set((s) => (s.docsOnly
+    ? { docsOnly: false }
+    : { docsOnly: true, docsMap: true, hideDocNodes: false, vokbLevel: 'full' })),
   setVokbLevel: (vokbLevel) => set({ vokbLevel }),
   setVokbFocusClass: (vokbFocusClass) => set({ vokbFocusClass }),
   toggleShowEdges: () => set((s) => ({ showEdges: !s.showEdges })),

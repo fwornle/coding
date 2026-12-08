@@ -377,6 +377,8 @@ function LegendPanel() {
         <Toggle checked={s.showClusters} onChange={s.toggleShowClusters} label="Show Clusters" hint="Halos = connectivity clusters (densely linked groups)" />
         <Toggle checked={s.showMergedOnly} onChange={s.toggleShowMergedOnly} label="Merged Only" hint="Nodes with content from multiple ingestion runs" />
         <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides the dark-green Knowledge nodes (documents, decisions, requirements, risks, action items)" />
+        <Toggle checked={s.docsMap} onChange={s.toggleDocsMap} label="Documentation Map" hint="Documentation pages as a tree (from their Confluence paths) with their links; other nodes fade with their distance to the nearest page" />
+        {s.docsMap && <Toggle nested checked={s.docsOnly} onChange={s.toggleDocsOnly} label="Docs only" hint="Only the pages, the tree and the nodes linked directly to a page" />}
       </div>
       <details className="group">
         <summary className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide cursor-pointer select-none">Legend</summary>
@@ -419,6 +421,16 @@ function LegendPanel() {
               ))}
             </div>
           </div>
+          {s.docsMap && (
+            <div data-testid="vokb-legend-docs-map">
+              <p className={LEGEND_HEAD}>Documentation Map</p>
+              <div className="space-y-0.5">
+                <div className={LEGEND_ROW}><svg width="24" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="#34d399" strokeWidth="2.5" /></svg><span>Documentation tree</span></div>
+                <div className={LEGEND_ROW}><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="#022c22" stroke="#34d399" strokeWidth="1.5" strokeDasharray="3 2" /></svg><span>Section (parent page not in the graph)</span></div>
+                <div className={LEGEND_ROW}><span className="w-3.5 text-center">◐</span><span>Fainter = more links from the nearest page</span></div>
+              </div>
+            </div>
+          )}
         </div>
       </details>
     </div>
