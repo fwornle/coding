@@ -17,7 +17,7 @@ import { useGraphData } from '@/graph/useGraphData'
 import { useViewerStore } from '@/store/viewer-store'
 import { Logger } from '@/lib/logging'
 import { attachZoom, makeDrag, type SimNode } from '../d3-core'
-import { hullPath } from './hull'
+import { hullPath, keepOutForce } from './hull'
 import {
   aggregateGraph,
   categoryColor,
@@ -64,38 +64,6 @@ export function strongLinks(links: readonly AggregateLink[]): AggregateLink[] {
   return links.filter((l) => keep.has(l))
 }
 
-/**
- * Keeps classes out of lower-ontology clusters they do not belong to: each
- * cluster is treated as a disc around its members' centroid, and any other
- * node inside it is pushed out radially. Without this, an upper class linked
- * strongly to one product (Metric to KPI-FW) lands inside that product's
- * outline and reads as one of its classes.
- */
-export function keepOutOfOntologies(lowers: readonly string[], pad = 30) {
-  let nodes: Array<SimNode & AggregateNode & { r: number }> = []
-  const force = (alpha: number) => {
-    for (const o of lowers) {
-      const members = nodes.filter((n) => lowerOntologyOf(n) === o)
-      if (members.length === 0) continue
-      const cx = d3.mean(members, (n) => n.x ?? 0)!
-      const cy = d3.mean(members, (n) => n.y ?? 0)!
-      const R = d3.max(members, (n) => Math.hypot((n.x ?? 0) - cx, (n.y ?? 0) - cy) + n.r)! + pad
-      for (const n of nodes) {
-        if (lowerOntologyOf(n) === o) continue
-        const dx = (n.x ?? 0) - cx
-        const dy = (n.y ?? 0) - cy
-        const d = Math.hypot(dx, dy) || 1
-        const overlap = R + n.r - d
-        if (overlap <= 0) continue
-        n.vx = (n.vx ?? 0) + (dx / d) * overlap * alpha * 0.8
-        n.vy = (n.vy ?? 0) + (dy / d) * overlap * alpha * 0.8
-      }
-    }
-  }
-  force.initialize = (ns: Array<SimNode & AggregateNode & { r: number }>) => { nodes = ns }
-  return force
-}
-
 export interface OkbOntologyMapProps {
   apiClient: ApiClient
   system: System
@@ -115,6 +83,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
   const selectedOntologyClasses = useViewerStore((s) => s.selectedOntologyClasses)
   const showMergedOnly = useViewerStore((s) => s.showMergedOnly)
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
+  const showLowerOntologies = useViewerStore((s) => s.showLowerOntologies)
   const setSelectedOntologyClasses = useViewerStore((s) => s.setSelectedOntologyClasses)
   const setVokbLevel = useViewerStore((s) => s.setVokbLevel)
   const setVokbFocusClass = useViewerStore((s) => s.setVokbFocusClass)
@@ -170,9 +139,12 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
     // on an outer ring, its own colour and a labelled outline, so RaaS, KPI-FW,
     // RDQ and Business read as clusters beside the upper categories.
     // Summary nodes are the categories themselves.
-    const groupOf = (n: MapNode) => (level === 'overview' ? (lowerOntologyOf(n) ?? n.category) : n.category)
-    const cats = [...new Set(nodes.filter((n) => level !== 'overview' || !lowerOntologyOf(n)).map((n) => n.category))]
-    const lowers = level === 'overview' ? [...new Set(nodes.map(lowerOntologyOf).filter((o): o is string => !!o))] : []
+    // With "Lower Ontologies" off every class goes with its upper category.
+    const grouped = level === 'overview' && showLowerOntologies
+    const lowerOf = (n: MapNode) => (grouped ? lowerOntologyOf(n) : null)
+    const groupOf = (n: MapNode) => lowerOf(n) ?? n.category
+    const cats = [...new Set(nodes.filter((n) => !lowerOf(n)).map((n) => n.category))]
+    const lowers = grouped ? [...new Set(nodes.map(lowerOntologyOf).filter((o): o is string => !!o))] : []
     const m = Math.min(width, height)
     const ring = (keys: string[], radius: number, offset: number) => keys.map((k, i) => {
       const a = (2 * Math.PI * i) / keys.length - Math.PI / 2 + offset
@@ -183,7 +155,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       ...ring(lowers, m * 0.5, Math.PI / 4),
     ])
     const fillOf = (n: MapNode) => {
-      const lower = level === 'overview' ? lowerOntologyOf(n) : null
+      const lower = lowerOf(n)
       return lower ? productColor(lower) : categoryColor(n.category)
     }
 
@@ -194,11 +166,11 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       .force('charge', d3.forceManyBody<MapNode>().strength(level === 'summary' ? -1200 : -320))
       .force('collide', d3.forceCollide<MapNode>().radius((d) => d.r + (level === 'summary' ? 30 : 26)))
       .force('center', d3.forceCenter(width / 2, height / 2))
-    if (level === 'overview' && lowers.length > 0) simulation.force('keepOut', keepOutOfOntologies(lowers))
+    if (level === 'overview' && lowers.length > 0) simulation.force('keepOut', keepOutForce<MapNode>(lowers, lowerOf, (n) => n.r))
     if (level === 'overview') {
       simulation
-        .force('x', d3.forceX<MapNode>((d) => anchor.get(groupOf(d))?.x ?? width / 2).strength((d) => (lowerOntologyOf(d) ? 0.3 : 0.18)))
-        .force('y', d3.forceY<MapNode>((d) => anchor.get(groupOf(d))?.y ?? height / 2).strength((d) => (lowerOntologyOf(d) ? 0.3 : 0.18)))
+        .force('x', d3.forceX<MapNode>((d) => anchor.get(groupOf(d))?.x ?? width / 2).strength((d) => (lowerOf(d) ? 0.3 : 0.18)))
+        .force('y', d3.forceY<MapNode>((d) => anchor.get(groupOf(d))?.y ?? height / 2).strength((d) => (lowerOf(d) ? 0.3 : 0.18)))
     }
 
     // Lower-ontology outlines, under everything else.
@@ -323,7 +295,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
     return () => {
       simulation.stop()
     }
-  }, [graph, dims, theme, level, hierarchy, setSelectedOntologyClasses, setVokbLevel, setVokbFocusClass])
+  }, [graph, dims, theme, level, hierarchy, showLowerOntologies, setSelectedOntologyClasses, setVokbLevel, setVokbFocusClass])
 
   const total = graph.nodes.reduce((n, x) => n + x.count, 0)
   return (

@@ -393,6 +393,12 @@ export interface ViewerState {
   showRelationLabels: boolean
   /** Louvain cluster halos plus the cluster-separation forces' visual hint. */
   showClusters: boolean
+  /**
+   * VOKB Overview and Full: each lower (product) ontology's classes / nodes as
+   * their own outlined cluster in the product colour. Off = everything
+   * coloured and placed by its upper-ontology category. Non-persistent.
+   */
+  showLowerOntologies: boolean
   /** Only entities merged from 2+ segments / occurrences or confirmed at least once. */
   showMergedOnly: boolean
   /**
@@ -529,6 +535,7 @@ export interface ViewerState {
   toggleShowEdges: () => void
   toggleShowRelationLabels: () => void
   toggleShowClusters: () => void
+  toggleShowLowerOntologies: () => void
   toggleShowMergedOnly: () => void
   /** @deprecated use `toggleHideRolledUp`. */
   toggleHideArchived: () => void
@@ -1200,6 +1207,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   showEdges: false,
   showRelationLabels: false,
   showClusters: false,
+  showLowerOntologies: true,
   showMergedOnly: false,
   // ON by default — see the field doc above. A roll-up that leaves both parent
   // and children on the canvas reads as "nothing happened".
@@ -1361,6 +1369,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   toggleShowEdges: () => set((s) => ({ showEdges: !s.showEdges })),
   toggleShowRelationLabels: () => set((s) => ({ showRelationLabels: !s.showRelationLabels })),
   toggleShowClusters: () => set((s) => ({ showClusters: !s.showClusters })),
+  toggleShowLowerOntologies: () => set((s) => ({ showLowerOntologies: !s.showLowerOntologies })),
   toggleShowMergedOnly: () => set((s) => ({ showMergedOnly: !s.showMergedOnly })),
   // Deprecated alias — keeps BOTH fields in step so a caller on the old name
   // still moves the flag the predicate actually reads.

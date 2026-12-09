@@ -53,8 +53,8 @@ import {
   isDocsMapEdge,
   type DocsMapView,
 } from './docsMap'
-import { hullPath } from './hull'
-import { ontologyLabel, productColor } from './ontologyLevels'
+import { clusterCore, hullPath, keepOutForce } from './hull'
+import { ontologyLabel, productColor, UPPER_ONTOLOGY, type OntologyHierarchy } from './ontologyLevels'
 import { useVokbNavigation } from '@/shells/vokb/navigation'
 
 interface OkbNode extends SimNode {
@@ -121,15 +121,17 @@ function isDarkDom(): boolean {
 export interface OkbGraphCanvasProps {
   apiClient: ApiClient
   system: System
+  /** Category → class hierarchy (GET /api/okm/ontology): which ontology defines each class. */
+  hierarchy?: OntologyHierarchy
 }
 
-export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
+export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null)
   const fitToScreenRef = useRef<((force?: boolean) => void) | null>(null)
   const positionCacheRef = useRef<Map<string, { x: number; y: number }>>(new Map())
-  const lastDocsOnlyRef = useRef(false)
+  const lastLayoutModeRef = useRef('')
   const linkGroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null)
   const linksRef = useRef<OkbLink[]>([])
   const searchMatchRef = useRef<Set<string>>(new Set())
@@ -152,6 +154,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const docsMap = useViewerStore((s) => s.docsMap)
   const docsOnly = useViewerStore((s) => s.docsOnly)
   const docsProduct = useViewerStore((s) => s.docsProduct)
+  const showLowerOntologies = useViewerStore((s) => s.showLowerOntologies)
   const focusClass = useViewerStore((s) => s.vokbFocusClass)
   // A focused drill-down (one class + its neighbours) always draws its relations:
   // without them the neighbourhood is just a cloud of unconnected dots.
@@ -245,8 +248,12 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     }
     // Docs-only spreads the products far apart; starting the other layout from
     // those positions would leave it off-centre, so a docs-only toggle starts fresh.
-    if (lastDocsOnlyRef.current !== docsOnly) positionCacheRef.current = new Map()
-    lastDocsOnlyRef.current = docsOnly
+    // Lower-ontology grouping (below) moves nodes just as far, so it counts too.
+    const ontologyOfClass = new Map((hierarchy?.classes ?? []).map((c) => [c.name, c.domain]))
+    const groupByOntology = showLowerOntologies && !docsMap && ontologyOfClass.size > 0
+    const layoutMode = `${docsOnly}|${groupByOntology}`
+    if (lastLayoutModeRef.current !== layoutMode) positionCacheRef.current = new Map()
+    lastLayoutModeRef.current = layoutMode
     const nodes: OkbNode[] = visible.entities.map((e) => {
       const cached = positionCacheRef.current.get(e.id)
       return {
@@ -284,6 +291,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
 
     const clusterGroup = g.append('g').attr('class', 'cluster-halos')
     const productHullGroup = g.append('g').attr('class', 'doc-product-hulls').attr('data-testid', 'okb-doc-product-hulls')
+    const ontologyHullGroup = g.append('g').attr('class', 'ontology-hulls').attr('data-testid', 'okb-ontology-hulls')
     const linkGroup = g.append('g').attr('class', 'edges')
     linkGroupRef.current = linkGroup
     const nodeGroup = g.append('g').attr('class', 'nodes')
@@ -291,6 +299,21 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     // Documentation map: in dim mode the tree edges barely pull, so the pages
     // stay where the normal layout puts them (that placement is the point); in
     // docs-only mode they pull the pages into a backbone the neighbours hang off.
+    // Lower Ontologies (forces below): which lower ontology a node's class belongs to.
+    const lowerOfNode = (n: Pick<OkbNode, 'ontologyClass'>): string | null => {
+      if (!groupByOntology || !n.ontologyClass) return null
+      const o = ontologyOfClass.get(n.ontologyClass)
+      return o && o !== UPPER_ONTOLOGY ? o : null
+    }
+    const classOf = new Map(nodes.map((n) => [n.id, n.ontologyClass]))
+    const lowerOfId = (id: string) => lowerOfNode({ ontologyClass: classOf.get(id) })
+    // A link leaving a lower-ontology cluster pulls weakly, so the clusters can separate.
+    const crossesOntology = (d: OkbLink) => {
+      if (!groupByOntology) return false
+      const a = lowerOfId(d.sourceKey)
+      const b = lowerOfId(d.targetKey)
+      return (!!a || !!b) && a !== b
+    }
     const crossProduct = (d: OkbLink) => {
       const a = docsView?.productOf.get(d.sourceKey)
       const b = docsView?.productOf.get(d.targetKey)
@@ -304,7 +327,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
         // A tree edge between two products (a shared root section) stays loose
         // so it does not drag the product clusters together.
         ? (docsOnly ? (crossProduct(d) ? 0.02 : 0.9) : 0.03)
-        : (defaultStrength as (l: OkbLink, i: number, links: OkbLink[]) => number)(d, i, all)))
+        : (defaultStrength as (l: OkbLink, i: number, links: OkbLink[]) => number)(d, i, all) * (crossesOntology(d) ? 0.15 : 1)))
     const simulation = d3.forceSimulation<OkbNode>(nodes)
       .force('link', linkForce)
       .force('charge', d3.forceManyBody<OkbNode>().strength(-400))
@@ -332,6 +355,26 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       simulation
         .force('productX', d3.forceX<OkbNode>((d) => target.get(productAt(d))?.x ?? width / 2).strength(pull))
         .force('productY', d3.forceY<OkbNode>((d) => target.get(productAt(d))?.y ?? height / 2).strength(pull))
+    }
+
+    // Lower Ontologies: nodes whose class a lower (product) ontology defines
+    // gather around that ontology's point on an outer ring, inside a labelled
+    // outline (below); upper-ontology nodes stay in the middle, and are kept
+    // out of the outlines they do not belong to.
+    const lowersShown = groupByOntology
+      ? [...new Set(nodes.map(lowerOfNode).filter((o): o is string => !!o))].sort()
+      : []
+    if (lowersShown.length > 0) {
+      const spread = Math.min(width, height) * 2
+      const target = new Map(lowersShown.map((o, i) => {
+        const a = (2 * Math.PI * i) / lowersShown.length - Math.PI / 4
+        return [o, { x: width / 2 + spread * Math.cos(a), y: height / 2 + spread * Math.sin(a) }]
+      }))
+      const pull = (d: OkbNode) => (lowerOfNode(d) ? 0.4 : 0.02)
+      simulation
+        .force('ontologyX', d3.forceX<OkbNode>((d) => target.get(lowerOfNode(d) ?? '')?.x ?? width / 2).strength(pull))
+        .force('ontologyY', d3.forceY<OkbNode>((d) => target.get(lowerOfNode(d) ?? '')?.y ?? height / 2).strength(pull))
+        .force('ontologyKeepOut', keepOutForce<OkbNode>(lowersShown, lowerOfNode, (n) => n.size, 40))
     }
 
     // Cluster separation: each cluster gets a target point on a ring around
@@ -543,6 +586,41 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       })
     }
 
+    // Lower Ontologies: one labelled outline per lower ontology around its nodes.
+    const ontologyHulls = ontologyHullGroup.selectAll<SVGGElement, string>('g')
+      .data(lowersShown)
+      .join('g')
+      .attr('class', 'ontology-hull')
+      .attr('data-ontology', (o) => o)
+    ontologyHulls.append('path')
+      .attr('fill', (o) => productColor(o)).attr('fill-opacity', 0.06)
+      .attr('stroke', (o) => productColor(o)).attr('stroke-opacity', 0.55)
+      .attr('stroke-width', 2).attr('stroke-dasharray', '8 5')
+    const ontologyLabels = g.append('g').attr('class', 'ontology-hull-labels').selectAll<SVGTextElement, string>('text')
+      .data(lowersShown)
+      .join('text')
+      .text((o) => `${ontologyLabel(o)} ontology`)
+      .attr('text-anchor', 'middle').attr('font-weight', 700)
+      .attr('fill', (o) => productColor(o))
+      .attr('paint-order', 'stroke').attr('stroke', isDark ? '#111827' : '#f9fafb').attr('stroke-width', 6)
+      .style('pointer-events', 'none')
+    const updateOntologyHulls = () => {
+      if (lowersShown.length === 0) return
+      for (const o of lowersShown) {
+        const circles = clusterCore(nodes
+          .filter((n) => lowerOfNode(n) === o && n.x !== undefined)
+          .map((n) => ({ x: n.x!, y: n.y!, r: n.size })))
+        ontologyHulls.filter((d) => d === o).select('path').attr('d', hullPath(circles, 26) ?? '')
+        // The whole graph is fitted at a small scale; size labels to the cluster.
+        const w = (d3.max(circles, (c) => c.x) ?? 0) - (d3.min(circles, (c) => c.x) ?? 0)
+        const size = Math.max(40, Math.min(220, w / 4))
+        ontologyLabels.filter((d) => d === o)
+          .attr('font-size', size)
+          .attr('x', d3.mean(circles, (c) => c.x) ?? 0)
+          .attr('y', (d3.min(circles, (c) => c.y - c.r) ?? 0) - 26 - size / 2)
+      }
+    }
+
     // Fit once the layout settles; padding leaves room for labels on the right.
     let hasAutoFit = false
     let tickCount = 0
@@ -589,6 +667,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       node.attr('transform', (d) => `translate(${d.x || 0},${d.y || 0})`)
       updateClusterHalos()
       updateProductHulls()
+      updateOntologyHulls()
       tickCount++
       if (tickCount === 120) {
         simulationReadyRef.current = true
@@ -615,7 +694,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       positionCacheRef.current = cache
       simulation.stop()
     }
-  }, [visible, docsView, docsOnly, clusters, dims, theme, searchQuery, showEdges, showRelationLabels, showClusters])
+  }, [visible, docsView, docsOnly, clusters, dims, theme, searchQuery, showEdges, showRelationLabels, showClusters, hierarchy, showLowerOntologies, docsMap])
 
   // Focus mode: restyles the live DOM on selection, no relayout.
   applyFocusRef.current = ({ refit = true } = {}) => {

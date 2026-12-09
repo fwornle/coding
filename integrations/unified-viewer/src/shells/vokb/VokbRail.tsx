@@ -456,6 +456,7 @@ function LegendPanel({ entities }: { entities: readonly Entity[] }) {
         <Toggle checked={s.showEdges} onChange={s.toggleShowEdges} label="Show All Relations" />
         {s.showEdges && <Toggle nested checked={s.showRelationLabels} onChange={s.toggleShowRelationLabels} label="Labels" />}
         <Toggle checked={s.showClusters} onChange={s.toggleShowClusters} label="Show Clusters" hint="Halos = connectivity clusters (densely linked groups)" />
+        <Toggle checked={s.showLowerOntologies} onChange={s.toggleShowLowerOntologies} label="Lower Ontologies" hint="Overview and Full: each product ontology (RaaS, KPI-FW, RDQ, Business) as its own outlined cluster. Off: everything by its upper category" />
         <Toggle checked={s.showMergedOnly} onChange={s.toggleShowMergedOnly} label="Merged Only" hint="Nodes with content from multiple ingestion runs" />
         <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides the dark-green Knowledge nodes (documents, decisions, requirements, risks, action items)" />
         <Toggle checked={s.docsMap} onChange={s.toggleDocsMap} label="Documentation Map" hint="Documentation pages as a tree (from their Confluence paths) with their links; other nodes fade with their distance to the nearest page" />
