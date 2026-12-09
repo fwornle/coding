@@ -13,7 +13,7 @@
 // (isOkbEntityVisible), so all three levels show the same subset of the graph.
 
 import type { Entity, Relation } from '../types'
-import { entityDomain, isOkbEntityVisible, type OkbFilters } from './visibility'
+import { isOkbEntityVisible, type OkbFilters } from './visibility'
 
 export type VokbLevel = 'summary' | 'overview' | 'full'
 
@@ -56,6 +56,63 @@ export function groupClassesByCategory(h: OntologyHierarchy | undefined, availab
   return [...groups.values()].filter((g) => g.classes.length > 0)
 }
 
+/** The upper ontology's own name in `OntologyClassInfo.domain`. */
+export const UPPER_ONTOLOGY = 'upper'
+
+/** Display order of the lower (domain) ontologies; unknown ones follow alphabetically. */
+const LOWER_ORDER = ['raas', 'kpifw', 'rdq', 'business']
+
+export const ONTOLOGY_LABELS: Readonly<Record<string, string>> = {
+  upper: 'Upper', raas: 'RaaS', kpifw: 'KPI-FW', rdq: 'RDQ', business: 'Business', general: 'General',
+}
+
+export function ontologyLabel(name: string): string {
+  return ONTOLOGY_LABELS[name] ?? name
+}
+
+export interface LowerOntologyGroup {
+  /** Ontology file name: raas, kpifw, rdq, business, … */
+  ontology: string
+  /** Its classes present in the data, each with the upper class it extends. */
+  classes: Array<{ name: string; parent: string | null; category: string | null }>
+}
+
+export interface OntologySections {
+  /** Upper-ontology classes by category (plus Other for classes no ontology defines). */
+  upper: ClassGroup[]
+  /** One group per lower (domain) ontology that has classes in the data. */
+  lower: LowerOntologyGroup[]
+}
+
+/**
+ * The class filter's two sections: the upper ontology, grouped by its seven
+ * categories, and the lower ontologies (RaaS, KPI-FW, RDQ, Business), each
+ * listing its own classes with the upper class they extend.
+ */
+export function ontologySections(h: OntologyHierarchy | undefined, available: readonly string[]): OntologySections {
+  const info = new Map((h?.classes ?? []).map((c) => [c.name, c]))
+  const isLower = (name: string) => {
+    const d = info.get(name)?.domain
+    return !!d && d !== UPPER_ONTOLOGY
+  }
+  const upper = groupClassesByCategory(h, available.filter((c) => !isLower(c)))
+  const lowerMap = new Map<string, LowerOntologyGroup>()
+  for (const name of [...available].sort((a, b) => a.localeCompare(b))) {
+    if (!isLower(name)) continue
+    const c = info.get(name)!
+    if (c.isCategory) continue
+    const g = lowerMap.get(c.domain!) ?? { ontology: c.domain!, classes: [] }
+    g.classes.push({ name, parent: c.extends, category: c.category })
+    lowerMap.set(c.domain!, g)
+  }
+  const rank = (o: string) => {
+    const i = LOWER_ORDER.indexOf(o)
+    return i < 0 ? LOWER_ORDER.length : i
+  }
+  const lower = [...lowerMap.values()].sort((a, b) => rank(a.ontology) - rank(b.ontology) || a.ontology.localeCompare(b.ontology))
+  return { upper, lower }
+}
+
 export interface AggregateNode {
   id: string
   label: string
@@ -65,7 +122,7 @@ export interface AggregateNode {
   internal: number
   /** Category the node belongs to (itself at summary level). */
   category: string
-  /** Owning ontology domain of a class (overview level only). */
+  /** Ontology that defines the class — upper, raas, kpifw, rdq, business (overview level only). */
   domain: string | null
   /** Classes behind a category node (summary level only). */
   classes: string[]
@@ -109,7 +166,9 @@ export function aggregateGraph(
     if (!n) {
       n = {
         id: key, label: key, count: 0, internal: 0, category,
-        domain: level === 'overview' ? (info.get(cls)?.domain ?? entityDomain(e)) : null,
+        // The class's own ontology, not the node's product: a RaaSJob found in
+        // KPI-FW documentation is still a RaaS class.
+        domain: level === 'overview' ? (info.get(cls)?.domain ?? null) : null,
         classes: [],
       }
       nodes.set(key, n)
@@ -168,4 +227,22 @@ export const CATEGORY_COLORS: Readonly<Record<string, string>> = {
 
 export function categoryColor(category: string): string {
   return CATEGORY_COLORS[category] ?? CATEGORY_COLORS[OTHER_GROUP]
+}
+
+/**
+ * One colour per product, shared by the lower ontology that describes it (its
+ * classes in the overview and the class filter) and by the documentation
+ * written for it (the documentation map). Chosen apart from the category
+ * colours above, so a lower-ontology class never reads as an upper category.
+ */
+export const PRODUCT_COLORS: Readonly<Record<string, string>> = {
+  raas: '#f97316',     // orange-500
+  kpifw: '#84cc16',    // lime-500
+  rdq: '#d946ef',      // fuchsia-500
+  business: '#10b981', // emerald-500 — documentation, decisions, requirements
+  general: '#94a3b8',  // slate-400
+}
+
+export function productColor(name: string): string {
+  return PRODUCT_COLORS[name] ?? PRODUCT_COLORS.general
 }

@@ -290,6 +290,19 @@ describe('useViewerStore — Phase 55 action setters (Task 2)', () => {
     expect([s.hideDocNodes, s.docsMap, s.docsOnly]).toEqual([true, false, false])
   })
 
+  test('documentation map: a highlighted product is cleared with the map', () => {
+    useViewerStore.setState({ docsMap: false, docsOnly: false, hideDocNodes: false, docsProduct: null })
+    useViewerStore.getState().toggleDocsMap()
+    useViewerStore.getState().setDocsProduct('raas')
+    expect(useViewerStore.getState().docsProduct).toBe('raas')
+    useViewerStore.getState().toggleDocsMap()
+    expect(useViewerStore.getState().docsProduct).toBeNull()
+    useViewerStore.getState().toggleDocsOnly()
+    useViewerStore.getState().setDocsProduct('kpifw')
+    useViewerStore.getState().toggleHideDocNodes()
+    expect(useViewerStore.getState().docsProduct).toBeNull()
+  })
+
   test("setMode('triage') updates mode; setMode('kg') reverts", () => {
     useViewerStore.getState().setMode('triage')
     expect(useViewerStore.getState().mode).toBe('triage')

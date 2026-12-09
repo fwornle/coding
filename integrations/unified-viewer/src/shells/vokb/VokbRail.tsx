@@ -21,8 +21,11 @@ import type { Entity } from '@/graph/types'
 import { useViewerStore } from '@/store/viewer-store'
 import { Logger } from '@/lib/logging'
 import { entityDomain, entityLayer } from '@/graph/okb/visibility'
+import { docProducts, isDocumentationPage } from '@/graph/okb/docsMap'
 import { deselectClasses, isClassSelected, selectClasses, toggleClass } from '@/panels/filters/ontology-selection'
-import { categoryColor, groupClassesByCategory, type OntologyHierarchy, type VokbLevel } from '@/graph/okb/ontologyLevels'
+import {
+  categoryColor, ontologyLabel, ontologySections, productColor, type OntologyHierarchy, type VokbLevel,
+} from '@/graph/okb/ontologyLevels'
 
 const CARD = 'bg-white dark:bg-gray-800 rounded-lg shadow p-2'
 const COUNT = 'text-[10px] text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded'
@@ -212,15 +215,15 @@ function countBy(entities: readonly Entity[], key: (e: Entity) => string | undef
 // ── Ontology ─────────────────────────────────────────────────────────────
 
 function GroupHeader({
-  label, sub, collapsed, onToggle, onAll, onNone,
-}: { label: string; sub?: boolean; collapsed: boolean; onToggle: () => void; onAll: () => void; onNone: () => void }) {
+  label, sub, keepCase, collapsed, onToggle, onAll, onNone,
+}: { label: string; sub?: boolean; keepCase?: boolean; collapsed: boolean; onToggle: () => void; onAll: () => void; onNone: () => void }) {
   return (
     <div className={sub ? 'flex items-center justify-between pl-3 pr-1 mb-0.5 mt-0.5' : 'flex items-center justify-between px-1 mb-0.5'}>
       <button
         onClick={onToggle}
         className={sub
           ? 'text-[9px] font-medium text-gray-400 dark:text-gray-500 tracking-wide flex items-center gap-1 hover:text-gray-600 dark:hover:text-gray-300'
-          : 'text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-300'}
+          : `text-[10px] font-semibold text-gray-500 dark:text-gray-400 ${keepCase ? '' : 'uppercase'} tracking-wide flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-300`}
       >
         <span className={`transform transition-transform ${sub ? 'text-[7px]' : 'text-[8px]'} ${collapsed ? '' : 'rotate-90'}`}>&#9654;</span>
         {label}
@@ -241,10 +244,11 @@ function OntologyFilter({ entities, available, hierarchy }: { entities: readonly
   const flip = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
 
   const counts = useMemo(() => countBy(entities, (e) => e.ontologyClass || undefined), [entities])
-  // One group per upper-ontology category (GET /api/okm/ontology), in display
-  // order; only classes that occur in the data are listed.
-  const groups = useMemo(
-    () => groupClassesByCategory(hierarchy, available.filter((c) => (counts[c] ?? 0) > 0)),
+  // Two sections from GET /api/okm/ontology: the upper ontology by category,
+  // and each lower (product) ontology with its own classes. Only classes that
+  // occur in the data are listed.
+  const sections = useMemo(
+    () => ontologySections(hierarchy, available.filter((c) => (counts[c] ?? 0) > 0)),
     [hierarchy, available, counts],
   )
 
@@ -256,20 +260,57 @@ function OntologyFilter({ entities, available, hierarchy }: { entities: readonly
   const deselectGroup = (classes: string[]) => setSelected(deselectClasses(selected, available, classes))
   const toggle = (cls: string) => setSelected(toggleClass(selected, available, cls))
 
-  const row = (cls: string, domain: string | null) => (
-    <label key={cls} className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 p-1 rounded">
+  const row = (cls: string, parent?: string | null) => (
+    <label key={cls} className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 p-1 rounded" data-testid={`vokb-class-${cls}`}>
       <input type="checkbox" checked={isSelected(cls)} onChange={() => toggle(cls)} className="rounded text-purple-600 focus:ring-purple-500 w-3 h-3" />
-      <span className="text-xs text-gray-700 dark:text-gray-300 flex-1">
+      <span className="text-xs text-gray-700 dark:text-gray-300 flex-1 truncate">
         {cls}
-        {domain && DOMAIN_LABELS[domain] && (
-          <span className="ml-1 text-[9px] text-gray-400 dark:text-gray-500">{DOMAIN_LABELS[domain]}</span>
+        {parent && (
+          <span className="ml-1 text-[9px] text-gray-400 dark:text-gray-500" title={`${cls} is a kind of ${parent} (upper ontology)`}>→ {parent}</span>
         )}
       </span>
       <span className={COUNT}>{counts[cls] || 0}</span>
     </label>
   )
 
-  if (groups.length === 0) return null
+  /** One collapsible group: colour dot, all | none, its class rows. */
+  // Product names keep their spelling (RaaS, KPI-FW); categories are upper case.
+  const group = (key: string, label: string, color: string, names: string[], rows: ReactNode, keepCase = false) => {
+    const total = names.reduce((n, c) => n + (counts[c] ?? 0), 0)
+    return (
+      <div key={key} data-testid={`vokb-ontology-group-${key}`}>
+        <div className="flex items-center gap-1">
+          <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
+          <div className="flex-1">
+            <GroupHeader
+              label={`${label} (${total})`}
+              keepCase={keepCase}
+              collapsed={!open[key]}
+              onToggle={() => flip(key)}
+              onAll={() => selectGroup(names)}
+              onNone={() => deselectGroup(names)}
+            />
+          </div>
+        </div>
+        {open[key] && rows}
+      </div>
+    )
+  }
+
+  const sectionHead = (label: string, hint: string, names: string[]) => (
+    <div className="flex items-center justify-between pt-1 pb-0.5 border-b border-gray-100 dark:border-gray-700" title={hint}>
+      <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">{label}</span>
+      <div className="flex gap-1">
+        <button onClick={() => selectGroup(names)} className="text-[9px] text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">all</button>
+        <span className="text-[9px] text-gray-300 dark:text-gray-600">|</span>
+        <button onClick={() => deselectGroup(names)} className="text-[9px] text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">none</button>
+      </div>
+    </div>
+  )
+
+  const upperNames = sections.upper.flatMap((g) => g.classes.map((c) => c.name))
+  const lowerNames = sections.lower.flatMap((g) => g.classes.map((c) => c.name))
+  if (upperNames.length + lowerNames.length === 0) return null
   return (
     <div className={CARD} data-testid="vokb-ontology-filter">
       <button
@@ -280,28 +321,28 @@ function OntologyFilter({ entities, available, hierarchy }: { entities: readonly
         <span className={`transform transition-transform ${open.all ? 'rotate-90' : ''}`}>v</span>
       </button>
       {open.all && (
-        <div className="space-y-1 max-h-72 overflow-y-auto">
-          {groups.map((g) => {
-            const names = g.classes.map((c) => c.name)
-            const total = names.reduce((n, c) => n + (counts[c] ?? 0), 0)
-            return (
-              <div key={g.category} data-testid={`vokb-category-${g.category}`}>
-                <div className="flex items-center gap-1">
-                  <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: categoryColor(g.category) }} />
-                  <div className="flex-1">
-                    <GroupHeader
-                      label={`${g.category} (${total})`}
-                      collapsed={!open[g.category]}
-                      onToggle={() => flip(g.category)}
-                      onAll={() => selectGroup(names)}
-                      onNone={() => deselectGroup(names)}
-                    />
-                  </div>
-                </div>
-                {open[g.category] && g.classes.map((c) => row(c.name, c.domain))}
-              </div>
-            )
-          })}
+        <div className="space-y-1 max-h-96 overflow-y-auto">
+          {upperNames.length > 0 && (
+            <div data-testid="vokb-ontology-upper">
+              {sectionHead('Upper ontology', 'Shared by every product: seven categories and their classes', upperNames)}
+              {sections.upper.map((g) => group(
+                g.category, g.category, categoryColor(g.category),
+                g.classes.map((c) => c.name),
+                g.classes.map((c) => row(c.name)),
+              ))}
+            </div>
+          )}
+          {lowerNames.length > 0 && (
+            <div data-testid="vokb-ontology-lower">
+              {sectionHead('Lower ontologies', 'One per product; each class extends an upper-ontology class (→)', lowerNames)}
+              {sections.lower.map((g) => group(
+                g.ontology, ontologyLabel(g.ontology), productColor(g.ontology),
+                g.classes.map((c) => c.name),
+                g.classes.map((c) => row(c.name, c.parent)),
+                true,
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -367,7 +408,47 @@ function Toggle({ checked, onChange, label, hint, nested }: { checked: boolean; 
 const LEGEND_ROW = 'flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300'
 const LEGEND_HEAD = 'text-[10px] font-semibold text-gray-400 dark:text-gray-500 mb-0.5'
 
-function LegendPanel() {
+/** Documentation map: light one product's documentation, fade the others. */
+function DocsProductPicker({ entities }: { entities: readonly Entity[] }) {
+  const product = useViewerStore((s) => s.docsProduct)
+  const setProduct = useViewerStore((s) => s.setDocsProduct)
+  const products = useMemo(() => docProducts(entities), [entities])
+  const counts = useMemo(() => countBy(entities.filter(isDocumentationPage), entityDomain), [entities])
+  if (products.length < 2) return null
+  const chip = (value: string | null, label: string, n?: number) => {
+    const on = product === value
+    return (
+      <button
+        key={value ?? 'all'}
+        type="button"
+        aria-pressed={on}
+        data-testid={`vokb-docs-product-${value ?? 'all'}`}
+        onClick={() => {
+          Logger.info(Logger.Categories.FILTERS, `VOKB documentation map: highlight ${value ?? 'all products'}`)
+          setProduct(value)
+        }}
+        className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border ${on
+          ? 'bg-gray-700 text-white border-gray-700 dark:bg-gray-200 dark:text-gray-900 dark:border-gray-200'
+          : 'text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
+      >
+        {value && <span className="inline-block w-2 h-2 rounded-full" style={{ background: productColor(value) }} />}
+        {label}
+        {n !== undefined && <span className="opacity-60">{n}</span>}
+      </button>
+    )
+  }
+  return (
+    <div className="ml-6 space-y-0.5" data-testid="vokb-docs-product">
+      <p className="text-[10px] text-gray-400 dark:text-gray-500">Highlight a product's documentation</p>
+      <div className="flex flex-wrap gap-1">
+        {chip(null, 'All')}
+        {products.map((p) => chip(p, ontologyLabel(p), counts[p] ?? 0))}
+      </div>
+    </div>
+  )
+}
+
+function LegendPanel({ entities }: { entities: readonly Entity[] }) {
   const s = useViewerStore()
   return (
     <div className={`${CARD} space-y-2`} data-testid="vokb-legend-panel">
@@ -378,7 +459,8 @@ function LegendPanel() {
         <Toggle checked={s.showMergedOnly} onChange={s.toggleShowMergedOnly} label="Merged Only" hint="Nodes with content from multiple ingestion runs" />
         <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides the dark-green Knowledge nodes (documents, decisions, requirements, risks, action items)" />
         <Toggle checked={s.docsMap} onChange={s.toggleDocsMap} label="Documentation Map" hint="Documentation pages as a tree (from their Confluence paths) with their links; other nodes fade with their distance to the nearest page" />
-        {s.docsMap && <Toggle nested checked={s.docsOnly} onChange={s.toggleDocsOnly} label="Docs only" hint="Only the pages, the tree and the nodes linked directly to a page" />}
+        {s.docsMap && <Toggle nested checked={s.docsOnly} onChange={s.toggleDocsOnly} label="Docs only" hint="Only the pages, the tree and the nodes linked directly to a page, each product's documentation in its own cluster" />}
+        {s.docsMap && <DocsProductPicker entities={entities} />}
       </div>
       <details className="group">
         <summary className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide cursor-pointer select-none">Legend</summary>
@@ -428,6 +510,10 @@ function LegendPanel() {
                 <div className={LEGEND_ROW}><svg width="24" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="#34d399" strokeWidth="2.5" /></svg><span>Documentation tree</span></div>
                 <div className={LEGEND_ROW}><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="#022c22" stroke="#34d399" strokeWidth="1.5" strokeDasharray="3 2" /></svg><span>Section (parent page not in the graph)</span></div>
                 <div className={LEGEND_ROW}><span className="w-3.5 text-center">◐</span><span>Fainter = more links from the nearest page</span></div>
+                <p className="text-[10px] text-gray-400 dark:text-gray-500 pt-0.5">Outline = product (same colour as its lower ontology)</p>
+                {docProducts(entities).map((p) => (
+                  <div key={p} className={LEGEND_ROW}><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="#047857" stroke={productColor(p)} strokeWidth="2.5" /></svg><span>{ontologyLabel(p)}</span></div>
+                ))}
               </div>
             </div>
           )}
@@ -470,7 +556,7 @@ export function VokbRail({ apiClient, entities, ontologyClasses, hierarchy, head
       <CheckGroup title="Layer" testId="vokb-layer-filter" items={LAYERS} selected={selectedLayers} counts={layerCounts} onToggle={toggleLayer} />
       <CheckGroup title="Domain" testId="vokb-domain-filter" items={domains} selected={selectedDomains} counts={domainCounts} onToggle={toggleDomain} />
       <OntologyFilter entities={entities} available={ontologyClasses} hierarchy={hierarchy} />
-      <LegendPanel />
+      <LegendPanel entities={entities} />
       {extraSections}
     </div>
   )

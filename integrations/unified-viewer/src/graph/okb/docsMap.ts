@@ -13,6 +13,12 @@
 //          the canvas fades nodes by their distance to the nearest page.
 //   only — the pages, the tree and the pages' direct neighbours, joined only by
 //          the edges that touch a page.
+//
+// Every page and section belongs to a product (RaaS, KPI-FW, RDQ, General):
+// a page by its own `metadata.domain`, a section by the pages under it. The
+// canvas colours them by product and, in docs-only mode, clusters each
+// product's pages. Highlighting one product (`product`) lights its pages, its
+// sections and what is near ITS pages; the other products' documentation fades.
 
 import type { Entity, Relation } from '../types'
 import { DOC_SECTION_CLASS } from './encoding'
@@ -153,17 +159,51 @@ export interface DocsMapView {
   sectionIds: Set<string>
   /** Distance to the nearest page over the graph's own edges (not the tree). */
   hops: Map<string, number>
+  /** Product of every page and section (raas, kpifw, rdq, general). */
+  productOf: Map<string, string>
+  /**
+   * Product a page's direct neighbour leans to: the product of the pages it is
+   * linked to, when they all share one. Docs-only clusters pull these too.
+   */
+  leanOf: Map<string, string>
+  /** The highlighted product, or null for all. */
+  product: string | null
+  /** With a product: distance to the nearest page OF THAT PRODUCT. */
+  productHops: Map<string, number> | null
+}
+
+/** The products that have documentation pages, in display order. */
+export function docProducts(entities: readonly Entity[]): string[] {
+  const order = ['raas', 'kpifw', 'rdq', 'general']
+  const found = new Set(entities.filter(isDocumentationPage).map(entityDomain))
+  return [...order.filter((p) => found.has(p)), ...[...found].filter((p) => !order.includes(p)).sort()]
 }
 
 /** The documentation map over an already filtered graph. */
 export function applyDocsMap(
   graph: { entities: readonly Entity[]; relations: readonly Relation[] },
   mode: DocsMapMode,
+  product: string | null = null,
 ): DocsMapView {
-  const docIds = new Set(graph.entities.filter(isDocumentationPage).map((e) => e.id))
+  const docs = graph.entities.filter(isDocumentationPage)
+  const docIds = new Set(docs.map((e) => e.id))
   const hops = docHops(docIds, graph.relations)
   const tree = buildDocTree(graph.entities)
   const sectionIds = new Set(tree.sections.map((s) => s.id))
+  const productOf = new Map<string, string>([...docs, ...tree.sections].map((e) => [e.id, entityDomain(e)]))
+  const leans = new Map<string, Set<string>>()
+  for (const r of graph.relations) {
+    for (const [doc, other] of [[r.from, r.to], [r.to, r.from]]) {
+      if (!docIds.has(doc) || docIds.has(other)) continue
+      const set = leans.get(other) ?? new Set<string>()
+      set.add(productOf.get(doc)!)
+      leans.set(other, set)
+    }
+  }
+  const leanOf = new Map([...leans].filter(([, ps]) => ps.size === 1).map(([id, ps]) => [id, [...ps][0]]))
+  const productHops = product
+    ? docHops(new Set(docs.filter((d) => entityDomain(d) === product).map((d) => d.id)), graph.relations)
+    : null
 
   let entities: Entity[]
   let relations: Relation[]
@@ -182,16 +222,42 @@ export function applyDocsMap(
     docIds,
     sectionIds,
     hops,
+    productOf,
+    leanOf,
+    product,
+    productHops,
   }
 }
 
-/** Node opacity in the map: pages and sections lit, the rest by distance. */
-export function docsMapOpacity(id: string, view: Pick<DocsMapView, 'docIds' | 'sectionIds' | 'hops'>): number {
-  if (view.docIds.has(id) || view.sectionIds.has(id)) return 1
-  switch (view.hops.get(id)) {
+/**
+ * The same map with one product highlighted (null = all). Kept apart from
+ * applyDocsMap so the canvas restyles on a product change instead of laying
+ * the graph out again. `relations` are the graph's own edges (no tree edges).
+ */
+export function highlightProduct(view: DocsMapView, product: string | null, relations: readonly Relation[]): DocsMapView {
+  if (!product) return view.product ? { ...view, product: null, productHops: null } : view
+  const own = new Set([...view.docIds].filter((id) => view.productOf.get(id) === product))
+  return { ...view, product, productHops: docHops(own, relations) }
+}
+
+/**
+ * Node opacity in the map: pages and sections lit, the rest by distance. With
+ * a highlighted product, only that product's pages and sections stay lit, and
+ * distance counts from its pages alone.
+ */
+export function docsMapOpacity(
+  id: string,
+  view: Pick<DocsMapView, 'docIds' | 'sectionIds' | 'hops'> & Partial<Pick<DocsMapView, 'productOf' | 'product' | 'productHops'>>,
+): number {
+  if (view.docIds.has(id) || view.sectionIds.has(id)) {
+    if (!view.product) return 1
+    return view.productOf?.get(id) === view.product ? 1 : 0.15
+  }
+  const hops = view.product && view.productHops ? view.productHops : view.hops
+  switch (hops.get(id)) {
     case 1: return 0.6
     case 2: return 0.3
-    default: return 0.12
+    default: return view.product ? 0.08 : 0.12
   }
 }
 

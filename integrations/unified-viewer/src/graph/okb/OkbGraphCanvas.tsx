@@ -49,9 +49,12 @@ import {
   DOC_TREE_EDGE,
   docsMapOpacity,
   isDocSectionId,
+  highlightProduct,
   isDocsMapEdge,
   type DocsMapView,
 } from './docsMap'
+import { hullPath } from './hull'
+import { ontologyLabel, productColor } from './ontologyLevels'
 import { useVokbNavigation } from '@/shells/vokb/navigation'
 
 interface OkbNode extends SimNode {
@@ -90,15 +93,20 @@ function linkEnd(d: OkbLink, which: 'source' | 'target'): string {
  * are fainter (there are ~1200 of them), and with a selection only the edges
  * touching the selected node stand out.
  */
-function docEdgeOpacity(d: OkbLink, activeKey: string | null, only: boolean): number {
+function docEdgeOpacity(d: OkbLink, activeKey: string | null, only: boolean, view: DocsMapView | null = null): number {
   const tree = d.type === DOC_TREE_EDGE
   if (activeKey) {
     const touches = linkEnd(d, 'source') === activeKey || linkEnd(d, 'target') === activeKey
     if (touches) return 0.9
     return tree ? 0.25 : 0.04
   }
-  if (tree) return 0.85
-  return only ? 0.4 : 0.18
+  const base = tree ? 0.85 : only ? 0.4 : 0.18
+  // A highlighted product: its edges keep their weight, the others' fade with
+  // their brighter end.
+  if (!view?.product) return base
+  const a = docsMapOpacity(linkEnd(d, 'source'), view)
+  const b = docsMapOpacity(linkEnd(d, 'target'), view)
+  return base * Math.max(a, b)
 }
 
 /** Node opacity without selection or search: 1, or the map's distance fade. */
@@ -121,6 +129,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null)
   const fitToScreenRef = useRef<((force?: boolean) => void) | null>(null)
   const positionCacheRef = useRef<Map<string, { x: number; y: number }>>(new Map())
+  const lastDocsOnlyRef = useRef(false)
   const linkGroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null)
   const linksRef = useRef<OkbLink[]>([])
   const searchMatchRef = useRef<Set<string>>(new Set())
@@ -142,6 +151,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
   const docsMap = useViewerStore((s) => s.docsMap)
   const docsOnly = useViewerStore((s) => s.docsOnly)
+  const docsProduct = useViewerStore((s) => s.docsProduct)
   const focusClass = useViewerStore((s) => s.vokbFocusClass)
   // A focused drill-down (one class + its neighbours) always draws its relations:
   // without them the neighbourhood is just a cloud of unconnected dots.
@@ -179,8 +189,13 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     [filtered, docsMap, docsOnly],
   )
   const visible = docsView ?? filtered
+  // The highlighted product only restyles (applyFocus); it never relays out.
+  const litView: DocsMapView | null = useMemo(
+    () => (docsView ? highlightProduct(docsView, docsProduct, filtered.relations) : null),
+    [docsView, docsProduct, filtered],
+  )
   const docsViewRef = useRef<DocsMapView | null>(null)
-  docsViewRef.current = docsView
+  docsViewRef.current = litView
 
   // Dimensions exactly as VOKB measures them: now, after 100 ms and after
   // 500 ms, and on window resize — each measurement a NEW object, so each one
@@ -228,6 +243,10 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       degree.set(r.from, (degree.get(r.from) ?? 0) + 1)
       degree.set(r.to, (degree.get(r.to) ?? 0) + 1)
     }
+    // Docs-only spreads the products far apart; starting the other layout from
+    // those positions would leave it off-centre, so a docs-only toggle starts fresh.
+    if (lastDocsOnlyRef.current !== docsOnly) positionCacheRef.current = new Map()
+    lastDocsOnlyRef.current = docsOnly
     const nodes: OkbNode[] = visible.entities.map((e) => {
       const cached = positionCacheRef.current.get(e.id)
       return {
@@ -264,6 +283,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     })
 
     const clusterGroup = g.append('g').attr('class', 'cluster-halos')
+    const productHullGroup = g.append('g').attr('class', 'doc-product-hulls').attr('data-testid', 'okb-doc-product-hulls')
     const linkGroup = g.append('g').attr('class', 'edges')
     linkGroupRef.current = linkGroup
     const nodeGroup = g.append('g').attr('class', 'nodes')
@@ -271,12 +291,19 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     // Documentation map: in dim mode the tree edges barely pull, so the pages
     // stay where the normal layout puts them (that placement is the point); in
     // docs-only mode they pull the pages into a backbone the neighbours hang off.
+    const crossProduct = (d: OkbLink) => {
+      const a = docsView?.productOf.get(d.sourceKey)
+      const b = docsView?.productOf.get(d.targetKey)
+      return !!a && !!b && a !== b
+    }
     const linkForce = d3.forceLink<OkbNode, OkbLink>(links).id((d) => d.id)
     const defaultStrength = linkForce.strength()
     linkForce
       .distance((d) => (d.type === DOC_TREE_EDGE ? (docsOnly ? 70 : 150) : 150))
       .strength((d, i, all) => (d.type === DOC_TREE_EDGE
-        ? (docsOnly ? 0.9 : 0.03)
+        // A tree edge between two products (a shared root section) stays loose
+        // so it does not drag the product clusters together.
+        ? (docsOnly ? (crossProduct(d) ? 0.02 : 0.9) : 0.03)
         : (defaultStrength as (l: OkbLink, i: number, links: OkbLink[]) => number)(d, i, all)))
     const simulation = d3.forceSimulation<OkbNode>(nodes)
       .force('link', linkForce)
@@ -284,6 +311,28 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .force('center', d3.forceCenter<OkbNode>(width / 2, height / 2))
       .force('collide', d3.forceCollide<OkbNode>().radius((d) => d.size + 5))
     if (hasCachedPositions) simulation.alpha(0.3).alphaDecay(0.03)
+
+    // Docs only: each product's pages and sections gather around their own
+    // point on a ring, so RaaS, KPI-FW, RDQ and General documentation form
+    // separate clusters (outlined below); their neighbours follow by link.
+    const productOfNode = (id: string) => docsView?.productOf.get(id)
+    const docProductsShown = docsView && docsOnly
+      ? [...new Set(nodes.map((n) => productOfNode(n.id)).filter((p): p is string => !!p))].sort()
+      : []
+    if (docProductsShown.length > 1) {
+      // Pages and sections pull hard; a neighbour that links to one product's
+      // pages only pulls gently after them; the rest settle where links put them.
+      const pull = (d: OkbNode) => (productOfNode(d.id) ? 0.35 : docsView!.leanOf.has(d.id) ? 0.1 : 0)
+      const productAt = (d: OkbNode) => productOfNode(d.id) ?? docsView!.leanOf.get(d.id) ?? ''
+      const spread = Math.min(width, height) * 0.9
+      const target = new Map(docProductsShown.map((p, i) => {
+        const a = (2 * Math.PI * i) / docProductsShown.length - Math.PI / 2
+        return [p, { x: width / 2 + spread * Math.cos(a), y: height / 2 + spread * Math.sin(a) }]
+      }))
+      simulation
+        .force('productX', d3.forceX<OkbNode>((d) => target.get(productAt(d))?.x ?? width / 2).strength(pull))
+        .force('productY', d3.forceY<OkbNode>((d) => target.get(productAt(d))?.y ?? height / 2).strength(pull))
+    }
 
     // Cluster separation: each cluster gets a target point on a ring around
     // the centre so the layout spreads communities apart.
@@ -369,7 +418,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .attr('stroke', (d) => (d.type === DOC_TREE_EDGE ? DOC_TREE_COLOR : edgeStyle(d.type).color))
       .attr('stroke-width', (d) => (d.type === DOC_TREE_EDGE ? 2.5 : 1))
       .attr('stroke-dasharray', (d) => (d.type === DOC_TREE_EDGE ? '' : edgeStyle(d.type).dasharray))
-      .attr('stroke-opacity', (d) => docEdgeOpacity(d, null, docsOnly))
+      .attr('stroke-opacity', (d) => docEdgeOpacity(d, null, docsOnly, docsViewRef.current))
     docEdge.append('title').text((d) => (d.type === DOC_TREE_EDGE ? 'documentation tree' : d.type))
 
     const node = nodeGroup
@@ -406,8 +455,14 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       .attr('class', 'node-shape')
       .attr('d', (d) => nodeShapePath(d.domain, d.size))
       .attr('fill', (d) => nodeFill(d.layer, d.ontologyClass, d.docKind))
-      .attr('stroke', (d) => nodeStroke(d.layer, d.ontologyClass, d.sourceAuthority, d.docKind))
-      .attr('stroke-width', (d) => nodeStrokeWidth(d.sourceAuthority))
+      // In the documentation map, pages and sections are outlined in their
+      // product's colour (the colour of that product's lower ontology).
+      .attr('stroke', (d) => {
+        const p = productOfNode(d.id)
+        return p ? productColor(p) : nodeStroke(d.layer, d.ontologyClass, d.sourceAuthority, d.docKind)
+      })
+      .attr('stroke-width', (d) => (productOfNode(d.id) ? 3 : nodeStrokeWidth(d.sourceAuthority)))
+      .attr('data-product', (d) => productOfNode(d.id) ?? null)
       .attr('stroke-dasharray', (d) => (d.ontologyClass === DOC_SECTION_CLASS
         ? '3,2'
         : nodeStrokeDasharray(d.sourceAuthority)))
@@ -422,7 +477,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
 
     node.append('title').text((d) => {
       if (d.ontologyClass === DOC_SECTION_CLASS) {
-        return `${d.name} (documentation section: a parent page that is not in the graph)`
+        return `${d.name} (${ontologyLabel(d.domain)} documentation section: a parent page that is not in the graph)`
       }
       const parts = [d.name, `(${d.entityType}, ${d.layer})`]
       if (d.sourceAuthority) parts.push(`[${d.sourceAuthority}]`)
@@ -452,6 +507,39 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
           .attr('stroke', color)
           .attr('stroke-opacity', 0.3)
           .attr('stroke-width', 2)
+      })
+    }
+
+    // Docs only: one labelled outline per product around its pages and sections.
+    const productHulls = productHullGroup.selectAll<SVGGElement, string>('g')
+      .data(docProductsShown.length > 1 ? docProductsShown : [])
+      .join('g')
+      .attr('class', 'doc-product-hull')
+      .attr('data-product', (p) => p)
+    productHulls.append('path')
+      .attr('fill', (p) => productColor(p)).attr('fill-opacity', 0.06)
+      .attr('stroke', (p) => productColor(p)).attr('stroke-opacity', 0.5)
+      .attr('stroke-width', 2).attr('stroke-dasharray', '8 5')
+    productHulls.append('text')
+      .text((p) => `${ontologyLabel(p)} documentation`)
+      .attr('text-anchor', 'middle').attr('font-weight', 700)
+      .attr('fill', (p) => productColor(p))
+      .attr('paint-order', 'stroke').attr('stroke', isDark ? '#111827' : '#f9fafb').attr('stroke-width', 6)
+      .style('pointer-events', 'none')
+    const updateProductHulls = () => {
+      productHulls.each(function (p) {
+        const circles = nodes
+          .filter((n) => productOfNode(n.id) === p && n.x !== undefined)
+          .map((n) => ({ x: n.x!, y: n.y!, r: n.size }))
+        const sel = d3.select(this)
+        sel.select('path').attr('d', hullPath(circles, 26) ?? '')
+        // Sized to the cluster, so the label reads at the zoom that fits the graph.
+        const w = (d3.max(circles, (c) => c.x) ?? 0) - (d3.min(circles, (c) => c.x) ?? 0)
+        const size = Math.max(16, Math.min(90, w / 7))
+        sel.select('text')
+          .attr('font-size', size)
+          .attr('x', d3.mean(circles, (c) => c.x) ?? 0)
+          .attr('y', (d3.min(circles, (c) => c.y - c.r) ?? 0) - 26 - size / 2)
       })
     }
 
@@ -500,6 +588,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
       setMid(linkGroup.selectAll<SVGTextElement, OkbLink>('.focus-edge-label'))
       node.attr('transform', (d) => `translate(${d.x || 0},${d.y || 0})`)
       updateClusterHalos()
+      updateProductHulls()
       tickCount++
       if (tickCount === 120) {
         simulationReadyRef.current = true
@@ -665,7 +754,11 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
     linkGroup?.selectAll('.focus-edge').remove()
     linkGroup?.selectAll('.focus-edge-label').remove()
     svg.selectAll<SVGLineElement, OkbLink>('.doc-edge')
-      .attr('stroke-opacity', (d) => docEdgeOpacity(d, activeKey, docsOnly))
+      .attr('stroke-opacity', (d) => docEdgeOpacity(d, activeKey, docsOnly, docsViewRef.current))
+    // A highlighted product's outline stays, the others' recede.
+    const lit = docsViewRef.current?.product ?? null
+    svg.selectAll<SVGGElement, string>('.doc-product-hull')
+      .attr('opacity', (p) => (!lit || p === lit ? 1 : 0.25))
     // With the map on, the remaining (non-page) edges recede.
     const plainEdge = docsViewRef.current ? 0.12 : 0.6
     if (showEdges) {
@@ -754,7 +847,7 @@ export function OkbGraphCanvas({ apiClient, system }: OkbGraphCanvasProps) {
 
   useEffect(() => {
     applyFocusRef.current?.()
-  }, [focalNodeId, relations, docsView, showEdges, showRelationLabels, searchQuery, guidedTourActive, guidedSequence, guidedIndex, tourPreviewKey])
+  }, [focalNodeId, relations, litView, showEdges, showRelationLabels, searchQuery, guidedTourActive, guidedSequence, guidedIndex, tourPreviewKey])
 
   return (
     <div

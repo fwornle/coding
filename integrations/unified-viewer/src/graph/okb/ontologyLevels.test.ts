@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { Entity, Relation } from '../types'
 import type { OkbFilters } from './visibility'
-import { aggregateGraph, groupClassesByCategory, OTHER_GROUP, type OntologyHierarchy } from './ontologyLevels'
+import { aggregateGraph, groupClassesByCategory, ontologySections, OTHER_GROUP, type OntologyHierarchy } from './ontologyLevels'
+import { lowerOntologyOf } from './OkbOntologyMap'
 
 const H: OntologyHierarchy = {
   categories: ['System', 'Workflow', 'Execution', 'Data', 'Failure', 'Knowledge', 'Organization'],
@@ -51,6 +52,26 @@ describe('groupClassesByCategory', () => {
   })
 })
 
+describe('ontologySections', () => {
+  test('upper classes by category, lower classes by the ontology that defines them', () => {
+    const s = ontologySections(H, ['RaaSJob', 'Component', 'RPU', 'Incident', 'Decision', 'Job', 'Service'])
+    expect(s.upper.map((g) => [g.category, g.classes.map((c) => c.name)])).toEqual([
+      ['System', ['Component']], ['Execution', ['Job']], ['Failure', ['Incident']], [OTHER_GROUP, ['Service']],
+    ])
+    expect(s.lower).toEqual([
+      { ontology: 'raas', classes: [
+        { name: 'RaaSJob', parent: 'Job', category: 'Execution' },
+        { name: 'RPU', parent: 'Component', category: 'System' },
+      ] },
+      { ontology: 'business', classes: [{ name: 'Decision', parent: 'Knowledge', category: 'Knowledge' }] },
+    ])
+  })
+
+  test('without a hierarchy there are no lower ontologies', () => {
+    expect(ontologySections(undefined, ['A']).lower).toEqual([])
+  })
+})
+
 describe('aggregateGraph', () => {
   test('summary: one node per category, internal edges counted, links undirected', () => {
     const g = aggregateGraph(E, R, ALL, 'summary', H)
@@ -71,6 +92,11 @@ describe('aggregateGraph', () => {
     expect(byId.RaaSJob).toMatchObject({ count: 2, category: 'Execution', domain: 'raas' })
     expect(byId.Component.internal).toBe(1)
     expect(g.links.find((l) => l.source === 'RPU' && l.target === 'RaaSJob')?.count).toBe(3)
+    // domain = the class's ontology, not the node's product
+    expect(byId.Decision.domain).toBe('business')
+    expect(byId.Component.domain).toBe('upper')
+    expect(byId.Service.domain).toBeNull()
+    expect([byId.RPU, byId.Component, byId.Service].map(lowerOntologyOf)).toEqual(['raas', null, null])
   })
 
   test('respects the rail filters (hidden documentation drops Knowledge and its links)', () => {
