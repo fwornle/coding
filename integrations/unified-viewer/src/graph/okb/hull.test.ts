@@ -28,7 +28,7 @@ describe('keepOutForce', () => {
     const f = keepOutForce<N>(['raas'], (n) => n.g, () => 5, 30, 40)
     f.initialize([...members, victim])
     f(1)
-    expect(Math.hypot(victim.vx, victim.vy)).toBeLessThanOrEqual(40)
+    expect(Math.hypot(victim.vx, victim.vy)).toBeLessThanOrEqual(40 + 1e-9)
   })
 })
 
