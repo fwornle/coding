@@ -17,7 +17,9 @@ import type { ApiClient } from '@/api/ApiClient';
 import type { System } from '@/config/system-endpoints';
 import { useViewerStore } from '@/store/viewer-store';
 import { computeGuidedSequence } from './guidedTraversal';
-import { OkmClient, type ConfidenceBreakdown } from './okmClient';
+import {
+  OkmClient, isSourceDocumentCandidates, type ConfidenceBreakdown, type SourceDocument, type SourceDocumentCandidate,
+} from './okmClient';
 import { useVokbGraph, type ViewerEdge } from './model';
 import { selectInViewer, useVokbNavigation } from './navigation';
 import { renderInlineMarkdown } from './inlineMarkdown';
@@ -320,13 +322,9 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
     highlightParagraphs: number[];
     loading: boolean;
     error: string | null;
-    doc: {
-      runId: string;
-      domain: string;
-      paragraphs: string[];
-      evidenceLinks: Array<{ label: string; url: string; type: string; paragraph?: number }>;
-      storedAt: string;
-    } | null;
+    doc: SourceDocument | null;
+    /** A batch run the entity's clues could not narrow to one item: pick one. */
+    candidates: SourceDocumentCandidate[] | null;
   } | null>(null);
 
   // RaaS job details modal state
@@ -562,17 +560,23 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
     });
   }, []);
 
-  const openSourceDocument = useCallback((docRef: SourceDocumentRef) => {
+  const openSourceDocument = useCallback((docRef: SourceDocumentRef, entityId?: string) => {
     setSourceDocModal({
       runId: docRef.runId,
       highlightParagraphs: docRef.paragraphs,
       loading: true,
       error: null,
       doc: null,
+      candidates: null,
     });
-    okbClient.getSourceDocument(docRef.runId)
-      .then((doc) => {
-        setSourceDocModal((prev) => prev ? { ...prev, loading: false, doc } : null);
+    okbClient.getSourceDocument(docRef.runId, entityId)
+      .then((res) => {
+        setSourceDocModal((prev) => {
+          if (!prev) return null;
+          return isSourceDocumentCandidates(res)
+            ? { ...prev, loading: false, candidates: res.candidates }
+            : { ...prev, loading: false, doc: res, candidates: null };
+        });
       })
        .catch((err) => {
         setSourceDocModal((prev) =>
@@ -1633,7 +1637,7 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
                 {sourceEvidence.docs.map((docRef, idx) => (
                   <button
                     key={`doc-${idx}`}
-                    onClick={() => openSourceDocument(docRef)}
+                    onClick={() => openSourceDocument(docRef, selectedEntity?.id)}
                     className="w-full text-left text-[11px] text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-700/50 rounded px-2.5 py-1.5 flex items-center gap-1.5 hover:bg-blue-50 dark:hover:bg-gray-600 transition-colors"
                     title={`View source document from run ${docRef.runId}`}
                   >
@@ -1817,6 +1821,27 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
               {sourceDocModal.error && (
                 <div className="bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded p-3 text-sm">
                   {sourceDocModal.error}
+                </div>
+              )}
+
+              {sourceDocModal.candidates && (
+                <div className="space-y-2" data-testid="source-doc-candidates">
+                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                    This entity was found in a batch of {sourceDocModal.candidates.length} pages, and its
+                    references do not say which one. Pick the page to open; the cited paragraphs
+                    ({sourceDocModal.highlightParagraphs.map((p) => `\u00B6${p}`).join(', ')}) are highlighted in it.
+                  </p>
+                  {sourceDocModal.candidates.map((c) => (
+                    <button
+                      key={c.runId}
+                      type="button"
+                      onClick={() => openSourceDocument({ runId: c.runId, paragraphs: sourceDocModal.highlightParagraphs, storedAt: c.storedAt })}
+                      className="w-full text-left rounded px-3 py-2 text-xs bg-gray-50 dark:bg-gray-700/40 hover:bg-blue-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
+                    >
+                      <span className="block text-gray-800 dark:text-gray-100 truncate">{c.title || c.runId}</span>
+                      <span className="text-[10px] text-gray-500 dark:text-gray-400">{c.paragraphCount} paragraphs · {c.domain}</span>
+                    </button>
+                  ))}
                 </div>
               )}
 

@@ -118,7 +118,7 @@ export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
             </button>
           </div>
         )}
-        <OkbGraphCanvas apiClient={apiClient} system={system} />
+        <OkbGraphCanvas apiClient={apiClient} system={system} hierarchy={hierarchy} />
       </>
     )
   })()
