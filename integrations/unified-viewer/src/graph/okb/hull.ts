@@ -80,10 +80,12 @@ export function keepOutForce<N extends ForceNode>(
         const d = Math.hypot(dx, dy) || 1
         const overlap = R + radiusOf(n) - d
         if (overlap <= 0) continue
-        // Capped per tick: early on, while every node still sits near the
-        // centre, one disc covers almost the whole graph, and an uncapped push
-        // feeds back on itself until the layout flies apart.
-        const push = Math.min(overlap, maxStep) * alpha * 0.8
+        // A constraint like d3's collision force: full strength while the
+        // layout cools (scaled by alpha it fades out and the links pull
+        // non-members back in), but capped per tick — early on, while every
+        // node sits near the centre, one disc covers almost the whole graph,
+        // and an uncapped push feeds back until the layout flies apart.
+        const push = Math.min(overlap, maxStep) * Math.max(alpha, 0.5)
         n.vx = (n.vx ?? 0) + (dx / d) * push
         n.vy = (n.vy ?? 0) + (dy / d) * push
       }
