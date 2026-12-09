@@ -90,6 +90,37 @@ import type { OntologyHierarchy } from '@/graph/okb/ontologyLevels';
 
 const LogCategories = Logger.Categories;
 
+export interface SourceDocument {
+  runId: string;
+  domain: string;
+  paragraphs: string[];
+  evidenceLinks: Array<{
+    label: string;
+    url: string;
+    type: string;
+    paragraph?: number;
+  }>;
+  storedAt: string;
+  /** Set when OKM resolved a bare batch run to this item. */
+  resolvedFrom?: string;
+}
+
+/** One item of a batch run that might be the cited document. */
+export interface SourceDocumentCandidate {
+  runId: string;
+  domain: string;
+  paragraphCount: number;
+  /** The item's first paragraph, cut to 120 characters. */
+  title: string;
+  storedAt: string;
+}
+
+export type SourceDocumentResult = SourceDocument | { runId: string; candidates: SourceDocumentCandidate[] };
+
+export function isSourceDocumentCandidates(r: SourceDocumentResult): r is { runId: string; candidates: SourceDocumentCandidate[] } {
+  return Array.isArray((r as { candidates?: unknown }).candidates);
+}
+
 export class OkmClient {
   private baseUrl: string;
   private static readonly FETCH_TIMEOUT_MS = 30_000;
@@ -406,21 +437,15 @@ export class OkmClient {
 
   /**
    * Fetch a source document by run ID.
-   * Returns the full document with paragraphs and evidence links.
+   *
+   * Entities from a batch ingest (before OKM recorded each item's own id) cite
+   * the bare batch run, which stores one document per item (`<runId>:<n>`).
+   * With `entityId`, OKM uses that entity's clues to pick the item; when they
+   * leave several, the answer is `candidates` for the reader to choose from.
    */
-  async getSourceDocument(runId: string): Promise<{
-    runId: string;
-    domain: string;
-    paragraphs: string[];
-    evidenceLinks: Array<{
-      label: string;
-      url: string;
-      type: string;
-      paragraph?: number;
-    }>;
-    storedAt: string;
-  }> {
-    return this.get(`/api/okm/source-documents/${encodeURIComponent(runId)}`);
+  async getSourceDocument(runId: string, entityId?: string): Promise<SourceDocumentResult> {
+    const q = entityId ? `?entity=${encodeURIComponent(entityId)}` : '';
+    return this.get(`/api/okm/source-documents/${encodeURIComponent(runId)}${q}`);
   }
 
   // --- RCA Operations ---
