@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
-  applyDocsMap, buildDocTree, docHops, docPath, docsMapOpacity, DOC_SECTION_CLASS,
-  DOC_TREE_EDGE, isDocSectionId, isDocsMapEdge, isDocumentationPage,
+  applyDocsMap, buildDocTree, docHops, docPath, docProducts, docsMapOpacity, DOC_SECTION_CLASS,
+  DOC_TREE_EDGE, highlightProduct, isDocSectionId, isDocsMapEdge, isDocumentationPage,
 } from './docsMap'
 import { nodeFill, nodeStroke } from './encoding'
 import type { Entity, Relation } from '../types'
@@ -118,6 +118,48 @@ describe('applyDocsMap', () => {
     expect(isDocsMapEdge('x', 'y', DOC_TREE_EDGE, docs)).toBe(true)
     expect(isDocsMapEdge('a', 'd1', 'DOCUMENTED_IN', docs)).toBe(true)
     expect(isDocsMapEdge('a', 'b', 'USES', docs)).toBe(false)
+  })
+})
+
+describe('products', () => {
+  // r1, r2: RaaS pages under one RaaS section; k1: a KPI-FW page under a
+  // section shared with nothing else. x (RaaS component) hangs off r1, y off k1,
+  // z two links from r1.
+  const r1 = doc('r1', 'R1', 'Home > RaaS')
+  const r2 = doc('r2', 'R2', 'Home > RaaS')
+  const k1 = doc('k1', 'K1', 'Home > KPI', 'kpifw')
+  const g = {
+    entities: [r1, r2, k1, ent('x'), ent('y', 'kpifw'), ent('z')],
+    relations: [rel('x', 'r1'), rel('y', 'k1'), rel('z', 'x')],
+  }
+
+  test('pages and sections carry their product; a shared root is general', () => {
+    const v = applyDocsMap(g, 'dim')
+    expect(v.productOf.get('r1')).toBe('raas')
+    expect(v.productOf.get('k1')).toBe('kpifw')
+    expect(v.productOf.get('docsec:Home > RaaS')).toBe('raas')
+    expect(v.productOf.get('docsec:Home')).toBe('general')
+    expect(v.productOf.has('x')).toBe(false)
+  })
+
+  test('products with documentation, in display order', () => {
+    expect(docProducts([k1, r1, ent('x', 'rdq')])).toEqual(['raas', 'kpifw'])
+  })
+
+  test('highlighting a product lights its documentation and fades the others', () => {
+    const v = highlightProduct(applyDocsMap(g, 'dim'), 'kpifw', g.relations)
+    expect(docsMapOpacity('k1', v)).toBe(1)
+    expect(docsMapOpacity('docsec:Home > KPI', v)).toBe(1)
+    expect(docsMapOpacity('r1', v)).toBe(0.15)
+    expect(docsMapOpacity('docsec:Home > RaaS', v)).toBe(0.15)
+    // distance now counts from KPI-FW pages only
+    expect(docsMapOpacity('y', v)).toBe(0.6)
+    expect(docsMapOpacity('x', v)).toBe(0.08)
+    // back to all products
+    const all = highlightProduct(v, null, g.relations)
+    expect(docsMapOpacity('r1', all)).toBe(1)
+    expect(docsMapOpacity('x', all)).toBe(0.6)
+    expect(docsMapOpacity('z', all)).toBe(0.3)
   })
 })
 

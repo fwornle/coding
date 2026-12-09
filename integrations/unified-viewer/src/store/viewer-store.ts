@@ -376,6 +376,9 @@ export interface ViewerState {
   // Mutually exclusive with hideDocNodes. Non-persistent.
   docsMap: boolean
   docsOnly: boolean
+  // Documentation map: the one product (raas, kpifw, rdq, general) whose
+  // documentation stays lit while the others fade; null = all. Cleared with the map.
+  docsProduct: string | null
   // VOKB graph detail: summary (one node per ontology category), overview (one
   // node per class), full (entities). Non-persistent; resets on page load.
   vokbLevel: 'summary' | 'overview' | 'full'
@@ -520,6 +523,7 @@ export interface ViewerState {
   toggleHideDocNodes: () => void
   toggleDocsMap: () => void
   toggleDocsOnly: () => void
+  setDocsProduct: (product: string | null) => void
   setVokbLevel: (level: 'summary' | 'overview' | 'full') => void
   setVokbFocusClass: (cls: string | null) => void
   toggleShowEdges: () => void
@@ -1190,6 +1194,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   hideDocNodes: false,
   docsMap: false,
   docsOnly: false,
+  docsProduct: null,
   vokbLevel: 'overview',
   vokbFocusClass: null,
   showEdges: false,
@@ -1342,14 +1347,15 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   // Hiding the documentation and mapping it exclude each other.
   toggleHideDocNodes: () => set((s) => (s.hideDocNodes
     ? { hideDocNodes: false }
-    : { hideDocNodes: true, docsMap: false, docsOnly: false })),
+    : { hideDocNodes: true, docsMap: false, docsOnly: false, docsProduct: null })),
   // The map is drawn on the entity graph, so turning it on switches to Full.
   toggleDocsMap: () => set((s) => (s.docsMap
-    ? { docsMap: false, docsOnly: false }
+    ? { docsMap: false, docsOnly: false, docsProduct: null }
     : { docsMap: true, hideDocNodes: false, vokbLevel: 'full' })),
   toggleDocsOnly: () => set((s) => (s.docsOnly
     ? { docsOnly: false }
     : { docsOnly: true, docsMap: true, hideDocNodes: false, vokbLevel: 'full' })),
+  setDocsProduct: (product) => set({ docsProduct: product }),
   setVokbLevel: (vokbLevel) => set({ vokbLevel }),
   setVokbFocusClass: (vokbFocusClass) => set({ vokbFocusClass }),
   toggleShowEdges: () => set((s) => ({ showEdges: !s.showEdges })),

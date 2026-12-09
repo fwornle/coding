@@ -8,7 +8,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  ComposeConfigError, composeFileArgs, composeSetup, detectGpu, hasNvidiaRuntime,
+  buildProxyEnv, buildsImages, ComposeConfigError, composeFileArgs, composeSetup, detectGpu, hasNvidiaRuntime,
   parseCudaVersion, torchMismatchWarning, torchTagFor,
 } from '../../lib/docker/compose.mjs';
 
@@ -112,5 +112,27 @@ describe('compose files and warnings', () => {
     assert.match(await torchMismatchWarning(want, { run: host({ image: '<no value>' }).run }), /torch 'cpu'/, 'an unlabelled image is CPU');
     assert.equal(await torchMismatchWarning(want, { run: host({ image: 'cu128' }).run }), null);
     assert.equal(await torchMismatchWarning(want, { run: host({ image: null }).run }), null);
+  });
+});
+
+describe('build proxy', () => {
+  const LOOP = { HTTP_PROXY: 'http://127.0.0.1:3128', https_proxy: 'http://user:pw@localhost:3128/', NO_PROXY: 'localhost' };
+  test('Docker Desktop: a loopback proxy becomes host.docker.internal, case for case', () => {
+    assert.deepEqual(buildProxyEnv(LOOP, { desktop: true }), {
+      HTTP_PROXY: 'http://host.docker.internal:3128',
+      https_proxy: 'http://user:pw@host.docker.internal:3128/',
+    });
+  });
+  test('a native engine builds on the host network instead', () => {
+    assert.deepEqual(buildProxyEnv(LOOP, { desktop: false }), { CODING_BUILD_NETWORK: 'host' });
+  });
+  test('a remote proxy, or none, is left alone', () => {
+    assert.deepEqual(buildProxyEnv({ HTTP_PROXY: 'http://proxy.corp:8080' }, { desktop: true }), {});
+    assert.deepEqual(buildProxyEnv({}, { desktop: false }), {});
+  });
+  test('only build and up --build build images', () => {
+    assert.equal(buildsImages(['build', 'coding-services']), true);
+    assert.equal(buildsImages(['up', '-d', '--build']), true);
+    assert.equal(buildsImages(['up', '-d', 'coding-services']), false);
   });
 });

@@ -1,7 +1,8 @@
 // VOKB summary / overview canvas.
 //
 // Summary draws one node per upper-ontology category, overview one node per
-// ontology class; node size follows the number of visible entities, edge width
+// ontology class (upper classes clustered by category, each lower ontology —
+// RaaS, KPI-FW, RDQ, Business — as its own outlined cluster); node size follows the number of visible entities, edge width
 // the number of relations between the two groups. Both are aggregates of the
 // same filtered entity graph the full canvas (OkbGraphCanvas) draws, so the
 // rail's filters apply at every level. Clicking drills down: a category opens
@@ -16,13 +17,22 @@ import { useGraphData } from '@/graph/useGraphData'
 import { useViewerStore } from '@/store/viewer-store'
 import { Logger } from '@/lib/logging'
 import { attachZoom, makeDrag, type SimNode } from '../d3-core'
+import { hullPath } from './hull'
 import {
   aggregateGraph,
   categoryColor,
+  ontologyLabel,
+  productColor,
+  UPPER_ONTOLOGY,
   type AggregateLink,
   type AggregateNode,
   type OntologyHierarchy,
 } from './ontologyLevels'
+
+/** The lower (product) ontology that defines an overview class, else null. */
+export function lowerOntologyOf(n: Pick<AggregateNode, 'domain'>): string | null {
+  return n.domain && n.domain !== UPPER_ONTOLOGY ? n.domain : null
+}
 
 interface MapNode extends SimNode, AggregateNode {
   r: number
@@ -52,6 +62,38 @@ export function strongLinks(links: readonly AggregateLink[]): AggregateLink[] {
     arr.sort((a, b) => b.count - a.count).slice(0, 3).forEach((l) => keep.add(l))
   }
   return links.filter((l) => keep.has(l))
+}
+
+/**
+ * Keeps classes out of lower-ontology clusters they do not belong to: each
+ * cluster is treated as a disc around its members' centroid, and any other
+ * node inside it is pushed out radially. Without this, an upper class linked
+ * strongly to one product (Metric to KPI-FW) lands inside that product's
+ * outline and reads as one of its classes.
+ */
+export function keepOutOfOntologies(lowers: readonly string[], pad = 30) {
+  let nodes: Array<SimNode & AggregateNode & { r: number }> = []
+  const force = (alpha: number) => {
+    for (const o of lowers) {
+      const members = nodes.filter((n) => lowerOntologyOf(n) === o)
+      if (members.length === 0) continue
+      const cx = d3.mean(members, (n) => n.x ?? 0)!
+      const cy = d3.mean(members, (n) => n.y ?? 0)!
+      const R = d3.max(members, (n) => Math.hypot((n.x ?? 0) - cx, (n.y ?? 0) - cy) + n.r)! + pad
+      for (const n of nodes) {
+        if (lowerOntologyOf(n) === o) continue
+        const dx = (n.x ?? 0) - cx
+        const dy = (n.y ?? 0) - cy
+        const d = Math.hypot(dx, dy) || 1
+        const overlap = R + n.r - d
+        if (overlap <= 0) continue
+        n.vx = (n.vx ?? 0) + (dx / d) * overlap * alpha * 0.8
+        n.vy = (n.vy ?? 0) + (dy / d) * overlap * alpha * 0.8
+      }
+    }
+  }
+  force.initialize = (ns: Array<SimNode & AggregateNode & { r: number }>) => { nodes = ns }
+  return force
 }
 
 export interface OkbOntologyMapProps {
@@ -111,6 +153,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
     const g = svg.append('g')
     const zoom = attachZoom(svg, g, width, height)
 
+    const parentOf = new Map((hierarchy?.classes ?? []).map((c) => [c.name, c.extends]))
     const maxCount = Math.max(1, ...graph.nodes.map((n) => n.count))
     const base = level === 'summary' ? 26 : 9
     const span = level === 'summary' ? 46 : 26
@@ -122,14 +165,27 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       .map((l) => ({ source: byId.get(l.source)!, target: byId.get(l.target)!, data: l }))
     const maxLink = Math.max(1, ...links.map((l) => l.data.count))
 
-    // Overview: each category gets an anchor on a ring so its classes cluster
-    // together (and share a colour); summary nodes are the categories themselves.
-    const cats = [...new Set(nodes.map((n) => n.category))]
-    const ring = Math.min(width, height) * 0.32
-    const anchor = new Map(cats.map((c, i) => {
-      const a = (2 * Math.PI * i) / cats.length - Math.PI / 2
-      return [c, { x: width / 2 + ring * Math.cos(a), y: height / 2 + ring * Math.sin(a) }]
-    }))
+    // Overview: upper-ontology classes cluster by category on an inner ring
+    // (and share its colour); each lower (product) ontology gets its own anchor
+    // on an outer ring, its own colour and a labelled outline, so RaaS, KPI-FW,
+    // RDQ and Business read as clusters beside the upper categories.
+    // Summary nodes are the categories themselves.
+    const groupOf = (n: MapNode) => (level === 'overview' ? (lowerOntologyOf(n) ?? n.category) : n.category)
+    const cats = [...new Set(nodes.filter((n) => level !== 'overview' || !lowerOntologyOf(n)).map((n) => n.category))]
+    const lowers = level === 'overview' ? [...new Set(nodes.map(lowerOntologyOf).filter((o): o is string => !!o))] : []
+    const m = Math.min(width, height)
+    const ring = (keys: string[], radius: number, offset: number) => keys.map((k, i) => {
+      const a = (2 * Math.PI * i) / keys.length - Math.PI / 2 + offset
+      return [k, { x: width / 2 + radius * Math.cos(a), y: height / 2 + radius * Math.sin(a) }] as const
+    })
+    const anchor = new Map([
+      ...ring(cats, m * (lowers.length > 0 ? 0.24 : 0.32), 0),
+      ...ring(lowers, m * 0.5, Math.PI / 4),
+    ])
+    const fillOf = (n: MapNode) => {
+      const lower = level === 'overview' ? lowerOntologyOf(n) : null
+      return lower ? productColor(lower) : categoryColor(n.category)
+    }
 
     const simulation = d3.forceSimulation<MapNode>(nodes)
       .force('link', d3.forceLink<MapNode, MapLink>(links).id((d) => d.id)
@@ -138,10 +194,32 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       .force('charge', d3.forceManyBody<MapNode>().strength(level === 'summary' ? -1200 : -320))
       .force('collide', d3.forceCollide<MapNode>().radius((d) => d.r + (level === 'summary' ? 30 : 26)))
       .force('center', d3.forceCenter(width / 2, height / 2))
+    if (level === 'overview' && lowers.length > 0) simulation.force('keepOut', keepOutOfOntologies(lowers))
     if (level === 'overview') {
       simulation
-        .force('x', d3.forceX<MapNode>((d) => anchor.get(d.category)?.x ?? width / 2).strength(0.18))
-        .force('y', d3.forceY<MapNode>((d) => anchor.get(d.category)?.y ?? height / 2).strength(0.18))
+        .force('x', d3.forceX<MapNode>((d) => anchor.get(groupOf(d))?.x ?? width / 2).strength((d) => (lowerOntologyOf(d) ? 0.3 : 0.18)))
+        .force('y', d3.forceY<MapNode>((d) => anchor.get(groupOf(d))?.y ?? height / 2).strength((d) => (lowerOntologyOf(d) ? 0.3 : 0.18)))
+    }
+
+    // Lower-ontology outlines, under everything else.
+    const hullGroup = g.append('g').attr('data-testid', 'okb-map-ontology-hulls')
+    const hulls = hullGroup.selectAll<SVGGElement, string>('g').data(lowers).join('g')
+      .attr('class', 'okb-ontology-hull').attr('data-ontology', (o) => o)
+    hulls.append('path')
+      .attr('fill', (o) => productColor(o)).attr('fill-opacity', 0.07)
+      .attr('stroke', (o) => productColor(o)).attr('stroke-opacity', 0.55)
+      .attr('stroke-width', 1.5).attr('stroke-dasharray', '6 4')
+    const placeHulls = () => {
+      hulls.each(function (o) {
+        const circles = nodes.filter((n) => lowerOntologyOf(n) === o && n.x !== undefined).map((n) => ({ x: n.x!, y: n.y!, r: n.r }))
+        d3.select(this).select('path').attr('d', hullPath(circles, 22) ?? '')
+      })
+      hullLabels.each(function (o) {
+        const circles = nodes.filter((n) => lowerOntologyOf(n) === o && n.x !== undefined).map((n) => ({ x: n.x!, y: n.y!, r: n.r }))
+        d3.select(this)
+          .attr('x', d3.mean(circles, (c) => c.x) ?? 0)
+          .attr('y', (d3.min(circles, (c) => c.y - c.r) ?? 0) - 30)
+      })
     }
 
     const link = g.append('g').attr('data-testid', 'okb-map-links').selectAll<SVGLineElement, MapLink>('line')
@@ -164,6 +242,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       .data(nodes).join('g')
       .attr('class', 'node okb-map-node')
       .attr('data-id', (d) => d.id)
+      .attr('data-ontology', (d) => (level === 'overview' ? (d.domain ?? '') : null))
       .style('cursor', 'pointer')
       .call(makeDrag(simulation))
       .on('click', (_event, d) => {
@@ -182,12 +261,12 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       })
     node.append('circle')
       .attr('r', (d) => d.r)
-      .attr('fill', (d) => categoryColor(d.category))
+      .attr('fill', fillOf)
       .attr('fill-opacity', level === 'summary' ? 0.9 : 0.85)
       .attr('stroke', dark ? '#111827' : '#ffffff')
       .attr('stroke-width', 2)
     node.append('title').text((d) =>
-      `${d.label}${d.domain && !['upper', 'business'].includes(d.domain) ? ` (${d.domain})` : ''}\n`
+      `${d.label}${lowerOntologyOf(d) ? ` (${ontologyLabel(lowerOntologyOf(d)!)} ontology, a kind of ${parentOf.get(d.id) ?? d.category})` : ''}\n`
       + `${d.count} nodes, ${d.internal} relations inside`
       + (level === 'summary' ? `\n${d.classes.join(', ')}\nClick to open its classes` : '\nClick to open its nodes with their neighbours'))
     node.append('text')
@@ -207,6 +286,15 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
       .attr('fill', (d) => (level === 'summary' ? '#ffffff' : muted))
       .style('pointer-events', 'none')
 
+    // Outline labels go on top of everything, with a halo so a link never hides them.
+    const hullLabels = g.append('g').attr('class', 'okb-ontology-hull-labels').selectAll<SVGTextElement, string>('text')
+      .data(lowers).join('text')
+      .text((o) => `${ontologyLabel(o)} ontology`)
+      .attr('text-anchor', 'middle').attr('font-size', 12).attr('font-weight', 700)
+      .attr('fill', (o) => productColor(o))
+      .attr('paint-order', 'stroke').attr('stroke', dark ? '#111827' : '#f9fafb').attr('stroke-width', 4)
+      .style('pointer-events', 'none')
+
     g.select('.okb-map-link-labels').raise()
     linkLabel?.attr('paint-order', 'stroke').attr('stroke', dark ? '#111827' : '#f9fafb').attr('stroke-width', 3)
 
@@ -218,13 +306,14 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
         ?.attr('x', (l) => (((l.source as MapNode).x ?? 0) + ((l.target as MapNode).x ?? 0)) / 2)
         .attr('y', (l) => (((l.source as MapNode).y ?? 0) + ((l.target as MapNode).y ?? 0)) / 2)
       node.attr('transform', (d) => `translate(${d.x ?? 0},${d.y ?? 0})`)
+      placeHulls()
     })
     // Fit the settled layout into view once.
     simulation.on('end', () => {
       const xs = nodes.map((n) => n.x ?? 0)
       const ys = nodes.map((n) => n.y ?? 0)
       if (xs.length === 0) return
-      const pad = 70
+      const pad = lowers.length > 0 ? 110 : 70
       const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad
       const y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad
       const k = Math.min(2, 0.95 * Math.min(width / (x1 - x0), height / (y1 - y0)))
@@ -234,7 +323,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
     return () => {
       simulation.stop()
     }
-  }, [graph, dims, theme, level, setSelectedOntologyClasses, setVokbLevel, setVokbFocusClass])
+  }, [graph, dims, theme, level, hierarchy, setSelectedOntologyClasses, setVokbLevel, setVokbFocusClass])
 
   const total = graph.nodes.reduce((n, x) => n + x.count, 0)
   return (
