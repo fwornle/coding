@@ -20,6 +20,7 @@ import {
   boxRunArgs, boxPath, toBoxUrl, guardSource, staleReport, configRoots, prepareCopilotConfig, stageBoxPiDir, boxOpencodeConfig, opencodeConfigFile, PROXY_NO_AUTH,
   boxClaudeSettings, claudeMcpConfigPath, stageClaudeSession, hostGitIdentity, gitIdentityEnv, boxCodingHooks, BOX_CODING_HOOKS,
   IMAGE, HOME_VOLUME, BOX_HOME, BOX_GUARD_KEYS, BOX_PI_DIR, BOX_CLAUDE_SESSION, HOST_COMMAND_SETTINGS, proxyBuildArgs,
+  skillLinkTargets,
 } from '../../scripts/agent-box.mjs';
 import { hookScript, HOOK_SCRIPTS } from '../../docker/agent-box/coding-hook.mjs';
 
@@ -29,7 +30,7 @@ const createHashDigest = (g) => createHash('sha256').update(`${g.submodule}|${g.
 const base = {
   agent: 'claude', cwd: '/Users/u/proj', codingRepo: '/Users/u/coding', home: '/Users/u',
   platform: 'darwin', uid: 501, gid: 20, name: 'coding-box-claude-1', exists: () => true,
-  env: {},
+  env: {}, skillLinks: () => [],
 };
 
 const volumes = (argv) => argv.flatMap((a, i) => (a === '-v' ? [argv[i + 1]] : []));
@@ -86,9 +87,11 @@ describe('boxRunArgs — boundary', () => {
     assert.strictEqual(envs(argv).CODING_BOX_GID, '20');
   });
 
-  test('host mounts: workspace rw, coding repo ro, transcripts, the home volume, guard PUBLIC key — nothing else', () => {
+  test('host mounts: workspace rw, coding repo ro, transcripts, the home volume, skills ro, guard PUBLIC key — nothing else', () => {
     assert.deepStrictEqual(volumes(argv).sort(), [
       `${HOME_VOLUME}:${BOX_HOME}`,
+      `/Users/u/.claude/skills:${BOX_HOME}/.claude/skills:ro`,
+      `/Users/u/.agents/skills:${BOX_HOME}/.agents/skills:ro`,
       `/Users/u/.coding/guard/public:${BOX_GUARD_KEYS}:ro`,
       `/Users/u/.claude/projects:${BOX_HOME}/.claude/projects`,
       '/Users/u/coding:/Users/u/coding:ro',
@@ -99,7 +102,7 @@ describe('boxRunArgs — boundary', () => {
   test('the coding repo is the workspace itself → mounted once, writable', () => {
     const v = volumes(boxRunArgs({ ...base, cwd: '/Users/u/coding' }));
     assert.ok(v.includes('/Users/u/coding:/Users/u/coding'));
-    assert.ok(!v.some((m) => m.endsWith(':ro') && !m.includes(BOX_GUARD_KEYS)));
+    assert.ok(!v.some((m) => m.endsWith(':ro') && !m.includes(BOX_GUARD_KEYS) && !m.includes('/skills:')));
   });
 
   test('image, then the agent command and its args, in the workspace', () => {
@@ -432,6 +435,76 @@ describe('stageBoxPiDir', () => {
       assert.deepStrictEqual(stageBoxPiDir(path.join(dst, 'nope'), path.join(dst, 's')), []);
     } finally {
       fs.rmSync(dst, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('installed skills reach the box, read-only', () => {
+  const links = {
+    '/Users/u/.claude/skills': ['/Users/u/toolkit/.agents/skills/fix-vulnerabilities', '/Users/u/proj/skills/local', '/Users/u/coding/.claude/skills/x'],
+    '/Users/u/.agents/skills': ['/Users/u/toolkit/.agents/skills/fix-vulnerabilities', '/Users/u/vault/.agents/skills/brain'],
+  };
+  const skillLinks = (dir) => links[dir] ?? [];
+
+  test('both skills folders, read-only, at their place in the box home', () => {
+    const v = volumes(boxRunArgs({ ...base, skillLinks }));
+    assert.ok(v.includes(`/Users/u/.claude/skills:${BOX_HOME}/.claude/skills:ro`));
+    assert.ok(v.includes(`/Users/u/.agents/skills:${BOX_HOME}/.agents/skills:ro`));
+  });
+
+  test('a linked skill is mounted read-only at its own path, once, so the link resolves', () => {
+    const v = volumes(boxRunArgs({ ...base, skillLinks }));
+    const tk = '/Users/u/toolkit/.agents/skills/fix-vulnerabilities';
+    assert.deepStrictEqual(v.filter((m) => m.startsWith(`${tk}:`)), [`${tk}:${tk}:ro`]);
+    assert.ok(v.includes('/Users/u/vault/.agents/skills/brain:/Users/u/vault/.agents/skills/brain:ro'));
+  });
+
+  test('a link into the workspace or the coding repo adds no mount (the workspace stays writable)', () => {
+    const v = volumes(boxRunArgs({ ...base, skillLinks }));
+    assert.ok(!v.some((m) => m.startsWith('/Users/u/proj/skills/')));
+    assert.ok(!v.some((m) => m.startsWith('/Users/u/coding/.claude/')));
+    assert.ok(v.includes('/Users/u/proj:/Users/u/proj'));
+  });
+
+  test('every agent gets them', () => {
+    for (const agent of ['claude', 'copilot', 'opencode', 'pi']) {
+      const v = volumes(boxRunArgs({ ...base, agent, skillLinks, piAgentDir: '/tmp/coding-box-pi-x' }));
+      assert.ok(v.includes(`/Users/u/.agents/skills:${BOX_HOME}/.agents/skills:ro`), agent);
+    }
+  });
+
+  test('a missing folder is not mounted', () => {
+    const v = volumes(boxRunArgs({ ...base, skillLinks, exists: (p) => !p.endsWith('/.agents/skills') }));
+    assert.ok(!v.some((m) => m.startsWith('/Users/u/.agents/skills:')));
+    assert.ok(!v.includes('/Users/u/vault/.agents/skills/brain:/Users/u/vault/.agents/skills/brain:ro'), 'its links are not followed either');
+    assert.ok(v.includes(`/Users/u/.claude/skills:${BOX_HOME}/.claude/skills:ro`));
+  });
+
+  test('on Windows only the folders go in: a drive-path link cannot resolve in the box', () => {
+    const v = volumes(boxRunArgs({ ...base, platform: 'win32', home: 'C:\\Users\\u', cwd: 'C:\\Users\\u\\proj', codingRepo: 'C:\\Users\\u\\coding', skillLinks }));
+    assert.ok(!v.some((m) => m.includes('toolkit')));
+  });
+
+  test('a linked skill that holds the guard keys is refused', () => {
+    assert.throws(() => boxRunArgs({ ...base, skillLinks: () => ['/Users/u/.coding'] }), /guard's keys/);
+  });
+
+  test('skillLinkTargets: directory links only, broken links and plain folders skipped', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'box-skills-'));
+    try {
+      const skills = path.join(root, 'skills');
+      const target = path.join(root, 'checkout', 'linked');
+      fs.mkdirSync(skills); fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(path.join(root, 'file.md'), 'x');
+      fs.mkdirSync(path.join(skills, 'plain'));
+      fs.symlinkSync(target, path.join(skills, 'linked'));
+      fs.symlinkSync('../checkout/linked', path.join(skills, 'relative'));
+      fs.symlinkSync(path.join(root, 'gone'), path.join(skills, 'broken'));
+      fs.symlinkSync(path.join(root, 'file.md'), path.join(skills, 'file'));
+      assert.deepStrictEqual(skillLinkTargets(skills).sort(), [target, target]);
+      assert.deepStrictEqual(skillLinkTargets(path.join(root, 'missing')), []);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });

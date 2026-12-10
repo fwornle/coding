@@ -495,6 +495,33 @@ export function imageDigest(image = IMAGE) {
  * The full `docker run` argv for one agent session. Pure: everything it needs
  * comes in through the argument, so tests can pin it per platform.
  */
+/**
+ * The user's installed skills, relative to the home: Claude reads the first,
+ * Copilot, OpenCode and Gemini the second (Copilot and OpenCode both).
+ */
+export const BOX_SKILL_DIRS = ['.claude/skills', '.agents/skills'];
+
+/**
+ * Where the top-level symlinks in a skills folder point, as absolute host
+ * paths. Installers (rapid-toolkit's setup.sh) link each skill into its
+ * checkout, so the folder alone would leave every such skill dangling in the
+ * box. A broken link is skipped.
+ */
+export function skillLinkTargets(dir, fsImpl = fs) {
+  let entries;
+  try { entries = fsImpl.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+  const targets = [];
+  for (const e of entries) {
+    if (!e.isSymbolicLink()) continue;
+    const link = path.join(dir, e.name);
+    try {
+      const target = path.resolve(dir, fsImpl.readlinkSync(link));
+      if (fsImpl.statSync(link).isDirectory()) targets.push(target);
+    } catch { /* broken link */ }
+  }
+  return targets;
+}
+
 export function boxRunArgs({
   agent, args = [], env = process.env, cwd = process.cwd(), codingRepo = REPO,
   home = os.homedir(), platform = process.platform, uid, gid, tty = false,
@@ -502,6 +529,7 @@ export function boxRunArgs({
   guardDir = guardHome(env, home), guardPortNum = guardPort(env), boxToken = null,
   piAgentDir = null, gate = null, claudeSessionDir = null, gitIdentity = null, codingHooks = [],
   hostViews = [], strict = false, opencodeExport = null, engine = platformEngine(platform), limits = null,
+  skillLinks = skillLinkTargets,
 }) {
   const command = AGENT_COMMANDS[agent];
   if (!command) throw new Error(`unknown agent '${agent}' (one of: ${Object.keys(AGENT_COMMANDS).join(', ')})`);
@@ -541,6 +569,24 @@ export function boxRunArgs({
   }
   const insideWorkspace = (p) => path.relative(workspace, p) === '' || !path.relative(workspace, p).startsWith('..');
   if (!insideWorkspace(codingRepo)) mount(codingRepo, 'ro'); // opencode plugins, pi extensions
+
+  // Installed skills, read-only: a writable skills folder would let the box
+  // plant a skill the HOST agent then loads. Linked skills are mounted at their
+  // own path (identical in the box on POSIX), so the links resolve; one inside
+  // the workspace or the coding repo is already there. A Windows link names a
+  // drive path the box cannot follow, so only the folder goes in there.
+  const skillDirs = [];
+  for (const rel of BOX_SKILL_DIRS) {
+    const dir = path.join(home, ...rel.split('/'));
+    if (!exists(dir)) continue;
+    if (exposesGuardHome(dir, guardDir)) {
+      throw new Error(`refusing to mount ${dir}: it contains the guard's keys (${guardDir})`);
+    }
+    skillDirs.push([dir, `${BOX_HOME}/${rel}`]);
+    if (platform === 'win32') continue;
+    const covered = (p) => insideWorkspace(p) || path.relative(codingRepo, p) === '' || !path.relative(codingRepo, p).startsWith('..');
+    for (const target of skillLinks(dir)) if (!covered(target)) mount(target, 'ro');
+  }
 
   for (const key of [...ROUTING_ENV_VARS, ...EXTRA_ENV]) {
     const value = env[key];
@@ -603,6 +649,7 @@ export function boxRunArgs({
   // Claude transcripts on the host's disk, where session logging reads them.
   const projects = path.join(home, '.claude', 'projects');
   argv.push('-v', `${projects}:${BOX_HOME}/.claude/projects`);
+  for (const [dir, target] of skillDirs) argv.push('-v', `${dir}:${target}:ro`);
   if (agent === 'copilot') {
     argv.push('-v', `${path.join(home, COPILOT_SESSIONS)}:${BOX_HOME}/${COPILOT_SESSIONS.split(path.sep).join('/')}`);
   }
