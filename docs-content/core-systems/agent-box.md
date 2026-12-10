@@ -105,6 +105,7 @@ The same, as a table:
 | | **Files and folders** | | |
 | ✅ | Your project (the workspace) | read-write, same path | what you launched in; the agent works here in both cases |
 | 👁️ | The coding repo, when you work elsewhere | read-only | tools, plugins and extensions the agent runs |
+| 👁️ | Your installed skills | read-only | ~/.claude/skills, ~/.agents/skills and the skill folders they link to |
 | ✅ | Session transcripts | read-write → session logs | ~/.claude/projects, ~/.copilot/session-state; pi writes into the project |
 | 📦 | Agent settings and logins | its own, not yours | host: ~/.claude, ~/.copilot, Keychain · box: own login in a volume; pi gets a copy |
 | ⛔ | The rest of your home folder | not visible | other repos, ~/.ssh, cloud credentials, ~/.coding data, shell config |
