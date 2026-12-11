@@ -788,6 +788,22 @@ export class ObservationWriter {
   }
 
   /**
+   * Redact a file list before it is stored. Tool calls report ABSOLUTE paths,
+   * and `/Users/<account>/…` names the account. writeObservation redacts its
+   * whole metadata JSON, but every in-place update (artifacts patch, snapshot
+   * promotion, re-observation, obs-api's patch routes) copies file lists into
+   * an existing entity — each of those stored them raw until 2026-12-11, and
+   * the dashboard's Artifacts column showed the account name. Fails closed
+   * like _redact.
+   * @param {unknown} files
+   * @returns {unknown} the list with each path redacted; non-arrays unchanged
+   */
+  redactFiles(files) {
+    if (!Array.isArray(files)) return files;
+    return files.map((f) => (typeof f === 'string' ? this._redact(f) : f));
+  }
+
+  /**
    * Lazily initialize Redis publisher for embedding events.
    * Fire-and-forget: if Redis is unreachable, observations still work.
    */
@@ -1382,14 +1398,15 @@ export class ObservationWriter {
     // mutate ONLY metadata.summary + metadata.modifiedFiles + metadata.readFiles
     // (and the top-level `description` which carries the same summary text for
     // the dashboard reshape).
+    const redactedSummary = this._redact(updatedSummary);
     const patchedMeta = { ...(entity.metadata || {}) };
-    patchedMeta.summary = updatedSummary;
-    patchedMeta.modifiedFiles = newModifiedFiles;
-    if (metadata.readFiles) patchedMeta.readFiles = metadata.readFiles;
+    patchedMeta.summary = redactedSummary;
+    patchedMeta.modifiedFiles = this.redactFiles(newModifiedFiles);
+    if (metadata.readFiles) patchedMeta.readFiles = this.redactFiles(metadata.readFiles);
 
     const patched = {
       ...entity,
-      description: updatedSummary,
+      description: redactedSummary,
       metadata: patchedMeta,
     };
 
@@ -1450,9 +1467,9 @@ export class ObservationWriter {
     meta.quality = quality;
     meta.content_hash = this._computeContentHash(messages, metadata);
     if (Number.isFinite(Number(metadata.toolCallCount))) meta.toolCallCount = Number(metadata.toolCallCount);
-    if (Array.isArray(metadata.modifiedFiles) && metadata.modifiedFiles.length) meta.modifiedFiles = metadata.modifiedFiles;
+    if (Array.isArray(metadata.modifiedFiles) && metadata.modifiedFiles.length) meta.modifiedFiles = this.redactFiles(metadata.modifiedFiles);
     else delete meta.modifiedFiles;
-    if (Array.isArray(metadata.readFiles) && metadata.readFiles.length) meta.readFiles = metadata.readFiles;
+    if (Array.isArray(metadata.readFiles) && metadata.readFiles.length) meta.readFiles = this.redactFiles(metadata.readFiles);
     if (metadata.turnKey) meta.turnKey = metadata.turnKey;
     if (llm) Object.assign(meta, { llmModel: llm.model, llmProvider: llm.provider, llmTokens: llm.tokens, llmLatencyMs: llm.latencyMs });
     meta.reobservedAt = new Date().toISOString();
@@ -1472,8 +1489,8 @@ export class ObservationWriter {
     const promotedMeta = { ...(entity.metadata || {}) };
     delete promotedMeta.kind;                    // drop the 'progress' tag → proper entry
     promotedMeta.summary = redactedSummary;
-    if (metadata.modifiedFiles) promotedMeta.modifiedFiles = metadata.modifiedFiles;
-    if (metadata.readFiles) promotedMeta.readFiles = metadata.readFiles;
+    if (metadata.modifiedFiles) promotedMeta.modifiedFiles = this.redactFiles(metadata.modifiedFiles);
+    if (metadata.readFiles) promotedMeta.readFiles = this.redactFiles(metadata.readFiles);
 
     const promoted = {
       ...entity,

@@ -1046,6 +1046,9 @@ app.post('/api/observations/patch-artifacts/recent', async (req, res) => {
     }
     const store = await ensureKMStore();
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    // Callers send ABSOLUTE tool-call paths; the account name must not reach
+    // the summary or metadata.modifiedFiles (fails closed, see redactFiles).
+    const files = (await ensureWriter()).redactFiles(modifiedFiles);
 
     const fourHoursAgoISO = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString();
     const candidates = await store.findByOntologyClass('Observation');
@@ -1065,7 +1068,7 @@ app.post('/api/observations/patch-artifacts/recent', async (req, res) => {
 
     let patched = 0;
     for (const entity of targets) {
-      if (patchArtifactsInPlace(entity, modifiedFiles)) {
+      if (patchArtifactsInPlace(entity, files)) {
         await store.putEntity(entity, { skipOntologyCheck: true });
         patched += 1;
       }
@@ -1152,6 +1155,8 @@ app.post('/api/observations/patch-artifacts/by-id', async (req, res) => {
     const store = await ensureKMStore();
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
 
+    const writer = await ensureWriter(); // redactFiles: no account name in stored paths
+
     const byId = new Map();
     for (const e of await store.findByOntologyClass('Observation')) {
       if (e?.id) byId.set(String(e.id), e);
@@ -1164,7 +1169,7 @@ app.post('/api/observations/patch-artifacts/by-id', async (req, res) => {
     for (const u of updates) {
       const entity = byId.get(String(u?.id ?? ''));
       if (!entity) { missing.push(u?.id ?? null); continue; }
-      const files = Array.isArray(u.modifiedFiles) ? u.modifiedFiles.filter(Boolean) : [];
+      const files = writer.redactFiles(Array.isArray(u.modifiedFiles) ? u.modifiedFiles.filter(Boolean) : []);
       if (replace) {
         // Mutate a copy for a dry run, so it reports exactly what would change.
         const target = dryRun ? JSON.parse(JSON.stringify(entity)) : entity;
@@ -1228,12 +1233,13 @@ app.post('/api/observations/patch-artifacts/historical', async (_req, res) => {
     });
     filtered.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
     const targets = filtered.slice(0, 500);
+    const writer = await ensureWriter(); // redactFiles: no account name in stored paths
 
     let patched = 0;
     for (const entity of targets) {
-      const mf = Array.isArray(entity.metadata?.modifiedFiles)
+      const mf = writer.redactFiles(Array.isArray(entity.metadata?.modifiedFiles)
         ? entity.metadata.modifiedFiles
-        : [];
+        : []);
       if (patchArtifactsInPlace(entity, mf)) {
         await store.putEntity(entity, { skipOntologyCheck: true });
         patched += 1;
