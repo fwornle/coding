@@ -32,7 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/release
+          # Every file starved-jobs.mjs imports must be listed here, or the
+          # retry dies with ERR_MODULE_NOT_FOUND and a starved release stays
+          # unpublished (2026-12-11). tests/release/starved-jobs.test.mjs checks.
+          sparse-checkout: |
+            scripts/release
+            lib/utils/esm-cli.js
+          sparse-checkout-cone-mode: false
       - name: Re-run jobs that never got a runner
         shell: bash
         run: |

@@ -45,3 +45,31 @@ test('the CLI prints the verdict, then the starved jobs', () => {
   });
   assert.equal(out, 'rerun\nlite / browser-openers (macos-latest)\n');
 });
+
+// release-retry.yml checks out only a sparse set of paths. Every file
+// starved-jobs.mjs imports (transitively, by relative path) must be in it,
+// or the retry crashes with ERR_MODULE_NOT_FOUND before it re-runs anything.
+test('release-retry sparse checkout covers starved-jobs.mjs imports', async () => {
+  const { readFileSync } = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const wf = readFileSync(path.join(repo, '.github/workflows/release-retry.yml'), 'utf8');
+  const block = wf.match(/sparse-checkout: \|\n((?:\s+\S.*\n)+?)\s+sparse-checkout-cone-mode/);
+  assert.ok(block, 'sparse-checkout list not found');
+  const listed = block[1].split('\n').map((l) => l.trim()).filter(Boolean);
+  const covered = (rel) => listed.some((p) => rel === p || rel.startsWith(`${p}/`));
+
+  const seen = new Set();
+  const walk = (file) => {
+    const rel = path.relative(repo, file);
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    assert.ok(covered(rel), `${rel} is imported but not in release-retry's sparse-checkout`);
+    for (const m of readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+      walk(path.resolve(path.dirname(file), m[1]));
+    }
+  };
+  walk(path.join(repo, 'scripts/release/starved-jobs.mjs'));
+  assert.ok(seen.has('lib/utils/esm-cli.js'));
+});
