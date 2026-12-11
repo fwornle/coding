@@ -25,24 +25,28 @@ things. Only the first group can stop an install.
 | Tool | Consequence if absent |
 |---|---|
 | **jq** | none: every use has a non-jq fallback |
+| **make + C++ compiler** | needed only when a native module has no prebuilt binary for your Node version (e.g. Node newer than 24). The installer checks first and offers `build-essential` on Ubuntu/Debian |
 | **plantuml** | installed later in the run, and skippable — a repo-local JAR is used as a fallback |
 | **tmux** | install completes fine. Needed **at launch time** for status-bar rendering, and enforced there (`config/agents/copilot.sh`), not by the installer. Not available natively on Windows |
 
-> **On the Node version:** the floor is **22 LTS**. Services run on
-> `node:22-bookworm` in Docker, `install_mastra_opencode` requires >= 22.13.0
-> outright, and per the [Node release schedule](https://github.com/nodejs/Release)
-> both 18 (EOL 2025-04-30) and 20 (EOL 2026-04-30) are past end-of-life. This
-> page used to say "Node.js 18+" while `package.json` said `>=16` — both were
-> claiming support for majors nobody supports. `install.sh` warns rather than
-> aborts below 22, because it cannot know which parts of the system you need;
-> `engines` states the same floor to npm.
+> **On the Node version:** supported is **22 to 24 (LTS)**. Services run on
+> `node:22-bookworm` in Docker, and 18 and 20 are past end-of-life. 24 is the
+> newest LTS the native modules are tested on: `nvm install node` gives you the
+> newest *Current* release (26 at the time of writing), for which a native module
+> may have no prebuilt binary and has to be compiled. Outside the range the
+> installer warns and, if nvm is installed, offers to switch to 24 (`nvm install
+> 24`, `nvm alias default 24`); the other version stays installed. It never
+> aborts on the Node version alone.
 
-> **On Docker being required:** this page previously called Docker "optional".
-> It is not. `install.sh` exits with guidance if Docker is missing or its daemon
-> is not running, because all MCP servers, databases and dashboards run as
-> containers — only the agent CLI runs natively on the host. The one exception
-> is `install.sh --ci`, which downgrades the Docker gate (and the agent-CLI and
-> core-dependency gates) to warnings so a portability run can complete.
+> **On Docker:** the tiers above `harness` need it (knowledge, code graph and
+> constraints run as containers). The installer checks it **before** installing
+> anything, together with the Node version and the build tools (`make` and a C++
+> compiler, which a fresh Ubuntu/WSL lacks). On Linux and WSL it offers to install
+> what is missing (`build-essential`; Docker Engine as `docker.io` with compose,
+> or the WSL-integration steps for Docker Desktop) and then lists whatever still
+> blocks in one report, instead of stopping at each missing tool in turn.
+> `install.sh --ci` records these as failures and carries on, so a portability
+> run completes.
 
 The installer runs a network preflight **before** `npm install`, separating DNS
 from TCP from TLS, and configures a proxy for the install if it detects one. If
@@ -63,8 +67,10 @@ brew install --cask docker                # required, and must be running
 ```bash
 sudo apt update
 sudo apt install git python3 curl               # required
-# Node 22 LTS — Ubuntu's own 'nodejs' package is 18, which is EOL:
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+sudo apt install build-essential                # make + C++ compiler (the installer offers this too)
+# Node 24 LTS (22 also works) — Ubuntu's own 'nodejs' package is 18, which is EOL:
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs
+# or with nvm: nvm install 24 && nvm alias default 24
 sudo apt install jq plantuml tmux              # optional, but recommended
 # Docker: https://docs.docker.com/engine/install/ubuntu/
 ```
@@ -111,6 +117,23 @@ cd ~/Agentic/coding
 # Reload your shell
 source ~/.bashrc  # or ~/.zshrc on macOS
 ```
+
+### Re-running the installer
+
+Re-runs are **incremental**. The expensive steps (the npm installs of the root
+package and each integration) are recorded in `~/.coding/install-state/` when
+they finish cleanly; a re-run skips a step whose inputs did not change (its
+lockfile, the submodule commit, the Node major, the selected features, the
+step's own code) and whose output (`node_modules`) still exists. A step that
+ended with a warning or failure runs again. Earlier answers (agent scope, tier)
+are kept. So after fixing whatever an install reported, just run `./install.sh`
+again.
+
+| option | effect |
+|---|---|
+| `--clean` | full install: forget the record and remove the `node_modules` folders the installer created |
+| `--reconfigure` | ask the questions (agent scope, tier) again |
+| `--redo <step>[,<step>]` | run these steps even if recorded, e.g. `--redo install_constraint_monitor` |
 
 ### Choosing a tier
 
