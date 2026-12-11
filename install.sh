@@ -66,6 +66,16 @@ DRY_RUN=false
 #   global  — hooks/MCP are written into the user's global agent configs, so
 #             bare sessions are observed too. Opt-in only.
 CODING_AGENT_SCOPE="wrapper"
+# --reconfigure: ask the install questions again on a re-run.
+INSTALL_RECONFIGURE=false
+INSTALL_RERUN=false
+
+# Incremental re-runs (step record, --clean, --redo) and the prerequisite
+# checks that run before anything is changed.
+# shellcheck source=scripts/lib/install-state.sh
+source "$CODING_REPO/scripts/lib/install-state.sh"
+# shellcheck source=scripts/lib/install-prereqs.sh
+source "$CODING_REPO/scripts/lib/install-prereqs.sh"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Run one installation step under the --ci contract.
@@ -90,6 +100,14 @@ CODING_AGENT_SCOPE="wrapper"
 # ─────────────────────────────────────────────────────────────────────────────
 run_step() {
     local fn="$1"
+    # Incremental: a step listed in install_step_spec (scripts/lib/install-state.sh)
+    # that finished cleanly before, with the same inputs, is skipped.
+    if install_step_is_current "$fn"; then
+        info "✓ ${fn}: unchanged since ${INSTALL_STEP_RECORDED_AT:-the last install} — skipped (--redo ${fn} to run it)"
+        INSTALL_SKIPPED_STEPS+=("$fn")
+        return 0
+    fi
+    local warnings_before=${#INSTALLATION_WARNINGS[@]} failures_before=${#INSTALLATION_FAILURES[@]}
     # `local rc=0` then `|| rc=$?`, NOT `if ! "$fn"; then local rc=$?`: after a
     # negated test `$?` is the NEGATION's status, so the latter always reports 0
     # and the diagnostic would state the opposite of what happened. The `||`
@@ -99,6 +117,14 @@ run_step() {
     if [[ $rc -ne 0 ]]; then
         warning "Step ${fn}() returned ${rc} — continuing to the summary"
         INSTALLATION_FAILURES+=("${fn} did not complete (returned ${rc})")
+    fi
+    # Recorded only when it ran cleanly: a step that degraded (a warning or a
+    # failure in the summary) runs again next time.
+    if [[ $rc -eq 0 && ${#INSTALLATION_WARNINGS[@]} -eq $warnings_before \
+          && ${#INSTALLATION_FAILURES[@]} -eq $failures_before ]]; then
+        install_step_record "$fn"
+    else
+        install_step_forget "$fn"
     fi
     return 0
 }
@@ -915,27 +941,13 @@ check_dependencies() {
             error_exit "Node.js is broken. Please fix it before running this installer."
         fi
 
-        # Supported floor is Node 22. That is not a preference: the container
-        # this project runs its services in is node:22-bookworm
-        # (docker/Dockerfile.coding-services), and per the Node release schedule both 18 (EOL
-        # 2025-04-30) and 20 (EOL 2026-04-30) are past end-of-life as of this
-        # writing. Claiming "18+" — as this installer and the docs did — was
-        # claiming support for two unsupported majors.
-        #
-        # WARNS rather than aborts, deliberately. The installer cannot know
-        # which parts of the system a given user actually needs, and hard-gating
-        # a machine that works today is precisely the mistake P1 removed when it
-        # stopped hard-requiring plantuml and tmux. `engines` in package.json
-        # states the floor to npm; this states it to the human.
-        local node_major
-        node_major="$(node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1)"
-        if [[ -n "$node_major" ]] && [[ "$node_major" -lt 22 ]]; then
-            warning "Node.js $node_major is below the supported floor (22 LTS)"
-            info "  → services run on node:22 in Docker"
-            info "  → Node 18 and 20 are both past end-of-life (2025-04-30 / 2026-04-30)"
-            info "  → upgrade with: nvm install 22 && nvm use 22   (or your platform's package manager)"
-            INSTALLATION_WARNINGS+=("Node.js $node_major is below the supported floor (22 LTS)")
-        fi
+        # Supported range: Node 22 (the services image is node:22; 18 and 20
+        # are past end-of-life) to 24, the newest LTS the native modules are
+        # tested on. WARNS rather than aborts, deliberately: hard-gating a
+        # machine that works today is the mistake P1 removed when it stopped
+        # hard-requiring plantuml and tmux. Outside the range, prereq_node_version
+        # (scripts/lib/install-prereqs.sh) offers to switch with nvm.
+        prereq_node_version
     fi
 
     if ! command -v npm >/dev/null 2>&1; then
@@ -1032,7 +1044,9 @@ check_dependencies() {
             warning "Missing core dependencies (${missing_deps[*]}) — continuing (CI-lite portability run)"
             INSTALLATION_FAILURES+=("Core dependencies missing: ${missing_deps[*]}")
         else
-            exit 1
+            # Not `exit 1` here: the checks below still run, so prereq_report
+            # lists EVERYTHING missing in one go instead of one per re-run.
+            PREREQ_BLOCKERS+=("Required tools missing: ${missing_deps[*]} (see the hints above)")
         fi
     fi
 
@@ -1055,6 +1069,14 @@ check_dependencies() {
         done
         INSTALLATION_WARNINGS+=("Optional tools missing: ${soft_deps[*]}")
     fi
+
+    # The rest of what a fresh machine typically lacks (fresh Ubuntu/WSL has no
+    # make/g++ and no Docker), checked and offered NOW, before any npm install
+    # or image build. prereq_report stops here, once, with the full list.
+    echo ""
+    if [[ "$PLATFORM" != "windows" ]]; then prereq_build_tools; fi
+    prereq_docker
+    prereq_report
 }
 
 # A release tarball (lib/install/layout.cjs, scripts/release/build-tarball.mjs)
@@ -4558,6 +4580,17 @@ OPTIONS:
                               everything     + constraints + code graph
                             Also a profile name (\`coding-features profiles\`) or a
                             comma-separated feature list. Unattended default: harness.
+      --clean               Full install: forget which steps already finished and
+                            remove the node_modules folders the installer created.
+                            Without it a re-run is incremental: steps that finished
+                            cleanly and whose inputs (lockfiles, submodule commits,
+                            Node major, selected features) did not change are
+                            skipped, and the earlier answers are kept.
+      --reconfigure         On a re-run, ask the install questions again (agent
+                            scope, tier) instead of keeping the earlier answers.
+      --redo <step>[,<step>]
+                            Run these steps even if they are recorded as done,
+                            e.g. --redo install_constraint_monitor.
   -h, --help                Show this help and exit.
 
 ENVIRONMENT:
@@ -4611,6 +4644,12 @@ parse_args() {
             --features)                  shift; CODING_INSTALL_FEATURES="${1:-harness}" ;;
             -h|--help)                   show_usage; exit 0 ;;
             --skip-hooks)                : ;;  # accepted, no-op at root level
+            # Re-runs are incremental: finished steps whose inputs did not
+            # change are skipped, earlier answers are kept.
+            --clean)                     INSTALL_CLEAN=true ;;
+            --reconfigure)               INSTALL_RECONFIGURE=true ;;
+            --redo=*)                    v="${1#*=}"; INSTALL_REDO="$INSTALL_REDO ${v//,/ }" ;;
+            --redo)                      shift; v="${1:-}"; INSTALL_REDO="$INSTALL_REDO ${v//,/ }" ;;
             # Run by `coding update` (lib/install/update.mjs), never by hand:
             # build = dependencies/builds in a release folder, before the flip;
             # register = paths stored outside the tree, from releases/current,
@@ -4796,6 +4835,12 @@ ask_feature_selection() {
     # default, so changing tier is just re-running ./install.sh.
     local current=""
     if [[ -f "$HOME/.coding/features.yaml" ]]; then
+        if [[ -z "$choice" && "$INSTALL_RERUN" == "true" && "$INSTALL_RECONFIGURE" != "true" ]]; then
+            resolve_feature_selection
+            info "Feature selection kept from the last install: ${ACTIVE_FEATURES:-(none)}"
+            info "  Change it with --reconfigure, or: coding-features profile <name>"
+            return 0
+        fi
         if [[ -z "$choice" && "$NON_INTERACTIVE" == "true" ]]; then
             resolve_feature_selection
             info "Existing feature selection found — keeping it: ${ACTIVE_FEATURES:-(none)}"
@@ -4976,6 +5021,17 @@ ask_agent_scope() {
         info "Agent scope: GLOBAL (explicitly requested)"
         set_env_var CODING_AGENT_SCOPE global
         return 0
+    fi
+
+    # An incremental re-run keeps the earlier answer; --reconfigure asks again.
+    if [[ "$INSTALL_RERUN" == "true" && "$INSTALL_RECONFIGURE" != "true" ]]; then
+        local kept
+        kept="$(grep -m1 '^CODING_AGENT_SCOPE=' "$CODING_REPO/.env" 2>/dev/null | cut -d= -f2- || true)"
+        if [[ "$kept" == "global" || "$kept" == "wrapper" ]]; then
+            CODING_AGENT_SCOPE="$kept"
+            info "Agent scope: $(echo "$kept" | tr '[:lower:]' '[:upper:]') (kept from the last install; --reconfigure to change)"
+            return 0
+        fi
     fi
 
     if [[ "$NON_INTERACTIVE" == "true" ]]; then
@@ -5277,6 +5333,15 @@ main() {
         exit 0
     fi
 
+    # Incremental by default; --clean starts from nothing.
+    if [[ "$INSTALL_CLEAN" == "true" ]]; then
+        install_clean_state
+    elif install_is_rerun; then
+        INSTALL_RERUN=true
+        info "Re-run: steps that finished before and whose inputs did not change are skipped"
+        info "  (--clean for a full install, --reconfigure to answer the questions again)"
+    fi
+
     # The single question that decides host impact (default: wrapper-scoped).
     ask_agent_scope
 
@@ -5310,7 +5375,7 @@ main() {
     setup_local_llm  # DMR preferred, Ollama as fallback
     setup_llm_cli_proxy  # HTTP bridge for claude/copilot CLI in Docker
     setup_claude_ctx_sweeper  # Windows-only scheduled task; a no-op elsewhere
-    install_memory_visualizer
+    run_step install_memory_visualizer
     run_step install_semantic_analysis
     run_step install_constraint_monitor
     run_step install_system_health_dashboard
@@ -5363,6 +5428,11 @@ show_installation_status() {
     fi
 
     echo -e "${PURPLE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+
+    if [[ ${#INSTALL_SKIPPED_STEPS[@]} -gt 0 ]]; then
+        echo -e "\n${BLUE}↻ Unchanged since the last install, skipped:${NC} ${INSTALL_SKIPPED_STEPS[*]}"
+        echo -e "  ${CYAN}Force one with --redo <step>, everything with --clean.${NC}"
+    fi
 
     # Show skipped system changes (important safety info)
     if [[ ${#SKIPPED_SYSTEM_DEPS[@]} -gt 0 ]]; then
