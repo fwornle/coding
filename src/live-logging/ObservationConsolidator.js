@@ -4418,7 +4418,9 @@ ${memberBlock}`,
       staleClaims,
       provenance,
       referencedFiles,
-      searchRoots,
+      // Absolute checkout paths carry the account name; stored and exported
+      // insights must not (they reached the committed kb export until 2026-12-11).
+      searchRoots: searchRoots.map((p) => this._redactPaths(p)),
       ...(zeroTracking || {}),
     };
 
