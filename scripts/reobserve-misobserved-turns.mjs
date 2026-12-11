@@ -74,6 +74,14 @@ async function turnsOf(file) {
   let cur = null;
   let turnId = null;
   for (const m of msgs) {
+    // A queued background-task notice inside a running turn (written only as a
+    // queue-operation) belonged to that turn too; its rows are keyed queued_<ts>.
+    if (m.type === 'queue-operation' && m.operation === 'enqueue' && typeof m.content === 'string') {
+      const key = `queued_${m.timestamp}`;
+      if (cur && /^\s*<task-notification>/.test(m.content) && cur.stopReason !== 'end_turn') aliasOf.set(key, turnId);
+      else if (cur && !/^\s*<task-notification>/.test(m.content)) { turnId = key; cur = { stopReason: null }; }
+      continue;
+    }
     if (opensTurn(m, cur)) { turnId = m.uuid; cur = { stopReason: null }; continue; }
     if (!cur) continue;
     if (m.type === 'assistant' && m.message?.stop_reason) cur.stopReason = m.message.stop_reason;
