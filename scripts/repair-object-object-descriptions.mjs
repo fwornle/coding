@@ -27,6 +27,13 @@
  */
 
 import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// validated_file_path is stored repo-relative since 2026-12-11 (older rows are
+// absolute); resolve it against this repo, not the cwd.
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const resolveDoc = (p) => (p && !path.isAbsolute(p) ? path.join(REPO_ROOT, p) : p);
 
 const OBS_API = process.env.OBS_API_URL || 'http://localhost:12436';
 const APPLY = process.argv.includes('--apply');
@@ -56,7 +63,7 @@ function leadFromDocument(md) {
 
 let repaired = 0; const unrecoverable = [];
 for (const e of broken) {
-  const docPath = (e.metadata ?? {}).validated_file_path;
+  const docPath = resolveDoc((e.metadata ?? {}).validated_file_path);
   const doc = docPath && existsSync(docPath) ? readFileSync(docPath, 'utf8') : null;
   const lead = doc ? leadFromDocument(doc) : null;
   if (!lead) {
