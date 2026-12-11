@@ -82,6 +82,7 @@ import {
 } from '../src/live-logging/PiSessionWriter.js';
 import { lslWritePath, resolveLslPath, lslListAll } from './lsl-paths.js';
 import AdaptiveExchangeExtractor from '../src/live-logging/AdaptiveExchangeExtractor.js';
+import { userEntryKind, opensTurn } from '../src/live-logging/user-turn-boundary.js';
 // SemanticAnalyzer removed — called APIs directly without proxy support, hanging on VPN
 import ReliableCodingClassifier from '../src/live-logging/ReliableCodingClassifier.js';
 import StreamingTranscriptReader from '../src/live-logging/StreamingTranscriptReader.js';
@@ -191,6 +192,12 @@ function toolCallArgs(tc) {
  * scratchpad dirs, and an agent's own session state (copilot keeps its plan and
  * checkpoints under ~/.copilot/session-state/<id>/).
  */
+// Claude stop_reasons that end a turn ('tool_use' / 'pause_turn' do not).
+const CLAUDE_TERMINAL_STOPS = new Set(['end_turn', 'stop_sequence', 'max_tokens', 'stop', 'refusal']);
+// A Claude turn with no terminal stop and no newer turn is still running —
+// unless nothing has been written to it for this long (the session was left).
+const CLAUDE_RUNNING_IDLE_MS = 30 * 60 * 1000;
+
 const SCRATCH_PATH_RE = /^(?:\/private)?\/tmp\/|^(?:\/private)?\/var\/folders\/|\/scratchpad\/|\/\.copilot\/session-state\//;
 
 /**
@@ -305,9 +312,16 @@ function lexScript(source, lang = 'python') {
   return { code, lits };
 }
 
-function scriptWriteTargets(source, lang = 'python') {
+/**
+ * @param {string[]} [argv] literal arguments after the script on the command
+ *   line (`python3 - lib/x.mjs <<'PY'` → ['lib/x.mjs']), so `p = sys.argv[1]`
+ *   and `process.argv[2]` resolve to the file they name.
+ */
+function scriptWriteTargets(source, lang = 'python', argv = []) {
   const { code, lits } = lexScript(source, lang);
   if (!code) return [];
+  // sys.argv[1] is the first argument after the script ('-'); process.argv[2] is.
+  const argvAt = (k) => argv[Number(k) - (lang === 'js' ? 2 : 1)];
   const LIT = '"§(\\d+)§"';
   const litAt = (k) => lits[Number(k)];
   const litsIn = (text) => [...String(text).matchAll(/"§(\d+)§"/g)].map((m) => litAt(m[1])).filter((v) => v != null);
@@ -346,6 +360,10 @@ function scriptWriteTargets(source, lang = 'python') {
   for (const m of code.matchAll(new RegExp(`(?:^|;)[ \\t]*(?:const |let |var )?([A-Za-z_]\\w*)[ \\t]*=[ \\t]*${LIT}[ \\t]*(?=;|$)`, 'gm'))) {
     bind(m[1], [litAt(m[2])]);
   }
+  // `p = sys.argv[1]` / `const f = process.argv[2]`
+  for (const m of code.matchAll(/(?:^|;)[ \t]*(?:const |let |var )?([A-Za-z_]\w*)[ \t]*=[ \t]*(?:sys|process)\.argv\[(\d+)\]/gm)) {
+    bind(m[1], [argvAt(m[2])]);
+  }
   for (const m of code.matchAll(/\bfor\s+\(?\s*([A-Za-z_]\w*)((?:\s*,\s*[A-Za-z_]\w*)*)\s*\)?\s+in\s+([A-Za-z_]\w*)(?:\.(?:items|keys)\(\))?/g)) {
     const c = collections.get(m[3]);
     if (c) bind(m[1], m[2] ? c.firsts : c.values);
@@ -367,11 +385,13 @@ function scriptWriteTargets(source, lang = 'python') {
     const e = String(expr || '').trim();
     const lit = e.match(new RegExp(`^(?:Path\\(\\s*)?${LIT}\\s*\\)?$`));
     if (lit) return [litAt(lit[1])];
+    const av = e.match(/^(?:Path\(\s*)?(?:sys|process)\.argv\[(\d+)\]\s*\)?$/);
+    if (av) return [argvAt(av[1])].filter((v) => v != null);
     const name = e.match(/^(?:Path\(\s*)?([A-Za-z_]\w*)\s*\)?$/);
     if (name) return bound.get(name[1]) || [];
     return [];
   };
-  const ARG = `((?:Path\\(\\s*)?(?:${LIT}|[A-Za-z_]\\w*)\\s*\\)?)`;
+  const ARG = `((?:Path\\(\\s*)?(?:${LIT}|(?:sys|process)\\.argv\\[\\d+\\]|[A-Za-z_]\\w*)\\s*\\)?)`;
   const MODE = `${LIT}`;
   const sinks = [
     // open(X, 'w'|'a'|'x'…): the mode is itself a placeholder now; checked below
@@ -415,6 +435,74 @@ function patchTargets(text) {
   for (const m of t.matchAll(/^\*\*\* Move to:\s*(.+?)\s*$/gm)) out.push(m[1]);
   for (const m of t.matchAll(/^\+\+\+ (?:b\/)?(\S+)/gm)) if (m[1] !== '/dev/null') out.push(m[1]);
   return [...new Set(out)];
+}
+
+/**
+ * Is this Claude exchange a turn that is still running? No terminal
+ * stop_reason, no newer turn after it, and written to within
+ * CLAUDE_RUNNING_IDLE_MS. Exchanges built before these fields existed (no
+ * lastMessageAt) count as not running, which is the old behaviour.
+ */
+function isRunningClaudeExchange(ex, now = Date.now()) {
+  if (!ex || ex.closedByNextTurn) return false;
+  if (CLAUDE_TERMINAL_STOPS.has(ex.stopReason)) return false;
+  if (ex.stopReason === 'continuation') return false;
+  const at = ex.lastMessageAt ? Date.parse(ex.lastMessageAt) : NaN;
+  if (!Number.isFinite(at)) return false;
+  return now - at < CLAUDE_RUNNING_IDLE_MS;
+}
+
+// Tools whose -o / --output names a file they create.
+const DOC_GENERATORS = new Set(['pandoc', 'mmdc', 'gsd-browser', 'weasyprint', 'markdown-pdf', 'md-to-pdf', 'asciidoctor']);
+
+/**
+ * The simple commands of a shell text (heredoc bodies already removed), each
+ * as its words with quotes stripped. Splits on newlines, `;`, `&&`, `||` and
+ * `|` outside quotes. Words that hold a `$` or a backtick keep them, so callers
+ * can tell a computed word from a literal one.
+ */
+function simpleCommands(text) {
+  const cmds = [];
+  let words = [];
+  let word = '';
+  let quote = null;
+  let inWord = false;
+  const endWord = () => { if (inWord) words.push(word); word = ''; inWord = false; };
+  const endCmd = () => { endWord(); if (words.length) cmds.push(words); words = []; };
+  const t = String(text || '');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (quote) {
+      if (c === quote) quote = null; else word += c;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; inWord = true; continue; }
+    if (c === '\\' && i + 1 < t.length) { word += t[++i]; inWord = true; continue; }
+    if (c === '\n' || c === ';' || c === '|' || (c === '&' && t[i + 1] === '&')) {
+      if (c === '&' || (c === '|' && t[i + 1] === '|')) i++;
+      endCmd();
+      continue;
+    }
+    if (c === ' ' || c === '\t') { endWord(); continue; }
+    word += c; inWord = true;
+  }
+  endCmd();
+  return cmds;
+}
+
+/**
+ * Literal arguments after the script of an interpreter reading it from stdin:
+ * `python3 -I - lib/x.mjs <<'PY'` → ['lib/x.mjs']. A computed argument keeps
+ * its slot as null, so sys.argv indexes stay aligned.
+ */
+function scriptArgv(head) {
+  const words = simpleCommands(head).at(-1) || [];
+  const at = words.findIndex((w) => SCRIPT_INTERPRETER_RE.test(path.basename(w)));
+  if (at < 0) return [];
+  const rest = words.slice(at + 1);
+  const dash = rest.indexOf('-');
+  if (dash < 0) return [];
+  return rest.slice(dash + 1).map((w) => (/[$`*]/.test(w) ? null : w));
 }
 
 /**
@@ -463,7 +551,7 @@ function bashWriteTargets(command) {
     const head = cmd.slice(cmd.lastIndexOf('\n', m.index) + 1, m.index);
     if (SCRIPT_INTERPRETER_RE.test(head)) {
       const lang = /\b(?:node|bun|deno)\b/.test(head) ? 'js' : 'python';
-      for (const p of scriptWriteTargets(cmd.slice(bodyStart + 1, end < 0 ? cmd.length : end), lang)) {
+      for (const p of scriptWriteTargets(cmd.slice(bodyStart + 1, end < 0 ? cmd.length : end), lang, scriptArgv(head))) {
         scripted.push({ p, before: cmd.slice(0, m.index) });
       }
     }
@@ -523,6 +611,35 @@ function bashWriteTargets(command) {
   for (const r of unquoted.matchAll(/\btee\b\s+(?:-a\s+)?([\w./~@+-]+)/g)) add(r[1]);
   // `sed -i` (GNU) and `sed -i ''` (BSD/macOS): the file is the last bare word.
   for (const r of text.matchAll(/\bsed\b\s+(?:-[^\s]+\s+|''\s+|""\s+)*-i[^\s]*\s+(?:''\s+|""\s+)?(?:-[^\s]+\s+)*(?:'[^']*'|"[^"]*"|[^\s;|&]+)\s+(['"]?[\w./~@+-]+['"]?)/g)) add(r[1]);
+  // Document generators write the file named by -o / --output:
+  // `pandoc a.md -o a.html`, `gsd-browser save-pdf --output r.pdf`, `mmdc -o d.svg`.
+  // cp / mv / install / git mv: the destination of the plain two-operand form,
+  // when it names a file (has an extension). A destination directory, more
+  // operands, or anything computed stays out: a missed artifact is a gap, an
+  // invented one is a lie (see the header).
+  for (const words of simpleCommands(text)) {
+    let w = words;
+    while (w.length && (/^(?:sudo|env|command|exec|time|nohup|npx|bunx|[A-Za-z_]\w*=\S*)$/.test(w[0])
+      || (/^(?:npx|bunx)$/.test(words[0]) && /^-/.test(w[0])))) w = w.slice(1);
+    const tool = path.basename(w[0] || '');
+    if (DOC_GENERATORS.has(tool)) {
+      for (let i = 1; i < w.length; i++) {
+        const o = w[i].match(/^--output=(.+)$/);
+        if (o) add(o[1]);
+        else if ((w[i] === '-o' || w[i] === '--output') && w[i + 1]) add(w[i + 1]);
+      }
+    }
+    const mover = tool === 'git' && w[1] === 'mv' ? w.slice(2) : (['cp', 'mv', 'install'].includes(tool) ? w.slice(1) : null);
+    if (mover) {
+      const ops = [];
+      for (let i = 0; i < mover.length; i++) {
+        if (tool === 'install' && /^-[mogt]$/.test(mover[i])) { i++; continue; }
+        if (!mover[i].startsWith('-')) ops.push(mover[i]);
+      }
+      const dest = ops[1];
+      if (ops.length === 2 && /\.[A-Za-z0-9]+$/.test(path.basename(dest))) add(dest);
+    }
+  }
   // Inline programs: `python3 -c "…"`, `node -e '…'`.
   for (const r of text.matchAll(/\b(python3?|node|bun|ruby|perl)\s+-[ce]\s+(['"])([\s\S]*?)\2(?=\s|$)/g)) {
     for (const p of scriptWriteTargets(r[3], /^(?:node|bun)$/.test(r[1]) ? 'js' : 'python')) {
@@ -1754,6 +1871,25 @@ class EnhancedTranscriptMonitor {
       });
     }
     if (pending.length === 0) return;
+
+    // A Claude turn still running is not observed yet. The flush paths that
+    // end here without a new prompt — the 3-minute timer, hour boundary,
+    // long-running and "stale" flushes — used to fire it after its first few
+    // tool calls. The cursor then marked it fired, so the turn's real end was
+    // never observed: a 90-tool-call turn became one 'low' row describing its
+    // first command, hidden from the dashboard. Holding it leaves the cursor
+    // where it is; the fire at the turn's end sees the whole turn. Long turns
+    // are still covered mid-way by the progress snapshots.
+    if ((this.agentType || '') === 'claude') {
+      const last = pending[pending.length - 1];
+      if (isRunningClaudeExchange(last)) {
+        pending = pending.slice(0, -1);
+        if (pending.length === 0) {
+          this.debug(`[ObservationTap] holding running turn ${String(stableId(last)).slice(0, 8)} (stop_reason=${last.stopReason || 'none'})`);
+          return;
+        }
+      }
+    }
 
     // Resolve the active task_id ONCE per fire via the shared single-span
     // reader (D-09). Best-effort: '' when no measurement span is open.
@@ -2996,11 +3132,18 @@ class EnhancedTranscriptMonitor {
       return { complete: false, reason: `finish=${state.finish}, tools pending=${state.hasToolsPending}` };
     }
 
-    // Claude Code: check if the last exchange in the prompt set has a stop_reason
+    // Claude Code: the last assistant message's stop_reason says it. It is
+    // recorded on all but 14 of 31,522 assistant messages (101 transcripts,
+    // 2026-06..12): 'tool_use' while the turn runs, 'end_turn' when it ends.
+    // The text-only heuristic below is the fallback for the rest; used alone it
+    // called every long turn complete at its first in-between sentence.
     if (agentType === 'claude') {
       const lastExchange = promptSet[promptSet.length - 1];
-      if (lastExchange?.stopReason === 'end_turn' || lastExchange?.stopReason === 'stop') {
+      if (CLAUDE_TERMINAL_STOPS.has(lastExchange?.stopReason)) {
         return { complete: true, reason: `stop_reason=${lastExchange.stopReason}` };
+      }
+      if (lastExchange?.stopReason === 'tool_use' || lastExchange?.stopReason === 'pause_turn') {
+        return { complete: false, reason: `stop_reason=${lastExchange.stopReason} (turn running)` };
       }
       // Claude transcripts append claude_turn_end when the turn is done.
       // If we have a non-empty assistant response, and the file hasn't grown in 10s,
@@ -3659,9 +3802,10 @@ ORDER BY m.time_created ASC;`;
     // but subsequent assistant/tool_result messages still need to be captured.
     if (messages.length > 0) {
       const firstMessage = messages[0];
-      const isFirstMessageUserPrompt = firstMessage.type === 'user' &&
-        firstMessage.message?.role === 'user' &&
-        !this.isToolResultMessage(firstMessage);
+      // Any user-role entry that is not a tool result opens the batch's first
+      // exchange (with no turn before it in the batch, opensTurn says yes).
+      const firstKind = userEntryKind(firstMessage);
+      const isFirstMessageUserPrompt = firstKind === 'prompt' || firstKind === 'trigger' || firstKind === 'injected';
 
       if (!isFirstMessageUserPrompt) {
         // Create a continuation exchange to collect assistant responses and tool results
@@ -3692,7 +3836,7 @@ ORDER BY m.time_created ASC;`;
     // double-count it.
     const userPromptTexts = new Set();
     for (const m of messages) {
-      if (m.type === 'user' && m.message?.role === 'user' && !this.isToolResultMessage(m)) {
+      if (userEntryKind(m) === 'prompt') {
         const c = m.message.content;
         let txt = typeof c === 'string'
           ? c
@@ -3703,11 +3847,24 @@ ORDER BY m.time_created ASC;`;
     }
 
     for (const message of messages) {
-      // Skip tool result messages - they are NOT user prompts
-      if (message.type === 'user' && message.message?.role === 'user' && 
-          !this.isToolResultMessage(message)) {
+      // Which user-role entries open a turn: src/live-logging/user-turn-boundary.js.
+      // A prompt always does; a background-task notice or a peer message only
+      // when the agent is idle; a skill body, an attached image, the compaction
+      // summary never — they belong to the turn that is running.
+      const kind = userEntryKind(message);
+      if ((kind === 'injected' || kind === 'trigger') && !opensTurn(message, currentExchange)) {
+        // Part of the running turn: keep the cursor moving, add no prompt.
+        if (message.uuid) currentExchange.lastMessageUuid = message.uuid;
+        if (message.timestamp) currentExchange.lastMessageAt = message.timestamp;
+        currentExchange.injectedCount = (currentExchange.injectedCount || 0) + 1;
+        continue;
+      }
+      if (kind === 'prompt' || kind === 'trigger' || kind === 'injected') {
         // New user prompt - complete previous exchange and start new one
         if (currentExchange) {
+          // A later turn exists, so this one is over whatever its stop_reason
+          // says (an interrupted turn ends on tool_use). See _firePromptSetObservation.
+          currentExchange.closedByNextTurn = true;
           // FIX: Don't override isUserPrompt - preserve continuation exchanges as non-user-prompts
           // Previous: currentExchange.isUserPrompt = true; (WRONG - destroyed continuation flag)
           exchanges.push(currentExchange);
@@ -3748,6 +3905,7 @@ ORDER BY m.time_created ASC;`;
         if (message.uuid) {
           currentExchange.lastMessageUuid = message.uuid;
         }
+        if (message.timestamp) currentExchange.lastMessageAt = message.timestamp;
 
         // Accumulate model output tokens (drives token-delta in-progress fires).
         const outTok = message.message?.usage?.output_tokens;
@@ -3774,6 +3932,7 @@ ORDER BY m.time_created ASC;`;
         if (message.uuid && currentExchange) {
           currentExchange.lastMessageUuid = message.uuid;
         }
+        if (message.timestamp && currentExchange) currentExchange.lastMessageAt = message.timestamp;
       } else if (
         message.type === 'queue-operation' &&
         message.operation === 'enqueue' &&
@@ -3785,7 +3944,7 @@ ORDER BY m.time_created ASC;`;
         // exchange for it so it gets an observation like any other prompt. The
         // queue-operation entry has no uuid, but subsequent assistant messages in
         // the exchange update lastMessageUuid, so cursor resumption still advances.
-        if (currentExchange) exchanges.push(currentExchange);
+        if (currentExchange) { currentExchange.closedByNextTurn = true; exchanges.push(currentExchange); }
         const qtext = message.content.trim();
         currentExchange = {
           id: message.uuid || `queued_${message.timestamp || Date.now()}`,
@@ -6058,4 +6217,4 @@ runIfMain(import.meta.url, () => {
 export default EnhancedTranscriptMonitor;
 // Pure helpers behind _extractFileChanges, exported so the artifact tests can
 // drive them directly rather than through a stubbed monitor instance.
-export { toolCallArgs, bashWriteTargets, scriptWriteTargets, patchTargets, extractFileChanges, subagentFileChanges, relativizeArtifact };
+export { toolCallArgs, bashWriteTargets, scriptWriteTargets, patchTargets, extractFileChanges, subagentFileChanges, relativizeArtifact, simpleCommands, scriptArgv, isRunningClaudeExchange };

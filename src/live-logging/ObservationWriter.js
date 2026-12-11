@@ -1417,6 +1417,50 @@ export class ObservationWriter {
    * @param {object} metadata - the final fire's metadata (modifiedFiles/readFiles)
    * @returns {Promise<boolean>} true when the snapshot was promoted
    */
+  /**
+   * Re-summarise an EXISTING observation from the messages of its whole turn
+   * and update it in place (scripts/reobserve-misobserved-turns.mjs).
+   *
+   * For rows the live tap wrote from a fragment of a turn (a skill body or an
+   * image taken for a new prompt; a long turn observed after its first tool
+   * calls). The id, createdAt, turn identity and digest provenance stay: a
+   * digest that cites the row keeps a valid reference. Summary, messages,
+   * artifacts, tool-call count and quality are replaced, with the same
+   * summarize / quality / redaction steps a new observation goes through.
+   *
+   * @param {object} entity the km-core Observation entity
+   * @param {object[]} messages the turn's messages, built like a live fire
+   * @param {object} metadata the live fire's metadata (toolCallCount, files, turnKey)
+   * @returns {Promise<{updated: boolean, quality?: string, reason?: string}>}
+   */
+  async reobserveInPlace(entity, messages, metadata = {}) {
+    const kmStore = await this._ensureKmStore();
+    const { summary, llm } = await this.summarize(messages, metadata);
+    if (!summary || typeof summary !== 'string') return { updated: false, reason: 'no usable summary' };
+
+    const quality = this._classifyQuality(summary);
+    const redactedSummary = this._redact(summary);
+    const redactedMessages = messages.map((m) => ({
+      ...m,
+      content: typeof m.content === 'string' ? this._redact(m.content) : this._redactJson(m.content),
+    }));
+    const meta = { ...(entity.metadata || {}) };
+    meta.summary = redactedSummary;
+    meta.messages = JSON.stringify(redactedMessages);
+    meta.quality = quality;
+    meta.content_hash = this._computeContentHash(messages, metadata);
+    if (Number.isFinite(Number(metadata.toolCallCount))) meta.toolCallCount = Number(metadata.toolCallCount);
+    if (Array.isArray(metadata.modifiedFiles) && metadata.modifiedFiles.length) meta.modifiedFiles = metadata.modifiedFiles;
+    else delete meta.modifiedFiles;
+    if (Array.isArray(metadata.readFiles) && metadata.readFiles.length) meta.readFiles = metadata.readFiles;
+    if (metadata.turnKey) meta.turnKey = metadata.turnKey;
+    if (llm) Object.assign(meta, { llmModel: llm.model, llmProvider: llm.provider, llmTokens: llm.tokens, llmLatencyMs: llm.latencyMs });
+    meta.reobservedAt = new Date().toISOString();
+
+    await kmStore.putEntity({ ...entity, description: redactedSummary, metadata: meta }, { skipOntologyCheck: true });
+    return { updated: true, quality };
+  }
+
   async _promoteProgressSnapshot(existing, finalSummary, metadata) {
     if (!this._kmStore) return false;
     const entity = await this._kmStore.findByLegacyId({ system: 'A', id: existing.id });

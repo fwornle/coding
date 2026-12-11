@@ -51,6 +51,7 @@ import { execFileSync } from 'node:child_process';
 import opencodeStores from '../lib/lsl/opencode-dbs.cjs';
 import { setArtifactsInPlace } from './lib/artifacts-patch-util.mjs';
 import ConfigurableRedactor from '../src/live-logging/ConfigurableRedactor.js';
+import { userEntryKind, opensTurn as opensTurnAfter } from '../src/live-logging/user-turn-boundary.js';
 
 const require = createRequire(import.meta.url);
 const { observationExportDir } = require('../lib/paths/data-home.cjs');
@@ -79,14 +80,17 @@ let redact = (t) => t;
 
 /**
  * A user message opens a turn — EXACTLY the rule ETM's exchange builder applies
- * (type:user that is not a tool_result), so turn boundaries and turnKeys agree
+ * (src/live-logging/user-turn-boundary.js), so turn boundaries and turnKeys agree
  * with the live rows'. That includes `isMeta` messages: a sub-agent hand-back
  * arrives as one and the live tap keys a turn on it.
  */
-function isUserPrompt(o) {
-  if (o.type !== 'user' || o.message?.role !== 'user') return false;
-  const c = o.message?.content;
-  return !(Array.isArray(c) && c.some((b) => b && b.type === 'tool_result' && b.tool_use_id));
+// Turn boundaries are the live tap's (src/live-logging/user-turn-boundary.js):
+// a prompt opens a turn; anything else Claude Code writes as a user message
+// (skill body, image, notification, compaction summary) only after the turn ended.
+// The uuids of those in-turn entries are kept as extra keys of the turn: rows
+// written while the tap still split turns at them carry them as turnKey.
+function opensTurn(o, cur) {
+  return opensTurnAfter(o, cur ? { stopReason: cur.stop } : null);
 }
 
 /**
@@ -105,16 +109,21 @@ function turnsOf(file) {
     let o;
     try { o = JSON.parse(ln); } catch { continue; }
     if (!cwd && typeof o.cwd === 'string') cwd = o.cwd;
-    if (isUserPrompt(o)) {
+    if (opensTurn(o, cur)) {
       if (cur) turns.push(cur);
       const c = o.message.content || '';
       cur = {
         key: o.uuid,
+        aliases: [],
+        stop: null,
         stamps: new Set(),
         exchange: { userMessage: typeof c === 'string' ? c : (Array.isArray(c) ? c.map((b) => b?.text || '').join('\n') : ''), toolCalls: [], toolResults: [] },
       };
+    } else if (cur && o.uuid && ['injected', 'trigger'].includes(userEntryKind(o))) {
+      cur.aliases.push(o.uuid);
     }
     if (!cur) continue;
+    if (o.type === 'assistant' && o.message?.stop_reason) cur.stop = o.message.stop_reason;
     if (o.timestamp) cur.stamps.add(Date.parse(o.timestamp));
     const content = o.message?.content;
     if (!Array.isArray(content)) continue;
@@ -128,7 +137,7 @@ function turnsOf(file) {
     const own = extractFileChanges([t.exchange]).modifiedFiles;
     const sub = subagentFileChanges([t.exchange], file).modifiedFiles;
     const files = [...new Set([...own, ...sub].map((p) => redact(relativizeArtifact(p, cwd))))];
-    return { key: t.key, stamps: t.stamps, files, file, tools: t.exchange.toolCalls.map((tc) => tc.name) };
+    return { key: t.key, aliases: t.aliases, stamps: t.stamps, files, file, tools: t.exchange.toolCalls.map((tc) => tc.name) };
   });
 }
 
@@ -153,6 +162,7 @@ async function indexTranscripts() {
       transcripts += 1;
       for (const t of turnsOf(full)) {
         if (t.key) byKey.set(t.key, t);
+        for (const a of t.aliases || []) if (!byKey.has(a)) byKey.set(a, t);
         for (const s of t.stamps) if (Number.isFinite(s) && !byStamp.has(s)) byStamp.set(s, t);
       }
     }
