@@ -130,3 +130,22 @@ test('opensTurn: the decision table', () => {
   assert.equal(opensTurn(skill, null), true);
   assert.equal(opensTurn(toolResult('t'), running), false);
 });
+
+test('a background-task notice queued while the turn runs (queue-operation only) stays in the turn', async () => {
+  const queued = (content) => ({ type: 'queue-operation', operation: 'enqueue', timestamp: at(), content });
+  const ex = await exchangesOf([
+    prompt('investigate the installer'),
+    toolUse('t1', 'Bash', { command: 'ls' }),
+    toolResult('t1'),
+    queued('<task-notification>\n<task-id>abc</task-id> done'),
+    toolUse('t2', 'Write', { file_path: '/repo/x.sh', content: 'x' }),
+    toolResult('t2'),
+    say('done'),
+    queued('<task-notification>\n<task-id>def</task-id> done'),
+    toolUse('t3', 'Bash', { command: 'tail log' }),
+    toolResult('t3'),
+    say('checked'),
+  ]);
+  assert.equal(ex.length, 2, 'mid-turn notice joins the turn; the one after end_turn opens its own');
+  assert.deepEqual(ex.map((e) => e.toolCalls.length), [2, 1]);
+});

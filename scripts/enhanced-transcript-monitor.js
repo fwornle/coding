@@ -82,7 +82,7 @@ import {
 } from '../src/live-logging/PiSessionWriter.js';
 import { lslWritePath, resolveLslPath, lslListAll } from './lsl-paths.js';
 import AdaptiveExchangeExtractor from '../src/live-logging/AdaptiveExchangeExtractor.js';
-import { userEntryKind, opensTurn } from '../src/live-logging/user-turn-boundary.js';
+import { userEntryKind, opensTurn, turnHasEnded } from '../src/live-logging/user-turn-boundary.js';
 // SemanticAnalyzer removed — called APIs directly without proxy support, hanging on VPN
 import ReliableCodingClassifier from '../src/live-logging/ReliableCodingClassifier.js';
 import StreamingTranscriptReader from '../src/live-logging/StreamingTranscriptReader.js';
@@ -3836,7 +3836,8 @@ ORDER BY m.time_created ASC;`;
     // double-count it.
     const userPromptTexts = new Set();
     for (const m of messages) {
-      if (userEntryKind(m) === 'prompt') {
+      const k = userEntryKind(m);
+      if (k === 'prompt' || k === 'trigger') {
         const c = m.message.content;
         let txt = typeof c === 'string'
           ? c
@@ -3944,8 +3945,15 @@ ORDER BY m.time_created ASC;`;
         // exchange for it so it gets an observation like any other prompt. The
         // queue-operation entry has no uuid, but subsequent assistant messages in
         // the exchange update lastMessageUuid, so cursor resumption still advances.
-        if (currentExchange) { currentExchange.closedByNextTurn = true; exchanges.push(currentExchange); }
+        // A queued background-task notice follows the same rule as one written
+        // as a user entry (user-turn-boundary.js): while the turn runs, it is
+        // part of that turn.
         const qtext = message.content.trim();
+        if (/^<task-notification>/.test(qtext) && currentExchange && !turnHasEnded(currentExchange)) {
+          currentExchange.injectedCount = (currentExchange.injectedCount || 0) + 1;
+          continue;
+        }
+        if (currentExchange) { currentExchange.closedByNextTurn = true; exchanges.push(currentExchange); }
         currentExchange = {
           id: message.uuid || `queued_${message.timestamp || Date.now()}`,
           timestamp: message.timestamp || Date.now(),
