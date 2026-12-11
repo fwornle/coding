@@ -9,6 +9,7 @@
  */
 
 import AdaptiveTranscriptFormatDetector from './AdaptiveTranscriptFormatDetector.js';
+import { userEntryKind, opensTurn } from './user-turn-boundary.js';
 
 class AdaptiveExchangeExtractor {
   constructor(options = {}) {
@@ -484,6 +485,18 @@ class AdaptiveExchangeExtractor {
         console.log(`   isToolResultMessage: ${this.isToolResultMessage(msg)}`);
       }
       
+      // A skill body, an attached image or the compaction summary belongs to
+      // the running turn, and so does a notification that arrives before the
+      // turn ended: they are not prompts (src/live-logging/user-turn-boundary.js).
+      const entryKind = userEntryKind(msg);
+      if (currentExchange && (entryKind === 'injected' || entryKind === 'trigger')
+          && !opensTurn(msg, { stopReason: currentExchange.lastStopReason })) {
+        continue;
+      }
+      if (msg.type === 'assistant' && currentExchange && msg.message?.stop_reason) {
+        currentExchange.lastStopReason = msg.message.stop_reason;
+      }
+
       // Handle user messages (both formats) - exclude tool results
       if (((msg.type === 'user' && msg.message?.role === 'user') || 
           msg.type === 'human_turn_start') &&

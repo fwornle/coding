@@ -1086,6 +1086,37 @@ app.post('/api/observations/patch-artifacts/recent', async (req, res) => {
 });
 
 /**
+ * POST /api/observations/reobserve — re-summarise ONE existing observation in
+ * place from the messages of its whole turn (scripts/reobserve-misobserved-turns.mjs).
+ * Body: { id, messages: [...], metadata: {...} }
+ * The row keeps its id, createdAt and digest references; see
+ * ObservationWriter.reobserveInPlace.
+ */
+app.post('/api/observations/reobserve', async (req, res) => {
+  try {
+    const { id, messages, metadata } = req.body || {};
+    if (!id || !Array.isArray(messages) || messages.length < 2) {
+      return res.status(400).json({ error: 'id and messages[] (user + assistant) required' });
+    }
+    const store = await ensureKMStore();
+    if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    const entity = (await store.findByOntologyClass('Observation'))
+      .find((e) => String(e?.id) === String(id) || String(e?.metadata?.legacyId || '') === String(id));
+    if (!entity) return res.status(404).json({ error: `no observation ${id}` });
+    const writer = await ensureWriter();
+    const result = await writer.reobserveInPlace(entity, messages, metadata || {});
+    if (result.updated) {
+      _stalenessCache.invalidate();
+      scheduleExport();
+    }
+    res.json(result);
+  } catch (err) {
+    process.stderr.write(`[obs-api] /observations/reobserve error: ${err.message}\n`);
+    res.status(500).json({ error: err.message || 'Failed to re-observe' });
+  }
+});
+
+/**
  * POST /api/observations/patch-artifacts/by-id — set the artifacts of NAMED
  * observations, each with its own file list.
  * Body: { updates: [{ id, modifiedFiles }], dryRun?: boolean }

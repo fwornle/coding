@@ -200,3 +200,45 @@ test('pi: tool calls survive normalization and reach the extractor', () => {
   assert.deepEqual(files({ name: toolUse.name, input: toolUse.input }), ['src/p.ts']);
   assert.equal(out.find((m) => m.uuid === 'a2').message.content, 'done', 'text-only stays a string');
 });
+
+// 2026-12-11: generators, copies and argv-passed paths. Measured over 12,381
+// Bash commands (2026-10..12) these added 79 artifacts and removed none; every
+// added path was a file the command wrote.
+
+test('document generators: the file named by -o / --output', () => {
+  assert.deepEqual(bashWriteTargets('cd share && pandoc report.md -s -c print.css -o report.html'), ['share/report.html']);
+  assert.deepEqual(bashWriteTargets('gsd-browser save-pdf --format A4 --output share/report.pdf'), ['share/report.pdf']);
+  assert.deepEqual(bashWriteTargets('npx -y mmdc -i a.mmd --output=docs/images/a.svg'), ['docs/images/a.svg']);
+  assert.deepEqual(bashWriteTargets('gsd-browser save-pdf --output "$PWD/r.pdf"'), [], 'a computed path stays out');
+});
+
+test('cp / mv / install / git mv: the destination of the two-operand form', () => {
+  assert.deepEqual(bashWriteTargets('mv docs/old.md docs/new.md'), ['docs/new.md']);
+  assert.deepEqual(bashWriteTargets('git mv lib/a.js lib/b.js'), ['lib/b.js']);
+  assert.deepEqual(bashWriteTargets('install -m 755 build/tool bin/tool.sh'), ['bin/tool.sh']);
+  assert.deepEqual(bashWriteTargets('cp ~/Downloads/shot.png docs-content/images/shot.png'), ['docs-content/images/shot.png']);
+});
+
+test('cp / mv invent nothing: directory destinations, several sources, scratch, other -o flags', () => {
+  assert.deepEqual(bashWriteTargets('cp a.json integrations/constraint-monitor/'), []);
+  assert.deepEqual(bashWriteTargets('cp -r a b c/'), []);
+  assert.deepEqual(bashWriteTargets('cp a.json /private/tmp/x/scratchpad/a.json'), []);
+  assert.deepEqual(bashWriteTargets("curl -s -o /dev/null -w '%{http_code}' http://x"), []);
+  assert.deepEqual(bashWriteTargets("grep -o '<section' docs/p.html | wc -l"), []);
+});
+
+test('python / node heredoc: a path passed on the command line (sys.argv / process.argv)', () => {
+  const py = `cd glass/overlay && python3 -I - lib/glass/ab-cli.mjs <<'EOF'
+import sys
+p=sys.argv[1]; s=open(p).read()
+open(p,'w').write(s.replace('a', 'b'))
+EOF`;
+  assert.deepEqual(bashWriteTargets(py), ['glass/overlay/lib/glass/ab-cli.mjs']);
+  const js = `node - docs/a.json <<'JS'
+const f = process.argv[2];
+require('fs').writeFileSync(f, '{}');
+JS`;
+  assert.deepEqual(bashWriteTargets(js), ['docs/a.json']);
+  assert.deepEqual(bashWriteTargets(`python3 -I - "$S/pr.md" <<'PY'\nimport sys\nopen(sys.argv[1],'w').write('x')\nPY`), [],
+    'a computed argument resolves to nothing');
+});
