@@ -34,7 +34,12 @@ die() { echo "build-gsd-browser: $*" >&2; exit 1; }
 for d in /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin "${HOME}/.cargo/bin"; do
     [[ -x "${d}/cargo" ]] && PATH="${d}:${PATH}"
 done
-command -v cargo >/dev/null || die "cargo not found (install rustup: brew install rustup && rustup default stable)"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  rustup_hint="brew install rustup && rustup default stable"
+else
+  rustup_hint="curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . \"\$HOME/.cargo/env\""
+fi
+command -v cargo >/dev/null || die "cargo not found (install rustup: ${rustup_hint})"
 command -v git >/dev/null || die "git not found"
 [[ -f "$PATCH" ]] || die "patch missing: $PATCH"
 

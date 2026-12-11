@@ -1607,7 +1607,7 @@ ensure_gsd_browser_patched() {
 
     if [[ -z "$(gsd_browser_find_cargo)" ]]; then
         warning "gsd-browser ${GSD_BROWSER_VERSION_PIN} is the stock build: navigating to a #fragment of the open page hangs for 30 s"
-        info "  Fix: brew install rustup && rustup default stable, then scripts/build-gsd-browser.sh"
+        info "  Fix: $(rustup_install_hint), then scripts/build-gsd-browser.sh"
         INSTALLATION_WARNINGS+=("gsd-browser: stock ${GSD_BROWSER_VERSION_PIN}; #fragment navigation hangs until scripts/build-gsd-browser.sh is run (needs Rust)")
         return 0
     fi
@@ -3126,6 +3126,15 @@ detect_gpu_acceleration() {
 # - NVIDIA GPU: CUDA acceleration (requires CUDA toolkit)
 # - AMD GPU: Vulkan/ROCm acceleration
 # - CPU: Always available fallback (AVX2/AVX512 optimized)
+# How to get a Rust toolchain on this platform (gsd-browser patch build).
+rustup_install_hint() {
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        printf '%s' "brew install rustup && rustup default stable"
+    else
+        printf '%s' "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . \"\$HOME/.cargo/env\""
+    fi
+}
+
 setup_local_llm() {
     skip_unless_feature llm-proxy "local LLM inference (a proxy offload target)" || return 0
     local dmr_port="${DMR_PORT:-12434}"
@@ -3164,7 +3173,7 @@ setup_local_llm() {
         if curl -s "http://localhost:${dmr_port}/engines/v1/models" >/dev/null 2>&1; then
             success "✓ DMR already running on port ${dmr_port}"
             update_dmr_host_config "$dmr_host"
-            ensure_dmr_model
+            ensure_dmr_model || true  # warns itself; local LLM stays optional
             return 0
         fi
 
@@ -3180,16 +3189,26 @@ setup_local_llm() {
         case "$enable_dmr_choice" in
             [yY]|[yY][eE][sS])
                 info "Enabling Docker Model Runner on port ${dmr_port}..."
-                if docker desktop enable model-runner --tcp "${dmr_port}" 2>/dev/null; then
+                local dmr_err=""
+                if dmr_err=$(docker desktop enable model-runner --tcp "${dmr_port}" 2>&1); then
                     success "✓ DMR enabled on port ${dmr_port}"
                     sleep 2  # Give it time to start
                     update_dmr_host_config "$dmr_host"
-                    ensure_dmr_model
+                    ensure_dmr_model || true  # warns itself; local LLM stays optional
                 else
+                    # DMR is OPTIONAL: warn and carry on. This used to `return 1`,
+                    # which under `set -euo pipefail` ended the whole install right
+                    # here (seen on WSL 2026-12-11), before the proxy, the
+                    # integrations, the launcher and the summary.
                     warning "Failed to enable DMR (may require Docker Desktop restart)"
+                    [[ -n "$dmr_err" ]] && info "  docker said: $(printf '%s' "$dmr_err" | head -n 3)"
+                    if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+                        info "  On WSL, enable it from Windows instead: in Docker Desktop settings turn on Docker Model Runner and its host-side TCP support (port ${dmr_port}),"
+                        info "  or in PowerShell: docker desktop enable model-runner --tcp ${dmr_port}"
+                    fi
                     INSTALLATION_WARNINGS+=("DMR: Failed to enable - try: docker desktop enable model-runner --tcp ${dmr_port}")
-                    return 1
                 fi
+                return 0
                 ;;
             *)
                 info "Skipping DMR setup (optional component)"
@@ -5372,7 +5391,7 @@ main() {
     install_gsd_browser
     install_docs_toolchain
     install_actionlint
-    setup_local_llm  # DMR preferred, Ollama as fallback
+    run_step setup_local_llm  # optional: a failure is a warning, never an abort
     setup_llm_cli_proxy  # HTTP bridge for claude/copilot CLI in Docker
     setup_claude_ctx_sweeper  # Windows-only scheduled task; a no-op elsewhere
     run_step install_memory_visualizer
