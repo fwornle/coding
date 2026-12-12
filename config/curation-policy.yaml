@@ -52,14 +52,13 @@ rules:
     action: hold
     reason: hard to undo
 
+  # Wave-analysis and the other workflows read back what they wrote while
+  # they run, so their writes apply as they go, grouped per run
+  # (groupId <workflow>-<jobId>) for review. The design's "hold L0-L2" is a
+  # run-level decision: the evaluation gate (P4) holds or passes a whole run.
   - source: wave-analysis
-    layer: [L0, L1, L2]
-    action: hold
-    reason: structural nodes shape every retrieval
-  - source: wave-analysis
-    layer: L3
     action: apply
-    reason: low blast radius
+    reason: grouped per run; the evaluation gate decides on whole runs
 
   - kind: [reclassify, ontology]
     action: hold
