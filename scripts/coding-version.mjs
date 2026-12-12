@@ -15,6 +15,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runIfMain } from '../lib/utils/esm-cli.js';
+
 const require = createRequire(import.meta.url);
 const layout = require('../lib/install/layout.cjs');
 
@@ -50,7 +52,7 @@ export function describeVersion(root, opts = {}) {
   return `coding ${version} (dev checkout ${real}${sha ? ` @ ${sha}` : ''})`;
 }
 
-if (process.argv[1] && realOrSelf(process.argv[1]) === realOrSelf(fileURLToPath(import.meta.url))) {
+runIfMain(import.meta.url, () => {
   const root = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   process.stdout.write(`${describeVersion(root)}\n`);
-}
+});
