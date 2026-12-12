@@ -1414,9 +1414,34 @@ install_system_health_dashboard() {
     fi
 
     info "Installing System Health Dashboard dependencies..."
-    npm install || warning "Failed to install System Health Dashboard dependencies"
-
+    if ! npm install; then
+        warning "Failed to install System Health Dashboard dependencies"
+        INSTALLATION_FAILURES+=("health dashboard: npm install failed — the dashboard will not load")
+        cd "$CODING_REPO"
+        return 1
+    fi
     success "System Health Dashboard dependencies installed"
+
+    # Build the SPA: both servers (the container's static-server.js and the
+    # host one) serve dist/, and a release tarball ships sources only. Without
+    # this a first install served an empty dashboard. A dist/ that Docker
+    # created as root on an earlier failed start (it is a bind source) cannot
+    # be written; lib/docker/mounts.mjs hands such a directory back, and here
+    # we only say how to fix it if that did not happen.
+    local dist="$CODING_REPO/integrations/system-health-dashboard/dist"
+    if [[ -d "$dist" && ! -w "$dist" ]]; then
+        warning "$dist is not writable (created by Docker as root?)"
+        info "  Fix with: sudo chown -R \"$(id -u):$(id -g)\" \"$dist\" — then re-run install.sh"
+        INSTALLATION_FAILURES+=("health dashboard: $dist not writable — not built")
+    else
+        info "Building System Health Dashboard..."
+        if npm run build; then
+            success "System Health Dashboard built"
+        else
+            warning "System Health Dashboard build failed"
+            INSTALLATION_FAILURES+=("health dashboard: build failed — re-run: npm --prefix \"$CODING_REPO/integrations/system-health-dashboard\" run build")
+        fi
+    fi
     info "Dashboard will run on port 3032 (frontend) and 3033 (API)"
     info "Access at: http://localhost:3032"
 
@@ -1433,7 +1458,11 @@ install_system_health_dashboard() {
 #      and rejects absolute paths, so the index cannot be redirected to .data by env
 #      alone; compose binds .data/codegraph over this path instead. Docker cannot
 #      mkdir a mountpoint under a read-only parent, so the directory must pre-exist or
-#      the container fails to start.
+#      the container fails to start. NOTE the mountpoint the container actually
+#      needs is /workspace/coding/.codegraph, i.e. ~/Agentic/coding/.codegraph —
+#      which is this directory only for a checkout AT ~/Agentic/coding. For a
+#      release tree or any other location, lib/docker/mounts.mjs creates it
+#      (configure_docker_mode, and the launcher before every `up`).
 #   2. .data/codegraph/ — the writable target of that bind.
 #
 # Non-fatal throughout, like install_graphify: a fresh clone without Docker should
@@ -2781,6 +2810,24 @@ configure_docker_mode() {
             warning "Docker image build/pull failed — $(_docker_features_label) will not run"
             _docker_network_hint "$build_log" || info "  Build output: $build_log"
             INSTALLATION_FAILURES+=("Docker images not built — $(_docker_features_label) unusable (see the hint above; output: $build_log)")
+        fi
+
+        # Every host path compose bind-mounts must exist, owned by the user,
+        # BEFORE the first `up` — otherwise the engine creates it its own way:
+        # as root on Linux/WSL, or not at all under a read-only parent
+        # (~/Agentic:/workspace:ro + /workspace/coding/.codegraph), and the
+        # read-only model cache hides the model the image just pre-warmed.
+        # lib/docker/mounts.mjs does it from `docker compose config`, so it
+        # follows the compose file; the launcher repeats it before every `up`.
+        info "Preparing Docker bind mounts (directories, mountpoints, embedding model)..."
+        local prep_out prep_rc=0
+        prep_out="$("$compose" --prepare 2>&1)" || prep_rc=$?
+        [[ -n "$prep_out" ]] && printf '%s\n' "$prep_out" | sed 's/^coding-compose: /  /'
+        if [[ $prep_rc -eq 0 ]]; then
+            success "Docker bind mounts ready"
+        else
+            warning "Some Docker bind mounts need attention (see above) — the launcher retries this on every start"
+            INSTALLATION_WARNINGS+=("Docker bind mounts: $(printf '%s\n' "$prep_out" | grep -c 'warning:' || true) issue(s) — run: $compose --prepare")
         fi
     fi
 
