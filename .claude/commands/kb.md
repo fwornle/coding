@@ -35,7 +35,9 @@ Add `--json` to any read command for the raw result.
 - **Check before trusting.** Look at `trust` (confidence, verification ratio, stale claims) and
   `source`. A KB item that disagrees with the code is wrong: say so and run
   `kb feedback <cite> wrong --note "<what the code says>"`. Use `stale` when it was true once.
-- **Mark what helped**: `kb feedback <cite> used`. These signals feed gap mining (P3).
+- **Mark what helped**: `kb feedback <cite> used`. `wrong` / `stale` reports become update
+  proposals: the gap miner (`node scripts/mine-kb-gaps.mjs`, daily via the health coordinator)
+  turns them, and repo searches the KB could not answer, into held changesets.
 - **Propose, don't write.** `kb propose` submits `source: agent`; the curation policy holds it
   until a person accepts it in the viewer's Changes view (`/viewer/<kb>?mode=changes`).
   Include a rationale and evidence (file paths, session ids, URLs):

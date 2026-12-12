@@ -35,3 +35,24 @@ test('aged per-task captures and per-run breakdowns are removed, fresh ones kept
   assert.equal(fs.existsSync(span), true, 'the span record (token totals, no prompt text) is not a capture');
   fs.rmSync(data, { recursive: true, force: true });
 });
+
+test('retrieval captures keep their own, longer window (the KB gap miner reads 14 days of them)', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'retention-'));
+  const retrievalCapturesDir = path.join(data, 'retrieval-captures');
+  const measurementsDir = path.join(data, 'measurements');
+  const write = (file, ageDays) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}');
+    const t = (Date.now() - ageDays * 86_400_000) / 1000;
+    fs.utimesSync(file, t, t);
+    return file;
+  };
+  const turns = write(path.join(measurementsDir, 'a', 'context-turns.jsonl'), 20);
+  const capture20 = write(path.join(retrievalCapturesDir, 's1.jsonl'), 20);
+  const capture40 = write(path.join(retrievalCapturesDir, 's2.jsonl'), 40);
+  sweepAgedCaptures({ measurementsDir, retrievalCapturesDir, retentionDays: 14, log: () => {} });
+  assert.equal(fs.existsSync(turns), false, 'context turns: 14 days');
+  assert.equal(fs.existsSync(capture20), true, 'retrieval captures: 30 days by default');
+  assert.equal(fs.existsSync(capture40), false);
+  fs.rmSync(data, { recursive: true, force: true });
+});

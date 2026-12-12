@@ -256,13 +256,31 @@ Deviations from the design:
 - **No Copilot / OpenCode / Pi registration.** Opt-in is Claude-launch and kgbench only; kgbench's sandbox already converts the arm's config for the other agents. Add launcher adapters if P4 shows the tools earn their tokens.
 - **OKB scope rule vs. the current teams.yaml:** no repo is in team `raas` or `kpifw` today, so by default no session sees the OKB (rapid-automations is in team `coding`). Use `CODING_KB_OKB=on` or put the repos into those teams.
 
+## P3 as built (2026-12-12)
+
+- `lib/kb-gaps/`: `lsl.mjs` (LSL v3 transcripts → prompt sets: prompt, tool calls, answer, the kb:// cites the agent saw), `sources.mjs` (repos with transcripts, retrieval captures, retrieval REPLAY, feedback, entities, earlier changesets, the presence flag), `detectors/*.mjs` (five, pure over a context), `compose.mjs` (proposal text via rapid-llm-proxy, process `kb-gap-miner`; the model may decline), `miner.mjs` (run, dedupe state, acceptance stats, changesets).
+- `scripts/mine-kb-gaps.mjs` (`--dry-run`, `--no-llm`, `--llm`, `--since`, `--only`, `--report`); config `config/kb-gap-miner.yaml`; state and run reports in `<data home>/var/kb-gaps/`.
+- Output: `gap-miner` changesets, `groupId gap-miner:<detector>:<date>`, held by the policy; all text through the LSL redactor (`ConfigurableRedactor`), with repo-relative file paths protected (the AWS-secret pattern turned `integrations/unified-viewer/src/panels/filters/OntologyFilter.tsx` into `integrations/unified-<AWS_SECRET_REDACTED>.tsx`).
+- Acceptance: `--report` per detector; a detector turns itself off after `minReviewed` (10) reviews below `autoDisableBelow` (50 %), unless `enabled: force`.
+- Retrieval-capture retention 30 days (`RETRIEVAL_CAPTURES_RETENTION_DAYS`), context turns stay at 14.
+- First live run (window 2026-11-28 → 12-12, 667 prompt sets, 3,907 entities): 7 changesets held (2 weak-retrieval Insights, 5 stale-pointer path repairs), visible in `/viewer/coding?mode=changes`.
+
+Deviations from the design, and why:
+
+- **Not nightly at 02:30.** Composing is deferrable background LLM work, and the health coordinator suspends exactly that while the user is away (`userActiveNow()`: transcript fresh AND HID input within 10 min; the rule that stopped ~5k overnight consolidator calls). The coordinator starts the miner once a day at the first active moment (`maybeMineKbGaps`, 20 h after `lastRunAt`); a run with nobody present detects but leaves findings for the next run.
+- **Replay instead of captures, mostly.** The Claude knowledge-injection hook has not been registered since 2026-10-03 (`.claude/settings.local.json` stopped being tracked in tenancy T7; the runtime settings never carried it), so interactive Claude sessions write no retrieval captures — `.data/retrieval-captures` holds one experiment file. Where a turn has no capture, the miner asks `/api/retrieve` now with the hook's parameters (what injection would have offered). Captures are used where they exist (OpenCode, experiments, and Claude again if the hook comes back). **Open decision: re-register the injection hook for Claude** (the P2 premise "hook injection stays the default path" does not hold for Claude today).
+- **Contradicted** reads `kb feedback wrong|stale` only; "agent states the opposite" needs a judge per turn and was left out.
+- **Stale pointer** covers Insights only (structural nodes are wave-analysis output) and only items where the repo shows where a file went (the only basename match, not a generic name, or one in a same-named directory; `~/` and absolute paths are machine paths). Checked on 346 stale insights: without a replacement in sight the model declined every time, and many "stale" claims are verifier false positives (GSD skills outside the repo).
+- **Repeated question** finds nothing in this data: 76 questions in 30 days, no cluster across 3 sessions even at Jaccard 0.25. Left on; the acceptance report will show it.
+- Proxy route: `bg-kb-gap-miner` falls to `defaults.background` (medium), like `bg-consolidator-insight`; no route added in rapid-llm-proxy.
+
 ## Status
 
 | Phase | State |
 | --- | --- |
 | P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
 | P2 Knowledge MCP | done (opt-in MCP + `kb` CLI); exit metric "MCP arm ≥ injection at ≤ 1.25× tokens" measured in P4 |
-| P3 Gap mining | not started |
+| P3 Gap mining | done; exit metric (≥ 20/week, > 50 % accepted) measured from `mine-kb-gaps.mjs --report` over the next weeks; open: Claude injection hook |
 | P4 Evaluation gate | not started |
 | P5 Trust | not started |
 | P6 Consolidation | not started |

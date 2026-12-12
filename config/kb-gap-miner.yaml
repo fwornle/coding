@@ -1,0 +1,58 @@
+# KB gap miner (KM roadmap P3) — scripts/mine-kb-gaps.mjs, lib/kb-gaps/.
+#
+# Finds what the coding KB was missing or got wrong, from what sessions did
+# (LSL transcripts), what retrieval offered (retrieval captures, or a replay
+# when there is none), what agents reported (kb feedback) and what the
+# verifier found stale. Every finding becomes a `gap-miner` changeset, which
+# the curation policy HOLDS for review (config/curation-policy.yaml).
+#
+# Detectors whose proposals are rejected too often switch themselves off:
+# after `minReviewed` reviewed changesets, an acceptance rate below
+# `autoDisableBelow` stops the detector until this file says otherwise
+# (`enabled: force`). `mine-kb-gaps.mjs --report` shows the numbers.
+
+window:
+  days: 14                 # how far back a run looks (first run; later runs start at the last one)
+acceptance:
+  autoDisableBelow: 0.5
+  minReviewed: 10
+llm:
+  process: kb-gap-miner    # rapid-llm-proxy job bg-kb-gap-miner
+  complexity: medium
+  timeoutMs: 90000
+maxPerRun: 25              # all detectors together; the review queue is the bottleneck
+
+detectors:
+  weak-retrieval:
+    enabled: true
+    # retrieval offered nothing useful (no item, or best relevance below
+    # minScore), then the agent searched the repo itself at least minSearches times
+    minSearches: 5
+    minScore: 0.3
+    minPromptChars: 25
+    replay: true           # no capture for that turn → ask /api/retrieve now
+    maxPerRun: 8
+  contradicted:
+    enabled: true
+    # `kb feedback <cite> wrong|stale` — an agent found the item false
+    maxPerRun: 8
+  user-correction:
+    enabled: true
+    # the user corrected the agent right after it used a KB item
+    # (injected, or read through `kb` / the knowledge MCP)
+    minOverlap: 0.2
+    maxPerRun: 5
+  stale-pointer:
+    enabled: true
+    # the verifier (metadata.codeVerification.staleClaims) found claims that
+    # no longer hold: files, routes, symbols that are gone
+    minStaleClaims: 1
+    entityTypes: [Insight]   # structural nodes are wave-analysis's to rewrite
+    maxPerRun: 5
+  repeated-question:
+    enabled: true
+    # the same question in at least minSessions sessions within the window,
+    # and retrieval had nothing for it
+    minSessions: 3
+    similarity: 0.5
+    maxPerRun: 4
