@@ -1,0 +1,232 @@
+# KM roadmap adapted from AWS Context
+
+Design and implementation plan (formerly GSD phases 89–94). Shared doc (diagrams, comments): https://claude.ai/artifact/Y5UrvqZzHRt5BYzhedVCWP
+
+AWS Context (GA 2026-12-01) runs one governed graph behind one agent-facing read path. Its feedback and evaluation loop is closed: every change is a changeset gated by a curation policy (apply / hold for review / discard); agents use MCP tools (Search, Traverse, AgenticRetrieve, ExecuteSql); `PutTrace` feeds gap mining; evaluation scenarios run before and after each change; every answer cites its sources. Our stack has most of the parts in km-core, but they are split up and partly open-loop.
+
+| Problem today | AWS Context pattern | Phase |
+| --- | --- | --- |
+| 19 files in coding and 8 in OKM call `putEntity` / `batch` directly; 27% of insights were near-duplicates (May 2026 audit) | Changesets + curation policy | 89 |
+| OKB has no agent consumer; the Coding KB reaches agents only through hook injection | MCP tools: search, traverse, retrieve | 90 |
+| Observations record what happened, not what was missing; `.data/retrieval-captures/` is never analysed | `PutTrace` → gap mining → proposals | 91 |
+| kgbench coding-v1 scores 1.00 in every arm; KB A/B is a pilot (n=11) | Evaluation scenarios with baseline and regression check | 92 |
+| Truthfulness verifier is coding-only; `sourceAuthority` is OKB-only; injected markdown has no source ids | Authority ranking, staleness detection, cited answers | 93 |
+| Three ontology locations, three km-core copies, knowledge packs not linked to OKB | One graph linked through shared ontology types | 94 |
+
+Out of scope: SQL execution against business data, identity-scoped access (until the APIs leave localhost), adopting the AWS service itself.
+
+## Phase 1 — Changesets and curation policies (Phase 89)
+
+km-core already has the primitive: `GraphKMStore.batch(ops: BatchOp[])` applies `putEntity`, `deleteEntity`, `addRelation`, `removeRelation` atomically, and `putEntity` requires a `ProvenanceStamp` (`lib/km-core/src/store/types.ts`).
+
+**Changeset model** (new `lib/km-core/src/changesets/`)
+
+- `ChangeSet { id (UUIDv7), source, kind, ops: BatchOp[], provenance, rationale, evidence[], createdAt, status }`
+- `source`: `observation`, `consolidation`, `wave-analysis`, `okb-ingest`, `rca`, `verifier`, `gap-miner`, `agent`, `human`, `migration`
+- `kind`: `add`, `update`, `merge`, `supersede`, `delete`, `reclassify`, `ontology`
+- `status`: `proposed` → `applied` | `held` → `accepted` | `rejected` | `discarded`
+- Own LevelDB sublevel next to the graph; exported with the JSON snapshot.
+
+**Policy engine**: one YAML per KB (`config/curation-policy.yaml` in coding, equivalent in OKM). Rules match `source` × `kind` × entity type plus thresholds; return `apply` / `hold` / `discard`; first match wins; default `hold`. `submit(changeset)` replaces direct calls; applied changesets run through `batch()`, so store events and Qdrant sync are unchanged.
+
+**Starting policy**
+
+| Source / kind | Decision | Reason |
+| --- | --- | --- |
+| `observation` add | apply | High volume (~30/day), low risk, already deduped |
+| `consolidation` add | apply unless near-duplicate above cosine 0.9, else hold | Targets the duplicate rate at write time |
+| any `merge`, `supersede`, `delete` | hold | Hard to undo |
+| `wave-analysis` on L0–L2 | hold | Structural nodes shape every retrieval |
+| `wave-analysis` on L3 | apply | Low blast radius |
+| `okb-ingest` from official docs | apply | Matches `sourceAuthority` +0.15 tier |
+| `rca` pattern | hold | Generalises from single incidents |
+| `reclassify`, `ontology` | hold | Ripples through linking |
+| `agent` (via `kb_propose`) | hold | Untrusted proposer |
+| `migration`, `human` | apply | Trusted; replaces `skipOntologyCheck` bypass for scripts |
+
+**Writer migration** (behind `KM_CHANGESETS=1`)
+
+1. km-core: model, sublevel, policy engine, `submit()`, routes `GET/POST /api/v1/changesets`, `POST /api/v1/changesets/:id/{accept,reject}`.
+2. obs-api: `ObservationWriter`, `ObservationPruner`, `LslObservationResolver`, consolidator.
+3. semantic-analysis: `src/storage/km-core-adapter.ts` (covers wave-controller, coordinator).
+4. OKM: `src/ingestion/{pipeline,rca-import,deduplicator}.ts`, `src/intelligence/{temporal,correlation}.ts`.
+5. Scripts (`backfill-*`, `repair-*`, `migrate-*`) submit with `source: migration`.
+6. Remove the flag; direct `putEntity` outside km-core becomes a lint error.
+
+**Review queue**: "Changes" panel in the Unified Viewer (`:3032/viewer/{coding,okb}`): op diff, rationale, evidence, accept/reject, bulk accept by rule. Held count on the health dashboard. A wave-analysis run's changesets are grouped into one reviewable unit with a per-wave diff.
+
+**Exit**: every writer uses `submit()`; new-insight duplicates under 5% over two weeks; held-queue median age under 3 days.
+
+## Phase 2 — Knowledge MCP (Phase 90)
+
+`integrations/knowledge-mcp`, Streamable HTTP on `:3852`, in `coding-services`. No store of its own; federates over km-core `/api/v1` on obs-api `:12436` and OKM `:8090`, obs-api `POST /api/retrieve`, OKM `POST /api/okm/rca/lookup`. Registered like graphify (`config/code-graph.json` pattern): `claude mcp add --transport http knowledge http://localhost:3852/mcp`, plus Copilot/OpenCode/Pi adapters. Hook injection stays.
+
+| Tool | Does | Backed by |
+| --- | --- | --- |
+| `kb_search` | Ranked hits across both KBs; filters kb, type, project, layer | `/api/retrieve`, km-core query handler |
+| `kb_get` | Entity with provenance, trust, relations by type | `/api/v1/entities/:id` |
+| `kb_traverse` | Neighbours by relation type and direction, depth ≤ 2 | `/api/v1/relations` |
+| `kb_retrieve` | Evidence pack: search, expand one hop, rank, cut to token budget, all cited | Composition |
+| `kb_rca_lookup` | Failure patterns and resolutions for a symptom and pipeline | OKM `/api/okm/rca/lookup` |
+| `kb_feedback` | Mark item `used` / `wrong` / `stale` with a note | Phase 91 signal store |
+| `kb_propose` | Submit a changeset (always held) | Phase 89 `/api/v1/changesets` |
+
+Seven tools so the list fits one `tools/list` page (AWS's paging gotcha hides tools from clients that ignore `nextCursor`).
+
+**Citations**: every item carries `cite: kb://<kb>/<entityType>/<id>` plus source (session ids, file + commit, or document URL). `kb_retrieve` returns evidence, not a synthesized answer.
+
+**Scoping**: `X-Coding-Repo` header set at registration → `lib/teams/scope.mjs` → filter both KBs. OKB visible only to repos whose teams include RaaS or KPI-FW. Localhost bind, no auth yet.
+
+**Exit**: OKB reachable from Claude Code and Copilot; MCP arm ≥ injection-only correctness at ≤ 1.25× tokens on a Phase 92 set; every `cite` resolves.
+
+## Phase 3 — Trace-driven gap mining (Phase 91)
+
+Inputs: `.data/retrieval-captures/<task_id>.jsonl` (query, injected item ids/tiers/scores, latency), LSL windows `.coding/history/YYYY/MM/*.jsonl`, `kb_feedback`.
+
+| Signal | Detected from | Proposes |
+| --- | --- | --- |
+| Weak retrieval then long search | 0 items or top score < 0.3, then ≥ 5 grep/read calls | Insight draft from the session's result |
+| Injected item contradicted | Agent edits/states the opposite; `kb_feedback wrong` | Flag, lower trust, propose update |
+| User correction | User turn correcting a topic an injected item covered | Update or supersede |
+| Stale pointer | Item names a file/symbol that no longer exists (verifier `git grep`) | Update path or supersede |
+| Repeated question | Same query cluster ≥ 3× in 14 days, no item used | Insight draft |
+
+`scripts/mine-kb-gaps.mjs`, nightly 02:30 after consolidation, LLM steps via rapid-llm-proxy. Output = `gap-miner` changesets with capture + LSL lines as evidence, all held initially. Capture retention 14 → 30 days.
+
+**Exit**: ≥ 20 gap changesets/week; > 50% accepted on review (detectors below that are switched off).
+
+## Phase 4 — Evaluation gate (Phase 92)
+
+- `config/kb-eval/{coding,okb}.json`, ~60 scenarios each: `{ question, expected?, assertions[], kb, tags }`.
+- Sources: facts/assertions from `scripts/kb-ab-mine-facts.mjs` / `kb-ab-assert.mjs`; `config/kgbench/questions/coding-graph.json`; resolved OKB RCA runs with known root cause.
+- Reject scenarios answerable by one literal grep of a prompt token (lesson from coding-v1's null result).
+- Runner answers via `kb_retrieve` only, grades with `lib/kgbench/graders.mjs` + `judge.mjs`; scores: assertion pass rate, citation validity, tokens. Baselines in `.data/kb-eval/baselines/<kb>.json`.
+- Gate: before applying a wave-analysis run, before bulk accept > 50 changesets, weekly. Drop > 3 points holds the batch and lists flipped scenarios. Results on the Performance tab.
+
+**Exit**: both sets with baselines; gate ran on two wave-analysis runs; ≥ 80% of scenarios discriminate.
+
+## Phase 5 — Shared trust score and citations (Phase 93)
+
+`metadata.trust` (0–1, components stored): authority (changeset source + OKB tiers), freshness (0.05/week decay, floor 0.3, reset on confirmation), verification (verifier FRESH/PARTIAL/STALE, extended to OKB entities citing code or job ids), `confirmationCount`, feedback (Phase 91 + accepted/rejected changesets).
+
+Used in `/api/retrieve` ranking (replaces separate PARTIAL/STALE down-weighting) and `kb_search`; decides canonical entity on supersession; shown in viewer and MCP results. Injected items end with their `cite` and one source line; relevance judge drops items below trust 0.35.
+
+**Exit**: both KBs read trust from km-core; no Phase 92 regression after the switch; every injected item carries a resolvable cite.
+
+## Phase 6 — Consolidation (Phase 94)
+
+- **km-core**: `coding/lib/km-core` submodule is the only source; OKM consumes a published version instead of `vendor/fwornle-km-core-0.1.0.tgz`; retire `Agentic/km-core` clone; CI fails when OKM lags by more than one minor version.
+- **Ontologies**: map coding (13 upper types) and OKM (29 upper classes) onto one shared upper layer in `OntologyRegistry`; team ontologies stay as lower layers; ontology edits are `ontology` changesets; fix docs naming `.data/ontologies/coding-ontology.json` or pre-v3 OKM classes.
+- **Knowledge packs**: BMW Knowledge CLI pack adapter in OKM `src/ingestion/` (`raas-foundations`, `rpu-validation`, …) as `okb-ingest` changesets with official authority; pack `reviewDate` feeds freshness; `_work/knowledge-pack-updates/` crosscheck becomes a Phase 92 scenario set.
+- **Cleanup**: remove `knowledge-management/{ukb,ckb}`, `.data/knowledge.db`, `integrations/memory-visualizer`; scheduled git-tag snapshots replace ad-hoc `okm-backups/` tarballs.
+
+**Exit**: one km-core version; one upper ontology; packs in OKB with cites to the pack; dead paths gone.
+
+## Dependencies
+
+89 and 90 start together (90's read tools need nothing from 89; only `kb_propose` does). 91 needs 89 + 90. 92 needs 90. 93 needs 91 + 92. 94 can start any time; its ontology part runs through 89.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Review queue becomes a bottleneck | Apply-by-default for high-volume sources; bulk accept by rule; queue age on dashboard; loosen rules with > 95% acceptance |
+| Wave-analysis floods the queue | Group per run with per-wave diff; gate on Phase 92 instead of per-item review |
+| Changeset history grows LevelDB | Compact applied changesets older than 90 days (matches tombstone TTL) |
+| Agents ignore the MCP (grep chosen 91% in kgbench) | Injection stays default; injected items point at `kb_traverse`; measure tool use per session |
+| OKB data reaches repos that should not see it | Team scoping on by default; localhost bind; auth before any remote deployment |
+| Gap-miner noise | All held initially; detectors < 50% acceptance switched off |
+
+## Open questions
+
+- Who reviews OKB changesets: RaaS on-call or a named KB owner per pipeline?
+- Should OKM keep its own REST surface or move fully onto km-core `/api/v1` + changesets?
+- Pilot AWS Context for the RaaS Glue/Athena catalogs (free graph build), OKM keeping the RCA layer? Needs BMW approval for eu-west-1.
+- Revisit when AWS "Context for code" ships (announced for early 2027).
+
+## Sources
+
+- https://aws.amazon.com/about-aws/whats-new/2026/12/aws-context-is-now-generally-available/
+- https://aws.amazon.com/data/context/
+- https://docs.aws.amazon.com/context/latest/userguide/what-is-service.html
+- https://docs.aws.amazon.com/context/latest/userguide/how-it-works-architecture-flow.html
+- https://docs.aws.amazon.com/context/latest/userguide/what-is-key-concepts.html
+- https://docs.aws.amazon.com/context/latest/userguide/evaluating-context.html
+- https://dev.classmethod.jp/en/articles/20261201-aws-context-is-now-generally-available/
+
+---
+
+# Implementation plan
+
+Supersedes the GSD phases 89–94 (removed 2026-12-12 to keep GSD clean). Work in dependency order, one branch per phase in each repo, merged `--no-ff` to coding `main` once tests pass and anything visible is checked with `gsd-browser`. OKM lives in `rapid-automations` (BMW GHE, PR workflow): commit on a branch there, push/PR only after asking.
+
+Cross-cutting facts found in the code (2026-12-12):
+
+- km-core (`lib/km-core`, v0.1.0) has `GraphKMStore.batch(ops)` (atomic LevelDB batch, then Graphology) and `PersistenceManager` on one `ClassicLevel`. Dependencies are deliberately light (no YAML parser, no express at runtime): policies are passed in as parsed objects; YAML parsing stays in the consumer (`yaml` is already a dependency of coding, semantic-analysis and OKM).
+- OKM consumes km-core as `vendor/fwornle-km-core-0.1.0.tgz`. Every km-core change OKM needs means `npm pack` in km-core → copy to OKM `vendor/` → `npm install` there → rebuild the `docker-okb` image. Phase 94 replaces this; until then each phase re-vendors.
+- Router: `createKmCoreRouter(store, router, opts)` — both obs-api (`scripts/observations-api-server.mjs`) and OKM (`src/api/server.ts`) mount it at `/api/v1`. New routes added there reach both KBs at once.
+- Writers that bypass km-core's API today:
+  - coding: `src/live-logging/{ObservationWriter,ObservationPruner,ObservationConsolidator,LslObservationResolver}.js`, `src/knowledge-management/GraphKnowledgeImporter.js`, `scripts/observations-api-server.mjs`, `lib/experiments/{run,score,report}-write.mjs` + `query.mjs` (experiment KB — separate store, out of scope for curation; source `migration`-equivalent trusted path), scripts `backfill-*`, `repair-*`, `migrate-sqlite-to-kmcore.mjs`, `experiments-classify.mjs`, `seed-perf-demo-run.mjs`.
+  - semantic-analysis: `src/storage/km-core-adapter.ts`, `src/storage/legacy-consumer-helpers.ts`, `src/agents/{coordinator,wave-controller}.ts`.
+  - OKM: `src/ingestion/{pipeline,rca-import}.ts`, `src/intelligence/correlation.ts`, `src/store/{graph-store,source-document-store}.ts`, `src/lib/snapshot.ts`.
+
+## P1 — Changesets and curation (was GSD 89)
+
+1. **km-core `src/changesets/`**
+   - `types.ts`: `ChangeSet`, `ChangeSetSource`, `ChangeSetKind`, `ChangeSetStatus`, `CurationRule`, `CurationPolicy`, `CurationDecision`.
+   - `policy.ts`: `evaluatePolicy(policy, changeset, ctx)` — first match wins, default `hold`; a rule matches on `source`, `kind`, entity types, layer and optional `nearDuplicateAbove` (similarity supplied by the caller through `ctx.similarity`, so km-core needs no embedding model at decision time). `validatePolicy()` with zod.
+   - `ChangeSetStore.ts`: keyed `changeset:<id>` in the same ClassicLevel (key prefix = sublevel), list by status, get, put; exported into the JSON snapshot as `changesets` (applied ones older than 90 days compacted).
+   - `CurationGate.ts`: `submit(changeset)` → decide → `apply` runs `store.batch(ops)` and stores status `applied`; `hold` stores `held`; `discard` stores `discarded`. `accept(id, reviewer)` / `reject(id, reviewer, note)` for held ones. Emits `changeset:*` events.
+   - `api/handlers/changesets.ts`: `GET /changesets?status=&source=&limit=`, `GET /changesets/:id`, `POST /changesets` (submit), `POST /changesets/:id/accept`, `POST /changesets/:id/reject`, `POST /changesets/accept-bulk` (by ids or rule). Registered by `createKmCoreRouter` when `opts.curation` is given; omitted in `readOnly` mode.
+   - Unit tests for policy, store, gate (atomic apply, hold/accept/reject, discard), routes (supertest).
+2. **Policies**: `config/curation-policy.yaml` (coding) and `config/curation-policy.yaml` in OKM with the starting table above.
+3. **Writer migration behind `KM_CHANGESETS=1`**: a small helper per consumer (`submitOrWrite`) — flag off = today's direct call, flag on = `submit()`. Order: obs-api writers → semantic-analysis adapter → OKM pipeline/RCA → scripts (`source: migration`).
+4. **Review UI**: Unified Viewer "Changes" panel for both `/viewer/coding` and `/viewer/okb` (list held, op diff, rationale, evidence, accept/reject, bulk accept); held count in the health dashboard.
+5. **Flip**: flag default on; lint rule (constraint) against direct `putEntity`/`batch` outside km-core and the gate helpers.
+
+Verify: km-core tests; obs-api + OKM route smoke (`curl` submit → held → accept → entity present); viewer panel via gsd-browser. Exit metrics (duplicates < 5 % over two weeks, queue age < 3 days) are measured after rollout, not at merge.
+
+## P2 — Knowledge MCP (was GSD 90)
+
+1. `integrations/knowledge-mcp/` (TypeScript, `@modelcontextprotocol/sdk`, Streamable HTTP, bind 127.0.0.1:3852), no store of its own. Backends: obs-api `:12436` (`/api/v1/*`, `POST /api/retrieve`), OKM `:8090` (`/api/v1/*`, `/api/okm/rca/lookup`).
+2. Seven tools on one `tools/list` page: `kb_search`, `kb_get`, `kb_traverse` (depth ≤ 2), `kb_retrieve` (search → one-hop expand → rank → token budget, all cited), `kb_rca_lookup`, `kb_feedback` (P3 signal store; until then appended to `.data/kb-feedback/*.jsonl`), `kb_propose` (P1 `POST /changesets`, `source: agent`, always held).
+3. Citations `kb://<kb>/<entityType>/<id>` plus source line; the viewer resolves `kb://` (route `/viewer/<kb>?entity=<id>`).
+4. Team scoping: `X-Coding-Repo` header → `lib/teams/scope.mjs`; OKB only for repos whose teams include RaaS or KPI-FW.
+5. Service in `coding-services` (supervisord program + feature mapping in the four places `tests/features` checks), registration for Claude (`claude mcp add --transport http`), Copilot, OpenCode, Pi alongside graphify's.
+
+Verify: unit tests per tool against stubbed backends; live `tools/list` + `kb_search` against both KBs; one Claude Code session calling `kb_rca_lookup`.
+
+## P3 — Gap mining (was GSD 91)
+
+`scripts/mine-kb-gaps.mjs` (nightly 02:30, after consolidation) with the five detectors in `lib/kb-gaps/detectors/*.mjs`, each pure over (captures, LSL window, feedback) → proposals; LLM drafting via rapid-llm-proxy (`process: kb-gap-miner`, complexity band low). Output: `gap-miner` changesets (held) with capture/LSL evidence. Feedback store `.data/kb-feedback/` read by detector 2. Retrieval-capture retention 14 → 30 days. Per-detector acceptance rate reported; detectors under 50 % switched off in config.
+
+Verify: detector unit tests on fixture captures/LSL; one dry run over the last 14 days listing proposals.
+
+## P4 — Evaluation gate (was GSD 92)
+
+`config/kb-eval/{coding,okb}.json` (~60 scenarios each, built from `kb-ab-mine-facts`/`kb-ab-assert`, kgbench coding-graph questions, resolved OKB RCA runs; scenarios answerable by one literal grep of a prompt token rejected), `scripts/kb-eval.mjs` runner (answers via `kb_retrieve`, grades with `lib/kgbench/graders.mjs` + `judge.mjs`), baselines `.data/kb-eval/baselines/<kb>.json`, gate in wave-analysis apply and bulk accept (> 50), weekly run; Performance tab card.
+
+Verify: both sets + baselines committed; gate run on two wave-analysis runs; discrimination ≥ 80 %.
+
+## P5 — Trust score and citations (was GSD 93)
+
+km-core `src/trust/`: `computeTrust(entity, now)` → `metadata.trust {score, authority, freshness, verification, confirmations, feedback, computedAt}`; recompute on write (gate) and nightly. `/api/retrieve` and `kb_search` rank by it (replaces PARTIAL/STALE down-weighting); relevance judge floor 0.35; injected markdown items end with `cite` + one source line; verifier extended to OKB entities citing code or job ids.
+
+Verify: unit tests; P4 sets show no regression after the switch.
+
+## P6 — Consolidation (was GSD 94)
+
+Publish km-core (GitHub Packages / tarball release) and point OKM at a version instead of the vendored tgz; CI version-drift check; retire the `Agentic/km-core` clone. One upper ontology in `OntologyRegistry` mapping coding's 13 and OKM's 29 upper classes; ontology edits as `ontology` changesets; docs fixed. Knowledge-pack adapter in OKM ingestion (replaces `_work/okm-rebuild/ingest-packs.py`), `reviewDate` → freshness. Remove `knowledge-management/{ukb,ckb}`, `.data/knowledge.db`, `integrations/memory-visualizer`; scheduled git-tag snapshots.
+
+Verify: one km-core version across coding and OKM; packs in OKB with cites; dead paths gone and tests green.
+
+## Status
+
+| Phase | State |
+| --- | --- |
+| P1 Changesets | in progress |
+| P2 Knowledge MCP | not started |
+| P3 Gap mining | not started |
+| P4 Evaluation gate | not started |
+| P5 Trust | not started |
+| P6 Consolidation | not started |

@@ -35,7 +35,8 @@ describe('dedupe-entities defaults are the safe ones', () => {
   test('the endpoint exists on the store owner', () => {
     // Single-owner-rw: only obs-api holds the lock, so the merge runs here.
     assert.ok(endpoint.length > 0, 'endpoint not found');
-    assert.match(endpoint, /await ensureKMStore\(\)/);
+    // KM roadmap P1: through the curation gate, labelled as a person's request.
+    assert.match(endpoint, /await ensureWriteStore\(\{ source: 'human'/);
   });
 
   test('dryRun defaults to TRUE — the caller must ask for the write', () => {

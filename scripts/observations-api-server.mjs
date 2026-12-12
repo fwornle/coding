@@ -73,7 +73,11 @@ import {
   defaultOntologyDir,
   SnapshotManager,
   mergeEntities,
+  CurationGate,
+  gatedStore,
+  validatePolicy,
 } from '@fwornle/km-core';
+import YAML from 'yaml';
 import { Router } from 'express';
 // Phase 44 Plan 14 — shared Artifacts-patch mutator used by both
 // `/patch-artifacts/recent` and `/patch-artifacts/historical`. Single
@@ -180,7 +184,7 @@ async function ensureWriter() {
     // Plan 44-18 Task 5 — `dbPath` arg omitted; ObservationWriter defaults to
     // `.observations/observations.db` (now archived) only to derive the
     // redactor's `projectRoot`. The file is never opened.
-    const w = new ObservationWriter({ kmStore });
+    const w = new ObservationWriter({ kmStore: writeStore(kmStore, { source: 'observation' }) });
     await w.init();
     _writer = w;
     return w;
@@ -230,7 +234,7 @@ async function ensurePruner() {
   if (!_writer || !_writer.retentionDays) return null;
   const kmStore = await ensureKMStore();
   if (!kmStore) return null;
-  _pruner = new ObservationPruner({ kmStore, retentionDays: _writer.retentionDays });
+  _pruner = new ObservationPruner({ kmStore: writeStore(kmStore, { source: 'observation', kind: 'delete', rationale: 'retention prune' }), retentionDays: _writer.retentionDays });
   try {
     const r = await _pruner.prune();
     process.stderr.write(`[obs-api] initial prune: ${JSON.stringify(r)}\n`);
@@ -259,7 +263,7 @@ async function runLslResolveSweep(opts = {}) {
   const kmStore = await ensureKMStore();
   if (!kmStore) return { candidates: 0, processed: 0, updated: 0, skipped: 0, failed: 0 };
   if (!_lslResolver) {
-    _lslResolver = new LslObservationResolver({ kmStore, project: 'coding' });
+    _lslResolver = new LslObservationResolver({ kmStore: writeStore(kmStore, { source: 'observation', kind: 'update', rationale: 'LSL resolution' }), project: 'coding' });
   }
   const result = await _lslResolver.resolve(opts);
   if (result.updated > 0 || result.skipped > 0) {
@@ -584,7 +588,7 @@ function runConsolidation(options = {}) {
     // derive `projectRoot`. The file is never opened.
     const consolidator = new ObservationConsolidator({
       abortSignal: _consolidationAbort.signal,
-      kmStore,
+      kmStore: writeStore(kmStore, { source: 'consolidation' }),
     });
     try {
       await consolidator.init();
@@ -649,7 +653,7 @@ function runCompaction(options = {}) {
 
   _compactionPromise = (async () => {
     const kmStore = await ensureKMStore();
-    const consolidator = new ObservationConsolidator({ kmStore });
+    const consolidator = new ObservationConsolidator({ kmStore: writeStore(kmStore, { source: 'consolidation' }) });
     try {
       await consolidator.init();
       const result = await consolidator.compactInsights({
@@ -700,7 +704,7 @@ function runParentSynthesis(options = {}) {
 
   _parentSynthPromise = (async () => {
     const kmStore = await ensureKMStore();
-    const consolidator = new ObservationConsolidator({ kmStore });
+    const consolidator = new ObservationConsolidator({ kmStore: writeStore(kmStore, { source: 'consolidation' }) });
     try {
       await consolidator.init();
       const result = await consolidator.synthesizeParentDescriptions({
@@ -830,7 +834,7 @@ function runSourceEnrichment(options = {}) {
         return { ok: true, ...result };
       }
 
-      const store = await ensureKMStore();
+      const store = await ensureWriteStore({ source: 'migration', kind: 'update', rationale: 'source enrichment' });
       let written = 0;
       const failures = [];
       for (const item of planned) {
@@ -936,7 +940,7 @@ function runRollUp(options = {}) {
 
   _rollUpPromise = (async () => {
     const kmStore = await ensureKMStore();
-    const consolidator = new ObservationConsolidator({ kmStore });
+    const consolidator = new ObservationConsolidator({ kmStore: writeStore(kmStore, { source: 'consolidation' }) });
     try {
       await consolidator.init();
       const result = await consolidator.rollUpInsights({
@@ -1044,7 +1048,7 @@ app.post('/api/observations/patch-artifacts/recent', async (req, res) => {
     if (!turnKey && !sessionId) {
       return res.status(400).json({ error: 'turnKey or sessionId required — a file list is patched onto its own turn only' });
     }
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'observation', kind: 'update', rationale: 'patch artifacts (recent)' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
     // Callers send ABSOLUTE tool-call paths; the account name must not reach
     // the summary or metadata.modifiedFiles (fails closed, see redactFiles).
@@ -1101,7 +1105,7 @@ app.post('/api/observations/reobserve', async (req, res) => {
     if (!id || !Array.isArray(messages) || messages.length < 2) {
       return res.status(400).json({ error: 'id and messages[] (user + assistant) required' });
     }
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'observation', kind: 'update', rationale: 'reobserve' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
     const entity = (await store.findByOntologyClass('Observation'))
       .find((e) => String(e?.id) === String(id) || String(e?.metadata?.legacyId || '') === String(id));
@@ -1152,7 +1156,7 @@ app.post('/api/observations/patch-artifacts/by-id', async (req, res) => {
     if (!Array.isArray(updates) || updates.length === 0) {
       return res.status(400).json({ error: 'non-empty updates[] required' });
     }
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'observation', kind: 'update', rationale: 'patch artifacts (by id)' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
 
     const writer = await ensureWriter(); // redactFiles: no account name in stored paths
@@ -1219,7 +1223,7 @@ app.post('/api/observations/patch-artifacts/by-id', async (req, res) => {
  */
 app.post('/api/observations/patch-artifacts/historical', async (_req, res) => {
   try {
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'observation', kind: 'update', rationale: 'patch artifacts (historical)' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
 
     const candidates = await store.findByOntologyClass('Observation');
@@ -1370,7 +1374,7 @@ function writableSlices() {
  */
 app.post('/api/observations/delete', async (req, res) => {
   try {
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'human', kind: 'delete', rationale: 'observation delete requested' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
     const ids = Array.isArray(req.body && req.body.ids)
       ? req.body.ids.filter((x) => typeof x === 'string' && x.length > 0)
@@ -1426,7 +1430,7 @@ app.post('/api/observations/relabel', async (req, res) => {
     if (ids.length === 0) return res.status(400).json({ error: 'ids[] required' });
     if (!validRelabelProject(project)) return res.status(400).json({ error: `invalid project: ${JSON.stringify(project)}` });
     const reason = typeof body.reason === 'string' && body.reason ? body.reason.slice(0, 200) : 'relabel';
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'human', kind: 'update', rationale: 'observation relabel requested' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
 
     let km = 0;
@@ -1489,7 +1493,7 @@ app.post('/api/observations/relabel', async (req, res) => {
  */
 app.post('/api/insights/dedup', async (req, res) => {
   try {
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'human', rationale: 'insight dedup requested' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
     // project omitted / 'all' / '*' → dedup EVERY project (group key includes
     // the project so a shared topic across projects is never cross-merged).
@@ -1997,7 +2001,7 @@ app.post('/api/insights/:id/resynthesize', async (req, res) => {
   // path (same single-owner pattern as the main consolidator).
   const kmStoreForResynth = await ensureKMStore();
   // Plan 44-18 Task 5 — `dbPath` arg omitted; see note above ensureWriter().
-  const consolidator = new ObservationConsolidator({ kmStore: kmStoreForResynth });
+  const consolidator = new ObservationConsolidator({ kmStore: writeStore(kmStoreForResynth, { source: 'consolidation', kind: 'update', rationale: 'insight resynthesis' }) });
   try {
     await consolidator.init();
     // Phase 44 Plan 14 — the dashboard projects `id: entity.legacyId?.id
@@ -2008,7 +2012,7 @@ app.post('/api/insights/:id/resynthesize', async (req, res) => {
     // both indexes and rewriting it to the legacy id before delegating.
     let resolvedId = id;
     try {
-      const store = await ensureKMStore();
+      const store = await ensureWriteStore({ source: 'consolidation', kind: 'update', rationale: 'insight resynthesis' });
       if (store) {
         const byLegacy = await store.findByLegacyId({ system: 'A', id });
         if (!byLegacy) {
@@ -2035,7 +2039,7 @@ app.post('/api/insights/:id/resynthesize', async (req, res) => {
     // (T-44-14-03 mitigation: only the four resynthesized fields and
     // a fresh createdBy.runId mutate; everything else is preserved).
     try {
-      const store = await ensureKMStore();
+      const store = await ensureWriteStore({ source: 'consolidation', kind: 'update', rationale: 'insight resynthesis' });
       if (store) {
         const entity = await store.findByLegacyId({ system: 'A', id: resolvedId })
           ?? await store.getEntity(resolvedId);
@@ -2081,7 +2085,7 @@ app.post('/api/insights/:id/resynthesize', async (req, res) => {
     // Non-fatal: a verify failure must not fail the resynthesis.
     let reVerification = null;
     try {
-      const store = await ensureKMStore();
+      const store = await ensureWriteStore({ source: 'consolidation', kind: 'update', rationale: 'insight resynthesis' });
       const entity = store
         ? (await store.findByLegacyId({ system: 'A', id: resolvedId }) ?? await store.getEntity(resolvedId))
         : null;
@@ -2142,7 +2146,7 @@ app.post('/api/insights/verify', async (req, res) => {
   }
   const project = (req.body && typeof req.body.project === 'string' && req.body.project) || 'coding';
   const startedAt = Date.now();
-  const kmStore = await ensureKMStore();
+  const kmStore = await ensureWriteStore({ source: 'verifier', kind: 'update', rationale: 'truthfulness verification' });
   if (!kmStore) return res.status(503).json({ error: 'Knowledge graph store not ready' });
   // Plan 44-18 Task 5 — `dbPath` arg omitted; ObservationConsolidator
   // defaults to `.observations/observations.db` (now archived) only to
@@ -2408,7 +2412,7 @@ app.get('/api/insights/doc/:name', (req, res) => {
  */
 app.post('/api/maintenance/dedupe-entities', async (req, res) => {
   try {
-    const store = await ensureKMStore();
+    const store = await ensureWriteStore({ source: 'human', rationale: 'entity dedupe requested' });
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
 
     // Default to a dry run: this rewires edges and closes entities, so the
@@ -2935,6 +2939,7 @@ async function ensureKMStore() {
         layout: KG_LAYOUT,
       });
       await _kmStore.open();
+      _curationGate = createCurationGate(_kmStore);
       _kmStoreReady = true;
       // Write the per-project files now rather than at the first mutation, so
       // a repo's file reflects the merged graph from the moment obs-api is up
@@ -2955,6 +2960,51 @@ async function ensureKMStore() {
   } finally {
     _kmStoreInit = null;
   }
+}
+
+// ── KM roadmap P1: changesets and curation (.planning/km-aws-context.md) ──
+//
+// Every write to the coding KB can go through a CurationGate: the write
+// becomes a changeset that config/curation-policy.yaml applies, holds for
+// review (viewer Changes panel) or discards. KM_CHANGESETS=1 routes this
+// process's writers through the gate; without it they write directly, as
+// before, and only /api/v1/changesets (agents' proposals, reviews) uses it.
+//
+// A policy that fails to load leaves the gate off and says so on stderr and
+// in /api/v1/changesets/summary's absence — writers then write directly
+// rather than holding everything behind a broken policy.
+const CURATION_POLICY_PATH = path.join(REPO_ROOT, 'config', 'curation-policy.yaml');
+const KM_CHANGESETS = process.env.KM_CHANGESETS === '1';
+let _curationGate = null;
+
+function createCurationGate(store) {
+  try {
+    const policy = validatePolicy(YAML.parse(fs.readFileSync(CURATION_POLICY_PATH, 'utf8')));
+    const gate = new CurationGate(store, { policy });
+    process.stderr.write(`[obs-api] curation gate ready (${policy.rules.length} rules, writers ${KM_CHANGESETS ? 'gated' : 'direct'})\n`);
+    return gate;
+  } catch (err) {
+    process.stderr.write(`[obs-api] curation policy ${CURATION_POLICY_PATH} not loaded, gate off: ${err.message}\n`);
+    return null;
+  }
+}
+
+/**
+ * The store a writer should use: the gated store when KM_CHANGESETS=1 and the
+ * gate is up, else the store itself. `ctx` says who is writing (source, kind,
+ * rationale) — it becomes the changeset's metadata.
+ */
+function writeStore(store, ctx) {
+  if (!store) return store;
+  const base = store.raw ?? store;
+  return gatedStore(base, KM_CHANGESETS ? _curationGate : null, {
+    ...ctx,
+    provenance: { provider: 'obs-api', model: 'none', runId: `obs-api-${process.pid}`, ...(ctx.provenance ?? {}) },
+  });
+}
+
+async function ensureWriteStore(ctx) {
+  return writeStore(await ensureKMStore(), ctx);
 }
 
 // ── Phase 44 plan 07 (R-4 hard cutover): canonical /api/v1 mount ──────────
@@ -3013,6 +3063,8 @@ function mountKMRoutes(store) {
     // service no cwd of its own). Deliberately NOT under the data root.
     ontologyDir: path.join(REPO_ROOT, '.data', 'ontologies'),
     displayOverlaySystem: 'coding',
+    // KM roadmap P1: /api/v1/changesets (list, submit, accept, reject).
+    curation: _curationGate ?? undefined,
     // T6: GET /api/v1/entities?teams=a,b — strict (no structural exemption):
     // an API caller asking for a team gets that team's entities only.
     entityFilter: (query) => {
@@ -4510,6 +4562,7 @@ export const _testHooks = {
   app,
   setKMStoreForTest(store) {
     _kmStore = store;
+    _curationGate = store ? createCurationGate(store) : null;
     _kmStoreReady = true;
     // Phase 55 Plan 06: legacy /api/* tests still skip /api/v1 mount via
     // the dedicated mountV1RoutesForTest hook below. Tests that need the
