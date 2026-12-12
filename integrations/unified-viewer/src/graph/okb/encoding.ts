@@ -1,9 +1,10 @@
 // VOKB node and edge encoding, ported verbatim from the original VOKB
 // (OKM viewer/src/components/KnowledgeGraph/GraphVisualization.tsx):
 //   shape  = domain          (circle = raas, diamond = kpifw, triangle = rdq, square = general)
-//   fill   = layer × class   (blue evidence / amber pattern, lighter tints for
-//                             failure-model classes, emerald for business classes)
-//   stroke = source authority (non-business entities)
+//   fill   = layer           (blue evidence / amber pattern, lighter tints for
+//                             failure-model classes); green = a documentation
+//                             page (DocumentSource), slate = any other source page
+//   stroke = source authority (official doc green, team knowledge teal, ...)
 //   size   = 8 + min(2 × connections, 12)
 // Every colour and number below is VOKB's; change them there first.
 
@@ -34,14 +35,14 @@ export const FAILURE_MODEL_CLASSES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Business (documentation-sourced) classes get a DEEP green fill with a light
- * outline, so they read as their own family next to blue/amber operational
- * nodes and the mid-greens used elsewhere (Resolutions in Issue Triage,
- * official_doc strokes).
+ * The source page itself (one per ingested Confluence page). Knowledge taken
+ * from a page (Decision, Requirement, Risk, ActionItem, ...) is drawn by its
+ * layer like everything else; it used to be deep green too, so most "patterns"
+ * read as documentation next to an amber Pattern filter.
  */
-export const BUSINESS_CLASSES: ReadonlySet<string> = new Set([
-  'Decision', 'Requirement', 'Risk', 'ActionItem', 'DocumentSource',
-])
+export const DOCUMENT_SOURCE_CLASS = 'DocumentSource'
+const DOC_PAGE_FILL = '#047857' // emerald-700
+const DOC_PAGE_STROKE = '#6ee7b7' // emerald-300
 
 /**
  * A source page is documentation only when its ingest classified it so
@@ -71,13 +72,7 @@ export function nodeFill(layer: string, ontologyClass?: string, docKind?: string
   const isFailure = !!ontologyClass && FAILURE_MODEL_CLASSES.has(ontologyClass)
   if (ontologyClass === DOC_SECTION_CLASS) return SECTION_FILL
   if (isUnclassifiedSource(ontologyClass, docKind)) return SOURCE_FILL
-  if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
-    switch (layer) {
-      case 'evidence': return '#047857' // emerald-700
-      case 'pattern': return '#065f46' // emerald-800
-      default: return '#064e3b' // emerald-900
-    }
-  }
+  if (ontologyClass === DOCUMENT_SOURCE_CLASS) return DOC_PAGE_FILL
   switch (layer) {
     case 'evidence': return isFailure ? '#93c5fd' : '#3b82f6'
     case 'pattern': return isFailure ? '#fdba74' : '#f59e0b'
@@ -88,13 +83,7 @@ export function nodeFill(layer: string, ontologyClass?: string, docKind?: string
 export function nodeStroke(layer: string, ontologyClass?: string, sourceAuthority?: SourceAuthority, docKind?: string): string {
   if (ontologyClass === DOC_SECTION_CLASS) return SECTION_STROKE
   if (isUnclassifiedSource(ontologyClass, docKind)) return SOURCE_STROKE
-  if (ontologyClass && BUSINESS_CLASSES.has(ontologyClass)) {
-    switch (layer) {
-      case 'evidence': return '#6ee7b7' // emerald-300
-      case 'pattern': return '#a7f3d0' // emerald-200
-      default: return '#a7f3d0'
-    }
-  }
+  if (ontologyClass === DOCUMENT_SOURCE_CLASS) return DOC_PAGE_STROKE
   switch (sourceAuthority) {
     case 'official_doc': return '#10b981'
     case 'team_knowledge': return '#14b8a6'

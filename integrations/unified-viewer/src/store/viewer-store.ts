@@ -370,6 +370,9 @@ export interface ViewerState {
   selectedDomains: string[]
   selectedOntologyClasses: string[] // NEW canonical, replaces selectedClasses
   hideDocNodes: boolean
+  // VOKB: hide entities flagged as open corrections (metadata.openCorrection:
+  // a page contradicting the code, code needing a fix, ...). Non-persistent.
+  hideOpenCorrections: boolean
   // VOKB documentation map: the documentation pages as a tree (from their
   // Confluence paths) with their links, everything else faded by its distance
   // to the nearest page. `docsOnly` hides what is further than one link away.
@@ -527,6 +530,7 @@ export interface ViewerState {
   toggleOntologyClass: (cls: string) => void
   setSelectedOntologyClasses: (classes: string[]) => void
   toggleHideDocNodes: () => void
+  toggleHideOpenCorrections: () => void
   toggleDocsMap: () => void
   toggleDocsOnly: () => void
   setDocsProduct: (product: string | null) => void
@@ -1199,6 +1203,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   selectedDomains: [],
   selectedOntologyClasses: [],
   hideDocNodes: false,
+  hideOpenCorrections: false,
   docsMap: false,
   docsOnly: false,
   docsProduct: null,
@@ -1353,6 +1358,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   setHiddenNodeTypes: (types) => set({ hiddenNodeTypes: new Set(types) }),
 
   // Hiding the documentation and mapping it exclude each other.
+  toggleHideOpenCorrections: () => set((s) => ({ hideOpenCorrections: !s.hideOpenCorrections })),
   toggleHideDocNodes: () => set((s) => (s.hideDocNodes
     ? { hideDocNodes: false }
     : { hideDocNodes: true, docsMap: false, docsOnly: false, docsProduct: null })),

@@ -15,13 +15,15 @@ const ent = (id: string, over: Partial<Entity> = {}): Entity => ({
 })
 
 describe('VOKB encoding (values from OKM GraphVisualization.tsx)', () => {
-  test('fill: layer × class group', () => {
+  test('fill: the layer, for every knowledge class (decisions, risks, action items included)', () => {
     expect(nodeFill('evidence', 'Job')).toBe('#3b82f6')
     expect(nodeFill('evidence', 'Incident')).toBe('#93c5fd')
     expect(nodeFill('pattern', 'Job')).toBe('#f59e0b')
     expect(nodeFill('pattern', 'RootCause')).toBe('#fdba74')
-    expect(nodeFill('evidence', 'Decision')).toBe('#047857')
-    expect(nodeFill('pattern', 'Risk')).toBe('#065f46')
+    // Green would make them look like documentation pages, next to an amber Pattern filter.
+    expect(nodeFill('pattern', 'Decision')).toBe('#f59e0b')
+    expect(nodeFill('pattern', 'Risk')).toBe('#f59e0b')
+    expect(nodeFill('evidence', 'ActionItem')).toBe('#3b82f6')
   })
   test('a source page is green only when its ingest classified it as documentation', () => {
     expect(nodeFill('evidence', 'DocumentSource', 'documentation')).toBe('#047857')
@@ -30,11 +32,12 @@ describe('VOKB encoding (values from OKM GraphVisualization.tsx)', () => {
       expect(nodeFill('evidence', 'DocumentSource', kind)).toBe('#64748b')
       expect(nodeStroke('evidence', 'DocumentSource', 'official_doc', kind)).toBe('#94a3b8')
     }
-    // Decisions and other knowledge classes keep their green regardless.
-    expect(nodeFill('evidence', 'Decision')).toBe('#047857')
+    // Green means a documentation page, nothing else.
+    expect(nodeFill('pattern', 'Requirement')).not.toBe('#047857')
   })
-  test('stroke: business palette, then source authority, then layer', () => {
-    expect(nodeStroke('evidence', 'Decision', 'user_input')).toBe('#6ee7b7')
+  test('stroke: source authority, then layer', () => {
+    expect(nodeStroke('pattern', 'Decision', 'official_doc')).toBe('#10b981')
+    expect(nodeStroke('pattern', 'Decision', 'automated_rca')).toBe('#d97706')
     expect(nodeStroke('evidence', 'Job', 'official_doc')).toBe('#10b981')
     expect(nodeStroke('evidence', 'Job', 'team_knowledge')).toBe('#14b8a6')
     expect(nodeStroke('evidence', 'Job', 'user_input')).toBe('#a78bfa')
@@ -66,7 +69,9 @@ describe('VOKB filter pipeline (graphHelpers.ts)', () => {
     expect(isOkbEntityVisible(ent('a'), { ...NO_FILTERS, selectedDomains: ['kpifw'] })).toBe(false)
     expect(isOkbEntityVisible(ent('a', { metadata: {} }), { ...NO_FILTERS, selectedDomains: ['general'] })).toBe(true)
     expect(isOkbEntityVisible(ent('a', { ontologyClass: '' }), { ...NO_FILTERS, selectedOntologyClasses: ['X'] })).toBe(true)
-    expect(isOkbEntityVisible(ent('a', { ontologyClass: 'Risk' }), { ...NO_FILTERS, hideDocNodes: true })).toBe(false)
+    // Hide Documentation hides the source pages only, not the knowledge taken from them.
+    expect(isOkbEntityVisible(ent('a', { ontologyClass: 'DocumentSource' }), { ...NO_FILTERS, hideDocNodes: true })).toBe(false)
+    expect(isOkbEntityVisible(ent('a', { ontologyClass: 'Risk' }), { ...NO_FILTERS, hideDocNodes: true })).toBe(true)
   })
   test('merged only: 2+ segments, 2+ occurrences or a confirmation', () => {
     const f = { ...NO_FILTERS, showMergedOnly: true }

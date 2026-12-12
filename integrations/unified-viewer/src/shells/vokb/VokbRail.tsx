@@ -22,6 +22,7 @@ import { useViewerStore } from '@/store/viewer-store'
 import { Logger } from '@/lib/logging'
 import { entityDomain, entityLayer } from '@/graph/okb/visibility'
 import { docProducts, isDocumentationPage } from '@/graph/okb/docsMap'
+import { correctionStatus, pageChangeDates } from '@/graph/okb/openCorrections'
 import { deselectClasses, isClassSelected, selectClasses, toggleClass } from '@/panels/filters/ontology-selection'
 import {
   categoryColor, ontologyLabel, ontologySections, productColor, type OntologyHierarchy, type VokbLevel,
@@ -450,6 +451,17 @@ function DocsProductPicker({ entities }: { entities: readonly Entity[] }) {
 
 function LegendPanel({ entities }: { entities: readonly Entity[] }) {
   const s = useViewerStore()
+  const corrections = useMemo(() => {
+    const changedAt = pageChangeDates(entities)
+    let open = 0
+    let recheck = 0
+    for (const e of entities) {
+      const st = correctionStatus(e, changedAt)
+      if (st === 'open') open++
+      else if (st === 'recheck') recheck++
+    }
+    return { open, recheck }
+  }, [entities])
   return (
     <div className={`${CARD} space-y-2`} data-testid="vokb-legend-panel">
       <div className="space-y-1">
@@ -458,7 +470,13 @@ function LegendPanel({ entities }: { entities: readonly Entity[] }) {
         <Toggle checked={s.showClusters} onChange={s.toggleShowClusters} label="Show Clusters" hint="Halos = connectivity clusters (densely linked groups)" />
         <Toggle checked={s.showLowerOntologies} onChange={s.toggleShowLowerOntologies} label="Lower Ontologies" hint="Overview and Full: each product ontology (RaaS, KPI-FW, RDQ, Business) as its own outlined cluster. Off: everything by its upper category" />
         <Toggle checked={s.showMergedOnly} onChange={s.toggleShowMergedOnly} label="Merged Only" hint="Nodes with content from multiple ingestion runs" />
-        <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides the dark-green Knowledge nodes (documents, decisions, requirements, risks, action items)" />
+        <Toggle checked={s.hideDocNodes} onChange={s.toggleHideDocNodes} label="Hide Documentation" hint="Hides the source pages (green documentation pages, slate other pages); knowledge taken from them stays" />
+        <Toggle
+          checked={s.hideOpenCorrections}
+          onChange={s.toggleHideOpenCorrections}
+          label={`Hide Open Corrections (${corrections.open + corrections.recheck}${corrections.recheck > 0 ? `, ${corrections.recheck} to recheck` : ''})`}
+          hint="Hides the rose-ringed nodes: what a check flagged as not yet fixed (a page that contradicts the code, a page needing an edit, code needing a fix, pages contradicting each other)"
+        />
         <Toggle checked={s.docsMap} onChange={s.toggleDocsMap} label="Documentation Map" hint="Documentation pages as a tree (from their Confluence paths) with their links; other nodes fade with their distance to the nearest page" />
         {s.docsMap && <Toggle nested checked={s.docsOnly} onChange={s.toggleDocsOnly} label="Docs only" hint="Only the pages, the tree and the nodes linked directly to a page, each product's documentation in its own cluster" />}
         {s.docsMap && <DocsProductPicker entities={entities} />}
@@ -481,8 +499,8 @@ function LegendPanel({ entities }: { entities: readonly Entity[] }) {
               {([
                 ['#3b82f6', 'Evidence (Execution)'], ['#93c5fd', 'Evidence (Failure)'],
                 ['#f59e0b', 'Pattern (Execution)'], ['#fdba74', 'Pattern (Failure)'],
-                ['#047857', 'Knowledge (documentation, decisions)'],
-                ['#64748b', 'Source page (not documentation)'],
+                ['#047857', 'Documentation page (source)'],
+                ['#64748b', 'Other source page'],
               ] as const).map(([c, l]) => (
                 <div key={l} className={LEGEND_ROW}><div className="w-3 h-3 rounded-full" style={{ backgroundColor: c }} /><span>{l}</span></div>
               ))}
@@ -494,6 +512,13 @@ function LegendPanel({ entities }: { entities: readonly Entity[] }) {
               {([['#10b981', '2.5', 'Official Docs'], ['#14b8a6', '2', 'Team Knowledge'], ['#6b7280', '1.5', 'Automated RCA']] as const).map(([c, w, l]) => (
                 <div key={l} className={LEGEND_ROW}><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke={c} strokeWidth={w} /></svg><span>{l}</span></div>
               ))}
+            </div>
+          </div>
+          <div>
+            <p className={LEGEND_HEAD}>Open corrections</p>
+            <div className="space-y-0.5">
+              <div className={LEGEND_ROW}><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#f43f5e" strokeWidth="1.5" strokeDasharray="3 2" /></svg><span>Not yet fixed</span></div>
+              <div className={LEGEND_ROW}><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#f43f5e" strokeOpacity="0.6" strokeWidth="1.5" strokeDasharray="1 2" /></svg><span>Page changed since: recheck</span></div>
             </div>
           </div>
           <div>

@@ -4,14 +4,18 @@
 // hide nodes on the VOKB canvas — it fades the non-matches (see searchMatches).
 
 import type { Entity, Relation } from '../types'
-import { BUSINESS_CLASSES } from './encoding'
+import { DOCUMENT_SOURCE_CLASS } from './encoding'
+import { openCorrectionOf } from './openCorrections'
 
 export interface OkbFilters {
   selectedLayers: readonly string[]
   selectedDomains: readonly string[]
   selectedOntologyClasses: readonly string[]
   showMergedOnly: boolean
+  /** Hide the source pages (DocumentSource); knowledge taken from them stays */
   hideDocNodes: boolean
+  /** Hide entities flagged as open corrections (see ./openCorrections) */
+  hideOpenCorrections?: boolean
   /**
    * Focus on one ontology class: its entities plus every visible entity linked
    * to one of them, and only the edges that touch the class (the drill-down
@@ -55,7 +59,8 @@ export function isOkbEntityVisible(e: Entity, f: OkbFilters): boolean {
     && !f.selectedOntologyClasses.includes(e.ontologyClass)
   ) return false
   if (f.showMergedOnly && !isMerged(e)) return false
-  if (f.hideDocNodes && e.ontologyClass && BUSINESS_CLASSES.has(e.ontologyClass)) return false
+  if (f.hideDocNodes && e.ontologyClass === DOCUMENT_SOURCE_CLASS) return false
+  if (f.hideOpenCorrections && openCorrectionOf(e)) return false
   return true
 }
 

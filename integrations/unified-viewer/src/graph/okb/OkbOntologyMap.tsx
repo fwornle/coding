@@ -83,6 +83,7 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
   const selectedOntologyClasses = useViewerStore((s) => s.selectedOntologyClasses)
   const showMergedOnly = useViewerStore((s) => s.showMergedOnly)
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
+  const hideOpenCorrections = useViewerStore((s) => s.hideOpenCorrections)
   const showLowerOntologies = useViewerStore((s) => s.showLowerOntologies)
   const setSelectedOntologyClasses = useViewerStore((s) => s.setSelectedOntologyClasses)
   const setVokbLevel = useViewerStore((s) => s.setVokbLevel)
@@ -90,9 +91,9 @@ export function OkbOntologyMap({ apiClient, system, hierarchy, level }: OkbOntol
 
   const graph = useMemo(
     () => aggregateGraph(entities, relations, {
-      selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes,
+      selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, hideOpenCorrections,
     }, level, hierarchy),
-    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, level, hierarchy],
+    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, hideOpenCorrections, level, hierarchy],
   )
 
   useLayoutEffect(() => {
