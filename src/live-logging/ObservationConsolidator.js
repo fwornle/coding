@@ -938,6 +938,9 @@ export class ObservationConsolidator {
       // findByLegacyId race lookup needed. The Phase 59 root-cause closure for ORPHAN-INS-01.
       const result = await writer.writeInsight(row, { mentionsTargetIds });
       mintedId = result.mintedId;
+      // Held by the curation policy (near-duplicate): it is not in the graph
+      // until someone accepts it, so there is nothing to anchor yet.
+      if (result.held) return;
     } catch (err) {
       process.stderr.write(`[Consolidator→KG] writeInsight failed for ${entry.topic}: ${err.message}\n`);
       return;

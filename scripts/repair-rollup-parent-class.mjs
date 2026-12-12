@@ -31,6 +31,7 @@ import path from 'node:path';
 import fsp from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore } from '@fwornle/km-core';
+import { migrationStore } from '../lib/kb/curation.mjs';
 
 const APPLY = process.argv.includes('--apply');
 const err = (m) => process.stderr.write(`${m}\n`);
@@ -87,7 +88,7 @@ try {
     err(`  ${APPLY ? 'REPAIR' : 'would repair'}: "${(p.name || '').slice(0, 55)}" `
       + `ontologyClass ${p.ontologyClass} -> Insight (entityType stays ${p.entityType})`);
     if (APPLY) {
-      await store.putEntity({ ...p, ontologyClass: 'Insight' }, { skipOntologyCheck: true });
+      await migrationStore(store, 'repair-rollup-parent-class').putEntity({ ...p, ontologyClass: 'Insight' }, { skipOntologyCheck: true });
     }
     repaired++;
   }

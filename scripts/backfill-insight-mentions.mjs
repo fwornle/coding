@@ -54,6 +54,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore } from '@fwornle/km-core';
+import { migrationStore } from '../lib/kb/curation.mjs';
 import { loadMentionCandidates, classifyMentions } from '../src/live-logging/MentionsClassifier.js';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -423,7 +424,7 @@ export async function processInsight(insightNode, kmStore, options) {
     if (Array.isArray(existing) && existing.length > 0) continue;
 
     try {
-      await kmStore.addRelation({
+      await migrationStore(kmStore, 'backfill-insight-mentions').addRelation({
         from: insightId,
         to: targetId,
         type: 'mentions',

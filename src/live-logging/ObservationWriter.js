@@ -28,6 +28,7 @@
  */
 
 import crypto from 'node:crypto';
+import { createCurationGate, labelledStore } from '../../lib/kb/curation.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -416,6 +417,14 @@ export class ObservationWriter {
       ontologyDir,
     });
     await this._kmStore.open();
+    // KM roadmap P1: a store this writer opened itself (no host handed one
+    // in) records its writes as observation changesets, like obs-api's.
+    this._kmStore = labelledStore(
+      this._kmStore,
+      createCurationGate(this._kmStore, { label: 'ObservationWriter' }),
+      { source: 'observation' },
+      { provider: 'ObservationWriter' },
+    );
     this._ownsKmStore = true;
     process.stderr.write(
       `[ObservationWriter] kmStore initialized: ${this._kmStoreDbPath} (ontologyDir=${ontologyDir})\n`
@@ -2006,6 +2015,27 @@ export class ObservationWriter {
           },
         });
         mintedId = existing.id;
+      } else if (typeof kmStore.unit === 'function') {
+        // KM roadmap P1: behind the curation gate a NEW insight and its
+        // mentions / capturedBy edges are ONE changeset, so a near-duplicate
+        // the policy holds is held whole (and applied whole on accept)
+        // instead of leaving edges that point at a node that is not there.
+        const { result, changeset } = await kmStore.unit(
+          { kind: 'add', rationale: `insight "${String(entity.name).slice(0, 80)}"` },
+          async (tx) => {
+            const id = await tx.putEntity(entity, { skipOntologyCheck: true });
+            await this._emitMentionsEdges(tx, id, mentionsTargetIds);
+            await this._anchorEntity(tx, id, 'capturedBy', 'insight');
+            return id;
+          },
+        );
+        if (changeset && changeset.status === 'held') {
+          process.stderr.write(
+            `[ObservationWriter] insight "${String(entity.name).slice(0, 60)}" held for review (${changeset.decision?.reason ?? 'policy'}), changeset ${changeset.id}\n`,
+          );
+          return { legacyId: row.id, mintedId: result, held: true, changesetId: changeset.id };
+        }
+        return { legacyId: row.id, mintedId: result };
       } else {
         mintedId = await kmStore.putEntity(entity, { skipOntologyCheck: true });
       }

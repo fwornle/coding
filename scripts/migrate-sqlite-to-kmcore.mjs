@@ -52,6 +52,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { migrationStore } from '../lib/kb/curation.mjs';
 import path from 'node:path';
 import process from 'node:process';
 import {
@@ -225,7 +226,7 @@ async function migrateTable({
       migrated++;
     } else {
       try {
-        await store.putEntity(entity, { skipOntologyCheck: true });
+        await migrationStore(store, 'migrate-sqlite-to-kmcore').putEntity(entity, { skipOntologyCheck: true });
         migrated++;
       } catch (err) {
         errors++;

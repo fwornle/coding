@@ -53,6 +53,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore, isProject } from '@fwornle/km-core';
+import { migrationStore } from '../lib/kb/curation.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
 // CLI flag parsing — pure process.argv walk, no new deps (matches the
@@ -339,7 +340,7 @@ async function main() {
             metadata: { ...meta, project },
           };
           try {
-            await store.putEntity(mutated, { skipOntologyCheck: true });
+            await migrationStore(store, 'backfill-project-tag').putEntity(mutated, { skipOntologyCheck: true });
             migrated++;
           } catch (writeErr) {
             errors++;

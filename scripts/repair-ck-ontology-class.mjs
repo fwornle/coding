@@ -82,6 +82,7 @@
  */
 
 import * as fs from 'node:fs';
+import { migrationStore } from '../lib/kb/curation.mjs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import * as process from 'node:process';
@@ -364,7 +365,7 @@ async function main() {
       // Phase 43 D-G4.1 trusted-path: skip ontology re-validation so the
       // (likely-unchanged) entityType registration in the lower ontology
       // doesn't block the write of an upper-class string.
-      await store.putEntity(mutated, { skipOntologyCheck: true });
+      await migrationStore(store, 'repair-ck-ontology-class').putEntity(mutated, { skipOntologyCheck: true });
     } catch (writeErr) {
       putErr = writeErr;
     }
