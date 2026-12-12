@@ -6,8 +6,9 @@
 set -e
 
 # Disable terminal focus reporting immediately to prevent ^[[I / ^[[O escape sequences
-# leaking into output during the startup phase
-printf '\e[?1004l' 2>/dev/null || true
+# leaking into output during the startup phase. Only to a terminal: piped
+# (`coding --version | …`) the sequence is just garbage in the output.
+[ -t 1 ] && printf '\e[?1004l' 2>/dev/null || true
 
 # Default values
 AGENT=""
@@ -116,11 +117,31 @@ show_help() {
 Coding Agent Unified Launcher
 
 USAGE:
-  coding [AGENT] [OPTIONS] [COMMAND_ARGS...]
+  coding [AGENT] [OPTIONS] [COMMAND_ARGS...]   start an agent session
+  coding <SUBCOMMAND> [ARGS...]                manage the installation
 
   AGENT is claude, copilot, opencode or pi (or any name with a
   config/agents/<name>.sh), given as a bare word or as a --flag.
   Without one, coding launches Claude Code.
+
+SUBCOMMANDS:
+  update             Install the latest release, switch to it and restart services
+    update --check   Only report whether a newer release exists
+    update --rollback  Switch back to the previous release
+    update --pull    On a development checkout: git pull + submodule update
+  releases [status|list|use <ver>|rollback|remove <ver>]
+                     Installed releases on this machine, and switching between them
+  release-notes [-n N]
+                     What the newest N releases changed (default 5)
+  version            Show the version (same as --version)
+  sync [--push]      Pull / commit the learning checkouts; --push publishes (asks first)
+  job-classes ...    A team's shared job-class taxonomy (status, init, join, validate, ...)
+  box build|status   Build / check the agent box image (bakes in the COMMITTED guard)
+  box redteam        Run agents against bypass scenarios inside the box (verdict per cell)
+  guard status|pending|approve|deny|audit
+                     Override requests from the box and the guard's audit log
+  svc <verb> ...     Fixed Docker verbs for agents in the box (status, logs, restart, graphify, up, rebuild)
+  help               Show this help (same as --help)
 
 OPTIONS:
   --agent AGENT      Use a specific agent (any name with config/agents/<name>.sh)
@@ -139,29 +160,24 @@ OPTIONS:
                      The agent can VIEW the host's web UIs (dashboard, viewer) read-only
   --strict-box       Agent box, and the host's web UIs stay hidden too (CODING_BOX_STRICT=true)
   --no-box           Run the agent directly on the host (recorded in the guard audit log)
-  --help             Show this help
-
-SUBCOMMANDS:
-  update [--check|--rollback|--pull]
-                     Install the latest release and switch to it, then print what it changed
-  release-notes [-n N]
-                     What the newest N releases changed (default 5)
-  box build|status   Build / check the agent box image (bakes in the COMMITTED guard)
-  box redteam        Run agents against bypass scenarios inside the box (verdict per cell)
-  guard status|pending|approve|deny|audit
-                     Override requests from the box and the guard's audit log
-  svc <verb> ...     Fixed Docker verbs for agents in the box (status, logs, restart, graphify, up, rebuild)
+  --lsl-status       Show LSL system status
+  --lsl-validate     Run LSL system validation
+  --version, -V      Show the version and where it runs from (release or dev checkout)
+  --help, -h         Show this help
 
 EXAMPLES:
   coding                          # Claude Code (the default)
   coding pi                       # Pi            (same as: coding --pi)
-  coding copilot                  # CoPilot       (same as: coding --copilot)
   coding opencode --no-box        # OpenCode, on the host (recorded)
   coding --project /path/to/project  # Work in specific project
   coding claude suggest "add tests"  # Pass command to the agent
-  coding --copilot-stop           # Stop CoPilot services
-  coding --lsl-status             # Show LSL system status
-  coding --lsl-validate           # Run LSL system validation
+  coding update --check           # Is there a newer release?
+  coding update                   # Install it and switch to it
+  coding --version                # Which version is running
+
+RELATED COMMANDS:
+  coding-features    Turn features on/off, pick a profile, set run:/agents:
+  coding-data-home   Where the data root is and why (--explain)
 
 AGENTS:
   claude     Claude Code with MCP servers (memory, browser, logging)
@@ -192,6 +208,19 @@ source "$SCRIPT_DIR/../scripts/lib/code-root.sh"
 # update's flip does not strand those paths (lib/install/layout.cjs). A dev
 # checkout keeps its own path, exactly as before.
 CODE_ROOT="$(coding_code_root "$SCRIPT_DIR/..")"
+
+# `coding --version` / `coding version` and `coding help` — answered before
+# anything else, as the first word only, so "help" or "version" further along
+# still reaches the agent (`coding claude explain version`).
+case "${1:-}" in
+  --version|-V|version)
+    exec node "$SCRIPT_DIR/../scripts/coding-version.mjs" "$SCRIPT_DIR/.."
+    ;;
+  --help|-h|help)
+    show_help
+    exit 0
+    ;;
+esac
 
 # `coding update [--check|--rollback|--pull]` — install the latest release (scripts/update.mjs).
 if [[ "${1:-}" == "update" ]]; then
