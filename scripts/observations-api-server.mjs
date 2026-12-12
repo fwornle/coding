@@ -4353,7 +4353,18 @@ function startWorkflowRun(workflow, body) {
     const { withLlmProject } = await import(`${SA_DIST}/agents/llm-project-context.js`);
     let project = '';
     try { project = _teamsConfigT6.projectIdFor(REPO_ROOT); } catch { project = path.basename(REPO_ROOT); }
-    return withLlmProject(project, () => WORKFLOW_RUNNERS[workflow](store, body || {}));
+    // KM roadmap P1: a run's writes are one changeset group (`<workflow>-<jobId>`),
+    // reviewable together. They apply as the run goes — a run reads back what
+    // it wrote (anchor pass, relations to its own Components), so holding part
+    // of it mid-run would break it. Holding a whole run is the evaluation
+    // gate's job (P4), not the per-op policy's.
+    const runStore = writeStore(store, {
+      source: workflow === 'wave-analysis' ? 'wave-analysis' : 'consolidation',
+      groupId: `${workflow}-${jobId}`,
+      rationale: `${workflow} run ${jobId}`,
+      provenance: { model: workflow, runId: `${workflow}-${jobId}` },
+    });
+    return withLlmProject(project, () => WORKFLOW_RUNNERS[workflow](runStore, body || {}));
   })()
     .then((result) => {
       _workflowLast[workflow] = { jobId, finishedAt: new Date().toISOString(), result };
