@@ -73,11 +73,8 @@ import {
   defaultOntologyDir,
   SnapshotManager,
   mergeEntities,
-  CurationGate,
-  gatedStore,
-  validatePolicy,
 } from '@fwornle/km-core';
-import YAML from 'yaml';
+import { changesetsEnabled, createCurationGate as createKbCurationGate, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
 import { Router } from 'express';
 // Phase 44 Plan 14 — shared Artifacts-patch mutator used by both
 // `/patch-artifacts/recent` and `/patch-artifacts/historical`. Single
@@ -2973,20 +2970,32 @@ async function ensureKMStore() {
 // A policy that fails to load leaves the gate off and says so on stderr and
 // in /api/v1/changesets/summary's absence — writers then write directly
 // rather than holding everything behind a broken policy.
-const CURATION_POLICY_PATH = path.join(REPO_ROOT, 'config', 'curation-policy.yaml');
-const KM_CHANGESETS = process.env.KM_CHANGESETS !== '0';
+const KM_CHANGESETS = changesetsEnabled();
 let _curationGate = null;
 
+// For the policy's near-duplicate rule: a new insight's best cosine match
+// against the insights already indexed in Qdrant (the retrieval service's
+// fastembed model). Unavailable index = NaN = the rule is skipped.
+const insightSimilarity = similarityScorer({
+  embed: async (text) => {
+    const r = ensureRetrieval();
+    await r.initialize();
+    return r.embeddingService.embedOne(text);
+  },
+  search: async (vector) => {
+    const r = ensureRetrieval();
+    await r.initialize();
+    const points = await r.qdrantClient.search('insights', { vector, limit: 5, with_payload: false, with_vector: false });
+    return points.map((p) => ({ id: p.id, score: p.score }));
+  },
+});
+
 function createCurationGate(store) {
-  try {
-    const policy = validatePolicy(YAML.parse(fs.readFileSync(CURATION_POLICY_PATH, 'utf8')));
-    const gate = new CurationGate(store, { policy });
-    process.stderr.write(`[obs-api] curation gate ready (${policy.rules.length} rules, writers ${KM_CHANGESETS ? 'gated' : 'direct'})\n`);
-    return gate;
-  } catch (err) {
-    process.stderr.write(`[obs-api] curation policy ${CURATION_POLICY_PATH} not loaded, gate off: ${err.message}\n`);
-    return null;
+  const gate = createKbCurationGate(store, { label: 'obs-api', similarity: insightSimilarity });
+  if (gate) {
+    process.stderr.write(`[obs-api] curation gate ready (${gate.currentPolicy.rules.length} rules, writers ${KM_CHANGESETS ? 'gated' : 'direct'})\n`);
   }
+  return gate;
 }
 
 /**
@@ -2995,12 +3004,7 @@ function createCurationGate(store) {
  * rationale) — it becomes the changeset's metadata.
  */
 function writeStore(store, ctx) {
-  if (!store) return store;
-  const base = store.raw ?? store;
-  return gatedStore(base, KM_CHANGESETS ? _curationGate : null, {
-    ...ctx,
-    provenance: { provider: 'obs-api', model: 'none', runId: `obs-api-${process.pid}`, ...(ctx.provenance ?? {}) },
-  });
+  return labelledStore(store, _curationGate, ctx, { provider: 'obs-api' });
 }
 
 async function ensureWriteStore(ctx) {

@@ -76,6 +76,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore, isHierarchyRoot } from '@fwornle/km-core';
+import { migrationStore } from '../lib/kb/curation.mjs';
 // SHARED mapper — the one implementation also wired into the writer agent
 // (Task 2). Imported from the submodule's built dist so there is no copy of
 // the keyword table in this script.
@@ -329,7 +330,7 @@ async function main() {
     for (const m of mutations) {
       const mutated = { ...m.attrs, ontologyClass: m.to };
       try {
-        await store.putEntity(mutated, { skipOntologyCheck: true });
+        await migrationStore(store, 'backfill-l2-subsystem-class').putEntity(mutated, { skipOntologyCheck: true });
       } catch (e) {
         writeErrors += 1;
         process.stderr.write(`[backfill-l2] WARN: putEntity '${m.name}' -> ${m.to} failed: ${e.message}\n`);

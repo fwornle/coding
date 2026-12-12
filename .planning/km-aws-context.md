@@ -220,11 +220,27 @@ Publish km-core (GitHub Packages / tarball release) and point OKM at a version i
 
 Verify: one km-core version across coding and OKM; packs in OKB with cites; dead paths gone and tests green.
 
+## P1 as built (2026-12-12)
+
+- km-core: `src/changesets/` (model, policy, `CurationGate`, `gatedStore`), `/api/v1/changesets` routes, keyed records in the store's LevelDB; `batch()` checks relation endpoints up front, accepts legacy ids on trusted ops, has a `mergeAttributes` op, and keeps the D-32 provenance stamp.
+- coding: `config/curation-policy.yaml`; `lib/kb/curation.mjs` (gate, `labelledStore`, `migrationStore`, `similarityScorer`); obs-api gates every writer by default (`KM_CHANGESETS=0` = escape hatch); the five KB scripts write as `migration`; `ObservationWriter` gates a store it opens itself; a new insight and its edges are one changeset; near-duplicate score from the Qdrant `insights` collection.
+- OKM (`rapid-automations` branch `feat/km-changesets`, not pushed): vendored km-core, `config/curation-policy.yaml`, `src/store/curation.ts`; pipeline = `okb-ingest`, RCA import / correlation = `rca` (a new FailurePattern + its SUPPORTED_BY links held as one), API requests = `human`; `OKB_CHANGESETS=0` escape hatch.
+- Viewer: Changes mode in VKB and VOKB (list by status, ops/evidence/provenance, accept, reject with note, bulk accept).
+- Enforcement: `tests/kb/writers-gated.test.mjs` fails when a file opens a `GraphKMStore` and writes without `lib/kb/curation.mjs` (a regex over `putEntity(` cannot tell gated from raw stores).
+
+Deviations from the design, and why:
+
+- **Wave-analysis applies per run** (grouped `wave-analysis-<jobId>`), not "hold L0–L2": a run reads back what it wrote mid-run, so holding part of it breaks the run. Holding a whole run is P4's gate.
+- **OKB ingest applies** regardless of authority: the pipeline links what it extracts in the same run.
+- **Experiment KB** (`lib/experiments/*`) is not curated: run records, not knowledge.
+- **Held count on the health dashboard** not done: the coordinator has no check type for it; the Changes view shows held count and oldest age. Open item.
+- semantic-analysis' stdio-MCP path (private store when no host) is not gated; production wave runs go through obs-api.
+
 ## Status
 
 | Phase | State |
 | --- | --- |
-| P1 Changesets | in progress |
+| P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
 | P2 Knowledge MCP | not started |
 | P3 Gap mining | not started |
 | P4 Evaluation gate | not started |
