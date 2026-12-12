@@ -2966,15 +2966,15 @@ async function ensureKMStore() {
 //
 // Every write to the coding KB can go through a CurationGate: the write
 // becomes a changeset that config/curation-policy.yaml applies, holds for
-// review (viewer Changes panel) or discards. KM_CHANGESETS=1 routes this
-// process's writers through the gate; without it they write directly, as
-// before, and only /api/v1/changesets (agents' proposals, reviews) uses it.
+// review (viewer Changes panel) or discards. Every writer in this process
+// goes through the gate; KM_CHANGESETS=0 is the escape hatch that makes
+// them write directly again (/api/v1/changesets keeps working either way).
 //
 // A policy that fails to load leaves the gate off and says so on stderr and
 // in /api/v1/changesets/summary's absence — writers then write directly
 // rather than holding everything behind a broken policy.
 const CURATION_POLICY_PATH = path.join(REPO_ROOT, 'config', 'curation-policy.yaml');
-const KM_CHANGESETS = process.env.KM_CHANGESETS === '1';
+const KM_CHANGESETS = process.env.KM_CHANGESETS !== '0';
 let _curationGate = null;
 
 function createCurationGate(store) {
@@ -2990,8 +2990,8 @@ function createCurationGate(store) {
 }
 
 /**
- * The store a writer should use: the gated store when KM_CHANGESETS=1 and the
- * gate is up, else the store itself. `ctx` says who is writing (source, kind,
+ * The store a writer should use: the gated store unless KM_CHANGESETS=0 or the
+ * gate is down, else the store itself. `ctx` says who is writing (source, kind,
  * rationale) — it becomes the changeset's metadata.
  */
 function writeStore(store, ctx) {

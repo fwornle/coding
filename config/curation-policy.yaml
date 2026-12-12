@@ -14,8 +14,8 @@
 #   nearDuplicateAbove  only when the writer supplies a similarity score;
 #                       without one the rule is skipped
 #
-# Writers only go through the gate with KM_CHANGESETS=1 in obs-api's
-# environment; the /api/v1/changesets routes are always there.
+# obs-api's writers all go through the gate; KM_CHANGESETS=0 in its
+# environment makes them write directly again (escape hatch).
 kb: coding
 default: hold
 rules:

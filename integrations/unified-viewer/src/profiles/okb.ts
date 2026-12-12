@@ -26,6 +26,6 @@ export const okbProfile: SystemProfile = {
     navigatorSections: [],
   },
   teamRegistry: false,
-  navBar: { observationStream: false, modes: ['triage', 'kg'], rendererToggle: false },
+  navBar: { observationStream: false, modes: ['triage', 'kg', 'changes'], rendererToggle: false },
   slots: {},
 }

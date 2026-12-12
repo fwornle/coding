@@ -26,6 +26,7 @@ import { Logger } from '@/lib/logging'
 const MODE_LABELS: Record<ViewerMode, string> = {
   triage: 'Issue Triage',
   kg: 'Knowledge Graph',
+  changes: 'Changes',
 }
 
 export interface NavBarProps {
