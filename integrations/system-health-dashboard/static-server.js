@@ -16,6 +16,7 @@
  * NEVER 'healthy'.
  */
 import express from 'express';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +79,15 @@ app.use('/api', (req, res) => {
 // dashboard's own static files and catch-all, which would otherwise answer
 // /viewer/coding with the dashboard shell. See lib/viewer/mount.mjs.
 mountViewer(app, express, { repoRoot: path.resolve(__dirname, '..', '..') });
+
+// Liveness for the container healthcheck (docker-compose.yml curls /health).
+// It used to be answered by the SPA catch-all below, so the container was
+// "healthy" only once dist/index.html existed: a missing dashboard build turned
+// into a failed launch of the whole stack. The build is reported separately.
+app.get('/health', (_req, res) => {
+  const built = fs.existsSync(path.join(distDir, 'index.html'));
+  res.json({ status: 'ok', service: 'health-dashboard-frontend', dist: built ? 'built' : 'missing' });
+});
 
 // SPA static assets
 app.use(express.static(distDir));

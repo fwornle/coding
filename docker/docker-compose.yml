@@ -297,6 +297,13 @@ services:
       # other egress here cannot save it. Mounting the host copy makes the
       # model survive an image rebuild instead of depending on which network
       # the build happened to run on.
+      #
+      # Read-only, so the HOST must fill it: lib/docker/mounts.mjs copies the
+      # image's pre-warmed model out with `docker cp` (install.sh, and
+      # coding-compose before every `up`, once per image). An empty host copy
+      # used to hide the image's model and the listener died with EROFS trying
+      # to download into this directory. fastembed >= 2.1.1 everywhere: 2.1.0
+      # downloads from the qdrant-fastembed GCS bucket, which now answers 403.
       - ${CODING_REPO:-.}/.data/fastembed-cache:/coding/local_cache:ro
       # Reproducibility/snapshot rig (Phase 67) — lib/experiments/experiment-restore.mjs
       # imports ../repro/restore-snapshot.mjs during spec resolution (the /api/experiments/specs

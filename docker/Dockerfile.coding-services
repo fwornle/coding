@@ -209,9 +209,13 @@ RUN cd integrations/constraint-monitor/dashboard && \
     ./node_modules/.bin/next build
 
 # Pre-warm Node fastembed cache so embedding-listener doesn't need to fetch
-# from storage.googleapis.com on first boot. fastembed pings the bucket on
-# every init() — without proxy egress (NO_PROXY=qdrant,redis,...) the lookup
-# fails ENOTFOUND and the listener crashes into supervisord FATAL.
+# the model on first boot (fastembed >= 2.1.1 downloads from huggingface.co
+# into <cache>/Qdrant_all-MiniLM-L6-v2-onnx; the root package and
+# semantic-analysis must agree on that version, or the listener looks for a
+# directory this step never wrote). Without proxy egress (NO_PROXY=qdrant,
+# redis,...) the lookup fails and the listener crashes into supervisord FATAL.
+# The compose file mounts the HOST cache over this path; lib/docker/mounts.mjs
+# copies this pre-warmed model into it.
 # Use HTTP_PROXY from the build env if present so this works on networks
 # requiring a corporate proxy. Node's fetch ignores HTTPS_PROXY unless
 # NODE_USE_ENV_PROXY=1 (Node >= 22.21), so without it this step failed behind
