@@ -236,12 +236,31 @@ Deviations from the design, and why:
 - **Held count on the health dashboard** not done: the coordinator has no check type for it; the Changes view shows held count and oldest age. Open item.
 - semantic-analysis' stdio-MCP path (private store when no host) is not gated; production wave runs go through obs-api.
 
+## P2 as built (2026-12-12)
+
+Decision (user, 2026-12-12): MCP server **not registered by default**, plus a CLI over the same code — P4 measures whether agents use the tools before they cost tokens in every session.
+
+- `lib/kb/access.mjs`: the seven operations (`search`, `get`, `traverse`, `retrieve`, `rcaLookup`, `feedback`, `propose`), no store of its own. Coding KB through obs-api (`POST /api/retrieve` for ranking, `/api/v1/*` for entities and relations); OKB through OKM (`POST /api/okm/rca/lookup` for ranking and RCA, `/api/v1/*`). Retrieve's `kg_entities` hits carry a hashed Qdrant point id (md5 of the entity id); they are mapped back by name search plus hash check. Each KB's scores are normalised to its best hit before merging; one KB down degrades to a warning.
+- `lib/kb/mcp-server.mjs`: `knowledge` MCP server, stdio, hand-rolled JSON-RPC (initialize, ping, tools/list, tools/call; no SDK dependency). Seven tools, one page, about 850 tokens of schema (a test fails above 1.2k).
+- `bin/kb` + `/kb` skill: the CLI (`search`, `retrieve`, `get`, `traverse`, `rca`, `feedback`, `propose`, `scope`, `tools`, `mcp`, `mcp-entry`).
+- Opt-in: `CODING_KB_MCP=1` adds the server to a `coding --claude` launch (`scripts/claude-mcp-launcher.sh`, through a second `--mcp-config`); kgbench arm `knowledge` (disabled by default, `kb_propose` not granted); `kb mcp-entry [--config]` for any other MCP config.
+- Citations: `kb://<kb>/<entityType>/<id>` + `source` line (sourceRefs URL, referenced files, sessions, or creating run) + viewer URL; the viewer now selects `?entity=<id>` on load.
+- Scope: `retrievalScope` (CODING_TEAMS, else the cwd repo's teams). Coding entities with a `metadata.project` outside it are refused or dropped. OKB only for teams `raas` / `kpifw` (`CODING_KB_OKB_TEAMS`), or `CODING_KB_OKB=on|off`.
+- `kb_feedback` appends to `<data home>/var/kb-feedback/<date>.jsonl` (machine-local, not the tracked kb/ side: notes and cwd stay on this machine). P3 reads it.
+- `kb_propose` submits `source: agent` to `POST /api/v1/changesets`; the policy holds every agent changeset (checked live: held, "untrusted proposer").
+
+Deviations from the design:
+
+- **stdio, not Streamable HTTP on :3852 in coding-services.** With the server off by default, a daemon would run for nobody; stdio starts only when a client asks, takes its scope from the session's cwd (no `X-Coding-Repo` header needed), needs no port, supervisord program or feature mapping, and kgbench already relays stdio servers into its box.
+- **No Copilot / OpenCode / Pi registration.** Opt-in is Claude-launch and kgbench only; kgbench's sandbox already converts the arm's config for the other agents. Add launcher adapters if P4 shows the tools earn their tokens.
+- **OKB scope rule vs. the current teams.yaml:** no repo is in team `raas` or `kpifw` today, so by default no session sees the OKB (rapid-automations is in team `coding`). Use `CODING_KB_OKB=on` or put the repos into those teams.
+
 ## Status
 
 | Phase | State |
 | --- | --- |
 | P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
-| P2 Knowledge MCP | not started |
+| P2 Knowledge MCP | done (opt-in MCP + `kb` CLI); exit metric "MCP arm ≥ injection at ≤ 1.25× tokens" measured in P4 |
 | P3 Gap mining | not started |
 | P4 Evaluation gate | not started |
 | P5 Trust | not started |

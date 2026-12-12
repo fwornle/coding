@@ -116,6 +116,25 @@ if [[ "${CODING_MCP_STRICT:-1}" != "0" ]]; then
     echo -e "${BLUE}🔒 MCP scoped to this project's config (CODING_MCP_STRICT=0 to opt out)${NC}"
 fi
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Knowledge MCP (KM roadmap P2) — OPT-IN per launch: CODING_KB_MCP=1.
+#
+# Its seven tool schemas (~850 tokens) would be paid in every context window,
+# so it is not in the generated config. Hook injection stays the default path
+# and the `kb` CLI (+ /kb skill) reaches the same operations for free. The
+# entry comes from `kb mcp-entry --config`, a stdio server started by Claude
+# in the session's cwd — that cwd is the team scope, so nothing else is needed.
+# ─────────────────────────────────────────────────────────────────────────────
+EXTRA_MCP_CONFIGS=()
+if [[ "${CODING_KB_MCP:-0}" == "1" ]]; then
+    if _kb_cfg="$(node "$CODING_REPO_DIR/bin/kb" mcp-entry --config 2>/dev/null)"; then
+        EXTRA_MCP_CONFIGS+=("$_kb_cfg")
+        echo -e "${BLUE}🧠 Knowledge MCP enabled for this launch (CODING_KB_MCP=1)${NC}"
+    else
+        echo -e "${YELLOW}⚠️  CODING_KB_MCP=1 but \`kb mcp-entry\` failed — launching without it${NC}"
+    fi
+fi
+
 # Display minimal startup information
 echo -e "${BLUE}🚀 Starting Claude Code with MCP Integration${NC}"
 
@@ -224,12 +243,12 @@ if [[ -f "$POST_SESSION_LOGGER" ]]; then
     
     # Launch Claude normally (without exec to preserve trap)
     # Run Claude directly with proper argument handling
-    NODE_NO_WARNINGS=1 claude --mcp-config "$MCP_CONFIG" "${CLAUDE_SCOPE_ARGS[@]}" "$@"
+    NODE_NO_WARNINGS=1 claude --mcp-config "$MCP_CONFIG" "${EXTRA_MCP_CONFIGS[@]}" "${CLAUDE_SCOPE_ARGS[@]}" "$@"
     CLAUDE_EXIT_CODE=$?
     
     # Exit with Claude's exit code (this will trigger the trap)
     exit $CLAUDE_EXIT_CODE
 else
     # Launch Claude without logging
-    NODE_NO_WARNINGS=1 exec claude --mcp-config "$MCP_CONFIG" "${CLAUDE_SCOPE_ARGS[@]}" "$@"
+    NODE_NO_WARNINGS=1 exec claude --mcp-config "$MCP_CONFIG" "${EXTRA_MCP_CONFIGS[@]}" "${CLAUDE_SCOPE_ARGS[@]}" "$@"
 fi

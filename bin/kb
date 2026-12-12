@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+/**
+ * kb — the coding KB and the OKB from the shell (KM roadmap P2).
+ *
+ * Same seven operations as the opt-in `knowledge` MCP server; both call
+ * lib/kb/access.mjs. The CLI costs nothing per session — the /kb skill tells an
+ * agent when to reach for it.
+ */
+
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))), '..');
+const { createKbAccess, KbError } = await import(path.join(REPO, 'lib/kb/access.mjs'));
+const { TOOLS, SERVER_NAME, serve } = await import(path.join(REPO, 'lib/kb/mcp-server.mjs'));
+
+const USAGE = `kb — search and read the coding KB and the OKB; propose changes for review
+
+Usage:
+  kb search <query...>   [--kb all|coding|okb] [--type T] [--layer L] [--limit N]
+  kb retrieve <query...> [--kb ...] [--budget TOKENS]     evidence pack, all cited
+  kb get <cite|id>       [--kb ...]
+  kb traverse <cite|id>  [--rel TYPE] [--dir out|in|both] [--depth 1|2] [--limit N]
+  kb rca <symptom...>    [--pipeline raas|kpifw] [--limit N]           (OKB)
+  kb feedback <cite|id> used|wrong|stale [--note TEXT]
+  kb propose --data '{...}' | --file proposal.json|-   (held for review)
+  kb scope               which KBs and projects this directory may see
+  kb tools               the MCP tool table (names, schemas)
+  kb mcp                 run the stdio MCP server (what an MCP client starts)
+  kb mcp-entry [--config] print {"${SERVER_NAME}": {...}} for an mcpServers map
+                         (--config: a whole {"mcpServers": ...} for claude --mcp-config)
+
+Flags:  --json  print the raw result      --cwd DIR  scope as if run in DIR
+
+Scope: the coding KB is filtered to this repo's teams (CODING_TEAMS overrides).
+The OKB is visible to teams raas/kpifw (CODING_KB_OKB_TEAMS) or with CODING_KB_OKB=on.
+Propose payload: {"kb":"coding","rationale":"…","entities":[{"name","entityType","description"}],
+                  "relations":[{"from","to","type"}],"deletes":["<id>"],"evidence":["…"]}`;
+
+function parse(argv) {
+  const pos = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--json') flags.json = true;
+    else if (a === '-h' || a === '--help') flags.help = true;
+    else if (a.startsWith('--')) {
+      const [k, inline] = a.slice(2).split('=', 2);
+      // a flag with no value (end of argv, or another flag next) is boolean
+      if (inline !== undefined) flags[k] = inline;
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) flags[k] = argv[++i];
+      else flags[k] = true;
+    } else pos.push(a);
+  }
+  return { cmd: pos.shift(), pos, flags };
+}
+
+const out = (s) => process.stdout.write(`${s}\n`);
+const num = (v) => (v === undefined ? undefined : Number(v));
+
+function printItems(items) {
+  for (const r of items) {
+    const meta = [r.entityType, r.kb, r.score !== undefined ? `score ${r.score}` : null, r.via && r.via !== 'match' ? `via ${r.via}` : null].filter(Boolean).join(' · ');
+    out(`• ${r.name}  (${meta})`);
+    out(`  ${r.cite}`);
+    if (r.snippet || r.text) out(`  ${r.snippet ?? r.text}`);
+    if (r.source) out(`  source: ${r.source}`);
+  }
+}
+
+function human(cmd, r) {
+  switch (cmd) {
+    case 'search':
+      printItems(r.results);
+      if (!r.results.length) out('(no hits)');
+      break;
+    case 'retrieve':
+      printItems(r.items);
+      out(`\n${r.items.length} items, ~${r.tokensUsed}/${r.budget} tokens`);
+      break;
+    case 'get':
+      out(`${r.name}  (${r.entityType} · ${r.kb}${r.layer ? ` · ${r.layer}` : ''})`);
+      out(r.cite);
+      out(`source: ${r.source}`);
+      out(`trust:  ${JSON.stringify(r.trust)}`);
+      out(`\n${r.description}\n`);
+      for (const [k, v] of Object.entries(r.relations)) {
+        out(`${k}:`);
+        for (const n of v) out(`  - ${n.name ?? n.id}${n.cite ? `  ${n.cite}` : ''}`);
+      }
+      break;
+    case 'traverse': {
+      const byId = new Map(r.nodes.map((n) => [n.id, n]));
+      out(`${r.root}  (depth ${r.depth}, ${r.nodes.length} nodes, ${r.edges.length} edges${r.truncated ? ', truncated' : ''})`);
+      for (const e of r.edges) {
+        const f = byId.get(e.from)?.name ?? e.from;
+        const t = byId.get(e.to)?.name ?? e.to;
+        out(`  ${'  '.repeat(e.depth - 1)}${f} —${e.type}→ ${t}`);
+      }
+      break;
+    }
+    case 'rca':
+      for (const m of r.matches) {
+        out(`• ${m.name}  (${m.entityType} · ${m.domain ?? '-'} · score ${m.score} · ${m.confidence ?? '?'})`);
+        out(`  ${m.cite}`);
+        out(`  ${m.text}`);
+        for (const c of m.chain) out(`    ${'  '.repeat(c.depth - 1)}↳ ${c.relation} ${c.name} (${c.entityType})`);
+      }
+      if (!r.matches.length) out('(no matches)');
+      break;
+    case 'feedback':
+      out(`recorded ${r.verdict} for ${r.cite} → ${r.file}`);
+      break;
+    case 'propose':
+      out(`changeset ${r.changeset}: ${r.status}${r.decision ? ` (${r.decision})` : ''}`);
+      out(`review: ${r.review}`);
+      break;
+    default:
+      out(JSON.stringify(r, null, 2));
+  }
+}
+
+const { cmd, pos, flags } = parse(process.argv.slice(2));
+if (!cmd || flags.help || cmd === 'help') {
+  out(USAGE);
+  process.exit(cmd || flags.help ? 0 : 2);
+}
+
+if (cmd === 'mcp') {
+  await serve();
+  process.exit(0);
+}
+if (cmd === 'mcp-entry') {
+  const entry = { [SERVER_NAME]: { command: 'node', args: [path.join(REPO, 'lib/kb/mcp-server.mjs')] } };
+  // --config: a whole MCP config ({mcpServers}), as `claude --mcp-config` takes it
+  out(JSON.stringify(flags.config ? { mcpServers: entry } : entry, flags.config ? null : undefined, flags.config ? 0 : 2));
+  process.exit(0);
+}
+if (cmd === 'tools') {
+  const listed = TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  if (flags.json) out(JSON.stringify(listed, null, 2));
+  else {
+    for (const t of listed) out(`${t.name.padEnd(14)} ${t.description}`);
+    out(`\n~${Math.ceil(JSON.stringify(listed).length / 4)} tokens of schema if registered as MCP server "${SERVER_NAME}"`);
+  }
+  process.exit(0);
+}
+
+const access = createKbAccess({ cwd: flags.cwd ? path.resolve(flags.cwd) : process.cwd(), agent: process.env.CODING_AGENT || 'kb-cli' });
+const q = pos.join(' ');
+
+const calls = {
+  search: () => access.search({ query: q, kb: flags.kb, type: flags.type, layer: flags.layer, limit: num(flags.limit) }),
+  retrieve: () => access.retrieve({ query: q, kb: flags.kb, budget: num(flags.budget) }),
+  get: () => access.get({ id: pos[0], kb: flags.kb }),
+  traverse: () => access.traverse({ id: pos[0], kb: flags.kb, relationType: flags.rel, direction: flags.dir, depth: num(flags.depth), limit: num(flags.limit) }),
+  rca: () => access.rcaLookup({ symptom: q, pipeline: flags.pipeline, limit: num(flags.limit) }),
+  feedback: () => access.feedback({ id: pos[0], verdict: pos[1], note: flags.note }),
+  propose: () => {
+    const raw = flags.file ? fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8') : flags.data;
+    if (!raw) throw new KbError("propose needs --data '{...}' or --file <path|->", 'bad_input');
+    return access.propose(JSON.parse(raw));
+  },
+  scope: async () => {
+    const s = access.scope();
+    return { teams: s.teams, projects: s.projects ? [...s.projects].sort() : '(no filter)', okb: s.okb, okbReason: s.okbReason, backends: access.base };
+  },
+};
+
+if (!calls[cmd]) {
+  process.stderr.write(`kb: unknown command "${cmd}"\n\n${USAGE}\n`);
+  process.exit(2);
+}
+try {
+  const r = await calls[cmd]();
+  if (flags.json || cmd === 'scope') out(JSON.stringify(r, null, 2));
+  else human(cmd, r);
+} catch (err) {
+  process.stderr.write(`kb ${cmd}: ${err.message}\n`);
+  process.exit(err instanceof KbError && ['bad_input', 'not_found', 'out_of_scope'].includes(err.code) ? 2 : 1);
+}
