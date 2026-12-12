@@ -5,7 +5,8 @@
  *   node scripts/release/build-tarball.mjs [--out dist] [--repo .] [--version x.y.z]
  *
  * WHAT GOES IN. Every file tracked at HEAD (`git archive`, so nothing untracked,
- * ignored or machine-local can leak in) minus EXCLUDE below, plus every
+ * ignored or machine-local can leak in) minus EXCLUDE below, plus the KEEP
+ * files inside an excluded folder that shipped code imports, plus every
  * submodule VENDORED at the SHA the superproject pins — an install needs
  * neither git nor network access to GitHub for the code. The tree unpacks as
  * `coding-<version>/`, and `release.json` is written into it last: that file is
@@ -50,6 +51,25 @@ export const EXCLUDE = [
   ['.data/ontologies-experiment', 'experiment ontologies; the shipped ones are in .data/ontologies'],
 ];
 
+/**
+ * [path, why] — files inside an EXCLUDE folder that shipped code imports, so a
+ * release must carry them anyway. Leaving one out does not fail the build; it
+ * fails the user: the importer dies with ERR_MODULE_NOT_FOUND on load, as
+ * obs-api did in 8.4.1 (lib/cluster/cluster-routes.mjs → glass). The release
+ * test fails when shipped code imports an excluded file that is not listed here.
+ */
+export const KEEP = [
+  ['glass/overlay/lib/glass/cluster.mjs', "the Cluster tab's routes (lib/cluster/cluster-routes.mjs) serve glass's cluster model"],
+  ['glass/overlay/lib/glass/keys.mjs', 'imported by cluster.mjs'],
+  ['glass/overlay/lib/glass/routing.mjs', "the Cluster tab's /api/routing (lib/cluster/cluster-routes.mjs)"],
+];
+
+/** Is `p` (repo-relative, forward slashes) left out of a release? */
+export function isExcluded(p, keep = KEEP) {
+  if (keep.some(([k]) => k === p)) return false;
+  return EXCLUDE.some(([x]) => p === x || p.startsWith(`${x}/`));
+}
+
 const git = (cwd, args, opts = {}) =>
   execFileSync('git', args, { cwd, maxBuffer: 1 << 30, ...opts });
 
@@ -71,7 +91,7 @@ function extract(archiveCwd, treeish, dest, pathspecs = []) {
   execFileSync('tar', ['-xf', '-', '-C', dest], { input: tar, maxBuffer: 1 << 30 });
 }
 
-export function buildTarball({ repo, out, version } = {}) {
+export function buildTarball({ repo, out, version, keep = KEEP } = {}) {
   repo = path.resolve(repo ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
   out = path.resolve(out ?? path.join(repo, 'dist'));
   version ??= JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
@@ -83,6 +103,18 @@ export function buildTarball({ repo, out, version } = {}) {
   const root = path.join(stage, name);
   try {
     extract(repo, 'HEAD', root, ['.', ...EXCLUDE.map(([p]) => `:(exclude)${p}`)]);
+    if (keep.length) {
+      // A KEEP entry missing at HEAD is a stale list: fail the build, never
+      // ship a release whose importer then dies on load.
+      const tracked = new Set(
+        git(repo, ['ls-tree', '-r', '--name-only', 'HEAD', '--', ...keep.map(([p]) => p)], { encoding: 'utf8' })
+          .split('\n')
+          .filter(Boolean),
+      );
+      const missing = keep.map(([p]) => p).filter((p) => !tracked.has(p));
+      if (missing.length) throw new Error(`KEEP lists files not tracked at HEAD: ${missing.join(', ')}`);
+      extract(repo, 'HEAD', root, keep.map(([p]) => p));
+    }
 
     const submodules = {};
     for (const s of pinnedSubmodules(repo)) {

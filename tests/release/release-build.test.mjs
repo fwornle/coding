@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildTarball, pinnedSubmodules, EXCLUDE } from '../../scripts/release/build-tarball.mjs';
+import { buildTarball, pinnedSubmodules, EXCLUDE, KEEP, isExcluded } from '../../scripts/release/build-tarball.mjs';
 import { parseCommits, renderNotes, previousRelease, buildNotes } from '../../scripts/release/notes.mjs';
 
 let tmp;
@@ -47,6 +47,8 @@ before(() => {
   write(path.join(repo, 'tests', 'x.test.mjs'), '');
   write(path.join(repo, 'docs', 'images', 'big.png'), 'png');
   write(path.join(repo, 'docs', 'guide.md'), 'kept');
+  write(path.join(repo, 'glass', 'overlay', 'used.mjs'), 'export const x = 1;');
+  write(path.join(repo, 'glass', 'overlay', 'unused.mjs'), 'export const y = 2;');
   git(repo, 'add', '.');
   git(repo, 'commit', '-q', '-m', 'chore: initial');
   git(repo, 'tag', 'v7.6');
@@ -61,10 +63,12 @@ before(() => {
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+const FIXTURE_KEEP = [['glass/overlay/used.mjs', 'imported by shipped code']];
+
 describe('build-tarball', () => {
   test('tracked files minus the exclusions, submodule vendored at its pin, release.json last', () => {
     const out = path.join(tmp, 'dist');
-    const r = buildTarball({ repo, out });
+    const r = buildTarball({ repo, out, keep: FIXTURE_KEEP });
     assert.equal(path.basename(r.tarball), 'coding-8.0.0.tar.gz');
 
     const u = path.join(tmp, 'u');
@@ -74,7 +78,8 @@ describe('build-tarball', () => {
     const has = (p) => fs.existsSync(path.join(root, p));
 
     assert.ok(has('bin/coding') && has('docs/guide.md') && has('package.json'));
-    for (const p of ['.planning', 'tests', 'docs/images', 'untracked.txt']) assert.ok(!has(p), `${p} shipped`);
+    for (const p of ['.planning', 'tests', 'docs/images', 'untracked.txt', 'glass/overlay/unused.mjs']) assert.ok(!has(p), `${p} shipped`);
+    assert.ok(has('glass/overlay/used.mjs'), 'a KEEP file inside an excluded folder ships');
     assert.ok(has('lib/sub/package.json'), 'submodule vendored');
     assert.ok(!has('lib/sub/later.txt'), 'submodule taken at the pinned commit, not its working tree');
     assert.ok(!has('.gitmodules') || !fs.statSync(path.join(root, '.gitmodules')).isDirectory());
@@ -93,12 +98,51 @@ describe('build-tarball', () => {
     assert.deepEqual(pinnedSubmodules(repo), [{ path: 'lib/sub', sha: subSha }]);
   });
 
+  test('a KEEP entry that is not tracked fails the build', () => {
+    assert.throws(
+      () => buildTarball({ repo, out: path.join(tmp, 'stale'), keep: [['glass/overlay/gone.mjs', 'x']] }),
+      /KEEP lists files not tracked at HEAD: glass\/overlay\/gone\.mjs/,
+    );
+  });
+
   test('refuses a version that is not x.y.z', () => {
     assert.throws(() => buildTarball({ repo, out: path.join(tmp, 'bad'), version: 'next' }), /not a release version/);
   });
 
-  test('every exclusion says why', () => {
-    for (const [p, why] of EXCLUDE) assert.ok(p && why, `${p}: no reason`);
+  test('every exclusion and every kept file says why', () => {
+    for (const [p, why] of [...EXCLUDE, ...KEEP]) assert.ok(p && why, `${p}: no reason`);
+  });
+});
+
+describe('shipped code only imports what ships', () => {
+  // 8.4.1's obs-api died on load: lib/cluster/cluster-routes.mjs imported
+  // glass/overlay/lib/glass/cluster.mjs and the tarball left all of glass/ out.
+  // Static and literal dynamic imports, and require(), of RELATIVE specifiers,
+  // in every tracked JS file a release carries.
+  const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const tracked = execFileSync('git', ['ls-files'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter(Boolean);
+  const trackedSet = new Set(tracked);
+  const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)(['"])(\.{1,2}\/[^'"]+)\1/gm;
+
+  test('no shipped file imports an excluded file', () => {
+    const broken = [];
+    for (const file of tracked) {
+      if (!/\.(mjs|cjs|js)$/.test(file) || isExcluded(file) || file.includes('node_modules/')) continue;
+      const abs = path.join(REPO, file);
+      if (!fs.existsSync(abs)) continue;
+      for (const m of fs.readFileSync(abs, 'utf8').matchAll(SPEC)) {
+        const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), m[2]));
+        if (trackedSet.has(target) && isExcluded(target)) broken.push(`${file} → ${target}`);
+      }
+    }
+    assert.deepEqual(broken, [], 'add each target to KEEP in scripts/release/build-tarball.mjs, with why');
+  });
+
+  test('every KEEP file is tracked and inside an excluded folder', () => {
+    for (const [p] of KEEP) {
+      assert.ok(trackedSet.has(p), `${p} is not tracked`);
+      assert.ok(isExcluded(p, []), `${p} is not inside an EXCLUDE folder; it ships anyway`);
+    }
   });
 });
 
