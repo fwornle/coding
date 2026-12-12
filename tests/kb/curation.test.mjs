@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GraphKMStore } from '@fwornle/km-core';
+
+// Never journal into the real data home.
+process.env.KM_CHANGESET_JOURNAL_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-curation-journal-'));
 import {
   loadCurationPolicy,
   createCurationGate,
@@ -136,5 +139,13 @@ describe('ObservationWriter.writeInsight behind the gate', () => {
       await s3.close();
       fs.rmSync(dir3, { recursive: true, force: true });
     }
+  });
+});
+
+describe('journal location', () => {
+  test('tests journal into a temp dir; the default is next to the graph exports', async () => {
+    const { changesetJournalDir } = await import('../../lib/kb/curation.mjs');
+    assert.ok(changesetJournalDir().startsWith(os.tmpdir()) || changesetJournalDir().includes('kb-curation-journal-'));
+    assert.match(changesetJournalDir({}), /kb[\/\\]knowledge-graph[\/\\]changesets$/);
   });
 });

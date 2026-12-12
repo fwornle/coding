@@ -11,6 +11,8 @@ import path from 'node:path';
 
 process.env.OBSERVATIONS_API_NO_AUTOSTART = '1';
 process.env.KM_CHANGESETS = '1';
+// Held changesets are journaled; never into the user's real data home.
+process.env.KM_CHANGESET_JOURNAL_DIR = mkdtempSync(path.join(tmpdir(), 'obs-api-changesets-journal-'));
 
 describe('obs-api changesets (KM_CHANGESETS=1)', () => {
   let dataDir;
