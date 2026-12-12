@@ -13,8 +13,9 @@
 // `nav-link-{system}` data-testid with data-active="true".
 
 import { describe, test, expect, vi } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
-import { MemoryRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { useViewerStore } from '@/store/viewer-store'
+import { MemoryRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // Mock SigmaCanvas — its sigma + graphology-layout-forceatlas2 imports
@@ -45,6 +46,13 @@ vi.mock('@/graph/useGraphData', async (importOriginal) => {
 import { UnifiedViewer } from './UnifiedViewer'
 import { UnknownSystem } from './UnknownSystem'
 
+/** The router's current search string, for tests that check the URL. */
+let currentSearch = ''
+function LocationProbe() {
+  currentSearch = useLocation().search
+  return null
+}
+
 function renderAt(path: string) {
   // Plan 03 added FilterRail with a useQuery for ontology classes; ViewerCore
   // therefore needs a QueryClientProvider in tests (the prod tree gets it
@@ -55,7 +63,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/" element={<Navigate to="/viewer/coding" replace />} />
-          <Route path="/viewer/:system" element={<UnifiedViewer />} />
+          <Route path="/viewer/:system" element={<><UnifiedViewer /><LocationProbe /></>} />
           <Route path="*" element={<UnknownSystem />} />
         </Routes>
       </MemoryRouter>
@@ -92,6 +100,19 @@ describe('UnifiedViewer routing (Phase 55 — 2-system viewer)', () => {
     expect(screen.getByTestId('mode-item-kg')).toHaveTextContent('Knowledge Graph')
     expect(screen.queryByTestId('renderer-toggle')).toBeNull()
     expect(screen.getByTestId('theme-menu')).toBeInTheDocument()
+    cleanup()
+  })
+
+  test('/viewer/coding?mode=changes opens the Changes view (a reload keeps it)', async () => {
+    useViewerStore.setState({ mode: 'kg' })
+    renderAt('/viewer/coding?mode=changes')
+    // The panel asks the (unmocked) backend; jsdom has none, so it ends in an
+    // error or the unavailable notice — either proves the mode was taken.
+    await waitFor(() => expect(useViewerStore.getState().mode).toBe('changes'))
+    expect(screen.getByTestId('mode-item-changes')).toHaveAttribute('data-state', 'on')
+    // The URL keeps ?mode=changes, so a reload comes back here.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(currentSearch).toBe('?mode=changes')
     cleanup()
   })
 

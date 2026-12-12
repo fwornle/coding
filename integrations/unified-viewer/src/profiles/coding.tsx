@@ -41,7 +41,7 @@ export const codingProfile: SystemProfile = {
     ],
   },
   teamRegistry: true,
-  navBar: { observationStream: true, modes: ['kg'], rendererToggle: true },
+  navBar: { observationStream: true, modes: ['kg', 'changes'], rendererToggle: true },
   slots: {
     aboveFooter: LslTimelineStrip,
     belowFooter: WorkflowStatusPanel,

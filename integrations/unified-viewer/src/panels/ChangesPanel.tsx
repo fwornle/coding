@@ -1,0 +1,424 @@
+// Changes — the review queue for a KB's changesets (KM roadmap P1).
+//
+// Every write to the KB is a changeset that its curation policy applied,
+// held or discarded (km-core CurationGate, /api/v1/changesets). This panel
+// lists them by status; a held one can be opened (ops, rationale, evidence)
+// and accepted or rejected, singly or several at once. Same panel for both
+// KBs: it only talks to the shared /api/v1 contract.
+
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  ChangesetsUnavailableError,
+  type ApiClient,
+  type ChangeSet,
+  type ChangeSetOp,
+  type ChangeSetStatus,
+} from '@/api/ApiClient'
+import type { System } from '@/config/system-endpoints'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Logger } from '@/lib/logging'
+
+type Filter = 'held' | 'applied' | 'rejected' | 'discarded' | 'failed' | 'all'
+
+const FILTERS: Array<{ id: Filter; label: string; statuses?: ChangeSetStatus[] }> = [
+  { id: 'held', label: 'Held', statuses: ['held'] },
+  { id: 'applied', label: 'Applied', statuses: ['applied', 'accepted'] },
+  { id: 'rejected', label: 'Rejected', statuses: ['rejected'] },
+  { id: 'discarded', label: 'Discarded', statuses: ['discarded'] },
+  { id: 'failed', label: 'Failed', statuses: ['failed'] },
+  { id: 'all', label: 'All' },
+]
+
+const STATUS_STYLE: Record<ChangeSetStatus, string> = {
+  held: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+  applied: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  accepted: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  rejected: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
+  discarded: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
+  failed: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
+  proposed: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
+}
+
+const REVIEWER_KEY = 'unified-viewer:reviewer'
+
+function loadReviewer(): string {
+  try {
+    return window.localStorage.getItem(REVIEWER_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function saveReviewer(name: string): void {
+  try {
+    window.localStorage.setItem(REVIEWER_KEY, name)
+  } catch {
+    /* private window: the name just is not remembered */
+  }
+}
+
+function ago(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const ms = Date.now() - new Date(iso).getTime()
+  if (!Number.isFinite(ms)) return ''
+  const m = Math.round(ms / 60_000)
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 48) return `${h} h ago`
+  return `${Math.round(h / 24)} days ago`
+}
+
+const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id)
+
+/** Names for the ids a changeset mentions, from its own puts. */
+function namesOf(cs: ChangeSet): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const op of cs.ops) {
+    if (op.type === 'putEntity' && op.entity.id) names.set(String(op.entity.id), op.entity.name)
+  }
+  return names
+}
+
+function OpLine({ op, names }: { op: ChangeSetOp; names: Map<string, string> }) {
+  const label = (id: string) => names.get(id) ?? shortId(id)
+  switch (op.type) {
+    case 'putEntity':
+      return (
+        <li>
+          <span className="font-mono text-emerald-700 dark:text-emerald-400">+ put</span>{' '}
+          <span className="text-muted-foreground">{op.entity.entityType}</span>{' '}
+          <span className="font-medium">{op.entity.name}</span>
+          {op.entity.description && (
+            <div className="ml-6 text-muted-foreground line-clamp-3 whitespace-pre-wrap">{String(op.entity.description)}</div>
+          )}
+        </li>
+      )
+    case 'mergeAttributes':
+      return (
+        <li>
+          <span className="font-mono text-sky-700 dark:text-sky-400">~ update</span>{' '}
+          <span className="font-medium">{label(op.id)}</span>{' '}
+          <span className="text-muted-foreground">{Object.keys(op.attributes).join(', ')}</span>
+        </li>
+      )
+    case 'deleteEntity':
+      return (
+        <li>
+          <span className="font-mono text-rose-700 dark:text-rose-400">− delete</span>{' '}
+          <span className="font-medium">{label(op.id)}</span>
+        </li>
+      )
+    case 'addRelation':
+    case 'removeRelation':
+      return (
+        <li>
+          <span className={`font-mono ${op.type === 'addRelation' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
+            {op.type === 'addRelation' ? '+ link' : '− link'}
+          </span>{' '}
+          {label(String(op.relation.from))} <span className="text-muted-foreground">—{op.relation.type}→</span>{' '}
+          {label(String(op.relation.to))}
+        </li>
+      )
+    default:
+      return <li className="text-muted-foreground">unknown op</li>
+  }
+}
+
+function ChangeSetCard({
+  cs,
+  selected,
+  onSelect,
+  onAccept,
+  onReject,
+  busy,
+}: {
+  cs: ChangeSet
+  selected: boolean
+  onSelect: (on: boolean) => void
+  onAccept: () => void
+  onReject: (note: string) => void
+  busy: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
+  const [note, setNote] = useState('')
+  const names = useMemo(() => namesOf(cs), [cs])
+  const held = cs.status === 'held'
+
+  return (
+    <li data-testid="changeset-card" data-changeset-id={cs.id} className="rounded-md border border-border bg-card p-3">
+      <div className="flex items-start gap-3">
+        {held && (
+          <Checkbox
+            checked={selected}
+            onCheckedChange={(v) => onSelect(v === true)}
+            aria-label={`Select changeset ${cs.id}`}
+            className="mt-1"
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={`rounded-full px-2 py-0.5 font-medium ${STATUS_STYLE[cs.status]}`}>{cs.status}</span>
+            <Badge variant="outline">{cs.source}</Badge>
+            <Badge variant="outline">{cs.kind}</Badge>
+            <span className="text-muted-foreground">
+              {cs.ops.length} op{cs.ops.length === 1 ? '' : 's'} · {ago(cs.createdAt)}
+            </span>
+            {cs.groupId && <span className="font-mono text-muted-foreground">{cs.groupId}</span>}
+          </div>
+          <p className="mt-1 text-sm">{cs.rationale}</p>
+          {cs.decision && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Policy: {cs.decision.action} — {cs.decision.reason}
+              {cs.decision.similarity !== undefined && ` (similarity ${cs.decision.similarity.toFixed(2)})`}
+            </p>
+          )}
+          {cs.review && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {cs.status === 'rejected' ? 'Rejected' : 'Accepted'} by {cs.review.by} {ago(cs.review.at)}
+              {cs.review.note && ` — ${cs.review.note}`}
+            </p>
+          )}
+          {cs.error && <p className="mt-0.5 text-xs text-rose-600 dark:text-rose-400">{cs.error}</p>}
+
+          <button
+            type="button"
+            className="mt-1 text-xs text-primary hover:underline"
+            onClick={() => setOpen((o) => !o)}
+            data-testid="changeset-toggle"
+          >
+            {open ? 'Hide changes' : 'Show changes'}
+          </button>
+          {open && (
+            <div className="mt-2 space-y-2 text-xs" data-testid="changeset-detail">
+              <ul className="space-y-1">
+                {cs.ops.slice(0, 200).map((op, i) => (
+                  <OpLine key={i} op={op} names={names} />
+                ))}
+                {cs.ops.length > 200 && <li className="text-muted-foreground">… {cs.ops.length - 200} more</li>}
+              </ul>
+              {cs.evidence.length > 0 && (
+                <div>
+                  <div className="font-medium">Evidence</div>
+                  <ul className="list-disc pl-5">
+                    {cs.evidence.map((e, i) => (
+                      <li key={i}>
+                        <span className="text-muted-foreground">{e.kind}:</span>{' '}
+                        {/^https?:\/\//.test(e.ref) ? (
+                          <a href={e.ref} target="_blank" rel="noreferrer" className="text-primary hover:underline">{e.ref}</a>
+                        ) : (
+                          <span className="font-mono">{e.ref}</span>
+                        )}
+                        {e.excerpt && <div className="text-muted-foreground">{e.excerpt}</div>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="text-muted-foreground">
+                By {cs.provenance.provider}
+                {cs.provenance.model !== 'none' && ` / ${cs.provenance.model}`} · run {cs.provenance.runId} · id{' '}
+                <span className="font-mono">{cs.id}</span>
+              </div>
+            </div>
+          )}
+        </div>
+        {held && !rejecting && (
+          <div className="flex shrink-0 gap-2">
+            <Button size="xs" onClick={onAccept} disabled={busy} data-testid="changeset-accept">Accept</Button>
+            <Button size="xs" variant="outline" onClick={() => setRejecting(true)} disabled={busy} data-testid="changeset-reject">
+              Reject
+            </Button>
+          </div>
+        )}
+      </div>
+      {held && rejecting && (
+        <div className="mt-2 flex items-center gap-2">
+          <input
+            autoFocus
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Why? (optional)"
+            className="h-7 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+            data-testid="changeset-reject-note"
+          />
+          <Button size="xs" variant="destructive" disabled={busy} onClick={() => onReject(note.trim())} data-testid="changeset-reject-confirm">
+            Reject
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => setRejecting(false)}>Cancel</Button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; system: System }) {
+  const queryClient = useQueryClient()
+  const [filter, setFilter] = useState<Filter>('held')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [reviewer, setReviewer] = useState(loadReviewer)
+  const [message, setMessage] = useState<string | null>(null)
+  const statuses = FILTERS.find((f) => f.id === filter)?.statuses
+
+  const summaryQ = useQuery({
+    queryKey: ['changesets', system, 'summary'],
+    queryFn: () => apiClient.changesetSummary(),
+    refetchInterval: 30_000,
+    retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
+  })
+  const listQ = useQuery({
+    queryKey: ['changesets', system, 'list', filter],
+    queryFn: () => apiClient.listChangesets({ status: statuses, limit: 200 }),
+    refetchInterval: 30_000,
+    enabled: !(summaryQ.error instanceof ChangesetsUnavailableError),
+    retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
+  })
+
+  const by = reviewer.trim() || 'viewer'
+  const refresh = () => {
+    setSelected(new Set())
+    void queryClient.invalidateQueries({ queryKey: ['changesets', system] })
+    // An accepted changeset changed the graph.
+    void queryClient.invalidateQueries({ queryKey: ['entities'] })
+    void queryClient.invalidateQueries({ queryKey: ['relations'] })
+  }
+
+  const review = useMutation({
+    mutationFn: async (a: { verb: 'accept' | 'reject'; id: string; note?: string }) =>
+      a.verb === 'accept' ? apiClient.acceptChangeset(a.id, by, a.note) : apiClient.rejectChangeset(a.id, by, a.note),
+    onSuccess: (cs, a) => {
+      Logger.info(Logger.Categories.PANELS, `Changeset ${a.id} ${a.verb}ed → ${cs.status}`)
+      setMessage(cs.status === 'failed' ? `Could not apply ${shortId(cs.id)}: ${cs.error}` : null)
+      refresh()
+    },
+    onError: (err: Error) => setMessage(err.message),
+  })
+
+  const bulk = useMutation({
+    mutationFn: (ids: string[]) => apiClient.acceptChangesets(ids, by),
+    onSuccess: (results) => {
+      const bad = results.filter((r) => r.status !== 'accepted')
+      setMessage(bad.length ? `${results.length - bad.length} accepted, ${bad.length} not: ${bad.map((b) => b.error ?? b.status).join('; ')}` : `${results.length} accepted`)
+      refresh()
+    },
+    onError: (err: Error) => setMessage(err.message),
+  })
+
+  if (summaryQ.error instanceof ChangesetsUnavailableError) {
+    return (
+      <div className="flex h-full items-center justify-center p-8" data-testid="changes-unavailable">
+        <div className="max-w-md text-center text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">This knowledge base does not record changesets yet.</p>
+          <p className="mt-2">Its server has no curation gate configured, so writes go straight into the graph.</p>
+        </div>
+      </div>
+    )
+  }
+
+  const summary = summaryQ.data
+  const items = listQ.data ?? []
+  const heldIds = items.filter((c) => c.status === 'held').map((c) => c.id)
+  const busy = review.isPending || bulk.isPending
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden" data-testid="changes-panel">
+      <div className="border-b border-border bg-card px-6 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-base font-semibold">Changes</h2>
+          {summary && (
+            <span className="text-xs text-muted-foreground" data-testid="changes-summary">
+              {summary.held} held{summary.heldOldestAt ? ` (oldest ${ago(summary.heldOldestAt)})` : ''} ·{' '}
+              {summary.applied + summary.accepted} applied · {summary.rejected} rejected · {summary.discarded} discarded
+              {summary.failed > 0 && ` · ${summary.failed} failed`}
+            </span>
+          )}
+          <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+            Reviewer
+            <input
+              value={reviewer}
+              onChange={(e) => {
+                setReviewer(e.target.value)
+                saveReviewer(e.target.value)
+              }}
+              placeholder="your name"
+              className="h-7 w-32 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              data-testid="changes-reviewer"
+            />
+          </label>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {FILTERS.map((f) => (
+            <Button
+              key={f.id}
+              size="xs"
+              variant={filter === f.id ? 'secondary' : 'ghost'}
+              onClick={() => {
+                setFilter(f.id)
+                setSelected(new Set())
+              }}
+              data-testid={`changes-filter-${f.id}`}
+            >
+              {f.label}
+              {f.id === 'held' && summary ? ` (${summary.held})` : ''}
+            </Button>
+          ))}
+          {heldIds.length > 0 && (
+            <div className="ml-auto flex items-center gap-2">
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => setSelected(selected.size === heldIds.length ? new Set() : new Set(heldIds))}
+              >
+                {selected.size === heldIds.length ? 'Select none' : 'Select all'}
+              </Button>
+              <Button
+                size="xs"
+                disabled={selected.size === 0 || busy}
+                onClick={() => bulk.mutate([...selected])}
+                data-testid="changes-accept-selected"
+              >
+                Accept selected ({selected.size})
+              </Button>
+            </div>
+          )}
+        </div>
+        {message && <p className="mt-2 text-xs text-muted-foreground" data-testid="changes-message">{message}</p>}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {listQ.isLoading && <p className="text-sm text-muted-foreground">Loading changes…</p>}
+        {listQ.error && !(listQ.error instanceof ChangesetsUnavailableError) && (
+          <p className="text-sm text-rose-600 dark:text-rose-400">{(listQ.error as Error).message}</p>
+        )}
+        {!listQ.isLoading && !listQ.error && items.length === 0 && (
+          <p className="text-sm text-muted-foreground" data-testid="changes-empty">
+            {filter === 'held' ? 'Nothing is waiting for review.' : 'No changesets in this view.'}
+          </p>
+        )}
+        <ul className="space-y-2">
+          {items.map((cs) => (
+            <ChangeSetCard
+              key={cs.id}
+              cs={cs}
+              busy={busy}
+              selected={selected.has(cs.id)}
+              onSelect={(on) => {
+                const next = new Set(selected)
+                if (on) next.add(cs.id)
+                else next.delete(cs.id)
+                setSelected(next)
+              }}
+              onAccept={() => review.mutate({ verb: 'accept', id: cs.id })}
+              onReject={(note) => review.mutate({ verb: 'reject', id: cs.id, note: note || undefined })}
+            />
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+export default ChangesPanel

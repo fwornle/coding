@@ -1,0 +1,140 @@
+// ChangesPanel: the review queue for /api/v1/changesets.
+
+import { describe, test, expect, afterEach, vi } from 'vitest'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ApiClient, type ChangeSet } from '@/api/ApiClient'
+import { ChangesPanel } from './ChangesPanel'
+
+const BASE = 'http://kb.test'
+
+function cs(over: Partial<ChangeSet>): ChangeSet {
+  return {
+    id: '0193-aaaa',
+    source: 'agent',
+    kind: 'add',
+    ops: [{ type: 'putEntity', entity: { id: 'e1', name: 'Proposed insight', entityType: 'Insight', description: 'what it says' } }],
+    provenance: { provider: 'claude', model: 'opus', runId: 's1', timestamp: '2026-12-12T10:00:00Z' },
+    rationale: 'the KB had nothing on this',
+    evidence: [{ kind: 'session', ref: 'lsl:2026-12-12#42' }],
+    createdAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    status: 'held',
+    decision: { action: 'hold', rule: 8, reason: 'untrusted proposer', at: '2026-12-12T10:00:00Z' },
+    ...over,
+  }
+}
+
+const SUMMARY = { kb: 'coding', proposed: 0, applied: 5, held: 2, accepted: 1, rejected: 0, discarded: 0, failed: 0, heldOldestAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }
+
+function mockFetch(routes: Record<string, (init?: RequestInit) => { status?: number; body: unknown }>) {
+  const calls: Array<{ url: string; init?: RequestInit }> = []
+  const impl = vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    const key = Object.keys(routes).find((k) => url.startsWith(`${BASE}${k}`) && (k.includes('?') || !url.slice(`${BASE}${k}`.length).match(/^[/]/)))
+      ?? Object.keys(routes).find((k) => url.startsWith(`${BASE}${k}`))
+    const r = key ? routes[key](init) : { status: 404, body: { success: false, error: 'Not Found' } }
+    return { ok: (r.status ?? 200) < 400, status: r.status ?? 200, json: async () => r.body } as Response
+  })
+  globalThis.fetch = impl as unknown as typeof fetch
+  return calls
+}
+
+function renderPanel() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <ChangesPanel apiClient={new ApiClient(BASE)} system="coding" />
+    </QueryClientProvider>,
+  )
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('ChangesPanel', () => {
+  test('lists held changesets with the policy reason and the summary', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({}), cs({ id: '0193-bbbb', source: 'gap-miner' })] } }),
+    })
+    renderPanel()
+    expect(await screen.findAllByTestId('changeset-card')).toHaveLength(2)
+    expect(screen.getByTestId('changes-summary').textContent).toMatch(/2 held \(oldest 2 days ago\) · 6 applied/)
+    expect(screen.getAllByText(/Policy: hold — untrusted proposer/)).toHaveLength(2)
+    expect(screen.getByTestId('changes-filter-held').textContent).toBe('Held (2)')
+  })
+
+  test('opening a changeset shows its ops and evidence', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({})] } }),
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByTestId('changeset-toggle'))
+    const detail = screen.getByTestId('changeset-detail')
+    expect(detail.textContent).toMatch(/\+ put\s*Insight\s*Proposed insight/)
+    expect(detail.textContent).toMatch(/what it says/)
+    expect(detail.textContent).toMatch(/session:\s*lsl:2026-12-12#42/)
+  })
+
+  test('accept posts the reviewer and refreshes', async () => {
+    const calls = mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({})] } }),
+      '/api/v1/changesets/0193-aaaa/accept': () => ({ body: { success: true, data: cs({ status: 'accepted' }) } }),
+    })
+    renderPanel()
+    fireEvent.change(await screen.findByTestId('changes-reviewer'), { target: { value: 'frank' } })
+    fireEvent.click(await screen.findByTestId('changeset-accept'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/accept'))).toBe(true))
+    const post = calls.find((c) => c.url.endsWith('/accept'))!
+    expect(JSON.parse(String(post.init?.body))).toEqual({ by: 'frank' })
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('/changesets?')).length).toBeGreaterThan(1))
+  })
+
+  test('reject asks for a note', async () => {
+    const calls = mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({})] } }),
+      '/api/v1/changesets/0193-aaaa/reject': () => ({ body: { success: true, data: cs({ status: 'rejected' }) } }),
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByTestId('changeset-reject'))
+    fireEvent.change(screen.getByTestId('changeset-reject-note'), { target: { value: 'wrong repo' } })
+    fireEvent.click(screen.getByTestId('changeset-reject-confirm'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/reject'))).toBe(true))
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith('/reject'))!.init?.body)).note).toBe('wrong repo')
+  })
+
+  test('bulk accept sends the selected ids', async () => {
+    const calls = mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({}), cs({ id: '0193-bbbb' })] } }),
+      '/api/v1/changesets/accept-bulk': () => ({ body: { success: true, data: [{ id: '0193-aaaa', status: 'accepted' }, { id: '0193-bbbb', status: 'accepted' }] } }),
+    })
+    renderPanel()
+    await screen.findAllByTestId('changeset-card')
+    fireEvent.click(screen.getByText('Select all'))
+    fireEvent.click(screen.getByTestId('changes-accept-selected'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/accept-bulk'))).toBe(true))
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith('/accept-bulk'))!.init?.body)).ids).toEqual(['0193-aaaa', '0193-bbbb'])
+    expect(await screen.findByTestId('changes-message')).toHaveTextContent('2 accepted')
+  })
+
+  test('a backend without the routes says so instead of erroring', async () => {
+    mockFetch({})
+    renderPanel()
+    expect(await screen.findByTestId('changes-unavailable')).toHaveTextContent(/does not record changesets yet/)
+  })
+
+  test('empty held queue', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: { ...SUMMARY, held: 0, heldOldestAt: null } } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: [] } }),
+    })
+    renderPanel()
+    expect(await screen.findByTestId('changes-empty')).toHaveTextContent('Nothing is waiting for review.')
+  })
+})

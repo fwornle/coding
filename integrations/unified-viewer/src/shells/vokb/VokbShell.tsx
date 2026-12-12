@@ -18,6 +18,7 @@ import { RecentEntities } from './RecentEntities'
 import { NodeDetails } from './NodeDetails'
 import { useVokbNavigation } from './navigation'
 import { IssueTriage } from './IssueTriage'
+import { ChangesPanel } from '@/panels/ChangesPanel'
 import { TrendingPanel } from './TrendingPanel'
 import { CorrelationPanel } from './CorrelationPanel'
 import { RcaOperationsPanel } from './RcaOperationsPanel'
@@ -60,6 +61,9 @@ export function VokbShell({ system, apiClient, onOpenHelpDialog }: ShellProps) {
   const content = (() => {
     if (mode === 'triage') {
       return <IssueTriage apiClient={apiClient} system={system} />
+    }
+    if (mode === 'changes') {
+      return <ChangesPanel apiClient={apiClient} system={system} />
     }
     if (isLoading) {
       return (

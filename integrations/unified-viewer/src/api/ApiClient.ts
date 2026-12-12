@@ -241,6 +241,47 @@ export interface SourceEnrichmentStatus {
   }
 }
 
+// ── KM roadmap P1: changesets (`/api/v1/changesets`, km-core CurationGate) ──
+
+export type ChangeSetStatus =
+  | 'proposed' | 'applied' | 'held' | 'accepted' | 'rejected' | 'discarded' | 'failed'
+
+/** One write op inside a changeset (km-core BatchOp, as JSON). */
+export type ChangeSetOp =
+  | { type: 'putEntity'; entity: Partial<Entity> & { name: string; entityType: string } }
+  | { type: 'deleteEntity'; id: string }
+  | { type: 'addRelation'; relation: Relation }
+  | { type: 'removeRelation'; relation: Relation }
+  | { type: 'mergeAttributes'; id: string; attributes: Record<string, unknown> }
+
+export interface ChangeSet {
+  id: string
+  source: string
+  kind: string
+  ops: ChangeSetOp[]
+  provenance: { provider: string; model: string; runId: string; timestamp: string }
+  rationale: string
+  evidence: Array<{ kind: string; ref: string; excerpt?: string }>
+  groupId?: string
+  layer?: string
+  createdAt: string
+  status: ChangeSetStatus
+  decision?: { action: 'apply' | 'hold' | 'discard'; rule: number; reason: string; similarity?: number; at: string }
+  review?: { by: string; at: string; note?: string }
+  appliedAt?: string
+  error?: string
+}
+
+export type ChangeSetSummary = { kb: string; heldOldestAt: string | null } & Record<ChangeSetStatus, number>
+
+/** The backend has no /changesets routes (gate not configured there yet). */
+export class ChangesetsUnavailableError extends Error {
+  constructor(base: string) {
+    super(`${base} does not serve /api/v1/changesets`)
+    this.name = 'ChangesetsUnavailableError'
+  }
+}
+
 export interface ApiClientOptions {
   /** The backend mounts `/api/v1/enrich/*` (obs-api does, OKM does not).
    *  Defaults to true. */
@@ -435,6 +476,62 @@ export class ApiClient {
   }
 
   /** `GET /api/health` → true when the server answers 2xx. Never rejects. */
+  // ── changesets ──────────────────────────────────────────────────────────
+
+  private async changesetsGet<T>(path: string): Promise<T> {
+    const url = `${this.baseUrl}/api/v1/changesets${path}`
+    const res = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (res.status === 404) {
+      const body = await res.json().catch(() => null) as { error?: string } | null
+      // An unknown id says so ("changeset <id> not found"); any other 404 is
+      // the route itself missing — the backend has no curation gate.
+      if (body?.error && /^changeset .+ not found$/.test(body.error)) throw new Error(body.error)
+      throw new ChangesetsUnavailableError(this.baseUrl)
+    }
+    if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`)
+    const body = (await res.json()) as ApiSuccess<T> | ApiError
+    if (!body.success) throw new Error(body.error)
+    return body.data
+  }
+
+  private async changesetsPost<T>(path: string, payload: unknown): Promise<T> {
+    const url = `${this.baseUrl}/api/v1/changesets${path}`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const body = (await res.json().catch(() => null)) as (ApiSuccess<T> | ApiError) | null
+    if (!body) throw new Error(`${url} → HTTP ${res.status}`)
+    if (!body.success) throw new Error(body.error)
+    return body.data
+  }
+
+  /** Newest first. `status` may be one status or several. */
+  async listChangesets(opts: { status?: ChangeSetStatus | ChangeSetStatus[]; limit?: number } = {}): Promise<ChangeSet[]> {
+    const q = new URLSearchParams()
+    if (opts.status) q.set('status', Array.isArray(opts.status) ? opts.status.join(',') : opts.status)
+    if (opts.limit) q.set('limit', String(opts.limit))
+    const qs = q.toString()
+    return this.changesetsGet<ChangeSet[]>(qs ? `?${qs}` : '')
+  }
+
+  async changesetSummary(): Promise<ChangeSetSummary> {
+    return this.changesetsGet<ChangeSetSummary>('/summary')
+  }
+
+  async acceptChangeset(id: string, by: string, note?: string): Promise<ChangeSet> {
+    return this.changesetsPost<ChangeSet>(`/${encodeURIComponent(id)}/accept`, { by, ...(note ? { note } : {}) })
+  }
+
+  async rejectChangeset(id: string, by: string, note?: string): Promise<ChangeSet> {
+    return this.changesetsPost<ChangeSet>(`/${encodeURIComponent(id)}/reject`, { by, ...(note ? { note } : {}) })
+  }
+
+  async acceptChangesets(ids: string[], by: string): Promise<Array<{ id: string; status: string; error?: string }>> {
+    return this.changesetsPost('/accept-bulk', { ids, by })
+  }
+
   async health(): Promise<boolean> {
     try {
       const res = await fetch(`${this.baseUrl}/api/health`, { headers: { Accept: 'application/json' } })

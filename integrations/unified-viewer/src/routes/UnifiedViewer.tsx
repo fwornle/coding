@@ -22,7 +22,7 @@
 //   - Keyboard shortcut `m` flips the mode via setMode.
 
 import { useTeamRegistry } from '@/panels/filters/team-registry'
-import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
   isValidSystem,
@@ -41,6 +41,7 @@ import { useViewerStore } from '@/store/viewer-store'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { KeyboardHelpDialog } from '@/components/KeyboardHelpDialog'
 import { NavBar } from '@/panels/NavBar'
+import { ChangesPanel } from '@/panels/ChangesPanel'
 import { FilterRail } from '@/panels/FilterRail'
 import { SidePanel } from '@/panels/SidePanel'
 import { Footer } from '@/panels/Footer'
@@ -142,7 +143,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   // would leave the next one in the previous system's mode.
   useEffect(() => {
     const urlMode = searchParams.get('mode')
-    if (urlMode !== 'triage' && urlMode !== 'kg' && useViewerStore.getState().mode !== profile.defaultMode) {
+    if (urlMode !== 'triage' && urlMode !== 'kg' && urlMode !== 'changes' && useViewerStore.getState().mode !== profile.defaultMode) {
       setMode(profile.defaultMode)
     }
     // Mount only: the URL and the user's tab clicks own the mode afterwards.
@@ -158,19 +159,28 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
       setMode('triage')
     } else if (urlMode === 'kg') {
       setMode('kg')
+    } else if (urlMode === 'changes' && profile.navBar.modes.includes('changes')) {
+      setMode('changes')
     }
     // No dep on setMode — Zustand setters are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasIncidents])
 
   // Persist mode → URL. Strip `?mode=kg` (the default) to keep the URL clean.
+  // Never strip on the FIRST run: the store still holds its initial mode then,
+  // and the URL's own `?mode=` has not been read into it yet (the hydrate
+  // effect above sets it in this same commit) — stripping here is what made a
+  // reload of `?mode=changes` land on the graph.
+  const modeSyncedRef = useRef(false)
   useEffect(() => {
+    const firstRun = !modeSyncedRef.current
+    modeSyncedRef.current = true
     const current = searchParams.get('mode')
-    if (mode === 'triage' && current !== 'triage') {
+    if ((mode === 'triage' || mode === 'changes') && current !== mode) {
       const next = new URLSearchParams(searchParams)
-      next.set('mode', 'triage')
+      next.set('mode', mode)
       setSearchParams(next, { replace: true })
-    } else if (mode === 'kg' && current === 'triage') {
+    } else if (!firstRun && mode === 'kg' && (current === 'triage' || current === 'changes')) {
       const next = new URLSearchParams(searchParams)
       next.delete('mode')
       setSearchParams(next, { replace: true })
@@ -189,6 +199,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || (el as HTMLElement | null)?.isContentEditable) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (entities.length === 0) return
+      // Flips Knowledge Graph ↔ Issue Triage; from Changes it returns to the graph.
       const next = mode === 'kg' ? 'triage' : 'kg'
       if (next === 'triage' && !hasIncidents) return // Triage hidden — no-op
       setMode(next)
@@ -451,8 +462,8 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
             className="flex-1 bg-background overflow-hidden relative"
             data-testid="viewer-canvas"
           >
-            {canvas}
-            {hierarchySubtreeFilter !== null && (
+            {mode === 'changes' ? <ChangesPanel apiClient={apiClient} system={system} /> : canvas}
+            {mode !== 'changes' && hierarchySubtreeFilter !== null && (
               // pointer-events-none on the positioner, auto on the chip: the
               // chip floats over a canvas you still need to drag through.
               <div

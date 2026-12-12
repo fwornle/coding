@@ -80,7 +80,7 @@ export function deriveDetailLevel(f: {
 export type ThemePref = 'light' | 'dark'
 /** The user's choice: follow the OS (the default), or pin one theme. */
 export type ThemeMode = 'system' | 'light' | 'dark'
-export type ViewerMode = 'kg' | 'triage'
+export type ViewerMode = 'kg' | 'triage' | 'changes'
 
 // ---------- Phase 56 / 56.1 — cross-pane selection sync ----------
 //

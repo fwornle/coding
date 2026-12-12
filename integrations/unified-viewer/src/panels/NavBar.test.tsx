@@ -138,12 +138,15 @@ describe('NavBar', () => {
 
   // ------------------------- Phase 55 Mode toggle -------------------------
 
-  test('Phase 55: Mode ToggleGroup is HIDDEN when entities.length === 0', () => {
+  test('coding: the mode switch shows before data, because Changes (the review queue) needs no graph', () => {
     renderAt('/viewer/coding', vi.fn(), [])
-    expect(screen.queryByTestId('viewer-mode-toggle')).toBeNull()
+    expect(screen.getByTestId('viewer-mode-toggle')).toBeInTheDocument()
+    expect(screen.getByTestId('mode-item-changes')).toHaveTextContent('Changes')
+    fireEvent.click(screen.getByTestId('mode-item-changes'))
+    expect(useViewerStore.getState().mode).toBe('changes')
   })
 
-  test('Mode ToggleGroup holds only Knowledge Graph, even when incidents exist (triage is the okb shell)', () => {
+  test('coding: no Issue Triage even when incidents exist (triage is the okb shell)', () => {
     const entities: Entity[] = [
       ent('e1', 'Component'),
       ent('inc1', 'Incident', 'Incident'),
