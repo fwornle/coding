@@ -23,6 +23,7 @@ import {
 import { useVokbGraph, type ViewerEdge } from './model';
 import { selectInViewer, useVokbNavigation } from './navigation';
 import { renderInlineMarkdown } from './inlineMarkdown';
+import { CORRECTION_KIND_LABEL, correctionStatus, openCorrectionOf, pageChangeDates } from '@/graph/okb/openCorrections';
 
 /** Per-segment provenance data stored in metadata.descriptionSegments */
 interface DescriptionSegment {
@@ -760,6 +761,17 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
         {/* Section 1: Core Fields */}
         <div>
           <h4 className="text-2xl font-bold text-gray-900 dark:text-gray-50 mb-2 break-words">{selectedEntity.name}</h4>
+          {(() => {
+            const correction = openCorrectionOf(selectedEntity);
+            if (!correction) return null;
+            const status = correctionStatus(selectedEntity, pageChangeDates(entities));
+            return (
+              <div data-testid="vokb-open-correction" className="mb-3 rounded border border-dashed border-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-1.5 text-xs text-rose-800 dark:text-rose-200">
+                <span className="font-semibold">Open correction</span>: {CORRECTION_KIND_LABEL[correction.kind] ?? correction.kind}, found {correction.since}
+                {status === 'recheck' && <span> · a page it concerns changed since, check whether it is fixed</span>}
+              </div>
+            );
+          })()}
 
           <div className="flex flex-wrap gap-1.5 mb-3">
             <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded">

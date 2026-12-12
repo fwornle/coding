@@ -12,6 +12,7 @@ import { entityIdOf, type ApiClient } from '@/api/ApiClient';
 import type { System } from '@/config/system-endpoints';
 import { useVokbGraph, type ViewerEntity } from './model';
 import { showInGraph } from './navigation';
+import { openCorrectionOf } from '@/graph/okb/openCorrections';
 import { useTrendingAsOf, useTrendingPatterns } from './okmState';
 
 /* ---- Evidence link types & display metadata (shared with NodeDetails) ---- */
@@ -125,12 +126,19 @@ export const IssueTriage: React.FC<{ apiClient: ApiClient; system: System }> = (
   }, [entities]);
 
   /* ---- Incidents: entities with entityType containing 'Incident' ---- */
+  // Open corrections (a page that contradicts the code, ...) are documentation
+  // to fix, not operational incidents: they stay in the graph, ringed.
+  const isIncident = (e: ViewerEntity): boolean => {
+    const t = (e.entityType || '').toLowerCase();
+    return t === 'incident' || t === 'failureincident';
+  };
+  const correctionCount = useMemo(
+    () => entities.filter((e) => isIncident(e) && openCorrectionOf(e)).length,
+    [entities],
+  );
   const incidents = useMemo(() => {
     return entities
-      .filter((e) => {
-        const t = (e.entityType || '').toLowerCase();
-        return t === 'incident' || t === 'failureincident';
-      })
+      .filter((e) => isIncident(e) && !openCorrectionOf(e))
       .sort((a, b) => {
         const da = a.metadata?.lastSeen as string || a.updatedAt || a.createdAt || '';
         const db = b.metadata?.lastSeen as string || b.updatedAt || b.createdAt || '';
@@ -285,7 +293,7 @@ export const IssueTriage: React.FC<{ apiClient: ApiClient; system: System }> = (
             className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           />
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            {filtered.length} of {incidents.length} incidents
+            {filtered.length} of {incidents.length} incidents{correctionCount > 0 ? ` (${correctionCount} documentation corrections are in the graph, not listed here)` : ''}
           </p>
         </div>
 

@@ -44,6 +44,7 @@ import {
   type SourceAuthority,
 } from './encoding'
 import { entityDomain, entityLayer, okbVisibleGraph, searchMatches } from './visibility'
+import { correctionStatus, pageChangeDates, type CorrectionStatus } from './openCorrections'
 import {
   applyDocsMap,
   DOC_TREE_EDGE,
@@ -67,6 +68,8 @@ interface OkbNode extends SimNode {
   sourceAuthority?: SourceAuthority
   /** What the source page is (DocumentSource only): 'documentation', 'release', ... */
   docKind?: string
+  /** Open correction on this entity (./openCorrections), if any */
+  correction?: CorrectionStatus
 }
 
 interface OkbLink extends d3.SimulationLinkDatum<OkbNode> {
@@ -151,6 +154,7 @@ export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasP
   const selectedOntologyClasses = useViewerStore((s) => s.selectedOntologyClasses)
   const showMergedOnly = useViewerStore((s) => s.showMergedOnly)
   const hideDocNodes = useViewerStore((s) => s.hideDocNodes)
+  const hideOpenCorrections = useViewerStore((s) => s.hideOpenCorrections)
   const docsMap = useViewerStore((s) => s.docsMap)
   const docsOnly = useViewerStore((s) => s.docsOnly)
   const docsProduct = useViewerStore((s) => s.docsProduct)
@@ -181,9 +185,10 @@ export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasP
     () => okbVisibleGraph(entities, relations, {
       selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly,
       hideDocNodes: hideDocNodes && !docsMap,
+      hideOpenCorrections,
       focusClass,
     }),
-    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, docsMap, focusClass],
+    [entities, relations, selectedLayers, selectedDomains, selectedOntologyClasses, showMergedOnly, hideDocNodes, hideOpenCorrections, docsMap, focusClass],
   )
   // Documentation map (./docsMap.ts): adds the docs tree and, in docs-only
   // mode, keeps just the pages and their direct neighbours.
@@ -254,6 +259,7 @@ export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasP
     const layoutMode = `${docsOnly}|${groupByOntology}`
     if (lastLayoutModeRef.current !== layoutMode) positionCacheRef.current = new Map()
     lastLayoutModeRef.current = layoutMode
+    const changedAt = pageChangeDates(entities)
     const nodes: OkbNode[] = visible.entities.map((e) => {
       const cached = positionCacheRef.current.get(e.id)
       return {
@@ -266,6 +272,7 @@ export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasP
         ontologyClass: e.ontologyClass,
         sourceAuthority: asSourceAuthority((e.metadata as { sourceAuthority?: unknown } | undefined)?.sourceAuthority),
         docKind: (e.metadata as { docKind?: unknown } | undefined)?.docKind as string | undefined,
+        correction: correctionStatus(e, changedAt),
         x: cached?.x,
         y: cached?.y,
         fx: null,
@@ -494,6 +501,18 @@ export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasP
       .attr('stroke-width', 3)
       .attr('opacity', 0)
 
+    // Open-correction ring: dashed rose while open, dotted once a page it
+    // concerns changed (recheck). Rose, apart from the red selection ring.
+    node.filter((d) => d.correction !== undefined)
+      .append('circle')
+      .attr('class', 'correction-ring')
+      .attr('r', (d) => d.size + 10)
+      .attr('fill', 'none')
+      .attr('stroke', '#f43f5e')
+      .attr('stroke-width', 2)
+      .attr('stroke-dasharray', (d) => (d.correction === 'recheck' ? '1,3' : '5,3'))
+      .attr('opacity', (d) => (d.correction === 'recheck' ? 0.6 : 0.95))
+
     node.append('path')
       .attr('class', 'node-shape')
       .attr('d', (d) => nodeShapePath(d.domain, d.size))
@@ -524,6 +543,7 @@ export function OkbGraphCanvas({ apiClient, system, hierarchy }: OkbGraphCanvasP
       }
       const parts = [d.name, `(${d.entityType}, ${d.layer})`]
       if (d.sourceAuthority) parts.push(`[${d.sourceAuthority}]`)
+      if (d.correction) parts.push(d.correction === 'open' ? '— open correction' : '— open correction, page changed since: recheck')
       return parts.join(' ')
     })
 

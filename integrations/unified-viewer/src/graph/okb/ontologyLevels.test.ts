@@ -99,9 +99,9 @@ describe('aggregateGraph', () => {
     expect([byId.RPU, byId.Component, byId.Service].map(lowerOntologyOf)).toEqual(['raas', null, null])
   })
 
-  test('respects the rail filters (hidden documentation drops Knowledge and its links)', () => {
+  test('respects the rail filters (hidden documentation keeps Knowledge: only source pages go)', () => {
     const g = aggregateGraph(E, R, { ...ALL, hideDocNodes: true }, 'summary', H)
-    expect(g.nodes.map((n) => n.id)).not.toContain('Knowledge')
-    expect(g.links.some((l) => l.source === 'Knowledge' || l.target === 'Knowledge')).toBe(false)
+    // A Decision is knowledge, not a source page: it stays when documentation is hidden.
+    expect(g.nodes.map((n) => n.id)).toContain('Knowledge')
   })
 })
