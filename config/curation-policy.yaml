@@ -1,0 +1,70 @@
+# Curation policy for the coding KB (KM roadmap P1, .planning/km-aws-context.md).
+#
+# Every write to the coding knowledge graph is a changeset. obs-api's
+# CurationGate checks it against these rules: the FIRST matching rule decides
+# apply / hold / discard; nothing matching = hold. Held changesets wait in
+# the viewer's Changes panel (/viewer/coding) for accept or reject.
+#
+# A rule matches when every field it names matches:
+#   source              observation | consolidation | wave-analysis | okb-ingest |
+#                       rca | verifier | gap-miner | agent | human | migration
+#   kind                add | update | merge | supersede | delete | reclassify | ontology
+#   entityType          any put op's entityType
+#   layer               the changeset's layer (L0–L3 for this KB)
+#   nearDuplicateAbove  only when the writer supplies a similarity score;
+#                       without one the rule is skipped
+#
+# Writers only go through the gate with KM_CHANGESETS=1 in obs-api's
+# environment; the /api/v1/changesets routes are always there.
+kb: coding
+default: hold
+rules:
+  # People and scripts acting on purpose (dashboard deletes, maintenance
+  # endpoints, backfills). The changeset is the audit trail, not a gate.
+  - source: [human, migration]
+    action: apply
+    reason: trusted (a person or a migration script)
+
+  # Retention pruning of raw observations and LSL re-resolution are routine
+  # and high volume; they would swamp the queue.
+  - source: observation
+    kind: [add, update, delete]
+    action: apply
+    reason: observations are high volume, low risk, already deduped
+
+  - source: consolidation
+    kind: add
+    nearDuplicateAbove: 0.9
+    action: hold
+    reason: near-duplicate of an existing insight
+  - source: consolidation
+    kind: [add, update]
+    action: apply
+    reason: consolidation adds and refreshes digests and insights
+
+  # The truthfulness verifier stamps FRESH/PARTIAL/STALE on insights.
+  - source: verifier
+    kind: update
+    action: apply
+    reason: verification metadata only
+
+  - kind: [merge, supersede, delete]
+    action: hold
+    reason: hard to undo
+
+  - source: wave-analysis
+    layer: [L0, L1, L2]
+    action: hold
+    reason: structural nodes shape every retrieval
+  - source: wave-analysis
+    layer: L3
+    action: apply
+    reason: low blast radius
+
+  - kind: [reclassify, ontology]
+    action: hold
+    reason: ripples through linking
+
+  - source: [agent, gap-miner]
+    action: hold
+    reason: untrusted proposer
