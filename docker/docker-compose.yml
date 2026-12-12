@@ -175,6 +175,15 @@ services:
       - ${CODING_REPO:-.}/.git:/coding/.git:rw
       # Workspace access (host repos)
       - ${HOME}/Agentic:/workspace:ro
+      # The code being run, at the path graphify, codegraph, the dashboard's
+      # Re-index and kgbench all index (/workspace/coding). Without this the
+      # path is ~/Agentic/coding, which exists only for a dev checkout cloned
+      # there: on a release install (~/.coding/releases/current) or a clone
+      # elsewhere it was an empty directory, so graphify's bootstrap extract
+      # found 0 files, never started its MCP server on :3851, and the launcher's
+      # readiness check failed every start. For a checkout at ~/Agentic/coding
+      # this binds the same tree that is already there.
+      - ${CODING_REPO:-.}:/workspace/coding:ro
       # CodeGraph index, mounted OVER the read-only workspace.
       #
       # CODEGRAPH_DIR accepts only a plain directory name — absolute paths are
