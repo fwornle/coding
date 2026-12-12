@@ -9,6 +9,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))), '..');
@@ -147,7 +148,60 @@ if (cmd === 'tools') {
   process.exit(0);
 }
 
-const access = createKbAccess({ cwd: flags.cwd ? path.resolve(flags.cwd) : process.cwd(), agent: process.env.CODING_AGENT || 'kb-cli' });
+/**
+ * In a box (KB_RELAY_PORT, set by scripts/agent-box.mjs) the backends are out of
+ * reach; the host runs the knowledge server for this box and forwards its port.
+ * Each operation becomes one MCP tools/call over that connection, so the box
+ * gets exactly the seven tools, scoped by the host to the box's workspace.
+ */
+function relayAccess(port, host = process.env.KB_RELAY_HOST || 'host.docker.internal') {
+  const call = (tool, args) => new Promise((resolve, reject) => {
+    const socket = net.connect(Number(port), host);
+    let buf = '';
+    const timer = setTimeout(() => { socket.destroy(); reject(new KbError(`knowledge relay ${host}:${port} timed out`, 'unreachable')); }, 60000);
+    const done = (fn, v) => { clearTimeout(timer); socket.end(); fn(v); };
+    socket.on('error', (err) => done(reject, new KbError(`knowledge relay ${host}:${port}: ${err.message}`, 'unreachable')));
+    socket.on('data', (d) => {
+      buf += d;
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        let msg;
+        try { msg = JSON.parse(line); } catch { continue; }
+        if (msg.id !== 2) continue;
+        if (msg.error) return done(reject, new KbError(msg.error.message));
+        const text = msg.result?.content?.[0]?.text ?? '';
+        if (msg.result?.isError) {
+          const m = /^([a-z_]+): ([\s\S]*)$/.exec(text);
+          return done(reject, m ? new KbError(m[2], m[1]) : new KbError(text));
+        }
+        try { return done(resolve, JSON.parse(text)); } catch { return done(reject, new KbError(`bad relay answer: ${text.slice(0, 200)}`)); }
+      }
+    });
+    const send = (o) => socket.write(`${JSON.stringify(o)}\n`);
+    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kb-cli', version: '1' } } });
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: tool, arguments: args } });
+  });
+  const strip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  return {
+    search: (a) => call('kb_search', strip(a)),
+    retrieve: (a) => call('kb_retrieve', strip(a)),
+    get: (a) => call('kb_get', strip(a)),
+    traverse: (a) => call('kb_traverse', strip(a)),
+    rcaLookup: (a) => call('kb_rca_lookup', strip(a)),
+    feedback: (a) => call('kb_feedback', strip(a)),
+    propose: (a) => call('kb_propose', strip(a)),
+    scope: () => ({ teams: '(decided on the host)', projects: '(decided on the host)', okb: '(decided on the host)', okbReason: `box: the host's knowledge relay on port ${port} scopes every call to this box's workspace` }),
+    base: { relay: `${host}:${port}` },
+  };
+}
+
+const relayPort = process.env.KB_RELAY_PORT;
+const access = relayPort && !flags.direct
+  ? relayAccess(relayPort)
+  : createKbAccess({ cwd: flags.cwd ? path.resolve(flags.cwd) : process.cwd(), agent: process.env.CODING_AGENT || 'kb-cli' });
 const q = pos.join(' ');
 
 const calls = {
@@ -164,7 +218,7 @@ const calls = {
   },
   scope: async () => {
     const s = access.scope();
-    return { teams: s.teams, projects: s.projects ? [...s.projects].sort() : '(no filter)', okb: s.okb, okbReason: s.okbReason, backends: access.base };
+    return { teams: s.teams, projects: s.projects instanceof Set ? [...s.projects].sort() : (s.projects ?? '(no filter)'), okb: s.okb, okbReason: s.okbReason, backends: access.base };
   },
 };
 

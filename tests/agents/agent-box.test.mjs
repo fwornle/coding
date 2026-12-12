@@ -20,7 +20,7 @@ import {
   boxRunArgs, boxPath, toBoxUrl, guardSource, staleReport, configRoots, prepareCopilotConfig, stageBoxPiDir, boxOpencodeConfig, opencodeConfigFile, PROXY_NO_AUTH,
   boxClaudeSettings, claudeMcpConfigPath, stageClaudeSession, hostGitIdentity, gitIdentityEnv, boxCodingHooks, BOX_CODING_HOOKS,
   IMAGE, HOME_VOLUME, BOX_HOME, BOX_GUARD_KEYS, BOX_PI_DIR, BOX_CLAUDE_SESSION, HOST_COMMAND_SETTINGS, proxyBuildArgs,
-  skillLinkTargets,
+  skillLinkTargets, kbRelayCommand, kbRelayMcpEntry, gateRunArgs,
 } from '../../scripts/agent-box.mjs';
 import { hookScript, HOOK_SCRIPTS } from '../../docker/agent-box/coding-hook.mjs';
 
@@ -752,5 +752,51 @@ describe('claudeGaugeSession — the boxed session id the host gauge reads', asy
     assert.strictEqual(claudeLaunchModel(['--model', 'opus[1m]']), 'opus[1m]');
     assert.strictEqual(claudeLaunchModel([], null, { ANTHROPIC_MODEL: 'sonnet' }), 'sonnet');
     assert.strictEqual(claudeLaunchModel([], '/nonexistent', {}), null);
+  });
+});
+
+describe('knowledge relay (KM P2) — kb in the box goes through the host', () => {
+  test('the host runs the server scoped to the workspace; the box gets only a relay client', () => {
+    const { command, args } = kbRelayCommand('/Users/u/proj', '/Users/u/coding');
+    assert.strictEqual(command, process.execPath);
+    assert.deepStrictEqual(args, ['/Users/u/coding/lib/kb/mcp-server.mjs', '--cwd', '/Users/u/proj']);
+    assert.deepStrictEqual(kbRelayMcpEntry(40123, { repo: '/Users/u/coding', platform: 'darwin' }), {
+      knowledge: { command: 'node', args: ['/Users/u/coding/lib/sealed-box/mcp-relay.mjs', '40123'] },
+    });
+  });
+
+  test('boxRunArgs hands the relay port to the box only when there is one', () => {
+    assert.strictEqual(envs(boxRunArgs({ ...base, kbRelayPort: 40123 })).KB_RELAY_PORT, '40123');
+    assert.ok(!('KB_RELAY_PORT' in envs(boxRunArgs(base))));
+  });
+
+  test('the gate forwards the relay port like any other', () => {
+    const argv = gateRunArgs({ name: 'b', agent: 'claude', ports: [12435, 40123], network: 'n', platform: 'darwin' });
+    assert.ok(argv.join(' ').includes('--forward 40123'));
+  });
+
+  test('the knowledge MCP entry is staged only with CODING_KB_MCP=1', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'box-kb-test-'));
+    try {
+      const repo = path.join(tmp, 'repo');
+      fs.mkdirSync(repo);
+      fs.writeFileSync(path.join(repo, 'claude-code-mcp-docker.json'), JSON.stringify({ mcpServers: { graphify: { type: 'http', url: 'http://localhost:3851/mcp' } } }));
+      const settingsFile = path.join(tmp, 'derived.json');
+      fs.writeFileSync(settingsFile, '{}');
+      const run = () => ({ status: 0, stdout: `${settingsFile}\n${path.join(tmp, 'none')}\n` });
+      const stage = (env) => {
+        const dir = fs.mkdtempSync(path.join(tmp, 's-'));
+        stageClaudeSession(dir, { repo, env, run, kbRelayPort: 40123, platform: 'darwin' });
+        return JSON.parse(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).mcpServers;
+      };
+      const off = stage({});
+      assert.deepStrictEqual(Object.keys(off), ['graphify']);
+      assert.strictEqual(off.graphify.url, 'http://host.docker.internal:3851/mcp');
+      const on = stage({ CODING_KB_MCP: '1' });
+      assert.deepStrictEqual(Object.keys(on).sort(), ['graphify', 'knowledge']);
+      assert.deepStrictEqual(on.knowledge.args, [`${repo}/lib/sealed-box/mcp-relay.mjs`, '40123']);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

@@ -33,6 +33,7 @@ import opencodeDbs from '../lib/lsl/opencode-dbs.cjs';
 import boxSessions from '../lib/agents/box-sessions.cjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 import { boxLimits, boxSecurityArgs, containerEngine, engineIsDesktop, gateHostArgs, gateSecurityArgs } from '../lib/sealed-box/engine.mjs';
+import { startStdioRelay } from '../lib/sealed-box/mcp-relay.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -207,6 +208,28 @@ export function gateMcpRelays(env = process.env, repo = REPO, readFile = (f) => 
     relays.push({ port: Number(u.port), path: u.pathname, tools: mcp.tools });
   }
   return relays;
+}
+
+/**
+ * The knowledge relay (KM roadmap P2): the `knowledge` MCP server
+ * (lib/kb/mcp-server.mjs) runs on the HOST, one process per connection, and
+ * the gate forwards its port. A box cannot reach the KB backends itself — the
+ * gate offers obs-api as a GET-only view (not in strict mode) and OKM not at
+ * all — so `kb` in the box speaks MCP to this relay (KB_RELAY_PORT), and with
+ * CODING_KB_MCP=1 the box's Claude gets it as an MCP server too.
+ *
+ * The host fixes the command and its `--cwd` (the workspace): the box can call
+ * the seven tools, scoped to its own repo's teams, and nothing else. Its only
+ * writes are a feedback line on the host and a proposal the curation policy
+ * holds for review.
+ */
+export function kbRelayCommand(workspace, repo = REPO) {
+  return { command: process.execPath, args: [path.join(repo, 'lib', 'kb', 'mcp-server.mjs'), '--cwd', workspace] };
+}
+
+/** The in-box command that reaches the relay: the coding repo is mounted at its box path. */
+export function kbRelayMcpEntry(port, { repo = REPO, platform = process.platform } = {}) {
+  return { knowledge: { command: 'node', args: [`${boxPath(repo, platform)}/lib/sealed-box/mcp-relay.mjs`, String(port)] } };
 }
 
 /**
@@ -529,7 +552,7 @@ export function boxRunArgs({
   guardDir = guardHome(env, home), guardPortNum = guardPort(env), boxToken = null,
   piAgentDir = null, gate = null, claudeSessionDir = null, gitIdentity = null, codingHooks = [],
   hostViews = [], strict = false, opencodeExport = null, engine = platformEngine(platform), limits = null,
-  skillLinks = skillLinkTargets,
+  skillLinks = skillLinkTargets, kbRelayPort = null,
 }) {
   const command = AGENT_COMMANDS[agent];
   if (!command) throw new Error(`unknown agent '${agent}' (one of: ${Object.keys(AGENT_COMMANDS).join(', ')})`);
@@ -641,6 +664,8 @@ export function boxRunArgs({
   argv.push('-e', `HEALTH_COORDINATOR_URL=http://host.docker.internal:${healthCoordinatorPort(env)}`);
   // Which protection level this box runs at, for the agent and its tools to read.
   argv.push('-e', `CODING_BOX_MODE=${strict ? 'strict' : 'box'}`);
+  // `kb` in the box speaks MCP to the host's knowledge relay (kbRelayCommand).
+  if (kbRelayPort) argv.push('-e', `KB_RELAY_PORT=${kbRelayPort}`);
   // The host's web UIs at localhost:<port> in the box (view-only via the gate);
   // the entrypoint starts the relay only when this is set — never when strict.
   if (!strict && hostViews.length) argv.push('-e', `CODING_BOX_HOST_VIEW=${hostViews.join(',')}`);
@@ -780,7 +805,7 @@ export function claudeMcpConfigPath(repo = REPO, env = process.env, exists = fs.
  * and rewritten) by every host launch, and the box must not be able to write
  * anything a host session later loads.
  */
-export function stageClaudeSession(stageDir, { repo = REPO, env = process.env, run = spawnSync, fsImpl = fs } = {}) {
+export function stageClaudeSession(stageDir, { repo = REPO, env = process.env, run = spawnSync, fsImpl = fs, kbRelayPort = null, platform = process.platform } = {}) {
   const gen = path.join(stageDir, 'generated');
   const res = run(process.execPath, [path.join(repo, 'scripts', 'build-claude-runtime-config.mjs')], {
     env: { ...env, CODING_REPO: repo, CODING_RUNTIME_DIR: gen }, encoding: 'utf8',
@@ -797,8 +822,12 @@ export function stageClaudeSession(stageDir, { repo = REPO, env = process.env, r
   }
   fsImpl.rmSync(gen, { recursive: true, force: true });
   const mcp = claudeMcpConfigPath(repo, env, (f) => fsImpl.existsSync(f));
-  if (mcp) {
-    fsImpl.writeFileSync(path.join(stageDir, 'mcp.json'), toBoxUrl(fsImpl.readFileSync(mcp, 'utf8')));
+  // The knowledge MCP is opt-in (CODING_KB_MCP=1), as on the host (claude-mcp-launcher.sh).
+  const kb = env.CODING_KB_MCP === '1' && kbRelayPort ? kbRelayMcpEntry(kbRelayPort, { repo, platform }) : null;
+  if (mcp || kb) {
+    const cfg = mcp ? JSON.parse(toBoxUrl(fsImpl.readFileSync(mcp, 'utf8'))) : { mcpServers: {} };
+    if (kb) cfg.mcpServers = { ...(cfg.mcpServers ?? {}), ...kb };
+    fsImpl.writeFileSync(path.join(stageDir, 'mcp.json'), `${JSON.stringify(cfg, null, 2)}\n`);
     args.push('--mcp-config', `${BOX_CLAUDE_SESSION}/mcp.json`);
     if (env.CODING_MCP_STRICT !== '0') args.push('--strict-mcp-config');
   }
@@ -1088,7 +1117,7 @@ function sweepOrphanGates() {
  * Locked network for box `name`: an --internal network plus its gate.
  * Returns { network, ip, gateName } — or throws, and leaves nothing behind.
  */
-export function startGate({ name, agent, env = process.env, platform = process.platform, guardPortNum = guardPort(env) }) {
+export function startGate({ name, agent, env = process.env, platform = process.platform, guardPortNum = guardPort(env), extraPorts = [] }) {
   sweepOrphanGates();
   const network = `${name}-net`;
   const gateName = `${name}-gate`;
@@ -1099,7 +1128,7 @@ export function startGate({ name, agent, env = process.env, platform = process.p
   };
   let res = docker(['network', 'create', '--internal', '--label', 'coding.box.network=1', '--label', `coding.box.network.for=${name}`, '--label', `coding.box.network.pid=${process.pid}`, network]);
   if (res.status !== 0) fail('creating the internal network', res);
-  const ports = gatePorts(env, guardPortNum);
+  const ports = [...new Set([...gatePorts(env, guardPortNum), ...extraPorts.map(Number)])];
   const relays = gateRelays(env);
   const mcpRelays = gateMcpRelays(env);
   const taken = [...ports, ...relays.map((r) => r.port), ...mcpRelays.map((r) => r.port), GATE_CONNECT_PORT];
@@ -1272,11 +1301,26 @@ async function run(agent, args) {
       process.stderr.write(`agent-box: no pi provider config in ${src} — pi in the box will have no model\n`);
     }
   }
+  // The knowledge relay (kbRelayCommand), for every agent: `kb` works in any of them.
+  // Gated like `kb` on the host — the coding KB is the `observations` feature's obs-api.
+  let kbRelay = null;
+  try {
+    const { isEnabled } = await import('../lib/features/index.mjs');
+    if (isEnabled('observations')) {
+      const { command, args: relayArgs } = kbRelayCommand(process.env.TARGET_PROJECT_DIR || process.cwd());
+      kbRelay = await startStdioRelay({
+        command, args: relayArgs, env: { ...process.env, CODING_AGENT: agent },
+        log: (line) => process.stderr.write(`agent-box: knowledge relay: ${line}`),
+      });
+    }
+  } catch (err) {
+    process.stderr.write(`agent-box: knowledge relay not started (${err.message}) — \`kb\` in the box will not reach the KB\n`);
+  }
   let claudeSessionDir = null;
   if (agent === 'claude') {
     claudeSessionDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-box-claude-'));
     try {
-      args = [...stageClaudeSession(claudeSessionDir), ...args];
+      args = [...stageClaudeSession(claudeSessionDir, { kbRelayPort: kbRelay?.port ?? null }), ...args];
     } catch (err) {
       process.stderr.write(`agent-box: ${err.message} — Claude starts without this project's settings, slash commands and MCP servers\n`);
     }
@@ -1311,11 +1355,12 @@ async function run(agent, args) {
   let gate = null;
   if (boxNetworkMode() === 'locked') {
     try {
-      gate = startGate({ name, agent });
+      gate = startGate({ name, agent, extraPorts: kbRelay ? [kbRelay.port] : [] });
     } catch (err) {
       process.stderr.write(`agent-box: ${err.message}\nagent-box: refusing to start the box without its network lock (CODING_BOX_NETWORK=open runs it on the open bridge, recorded).\n`);
       if (piAgentDir) fs.rmSync(piAgentDir, { recursive: true, force: true });
       if (claudeSessionDir) fs.rmSync(claudeSessionDir, { recursive: true, force: true });
+      kbRelay?.close();
       stopGaugeRecord();
       return 1;
     }
@@ -1335,7 +1380,7 @@ async function run(agent, args) {
     const argv = boxRunArgs({
       agent, args, name, boxToken, piAgentDir, gate, claudeSessionDir, opencodeExport,
       gitIdentity: hostGitIdentity(process.env.TARGET_PROJECT_DIR || process.cwd()), codingHooks,
-      hostViews, strict,
+      hostViews, strict, kbRelayPort: kbRelay?.port ?? null,
       uid: process.getuid?.(), gid: process.getgid?.(),
       tty: Boolean(process.stdin.isTTY),
       engine, limits,
@@ -1350,6 +1395,7 @@ async function run(agent, args) {
     watcher?.stop();
     return status;
   } finally {
+    kbRelay?.close();
     stopGaugeRecord();
     boxSessions.recordBoxEvent({ event: 'end', name });
     if (boxToken) await registerBox(name, { release: true });

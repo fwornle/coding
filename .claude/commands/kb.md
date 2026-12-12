@@ -66,5 +66,10 @@ context window. To turn it on:
   config)
 - in kgbench: `--arms knowledge`
 
+**In a box** (`coding --<agent> --box` / `--strict-box`) `kb` works the same: the box cannot
+reach the backends, so `scripts/agent-box.mjs` runs the knowledge server on the host (scoped to
+the box's workspace) and forwards it through the gate; `kb` finds it via `KB_RELAY_PORT`.
+`CODING_KB_MCP=1` adds the MCP server inside the box as well.
+
 Backends: obs-api `:12436` (coding KB) and OKM `:8090` (`OKM_API_URL`). If one is down,
 `kb search` still answers from the other and adds a warning.
