@@ -485,6 +485,7 @@ identical everywhere.
 | `bin/graphify`, `bin/codegraph` | `codegraph` |
 | `bin/constraints` | `constraints` |
 | `bin/log-session` | `lsl` |
+| `bin/kb` | `observations`, unguarded — it also reaches the OKB, which no coding feature runs; a backend that is off is named in its error |
 | `bin/status`, `bin/mcp-status`, `bin/coding-features` | core — always work, and report the active profile |
 
 `bin/llm` is deliberately **not** gated on `llm-proxy`: it queries Docker Model Runner

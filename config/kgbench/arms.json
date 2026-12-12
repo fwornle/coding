@@ -173,6 +173,39 @@
         "mcpServers": {}
       },
       "promptPrefix": "You may consult ONLY files under docs/, docs-content/, and CLAUDE.md. Do not read source files. If the answer is not present in those documents, say so explicitly rather than inferring it."
+    },
+    "knowledge": {
+      "kind": "agent",
+      "enabled": false,
+      "label": "Grep + knowledge MCP (coding KB / OKB)",
+      "note": "KM roadmap P2: the opt-in `knowledge` MCP server (lib/kb/mcp-server.mjs) on top of the grep baseline. Off by default: coding-v1 asks about code, and the KB arm is measured on the P4 evaluation sets (config/kb-eval/) — run it explicitly with --arms knowledge. kb_propose is not granted, so a benchmark run never writes to the KB.",
+      "allowedTools": [
+        "Glob",
+        "Grep",
+        "Read",
+        "mcp__knowledge__kb_search",
+        "mcp__knowledge__kb_get",
+        "mcp__knowledge__kb_traverse",
+        "mcp__knowledge__kb_retrieve",
+        "mcp__knowledge__kb_rca_lookup",
+        "mcp__knowledge__kb_feedback"
+      ],
+      "mcp": {
+        "mcpServers": {
+          "knowledge": {
+            "command": "node",
+            "args": [
+              "${CODING_REPO}/lib/kb/mcp-server.mjs"
+            ]
+          }
+        }
+      },
+      "preflight": [
+        {
+          "type": "http",
+          "url": "http://localhost:${OBSERVATIONS_API_PORT:-12436}/api/v1/stats"
+        }
+      ]
     }
   }
 }

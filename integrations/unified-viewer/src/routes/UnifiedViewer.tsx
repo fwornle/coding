@@ -188,6 +188,33 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
 
+  // `?entity=<id>` — the deep link every `kb://<kb>/<type>/<id>` citation from
+  // the `kb` CLI / knowledge MCP resolves to (KM roadmap P2). Selects the entity
+  // once the graph has loaded, on the knowledge graph (a selection in another
+  // mode shows nothing). Ids may be bare or `<layer>:<id>` (OKM search keys).
+  const entityLinkDoneRef = useRef(false)
+  useEffect(() => {
+    if (entityLinkDoneRef.current || entities.length === 0) return
+    const wanted = searchParams.get('entity')
+    if (!wanted) return
+    entityLinkDoneRef.current = true
+    const bare = wanted.includes(':') ? wanted.slice(wanted.indexOf(':') + 1) : wanted
+    const hit = entities.find((e) => e.id === wanted || e.id === bare || e.id.endsWith(`:${bare}`))
+    if (!hit) {
+      Logger.warn(Logger.Categories.PANELS, `?entity=${wanted}: not in this graph`)
+      return
+    }
+    if (useViewerStore.getState().mode !== 'kg') setMode('kg')
+    useViewerStore.getState().setSelection({
+      nodeIds: new Set<string>([hit.id]),
+      bucketKeys: new Set<string>(),
+      focal: { nodeId: hit.id, bucketKey: null },
+      highlightedRowKey: hit.id,
+      source: 'history',
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entities])
+
   // Phase 55 keyboard shortcut `m` — toggles mode (no-op if hidden).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
