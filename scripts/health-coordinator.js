@@ -1129,6 +1129,45 @@ async function pollKnowledgePipeline() {
       signal: AbortSignal.timeout(5_000)
     }).catch(err => log(`[auto-consolidation] trigger failed: ${err.message}`));
   }
+
+  maybeMineKbGaps(now);
+}
+
+// KB gap mining (KM roadmap P3, scripts/mine-kb-gaps.mjs): once a day, at the
+// first moment the user is active — the same presence gate as consolidation,
+// because composing proposals is deferrable background LLM work. "Daily" is
+// read from the miner's own state (lastRunAt), so a coordinator restart does
+// not start a second run. Fails CLOSED on the feature config: this starts a
+// process, unlike the checks above, which display.
+const KB_GAPS_INTERVAL_MS = 20 * 3600_000;
+function maybeMineKbGaps(now = Date.now()) {
+  if (maybeMineKbGaps._child || !userActiveNow()) return;
+  if (maybeMineKbGaps._checkedAt && now - maybeMineKbGaps._checkedAt < 10 * 60_000) return;
+  maybeMineKbGaps._checkedAt = now;
+  const features = currentFeatures();
+  if (!features || features.observations !== true) return;
+  let last = 0;
+  try {
+    const dataHome = createRequire(import.meta.url)('../lib/paths/data-home.cjs');
+    const state = JSON.parse(fs.readFileSync(path.join(dataHome.varDir(), 'kb-gaps', 'state.json'), 'utf8'));
+    last = Date.parse(state.lastRunAt) || 0;
+  } catch { /* never ran */ }
+  if (now - last < KB_GAPS_INTERVAL_MS) return;
+  const logFile = path.join(REPO_ROOT, '.logs', 'kb-gaps.log');
+  let fd;
+  try { fd = fs.openSync(logFile, 'a'); } catch (err) { log(`[kb-gaps] cannot open ${logFile}: ${err.message}`); return; }
+  log('[kb-gaps] starting the daily gap-mining run');
+  const child = spawn(process.execPath, [path.join(REPO_ROOT, 'scripts', 'mine-kb-gaps.mjs')], {
+    cwd: REPO_ROOT, stdio: ['ignore', fd, fd], env: process.env,
+  });
+  maybeMineKbGaps._child = child;
+  const done = (code) => {
+    maybeMineKbGaps._child = null;
+    try { fs.closeSync(fd); } catch { /* closed */ }
+    log(`[kb-gaps] run finished (exit ${code})`);
+  };
+  child.on('exit', done);
+  child.on('error', (err) => { log(`[kb-gaps] spawn failed: ${err.message}`); done(-1); });
 }
 
 /**
