@@ -84,6 +84,58 @@ mkdir -p /var/log/supervisor
 echo "=== Data directories ready ==="
 
 # ===========================================
+# Run the programs as the host user, not root
+# ===========================================
+#
+# /coding/.data and the other writable mounts are the HOST's directories. Every
+# program used to run as root, so whatever they wrote there (graphify's 0600
+# AST cache, knowledge exports, codegraph's index) was root-owned on a Linux /
+# WSL host: the user could not delete it, and `coding update` could not read it
+# to carry .data into the next release (EACCES). Docker Desktop on macOS maps
+# ownership back to the user, which is why it only showed on Linux.
+#
+# The host user is whoever owns /coding/.data: the installer creates it, as
+# that user. No setting is needed, so every way of starting this container
+# (launcher, coding update, coding-compose, the guard's `svc up`) gets it.
+# supervisord stays root to manage its programs; each program runs as
+# CODING_RUN_USER (supervisord.conf). A .data owned by root (or
+# CODING_RUN_AS_ROOT=true) keeps the old behaviour: everything as root.
+CODING_RUN_USER=root
+if [ "${CODING_RUN_AS_ROOT:-}" != "true" ]; then
+    owner="$(stat -c %u:%g /coding/.data 2>/dev/null || echo 0:0)"
+    run_uid="${owner%%:*}"
+    run_gid="${owner##*:}"
+    if [ "$run_uid" != "0" ]; then
+        echo "=== Running programs as uid ${run_uid}:${run_gid} (owner of /coding/.data) ==="
+        # The image's `node` user takes the host's ids (-o: they may be taken).
+        [ "$(id -g node)" = "$run_gid" ] || groupmod -o -g "$run_gid" node
+        [ "$(id -u node)" = "$run_uid" ] || usermod -o -u "$run_uid" -g "$run_gid" node
+        # The Python of both venvs is uv's, under /root (0700): let other users
+        # through to it. Nothing in /root becomes readable that was not already.
+        chmod 711 /root
+        # In-image paths the programs write to. constraint-monitor creates its
+        # logs/ on first write, which only root could do in the image's tree.
+        mkdir -p /coding/integrations/constraint-monitor/logs
+        for d in /coding/integrations/constraint-monitor/logs \
+                 /coding/integrations/constraint-monitor/dashboard/.next \
+                 /coding/.health; do
+            [ -e "$d" ] && chown -R node:node "$d"
+        done
+        # Give back what earlier root runs left in the writable mounts, so the
+        # programs can write there again and the host user owns it. Only
+        # entries not already theirs are touched; read-only mounts are skipped.
+        awk '$4 ~ /(^|,)rw(,|$)/ { print $2 }' /proc/mounts \
+            | grep -E "^/coding(/|$)${CODING_DATA_HOME:+|^${CODING_DATA_HOME}(/|$)}" \
+            | while read -r m; do
+                find "$m" -xdev ! -user "$run_uid" -exec chown -h "${run_uid}:${run_gid}" {} + 2>/dev/null || true
+            done
+        CODING_RUN_USER=node
+        export HOME=/home/node
+    fi
+fi
+export CODING_RUN_USER
+
+# ===========================================
 # Print startup info
 # ===========================================
 
