@@ -1330,6 +1330,46 @@ app.post('/api/kb/reload', async (_req, res) => {
   }
 });
 
+/**
+ * POST /api/kb/trust/recompute — recompute every entity's `metadata.trust`
+ * (km-core computeTrust) and store what moved. Derived, so it writes the raw
+ * store: no changesets, no updatedAt bump. Body: { dryRun?, ifOlderThanHours? }
+ * — the health coordinator asks hourly with ifOlderThanHours 20, which makes
+ * it a daily run that survives restarts (state in <data home>/var/kb-trust).
+ */
+app.post('/api/kb/trust/recompute', async (req, res) => {
+  try {
+    const store = await ensureKMStore();
+    if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    const { recomputeTrust } = await import('@fwornle/km-core');
+    const { trustStateFile } = await import('../lib/kb/trust.mjs');
+    const stateFile = trustStateFile();
+    const dryRun = req.body?.dryRun === true;
+    const olderThan = Number(req.body?.ifOlderThanHours);
+    let state = {};
+    try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { /* never ran */ }
+    if (Number.isFinite(olderThan) && olderThan > 0 && state.lastRunAt
+      && Date.now() - Date.parse(state.lastRunAt) < olderThan * 3600_000) {
+      return res.json({ skipped: true, lastRunAt: state.lastRunAt, last: state.last ?? null });
+    }
+    _trustSignalCache = null;
+    const signalsFor = await trustSignalsNow();
+    const started = Date.now();
+    const result = await recomputeTrust(store, { signalsFor, dryRun });
+    const out = { ...result, dryRun, ms: Date.now() - started };
+    if (!dryRun) {
+      if (result.written) scheduleExport();
+      fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+      fs.writeFileSync(stateFile, JSON.stringify({ lastRunAt: new Date(started).toISOString(), last: out }, null, 2));
+    }
+    process.stderr.write(`[obs-api] trust recompute${dryRun ? ' (dry run)' : ''}: ${result.written}/${result.scanned} written, ${result.belowFloor} below floor, ${out.ms} ms\n`);
+    res.json(out);
+  } catch (err) {
+    process.stderr.write(`[obs-api] /kb/trust/recompute error: ${err.message}\n`);
+    res.status(500).json({ error: err.message || 'trust recompute failed' });
+  }
+});
+
 /** GET /api/kb/layout — which project's knowledge is written where. */
 app.get('/api/kb/layout', (_req, res) => {
   res.json({ mode: KG_LAYOUT.mode, projects: KG_LAYOUT.describe() });
@@ -3003,8 +3043,35 @@ const insightSimilarity = similarityScorer({
   },
 });
 
+// Trust signals (KM roadmap P5) for the gate's trust-on-write and the nightly
+// recompute: kb_feedback lines and accepted/rejected changesets, re-read at
+// most every 10 minutes.
+let _trustSignalCache = null;
+async function trustSignalsNow(gate = _curationGate) {
+  const now = Date.now();
+  if (_trustSignalCache && now - _trustSignalCache.at < 10 * 60_000) return _trustSignalCache.signalsFor;
+  const { readFeedback, readReviews, trustSignals } = await import('../lib/kb/trust.mjs');
+  let reviewed = [];
+  try { reviewed = gate ? await gate.list({ status: ['accepted', 'rejected'] }) : []; } catch { /* reviews optional */ }
+  const signalsFor = trustSignals({ feedback: readFeedback({ kb: 'coding' }), reviews: readReviews(reviewed) });
+  _trustSignalCache = { at: now, signalsFor };
+  return signalsFor;
+}
+
 function createCurationGate(store) {
-  const gate = createKbCurationGate(store, { label: 'obs-api', similarity: insightSimilarity });
+  const gate = createKbCurationGate(store, {
+    label: 'obs-api',
+    similarity: insightSimilarity,
+    // The gate calls signalsFor synchronously: it reads the last cached set
+    // and starts a refresh when that is older than 10 minutes.
+    trust: {
+      signalsFor: (id) => {
+        if (!_trustSignalCache || Date.now() - _trustSignalCache.at > 10 * 60_000) trustSignalsNow().catch(() => {});
+        return _trustSignalCache?.signalsFor(id);
+      },
+    },
+  });
+  if (gate) trustSignalsNow(gate).catch(() => {});
   if (gate) {
     process.stderr.write(`[obs-api] curation gate ready (${gate.currentPolicy.rules.length} rules, writers ${KM_CHANGESETS ? 'gated' : 'direct'})\n`);
   }

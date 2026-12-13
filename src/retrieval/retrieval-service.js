@@ -21,6 +21,9 @@ import { assembleBudgetedMarkdown } from './token-budget.js';
 import { buildWorkingMemory } from './working-memory.js';
 import { repoRootOf } from '../../lib/teams/scope.mjs';
 import { judgeRelevance } from './relevance-judge.js';
+import { EntityResolver } from './entity-resolver.js';
+import { computeTrust, storedTrust, TRUST_FLOOR } from '@fwornle/km-core';
+import { citeOf, sourceOf } from '../../lib/kb/cite.mjs';
 
 /** Qdrant collection names matching embedding-config.json. */
 const COLLECTIONS = ['insights', 'digests', 'kg_entities', 'observations'];
@@ -102,7 +105,7 @@ export class RetrievalService {
    *   complete insights fit: a p90 insight preview (3,300 chars) costs ~825 tokens.
    * @param {function} [options.kmStoreGetter] - Function returning a
    *   `GraphKMStore` instance (or null while it opens). Called lazily — by
-   *   keyword search, Working Memory and `_applyFreshnessRerank` — so the
+   *   keyword search, Working Memory and `_applyTrustRerank` — so the
    *   service stays construction-eager but km-core-access-lazy.
    */
   constructor(options = {}) {
@@ -118,13 +121,14 @@ export class RetrievalService {
     this.qdrantClient = null;
     this.keywordSearch = new KeywordSearch();
     this.kmStoreGetter = options.kmStoreGetter ?? null;
+    this._resolver = new EntityResolver(() => (this.kmStoreGetter ? this.kmStoreGetter() : null));
     this.codingRoot = options.codingRoot
       || process.env.CODING_REPO
       || new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
     this._initialized = false;
     this._initPromise = null;
     // LLM relevance judge (precision gate). Instance property so tests can inject a deterministic
-    // stub (mirrors the _semanticSearch / _applyFreshnessRerank override pattern). Fail-open lives
+    // stub (mirrors the _semanticSearch / _applyTrustRerank override pattern). Fail-open lives
     // inside judgeRelevance itself.
     this._judge = options.judge ?? judgeRelevance;
   }
@@ -282,17 +286,26 @@ export class RetrievalService {
       relevant = gated;
     }
 
-    // Step 4.7: Freshness rerank — demote insights whose backticked code
-    // claims no longer exist on disk. The verifier (ObservationConsolidator.
-    // verifyInsights) writes metadata.codeVerification.verificationRatio for
-    // every insight on a 7-day cadence. We multiply rrfScore by
-    // 0.3 + 0.7 * ratio so a 1.0-ratio insight is unaffected, a 0.5-ratio
-    // insight gets ~0.65×, and a 0.0-ratio insight is heavily demoted (0.3×)
-    // without being filtered out entirely. Only applies to the `insights`
-    // tier; digests/kg_entities/observations don't have a verification field.
-    // Plan 44-18: async because the metadata lookup now goes through
-    // km-core `findByLegacyId` (was a single SQLite SELECT).
-    await this._applyFreshnessRerank(relevant);
+    // Step 4.7: Trust rerank and floor (KM roadmap P5). Each candidate is
+    // mapped to its km-core entity; its trust (metadata.trust, written by the
+    // gate and the nightly recompute — or computed now when the entity has
+    // none yet) scales rrfScore by 0.5 + 0.5·trust, and anything below
+    // TRUST_FLOOR (0.35) is dropped. This replaces the insight-only
+    // verification-ratio rerank: verification is one of trust's components,
+    // and kg_entities are now ranked too. Each resolved candidate also gets
+    // its cite + source line for the injected block. Fails open: an
+    // unresolved candidate keeps its score and is injected without a cite.
+    // A candidate the store does not hold is a stale index point (its entity
+    // was deleted or merged since it was embedded): dropped, so every
+    // injected item carries a cite that resolves.
+    await this._applyTrustRerank(relevant);
+    {
+      const inKb = relevant.filter((r) => !r._stale);
+      stage('in-kb', relevant, inKb, 'dropped: stale index point — the entity is no longer in the KB');
+      const trusted = inKb.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
+      stage('trust-floor', inKb, trusted, `dropped: trust below ${TRUST_FLOOR}`);
+      relevant = trusted;
+    }
 
     relevant.sort((a, b) => b.rrfScore - a.rrfScore);
 
@@ -520,80 +533,32 @@ export class RetrievalService {
   }
 
   /**
-   * Demote insights whose verification ratio is below 1.0. The consolidator's
-   * verifier persists `metadata.codeVerification.verificationRatio` on every
-   * insight entity; this method looks it up via the km-core store and scales
-   * the rrfScore by a floored linear function of the ratio.
-   *
-   *   ratio == 1.0 → multiplier 1.0   (no penalty)
-   *   ratio == 0.5 → multiplier 0.65  (mild)
-   *   ratio == 0.0 → multiplier 0.30  (heavy but still rankable)
-   *
-   * Only applies to results from the `insights` tier — digests/kg_entities/
-   * observations don't have a code-claim verification signal. Fails open: if
-   * no km-core getter is configured, or the lookup raises, the results pass
-   * through unchanged.
-   *
-   * Plan 44-18 — was a single SQLite `SELECT json_extract(metadata, ...) FROM
-   * insights WHERE id IN (...)` against the legacy SQLite handle; now an
-   * `await Promise.all(ids.map(id => kmStore.findByLegacyId({system:'A',id})))`
-   * batch with the metadata path read off the resolved entity. T-44-18-02
-   * perf gate: 20 ids ≤ 50ms (asserted in integration test).
+   * Trust rerank (KM roadmap P5): resolve each candidate to its km-core
+   * entity and scale rrfScore by 0.5 + 0.5·trust. Sets `_trust` (the score)
+   * and `cite` / `citeSource` (for the injected block) on resolved
+   * candidates. Trust comes from `metadata.trust` (stored by the curation
+   * gate and the nightly recompute), else is computed now. A curated-tier
+   * candidate the store does not hold gets `_stale` (dropped by the caller);
+   * with no store, or on a lookup error, candidates pass through unchanged.
    *
    * @param {Array<object>} results - Fused results with rrfScore
    * @returns {Promise<void>}
    */
-  async _applyFreshnessRerank(results) {
+  async _applyTrustRerank(results) {
     if (!Array.isArray(results) || results.length === 0) return;
-    if (!this.kmStoreGetter) return;
-
-    const insightResults = results.filter(
-      (r) => r.tier === 'insights' && r.rrfScore && r.id != null
-    );
-    if (insightResults.length === 0) return;
-
-    let kmStore;
-    try {
-      kmStore = this.kmStoreGetter();
-    } catch {
-      return;
-    }
-    if (!kmStore || typeof kmStore.findByLegacyId !== 'function') return;
-
-    // Resolve each insight id to its km-core entity in parallel. legacyId
-    // `{ system: 'A', id }` is the convention from legacy-ingest.ts — the
-    // SQLite row id is preserved verbatim. Per-call lookup is O(N) over
-    // the Insight class (~3.9k entries today, sub-ms each); 20 in flight
-    // saturates the LevelDB read path cleanly. T-44-18-02 mitigation.
-    const ids = [...new Set(insightResults.map((r) => String(r.id)))];
-    let entities;
-    try {
-      entities = await Promise.all(
-        ids.map((id) =>
-          kmStore.findByLegacyId({ system: 'A', id }).catch(() => null)
-        )
-      );
-    } catch (err) {
-      process.stderr.write(
-        `[RetrievalService] Freshness rerank lookup failed (non-fatal): ${err.message}\n`
-      );
-      return;
-    }
-
-    const ratioById = new Map();
-    for (let i = 0; i < ids.length; i++) {
-      const entity = entities[i];
-      if (!entity) continue;
-      const ratio = Number(entity?.metadata?.codeVerification?.verificationRatio);
-      if (Number.isFinite(ratio)) ratioById.set(ids[i], ratio);
-    }
-
-    for (const result of insightResults) {
-      const ratio = ratioById.get(String(result.id));
-      if (ratio === undefined) continue;       // never verified — leave alone
-      if (ratio >= 1) continue;                // no penalty if fully fresh
-      const multiplier = 0.3 + 0.7 * Math.max(0, Math.min(1, ratio));
-      result.rrfScore *= multiplier;
+    const asked = await this._resolver.resolve(results);
+    const now = new Date();
+    for (const r of results) {
+      const e = r._entity;
+      if (!e) {
+        if (asked && !r._lookupFailed && (r.tier === 'insights' || r.tier === 'kg_entities')) r._stale = true;
+        continue;
+      }
+      const trust = storedTrust(e) ?? computeTrust(e, { now });
+      r._trust = trust.score;
+      r.cite = citeOf('coding', e.entityType, e.id);
+      r.citeSource = sourceOf(e);
+      if (typeof r.rrfScore === 'number') r.rrfScore *= 0.5 + 0.5 * trust.score;
     }
   }
 
