@@ -18,7 +18,7 @@ pattern, or checking whether something is already known before you write it down
 | Need | Command |
 |---|---|
 | Ranked hits across both KBs | `kb search <query> [--kb coding\|okb] [--type Insight] [--limit 10]` |
-| Evidence for a question, cut to a token budget, one hop expanded | `kb retrieve <question> [--budget 2000]` |
+| Evidence for a question, cut to a token budget, one hop expanded | `kb retrieve <question> [--budget 3000]` |
 | One entity: description, provenance, trust, relations | `kb get <cite\|id>` |
 | Neighbours (depth 1–2) | `kb traverse <cite\|id> [--rel DEPENDS_ON] [--dir out\|in\|both] [--depth 2]` |
 | Failure patterns / root causes / resolutions (OKB) | `kb rca <symptom> [--pipeline raas\|kpifw]` |

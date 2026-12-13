@@ -144,6 +144,26 @@ test('retrieve: evidence within the token budget, one-hop neighbours included, a
   assert.ok(tight.tokensUsed <= 200 && tight.items.length < r.items.length + 1);
 });
 
+test('retrieve: the budget buys full text, not 300-char snippets (P4 finding)', async () => {
+  const saved = ins.description;
+  const fact = 'THE-ANSWER-SITS-AT-CHAR-1500';
+  ins.description = `${'context '.repeat(185)}${fact} and more.`; // ~1.5k chars
+  try {
+    const roomy = await make().retrieve({ query: 'gate', budget: 2000 });
+    const top = roomy.items.find((i) => i.name === ins.name);
+    assert.ok(top.text.includes(fact), 'the full text fits a 2000-token budget');
+    assert.equal(top.truncated, undefined);
+    assert.ok(roomy.tokensUsed <= roomy.budget);
+    const tight = await make().retrieve({ query: 'gate', budget: 250 });
+    const cut = tight.items.find((i) => i.name === ins.name);
+    assert.ok(cut.truncated && !cut.text.includes(fact));
+    assert.ok(cut.text.length >= 300, 'still at least the short text');
+    assert.ok(tight.tokensUsed <= tight.budget);
+  } finally {
+    ins.description = saved;
+  }
+});
+
 test('rcaLookup: maps matches to cited OKB items', async () => {
   const r = await make().rcaLookup({ symptom: 'timeouts', pipeline: 'raas' });
   assert.equal(r.matches[0].cite, `kb://okb/Symptom/${sym.id}`);
