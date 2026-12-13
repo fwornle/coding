@@ -87,6 +87,11 @@ describe('every launcher that reaches compose states both facts', () => {
     assert.ok(s.dataHome && s.scope, 'a fresh install builds the image before any launcher has run');
   });
 
+  test('the shared compose helper resolves both, for coding update, coding-compose and the guard', () => {
+    const s = statesBoth('lib/docker/compose.mjs');
+    assert.ok(s.dataHome && s.scope, 'an update that recreates the container without them rolls back every time');
+  });
+
   test('migrate-data-home prints both in the commands it tells you to run', () => {
     const s = statesBoth('scripts/migrate-data-home.mjs');
     assert.ok(s.dataHome && s.scope, 'a copy-pasteable hint that fails on paste is worse than none');

@@ -20,6 +20,17 @@ PYBIN=/coding/integrations/graphify/.venv/bin/python
 
 mkdir -p "$OUT"
 
+# The container runs as root, but .data is a bind mount of the HOST's tree:
+# hand what this wrote back to the host user who owns /coding/.data. Root-only
+# files there (graphify's cache is written 0600) made `coding update` fail
+# copying .data into the next release with EACCES. No-op when .data is
+# root-owned itself, and never fails the caller.
+give_back() {
+    _owner="$(stat -c %u:%g /coding/.data 2>/dev/null)" || return 0
+    [ -n "${_owner}" ] && [ "${_owner}" != "0:0" ] || return 0
+    chown -R "${_owner}" "$@" 2>/dev/null || true
+}
+
 write_progress() {
     # $1=status $2=phase
     printf '{"status":"%s","phase":"%s","updatedAt":"%s"}\n' \
@@ -135,6 +146,7 @@ PY
 } >> "$LOG" 2>&1
 rc=$?
 if [ "$rc" -ne 0 ]; then
+    give_back "$DIR"
     write_progress failed "graphify ${MODE} exited ${rc} (see reindex.log)"
     exit "$rc"
 fi
@@ -168,4 +180,5 @@ PY
 # its (mtime_ns, size) changes (serve.py:141,281), so the freshly-written graph
 # is picked up on the next query with zero downtime. Restarting here was pure
 # overhead (and the visible "graphify: stopped/started" churn).
+give_back "$DIR"
 write_progress completed "Code graph up to date"
