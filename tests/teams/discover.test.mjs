@@ -74,6 +74,23 @@ describe('scan', () => {
     assert.equal(found.find((r) => r.name === 'raas').learningRepo, false);
   });
 
+  test('a submodule with its own learning checkout is a project; other submodules are not', () => {
+    const base = join(root, 'subs');
+    const outer = mk(join(base, 'coding'), {
+      '.git/HEAD': 'ref: refs/heads/main\n',
+      '.coding/.git/HEAD': 'ref: refs/heads/main\n',
+      '.gitmodules': '[submodule "lib/km-core"]\n\tpath = lib/km-core\n[submodule "integrations/tool"]\n\tpath = integrations/tool\n',
+      'lib/km-core/.git': 'gitdir: ../../.git/modules/lib/km-core\n',
+      'lib/km-core/.coding/.git/HEAD': 'ref: refs/heads/main\n',
+      'integrations/tool/.git': 'gitdir: ../../.git/modules/integrations/tool\n',
+      'integrations/tool/.specstory/history/x.md': 'x',
+    });
+    const paths = scan({ roots: [base], home: root }).map((r) => r.path);
+    assert.ok(paths.includes(outer));
+    assert.ok(paths.includes(join(outer, 'lib', 'km-core')));
+    assert.ok(!paths.includes(join(outer, 'integrations', 'tool')));
+  });
+
   test('a deeper scan reaches the deep repo', () => {
     const home = tree();
     assert.ok(scan({ roots: [home], depth: 7, ignore: ['node_modules'], home }).some((r) => r.name === 'e'));

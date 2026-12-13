@@ -30,9 +30,6 @@ CODING_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_LOG="$CODING_REPO/install.log"
 
 # Repository URLs - will be set based on CN/VPN detection
-MEMORY_VISUALIZER_REPO_SSH=""
-MEMORY_VISUALIZER_REPO_HTTPS=""
-MEMORY_VISUALIZER_DIR="$CODING_REPO/integrations/memory-visualizer"
 
 SEMANTIC_ANALYSIS_DIR="$CODING_REPO/integrations/semantic-analysis"
 
@@ -1090,76 +1087,6 @@ submodule_vendored() {
     is_release_tree && [[ -f "$1/package.json" || -f "$1/pyproject.toml" ]]
 }
 
-# Install memory-visualizer (git submodule)
-install_memory_visualizer() {
-    skip_unless_feature knowledge "the memory visualizer" || return 0
-    echo -e "\n${CYAN}📊 Installing memory-visualizer (git submodule)...${NC}"
-
-    cd "$CODING_REPO"
-
-    # Check for both .git directory and .git file (for submodules)
-    if submodule_vendored "$MEMORY_VISUALIZER_DIR"; then
-        info "memory-visualizer is vendored in this release — nothing to fetch"
-    elif [[ -d "$MEMORY_VISUALIZER_DIR/.git" ]] || [[ -f "$MEMORY_VISUALIZER_DIR/.git" ]]; then
-        info "Memory visualizer submodule already exists, updating..."
-        cd "$MEMORY_VISUALIZER_DIR"
-        if run_with_timeout 10 git pull origin main 2>/dev/null; then
-            success "Memory visualizer updated"
-        else
-            info "Could not update memory-visualizer (may be on specific commit)"
-        fi
-    else
-        info "Initializing memory-visualizer submodule..."
-        # The submodule remote is public HTTPS (D4), so no key is needed — but
-        # a clone can still fail (no network, or the Docker install harness,
-        # which builds from a tar of tracked files and has no .git at all).
-        # That is missing infra rather than an installer defect, and --ci
-        # promises to downgrade exactly that class of gate: before this, a --ci
-        # run aborted at this line and never reached the remaining steps.
-        if ! git submodule update --init --recursive integrations/memory-visualizer; then
-            if [[ "$CI_LITE" == "true" ]]; then
-                warning "Could not clone memory-visualizer (no credentials for the private remote) — skipping (CI-lite portability run)"
-                INSTALLATION_FAILURES+=("memory-visualizer submodule unavailable (visualiser not built)")
-                return 0
-            fi
-            error_exit "Failed to initialize memory-visualizer submodule"
-        fi
-    fi
-
-    cd "$MEMORY_VISUALIZER_DIR"
-
-    # Install dependencies
-    info "Installing memory-visualizer dependencies..."
-    if ! npm install; then
-        if [[ "$CI_LITE" == "true" ]]; then
-            warning "memory-visualizer dependencies failed to install — skipping (CI-lite portability run)"
-            INSTALLATION_FAILURES+=("memory-visualizer dependencies failed")
-            return 0
-        fi
-        error_exit "Failed to install memory-visualizer dependencies"
-    fi
-
-    # Build the visualizer
-    info "Building memory-visualizer..."
-    if ! npm run build; then
-        if [[ "$CI_LITE" == "true" ]]; then
-            warning "memory-visualizer build failed — skipping (CI-lite portability run)"
-            INSTALLATION_FAILURES+=("memory-visualizer build failed")
-            return 0
-        fi
-        error_exit "Failed to build memory-visualizer"
-    fi
-
-    # Update browserslist database to suppress warnings
-    info "Updating browserslist database..."
-    npx update-browserslist-db@latest 2>/dev/null || warning "Could not update browserslist database"
-
-    # The vkb script that consumed VISUALIZER_DIR went with the VKB server
-    # (2fb090da6); the visualizer itself is still installed for other callers.
-
-    success "Memory visualizer installed successfully"
-}
-
 # Install semantic analysis MCP server (git submodule)
 install_semantic_analysis() {
     skip_unless_feature knowledge "semantic analysis" || return 0
@@ -1180,10 +1107,9 @@ install_semantic_analysis() {
         fi
     else
         info "Initializing semantic-analysis submodule..."
-        # Same reasoning as memory-visualizer above: on a machine that cannot
-        # reach the private remote this is missing infra, and --ci promises to
-        # downgrade that class. It stays FATAL for a real install, because a
-        # user without the semantic-analysis server has no working MCP layer and
+        # On a machine that cannot reach the private remote this is missing
+        # infra, and --ci promises to downgrade that class. It stays FATAL for
+        # a real install, because a user without the semantic-analysis server has no working MCP layer and
         # should be told so immediately rather than discovering it later.
         #
         # More than one cause lands here, which is why the message does not
@@ -1213,35 +1139,9 @@ install_semantic_analysis() {
             return 1
         fi
 
-        # This package.json pins @fwornle/km-core to a PACKED TARBALL
-        # (file:../../lib/km-core/fwornle-km-core-0.1.0.tgz) rather than to the
-        # submodule directory, and that tarball is npm-pack output: gitignored,
-        # never committed, and produced nowhere else in this script. On a fresh
-        # clone it simply does not exist, so `npm install` here fails with an
-        # ENOENT on a path no error message explains. Pack it first.
-        #
-        # ensure_km_core_link() has already built lib/km-core/dist by this point,
-        # which matters: km-core's "files" field ships dist/ and nothing else,
-        # and it declares no prepack script — so packing an unbuilt submodule
-        # yields a tarball with no code in it and the failure moves to runtime.
-        local km_core_dir="$CODING_REPO/lib/km-core"
-        if [[ -f "$km_core_dir/package.json" ]]; then
-            # Derive the expected filename from the pin instead of assuming the
-            # version. npm names the archive after the version in package.json,
-            # so a km-core version bump silently stops satisfying a pin that
-            # still spells 0.1.0 — better to say so than to emit a bare ENOENT.
-            local km_pin km_tgz
-            km_pin="$(node -p "require('./package.json').dependencies['@fwornle/km-core'] || ''" 2>/dev/null || true)"
-            km_tgz="${km_pin##*/}"
-            info "Packing @fwornle/km-core tarball for semantic-analysis..."
-            (cd "$km_core_dir" && npm pack >/dev/null 2>&1) \
-                || warning "Failed to pack @fwornle/km-core tarball"
-            if [[ -n "$km_tgz" && "$km_pin" == file:* && ! -f "$km_core_dir/$km_tgz" ]]; then
-                warning "km-core packed, but not as '$km_tgz' (version drift?)"
-                info "  → produced: $(cd "$km_core_dir" && ls -1 ./*.tgz 2>/dev/null | tr '\n' ' ')"
-                info "  → fix: update the @fwornle/km-core pin in $SEMANTIC_ANALYSIS_DIR/package.json"
-            fi
-        fi
+        # @fwornle/km-core is linked from the submodule (file:../../lib/km-core):
+        # ensure_km_core_link() has built lib/km-core/dist by this point, and a
+        # link carries no version in its name and no integrity hash to drift.
 
         # Install dependencies and build.
         #
@@ -1258,22 +1158,6 @@ install_semantic_analysis() {
         # (no better-sqlite3, no node-gyp build). The one platform-specific
         # binary that does matter, fastembed's tokenizer, is installed
         # explicitly by install_fastembed_native().
-        #
-        # The lock pins that km-core tarball with an integrity hash, but the
-        # tarball is packed just above from the local build, so its hash
-        # changes with every km-core build: npm ci/install then fails with
-        # EINTEGRITY ("wrong integrity value in package-lock"). Drop the hash of
-        # file: entries only — every registry dependency stays pinned. Same trap
-        # docker/Dockerfile.coding-services documents.
-        node -e '
-          const fs = require("fs"); const f = "package-lock.json";
-          if (!fs.existsSync(f)) process.exit(0);
-          const lock = JSON.parse(fs.readFileSync(f, "utf8")); let n = 0;
-          for (const p of Object.values(lock.packages || {})) {
-            if (String(p.resolved || "").startsWith("file:") && p.integrity) { delete p.integrity; n++; }
-          }
-          if (n) fs.writeFileSync(f, JSON.stringify(lock, null, 2) + "\n");
-        ' || warning "Could not relax the semantic-analysis lock's local tarball hash"
 
         # A failure here leaves the knowledge feature without its server, so it
         # is a FAILURE of the install, not a warning the summary forgets.
@@ -2517,7 +2401,6 @@ OPENAI_ADMIN_API_KEY=your-openai-admin-api-key
 
 # Custom paths (optional)
 # CODING_REPO=/path/to/coding/repo (legacy, now uses CODING_TOOLS_PATH)
-# MEMORY_VISUALIZER_DIR=/path/to/memory-visualizer
 
 # Default knowledge views to display in VKB viewer
 # Comma-separated list of views (e.g., "coding,ui,resi")
@@ -2587,14 +2470,6 @@ verify_installation() {
     
     # vkb check removed with the server it verified. It was an error_exit on a
     # path the retirement deleted, so a fresh install aborted here.
-    
-    # Check memory visualizer
-    if [[ -d "$MEMORY_VISUALIZER_DIR/dist" ]]; then
-        success "Memory visualizer is built"
-    else
-        warning "Memory visualizer dist directory not found"
-        errors=$((errors + 1))
-    fi
     
     # Check Constraint Monitor with Professional Dashboard
     if [[ -d "$CODING_REPO/integrations/constraint-monitor" ]]; then
@@ -4232,7 +4107,8 @@ verify_host_embeddings() {
     return 0
 }
 
-# Initialize knowledge management databases (Qdrant + SQLite)
+# Prepare the knowledge data directory and report Qdrant (the graph itself is
+# km-core LevelDB, created by obs-api on first start)
 initialize_knowledge_databases() {
     skip_unless_feature knowledge "knowledge database setup" || return 0
     echo -e "\n${CYAN}📊 Initializing Continuous Learning Knowledge Databases...${NC}"
@@ -4263,28 +4139,12 @@ initialize_knowledge_databases() {
     # The VKB server used to hold the LevelDB lock here and the graph step was
     # skipped when it was up. It is retired (2fb090da6), so nothing holds it.
 
-    # Initialize knowledge management system (databases + config)
-    info "Initializing knowledge management system..."
-    if node scripts/initialize-knowledge-system.js --project-path "$CODING_REPO"; then
-        success "✓ Knowledge management system initialized"
-        info "  • Configuration: config/knowledge-system.json"
-        if [[ "$qdrant_available" == true ]]; then
-            info "  • Qdrant collections: knowledge_patterns, trajectory_analysis, session_memory"
-        fi
-        info "  • SQLite database: $data_dir/knowledge.db"
-        info "  • Knowledge extraction: enabled"
-    else
-        warning "Knowledge system initialization had issues"
-        INSTALLATION_WARNINGS+=("Knowledge system: Initialization had warnings")
-    fi
-
     # Add environment variables for database paths if not already in .env
     if [[ -f "$CODING_REPO/.env" ]]; then
         if ! grep -q "QDRANT_URL" "$CODING_REPO/.env"; then
             echo "" >> "$CODING_REPO/.env"
             echo "# Continuous Learning Knowledge System - Database Configuration" >> "$CODING_REPO/.env"
             echo "QDRANT_URL=http://localhost:6333" >> "$CODING_REPO/.env"
-            echo "SQLITE_PATH=$data_dir/knowledge.db" >> "$CODING_REPO/.env"
         fi
     fi
 
@@ -5331,7 +5191,6 @@ run_update_phase() {
             preflight_network
             check_dependencies
             run_step install_node_dependencies
-            install_memory_visualizer
             run_step install_semantic_analysis
             run_step install_constraint_monitor
             run_step install_system_health_dashboard
@@ -5441,7 +5300,6 @@ main() {
     run_step setup_local_llm  # optional: a failure is a warning, never an abort
     setup_llm_cli_proxy  # HTTP bridge for claude/copilot CLI in Docker
     setup_claude_ctx_sweeper  # Windows-only scheduled task; a no-op elsewhere
-    run_step install_memory_visualizer
     run_step install_semantic_analysis
     run_step install_constraint_monitor
     run_step install_system_health_dashboard
@@ -5834,8 +5692,6 @@ create_project_local_settings() {
       "Read(//private/tmp/**)",
       "Bash(./collect-test-results.js)",
       "WebFetch(domain:github.com)",
-      "Bash(sqlite3 .data/knowledge.db \"SELECT source, COUNT(*) as count FROM knowledge_extractions GROUP BY source\")",
-      "Bash(sqlite3 .data/knowledge.db \"PRAGMA table_info(knowledge_extractions)\")",
       "Bash(ps:*)",
       "Bash(git submodule:*)",
       "Bash(git config:*)",

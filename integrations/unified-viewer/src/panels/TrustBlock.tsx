@@ -27,6 +27,13 @@ export function readTrust(metadata: Record<string, unknown> | undefined | null):
   return typeof rec.score === 'number' && Number.isFinite(rec.score) ? (rec as unknown as StoredTrust) : null
 }
 
+const FRESHNESS_BASIS: Record<string, string> = {
+  churn: 'churn-gated',
+  age: 'age',
+  review: 'since last review',
+  overdue: 'review overdue',
+}
+
 /** km-core TRUST_FLOOR: below it, retrieval does not inject the entity. */
 export const TRUST_FLOOR = 0.35
 
@@ -52,7 +59,7 @@ export function TrustBlock({ metadata, cite }: TrustBlockProps) {
   const b = band(trust.score)
   const rows: Array<[string, string, string | undefined]> = [
     ['Authority', pct(trust.authority), trust.basis?.authority],
-    ['Freshness', pct(trust.freshness), trust.basis?.freshness === 'churn' ? 'churn-gated' : 'age'],
+    ['Freshness', pct(trust.freshness), FRESHNESS_BASIS[trust.basis?.freshness ?? 'age'] ?? trust.basis?.freshness],
     ['Verification', trust.verification == null ? 'not checkable' : pct(trust.verification), trust.basis?.verification ?? undefined],
     ['Confirmations', String(trust.confirmations ?? 0), undefined],
     ['Feedback', typeof trust.feedback === 'number' ? (trust.feedback >= 0 ? `+${trust.feedback}` : String(trust.feedback)) : '—', undefined],

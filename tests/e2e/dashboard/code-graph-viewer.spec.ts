@@ -15,7 +15,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 const BASE = 'http://localhost:3032'
 const API = 'http://localhost:3033'
-const SMALL_SCOPE = 'integrations/memory-visualizer' // ~223 code nodes — fast
+const SMALL_SCOPE = 'lib/kb' // a small directory — fast
 
 test.beforeEach(async ({ request }) => {
   const ok = await request.get(`${API}/api/cgr/code-scopes`).then((r) => r.ok()).catch(() => false)

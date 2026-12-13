@@ -33,6 +33,15 @@ describe('lib/kb/curation', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test('the shipped policy holds ontology changesets from any source, even a wave run (P6)', async () => {
+    const { evaluatePolicy } = await import('@fwornle/km-core');
+    const p = loadCurationPolicy();
+    for (const source of ['wave-analysis', 'agent', 'consolidation', 'observation']) {
+      const r = await evaluatePolicy(p, { source, kind: 'ontology', ops: [], ontologyOps: [] });
+      assert.equal(r.action, 'hold', `${source} ontology → ${r.action} (${r.reason})`);
+    }
+  });
+
   test('the shipped policy loads', () => {
     const p = loadCurationPolicy();
     assert.equal(p.kb, 'coding');

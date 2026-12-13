@@ -587,45 +587,16 @@ else
     fi
 fi
 
-print_check "Database initialization script"
-DB_INIT_SCRIPT="$CODING_ROOT/scripts/init-databases.js"
-if file_exists "$DB_INIT_SCRIPT"; then
-    print_pass "Database initialization script found"
-else
-    print_fail "Database initialization script missing"
-fi
-
-print_check "SQLite knowledge database"
-SQLITE_DB="$DATA_DIR/knowledge.db"
-if file_exists "$SQLITE_DB"; then
-    print_pass "SQLite database exists: .data/knowledge.db"
-    # Check database size
-    DB_SIZE=$(du -h "$SQLITE_DB" | cut -f1)
-    print_info "Database size: $DB_SIZE"
-else
-    print_warning "SQLite database not initialized"
-    if may_repair "Initializing knowledge databases..."; then
-        cd "$CODING_ROOT"
-        # Use the same script as install.sh for consistency
-        if node scripts/initialize-knowledge-system.js --project-path "$CODING_ROOT" 2>&1 | grep -qE "(Knowledge Management System initialized|initialization complete)"; then
-            print_fixed "Knowledge databases initialized"
-        else
-            print_warning "Database initialization may need manual setup"
-            print_info "Run: node scripts/initialize-knowledge-system.js --project-path $CODING_ROOT"
-        fi
-    fi
-fi
-
 print_check "Qdrant vector database (optional)"
 if timeout 3s curl -s http://localhost:6333/health >/dev/null 2>&1; then
     print_pass "Qdrant is running on localhost:6333"
 
     # Check collections
-    if timeout 3s curl -s http://localhost:6333/collections 2>&1 | grep -q "knowledge_patterns"; then
+    if timeout 3s curl -s http://localhost:6333/collections 2>&1 | grep -q '"insights"'; then
         print_pass "Qdrant collections initialized"
     else
-        print_warning "Qdrant running but collections may need initialization"
-        print_info "Run: npm run db:init"
+        print_warning "Qdrant running but the insights collection is missing"
+        print_info "obs-api creates it on start (curl -X POST localhost:12436/api/kb/reload)"
     fi
 else
     print_info "Qdrant not running (optional for vector search)"

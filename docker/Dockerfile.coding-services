@@ -142,24 +142,9 @@ COPY tsconfig.json ./
 # path is the dist/ bind-mount; this RUN is the CI/fresh-image safety net.
 RUN cd lib/km-core && npm install --ignore-scripts
 
-# Build km-core BEFORE packing — km-core/package.json `files` is ["dist",
-# "README.md", "LICENSE"], so a pack without dist produces an empty effective
-# tarball. The previous km-core build step lived later in the file (post-
-# integration-install) and only worked because the runtime bind-mount of
-# ~/Agentic/km-core overlaid the missing dist at runtime. Moving the build
-# here makes the tarball self-contained.
+# Build km-core before semantic-analysis installs: that integration links it
+# (file:../../lib/km-core) and imports its dist.
 RUN cd lib/km-core && npm run build
-
-# Pack km-core so the semantic-analysis integration's `npm install`
-# can resolve `"@fwornle/km-core": "file:../../lib/km-core/fwornle-km-core-0.1.0.tgz"`
-# (submodule package.json line 26 — Plan 44-08 commit 40d0c74 introduced this
-# tarball ref but no build step ever generated the tarball; npm install silently
-# ENOENT'd, then `|| true` swallowed the failure, leaving node_modules empty and
-# sse-server FATAL at runtime on `ERR_MODULE_NOT_FOUND: @modelcontextprotocol/sdk`.
-# Pre-built dist/ from the preceding RUN makes the tarball self-contained.
-RUN cd lib/km-core && npm pack && \
-    f=$(ls fwornle-km-core-*.tgz | head -1) && \
-    if [ "$f" != "fwornle-km-core-0.1.0.tgz" ]; then mv "$f" fwornle-km-core-0.1.0.tgz; fi
 
 # The constraint-monitor deps installed in node-deps survive `COPY integrations/`
 # (.dockerignore excludes node_modules), so they are not installed a second time.
@@ -168,14 +153,9 @@ RUN cd lib/km-core && npm pack && \
 # (sse-server.js can't resolve `@modelcontextprotocol/sdk`), so it fails the
 # build instead of surfacing as a "service stopped" violation hours later.
 #
-# --no-package-lock bypasses the lockfile during this install. Required because
-# `@fwornle/km-core` is a file: dep pointing at the locally-packed
-# `fwornle-km-core-0.1.0.tgz` produced one RUN step above. Every time km-core
-# source changes (any commit in lib/km-core/), the new tarball gets a different
-# SHA512 than the hash pinned in package-lock.json, causing EINTEGRITY. The
-# lockfile is regenerated host-side; in-container we install without verifying
-# integrity against the stale pinned hash.
-RUN cd integrations/semantic-analysis && npm install --ignore-scripts --legacy-peer-deps --no-package-lock
+# `@fwornle/km-core` is linked from lib/km-core (file:../../lib/km-core), built
+# above; the lockfile pins every registry dependency.
+RUN cd integrations/semantic-analysis && npm install --ignore-scripts --legacy-peer-deps
 
 # Rebuild native bindings for the container's architecture. The packages were
 # installed with --ignore-scripts, so without this they have no Linux binary and

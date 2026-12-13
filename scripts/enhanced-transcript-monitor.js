@@ -125,11 +125,6 @@ import {
 // single-span reader the token path uses (D-09) — no proxy coupling.
 import { resolveLiveTaskIdSafe } from '../lib/lsl/token/task-id.mjs';
 
-// Knowledge management dependencies
-import { DatabaseManager } from '../src/databases/DatabaseManager.js';
-// NOTE: EmbeddingGenerator removed - embedding generation now handled by MCP semantic analysis
-// import { EmbeddingGenerator } from '../src/knowledge-management/EmbeddingGenerator.js';
-import { UnifiedInferenceEngine } from '../src/inference/UnifiedInferenceEngine.js';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 
 // Agent-agnostic tool-name sets for artifact/activity extraction. Tool names are

@@ -197,10 +197,6 @@ The coding project uses a **three-tier storage architecture** optimized for diff
    - Written by Continuous Learning, queryable by UKB/VKB
    - 384-dim (fast) and 1536-dim (accurate) collections
 
-3. **SQLite Analytics Database** - `.data/knowledge.db`
-   - Budget tracking, session metrics, embedding cache
-   - **NOT for knowledge storage** (moved to Graph DB as of 2025-10-22)
-
 **Optional**: Manual export to `.data/knowledge-export/*.json` for git-tracked team collaboration.
 
 **Learn more:** [Storage Architecture](architecture/memory-systems.md) | [Knowledge Management](knowledge-management/README.md)

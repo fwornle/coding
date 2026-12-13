@@ -22,8 +22,6 @@
     "classifier:eval": "node scripts/eval-prompt-classifier.mjs",
     "install-deps": "npm install",
     "setup": "./install.sh",
-    "db:init": "node scripts/init-databases.js",
-    "db:init:skip-qdrant": "node scripts/init-databases.js --skip-qdrant",
     "docs:api": "typedoc",
     "docs:api:serve": "npx http-server docs/api -p 8081"
   },

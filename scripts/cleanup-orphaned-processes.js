@@ -87,8 +87,8 @@ function shouldKill(process) {
     return { kill: false };
   }
 
-  // ukb/vkb operations (likely stuck if still running)
-  if (command.includes('ukb-database/cli.js') || command.includes('vkb-cli.js')) {
+  // vkb operations (likely stuck if still running)
+  if (command.includes('vkb-cli.js')) {
     // Exception: Don't kill vkb server
     if (command.includes('server start')) {
       return { kill: false };

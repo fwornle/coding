@@ -90,6 +90,17 @@ test('pendingUnits: quiet wave runs and large bulk accepts after `since`, once',
   assert.equal(weeklyDue({ weeklyAt: '2026-12-12T00:00:00Z' }, { now }), false);
 });
 
+test('pendingUnits for the OKB (P6): RCA import runs, prefixed keys, wave runs ignored', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const cs = [
+    ...Array.from({ length: 4 }, () => ({ source: 'rca', groupId: 'rca-run-1-job', status: 'applied', appliedAt: '2026-12-13T10:00:00Z' })),
+    { source: 'wave-analysis', groupId: 'wave-analysis-x', status: 'applied', appliedAt: '2026-12-13T10:00:00Z' },
+  ];
+  const u = pendingUnits(cs, { since: '2026-12-10T00:00:00Z' }, { now, groupSources: ['rca'], keyPrefix: 'okb:' });
+  assert.deepEqual(u.map((x) => [x.key, x.size]), [['okb:group:rca-run-1-job', 4]]);
+  assert.deepEqual(pendingUnits(cs, { since: '2026-12-10T00:00:00Z', gated: { 'okb:group:rca-run-1-job': {} } }, { now, groupSources: ['rca'], keyPrefix: 'okb:' }), []);
+});
+
 test('build: question tokens, grep filter, draft checks', () => {
   assert.deepEqual(questionTokens('Why does mcp-server.mjs hang when the obs_api restarts sometimes?').sort(), ['mcp-server.mjs', 'obs_api', 'restarts', 'sometimes'].sort());
   const sc = { question: 'what breaks graphify-serve.sh', checklist: [{ id: 'f', match: { value: 'stale cache' } }] };

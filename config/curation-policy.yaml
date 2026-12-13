@@ -52,6 +52,12 @@ rules:
     action: hold
     reason: hard to undo
 
+  # Before the per-source rules: a class change ripples through linking and
+  # classification whoever proposes it, so even a wave run's is reviewed.
+  - kind: [reclassify, ontology]
+    action: hold
+    reason: ripples through linking
+
   # Wave-analysis and the other workflows read back what they wrote while
   # they run, so their writes apply as they go, grouped per run
   # (groupId <workflow>-<jobId>) for review. The design's "hold L0-L2" is a
@@ -59,10 +65,6 @@ rules:
   - source: wave-analysis
     action: apply
     reason: grouped per run; the evaluation gate decides on whole runs
-
-  - kind: [reclassify, ontology]
-    action: hold
-    reason: ripples through linking
 
   - source: [agent, gap-miner]
     action: hold

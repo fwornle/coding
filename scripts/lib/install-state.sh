@@ -41,9 +41,6 @@ install_step_spec() {
         install_node_dependencies)
             STEP_INPUTS="package.json package-lock.json git:lib/km-core"
             STEP_OUTPUTS="node_modules" ;;
-        install_memory_visualizer)
-            STEP_INPUTS="git:integrations/memory-visualizer integrations/memory-visualizer/package-lock.json"
-            STEP_OUTPUTS="integrations/memory-visualizer/node_modules integrations/memory-visualizer/dist" ;;
         install_semantic_analysis)
             STEP_INPUTS="git:integrations/semantic-analysis integrations/semantic-analysis/package-lock.json git:lib/km-core"
             STEP_OUTPUTS="integrations/semantic-analysis/node_modules" ;;

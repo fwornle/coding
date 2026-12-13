@@ -1,9 +1,6 @@
 [submodule "integrations/constraint-monitor"]
 	path = integrations/constraint-monitor
 	url = https://github.com/fwornle/constraint-monitor.git
-[submodule "integrations/memory-visualizer"]
-	path = integrations/memory-visualizer
-	url = https://github.com/fwornle/memory-visualizer.git
 [submodule "integrations/semantic-analysis"]
 	path = integrations/semantic-analysis
 	url = https://github.com/fwornle/semantic-analysis.git

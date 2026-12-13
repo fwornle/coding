@@ -213,8 +213,8 @@ async function cmdBuild(kb) {
  * unit, as near as a post-hoc run gets), else the committed baseline. With
  * --group <groupId> or --batch <bulk accept id> a HOLD reverts that unit to
  * held (km-core undo), the flipped scenarios in the note; --no-revert only
- * reports. Only the coding KB can be reverted (OKM's vendored km-core has no
- * undo yet).
+ * reports. Both KBs revert through their own km-core undo (OKM since P6,
+ * km-core 0.2).
  */
 async function gate(kb, { group = null, batch = null, noRevert = false, maxDrop = DEFAULT_MAX_DROP, print = true } = {}) {
   const lastFile = path.join(EVAL_DIR, 'last', `${kb}.json`);
@@ -227,10 +227,10 @@ async function gate(kb, { group = null, batch = null, noRevert = false, maxDrop 
     run: path.relative(REPO, file), referenceAt: reference?.at ?? null, ...verdict, summary: report.summary,
   };
   if (!verdict.hold) writeJson(lastFile, report);
-  if (verdict.hold && !blind && (group || batch) && kb === 'coding' && !noRevert) {
+  if (verdict.hold && !blind && (group || batch) && !noRevert) {
     const note = `kb-eval gate: ${verdict.reason}. Now failing: ${verdict.flippedDown.join(', ') || '-'}`.slice(0, 2000);
     try {
-      const res = await fetch(`${evalAccess().base.coding}/api/v1/changesets/revert-group`, {
+      const res = await fetch(`${evalAccess().base[kb]}/api/v1/changesets/revert-group`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...(group ? { groupId: group } : { batch }), hold: true, by: 'kb-eval-gate', note }),
@@ -291,8 +291,33 @@ async function cmdAuto() {
     ...await list('source=wave-analysis&status=applied,accepted&limit=5000'),
     ...await list('status=accepted&limit=5000'),
   ];
-  for (const u of pendingUnits(changesets, state)) {
-    const { rec, code } = await gate('coding', { [u.kind]: u.id, print: false });
+  // OKB units (P6): RCA imports and bulk accepts, judged from the moment
+  // OKB gating was armed (its own `since`), reverted through OKM's undo.
+  // OKM down is a line in the log, not a failure of the coding half.
+  let okbUnits = [];
+  if (!state.sinceOkb) {
+    state.sinceOkb = stamp();
+    writeJson(stateFile, state);
+    out(`${state.sinceOkb} OKB gate armed`);
+  }
+  try {
+    const okbList = async (q) => {
+      const r = await fetch(`${evalAccess().base.okb}/api/v1/changesets?${q}`, { signal: AbortSignal.timeout(120000) });
+      const j = await r.json();
+      if (!r.ok || j.success === false) throw new Error(`OKB changesets ${q}: HTTP ${r.status}`);
+      return j.data ?? [];
+    };
+    const okbChangesets = [...await okbList('source=rca&status=applied,accepted&limit=5000'), ...await okbList('status=accepted&limit=5000')];
+    okbUnits = pendingUnits(okbChangesets, { ...state, since: state.sinceOkb }, { groupSources: ['rca'], keyPrefix: 'okb:' });
+  } catch (x) {
+    out(`${stamp()} OKB units skipped: ${x.message}`);
+  }
+  const units = [
+    ...pendingUnits(changesets, state).map((u) => ({ ...u, kb: 'coding' })),
+    ...okbUnits.map((u) => ({ ...u, kb: 'okb' })),
+  ];
+  for (const u of units) {
+    const { rec, code } = await gate(u.kb, { [u.kind]: u.id, print: false });
     state.gated[u.key] = { at: rec.at, size: u.size, verdict: code === 0 ? 'pass' : code === 3 ? 'hold' : 'no-verdict', drop: rec.drop, flippedDown: rec.flippedDown, reverted: rec.revert?.reverted?.length ?? 0 };
     writeJson(stateFile, state);
     out(`${stamp()} ${u.key} (${u.size} changesets): ${code === 0 ? 'PASS' : 'HOLD'} — ${rec.reason}${rec.revert ? `; reverted ${rec.revert.reverted?.length ?? 0} to held${rec.revert.error ? ` (${rec.revert.error})` : ''}` : ''}`);

@@ -564,8 +564,8 @@ if [[ -n "$_stale" ]]; then
 fi
 
 if [[ -d "$CODING_REPO/.data" ]]; then
-    echo -e "${GREEN}📊 Knowledge database preserved:${NC}"
-    echo "   $CODING_REPO/.data/knowledge.db (SQLite database with learning history)"
+    echo -e "${GREEN}📊 Knowledge data preserved:${NC}"
+    echo "   $CODING_REPO/.data (graph LevelDB and machine-local state)"
 fi
 
 echo ""

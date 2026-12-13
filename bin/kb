@@ -19,7 +19,7 @@ const { TOOLS, SERVER_NAME, serve } = await import(path.join(REPO, 'lib/kb/mcp-s
 const USAGE = `kb — search and read the coding KB and the OKB; propose changes for review
 
 Usage:
-  kb search <query...>   [--kb all|coding|okb] [--type T] [--layer L] [--limit N]
+  kb search <query...>   [--kb all|coding|okb] [--type T] [--category C] [--layer L] [--limit N]
   kb retrieve <query...> [--kb ...] [--budget TOKENS]     evidence pack, all cited
   kb get <cite|id>       [--kb ...]
   kb traverse <cite|id>  [--rel TYPE] [--dir out|in|both] [--depth 1|2] [--limit N]
@@ -62,7 +62,7 @@ const num = (v) => (v === undefined ? undefined : Number(v));
 
 function printItems(items) {
   for (const r of items) {
-    const meta = [r.entityType, r.kb, r.score !== undefined ? `score ${r.score}` : null, r.via && r.via !== 'match' ? `via ${r.via}` : null].filter(Boolean).join(' · ');
+    const meta = [r.category ? `${r.entityType} / ${r.category}` : r.entityType, r.kb, r.score !== undefined ? `score ${r.score}` : null, r.via && r.via !== 'match' ? `via ${r.via}` : null].filter(Boolean).join(' · ');
     out(`• ${r.name}  (${meta})`);
     out(`  ${r.cite}`);
     if (r.snippet || r.text) out(`  ${r.snippet ?? r.text}`);
@@ -81,7 +81,7 @@ function human(cmd, r) {
       out(`\n${r.items.length} items, ~${r.tokensUsed}/${r.budget} tokens`);
       break;
     case 'get':
-      out(`${r.name}  (${r.entityType} · ${r.kb}${r.layer ? ` · ${r.layer}` : ''})`);
+      out(`${r.name}  (${r.entityType}${r.category ? ` / ${r.category}` : ''} · ${r.kb}${r.layer ? ` · ${r.layer}` : ''})`);
       out(r.cite);
       out(`source: ${r.source}`);
       out(`trust:  ${JSON.stringify(r.trust)}`);
@@ -205,7 +205,7 @@ const access = relayPort && !flags.direct
 const q = pos.join(' ');
 
 const calls = {
-  search: () => access.search({ query: q, kb: flags.kb, type: flags.type, layer: flags.layer, limit: num(flags.limit) }),
+  search: () => access.search({ query: q, kb: flags.kb, type: flags.type, category: flags.category, layer: flags.layer, limit: num(flags.limit) }),
   retrieve: () => access.retrieve({ query: q, kb: flags.kb, budget: num(flags.budget) }),
   get: () => access.get({ id: pos[0], kb: flags.kb }),
   traverse: () => access.traverse({ id: pos[0], kb: flags.kb, relationType: flags.rel, direction: flags.dir, depth: num(flags.depth), limit: num(flags.limit) }),
