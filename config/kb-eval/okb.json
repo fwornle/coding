@@ -1,0 +1,2070 @@
+{
+  "version": 3,
+  "kb": "okb",
+  "_comment": "Built by scripts/kb-eval.mjs build okb (lib/kb-eval/build.mjs). Every fact matches its target's text; scenarios one grep of a question token answers are rejected, and only scenarios that discriminate (pass with their targets, fail without) are kept — `selection` counts the rest. Edit freely; rebuild overwrites.",
+  "builtAt": "2026-12-13T07:21:48.401Z",
+  "selection": {
+    "drafted": 72,
+    "grepAnswerable": 0,
+    "failing": 26,
+    "redundant": 1,
+    "kept": 45
+  },
+  "scenarios": [
+    {
+      "id": "okb-low-node-utilisation-on-prod-cluster-after-karpe",
+      "question": "Since we moved the PROD cluster to Karpenter, our nodes are sitting mostly empty and costs have gone up. Why is utilisation so low and what can we do to pack workloads more tightly?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "favours spreading pods for availability"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Custom kube-scheduler"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "MostAllocated strategy"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "spec.schedulerName"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "2f1a9fdf-da36-4cff-a310-d9f81fbb7038",
+        "21d25a8f-1637-48a5-a6d2-337d6340775a"
+      ],
+      "tags": [
+        "incident",
+        "Decision"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "7aa533da-6866-42ae-a1dd-0fcb4c4280df",
+        "entity": "Low node utilisation on PROD cluster after Karpenter migration"
+      }
+    },
+    {
+      "id": "okb-documentation-claim-critical-priority-jobs-evict",
+      "question": "Our docs say that submitting a CRITICAL job will kick out tasks that are already running and that the evicted jobs get put back in the queue. I submitted a CRITICAL job and nothing running was disturbed. Is the documented behavior real, and what does priority actually do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "priority DESC, created_at ASC"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "priority only orders the JSS queue"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "does not preempt running workflows"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "no priorityClassName"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "3a0311db-06ee-49f6-86bd-2329cf9400e5",
+        "19c7f346-f28d-40d3-9599-3c2912a86efc",
+        "b3f06ac5-aad5-40fd-90a2-8f6ac8529af1",
+        "373affe2-ae32-453f-bda5-cdf7db3c7500"
+      ],
+      "tags": [
+        "incident",
+        "Resolution",
+        "ActionItem"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "373affe2-ae32-453f-bda5-cdf7db3c7500",
+        "entity": "Documentation claim: CRITICAL priority jobs evict running tasks and evicted jobs are re-queued"
+      }
+    },
+    {
+      "id": "okb-verified-against-the-code-job-scheduler-paramete",
+      "question": "Our scheduler docs describe tuning parameters, a priority boost for starved jobs, and queue back-pressure, but none of that seems to match the actual behavior of the code. What's wrong with the docs and how should they be corrected?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Outdated scheduler documentation"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "starvation_threshold_hours"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "scheduler_queue_depth"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "production values come from environment config"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "cd2ff55d-07a9-49dd-8d23-7a41c58c2376",
+        "2342f0a9-a1f2-4987-9e39-51c53feb4c4f"
+      ],
+      "tags": [
+        "incident",
+        "ActionItem"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "e097fc78-b00a-4809-8405-18e2bf62d960",
+        "entity": "Verified against the code: Job Scheduler parameters, starvation boost and SQS back-pressure are invented"
+      }
+    },
+    {
+      "id": "okb-single-rpu-example-payloads-with-only-bn-convert",
+      "question": "Our docs show an example reprocessing payload with just one RPU of the converter type, but when we submit it the reprocessing code rejects it. Why is this happening and what should the docs say?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "BN_CONVERTER as sole-RPU example"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "bmw_sil_admake"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "document single-RPU and required-combination rules"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "mkdocs faq and api-reference"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "d00cc591-0226-47e7-8703-786b41425ddf",
+        "8deb6c1b-4019-408c-a052-b175eea31ce3"
+      ],
+      "tags": [
+        "incident",
+        "Resolution"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "92dd4e81-8bee-458a-9f37-5d1e93bf46a7",
+        "entity": "Single-RPU example payloads with only BN_CONVERTER are rejected"
+      }
+    },
+    {
+      "id": "okb-deleting-a-session-or-an-interval-in-ingest-dele",
+      "question": "We set RPU retention to keep our RaaS outputs, but after someone deleted the source session in Ingest the derived outputs were removed anyway. The docs say data should be kept while retention is active. Why did this happen?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "checks only job retainUntil"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "not RPU retention configurations"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "task-level grace dates"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "unless retainUntil is active"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "06d8dcc1-755f-4842-9de2-41844b25e7ed",
+        "cdb7faaa-7496-4732-b609-9a07251ca84b"
+      ],
+      "tags": [
+        "incident",
+        "ActionItem"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "86603d78-1fcf-48ea-889d-896f6bda0b94",
+        "entity": "Deleting a session (or an interval) in Ingest deletes RaaS outputs even when RPU retention says to keep them"
+      }
+    },
+    {
+      "id": "okb-result-access-cached-outputs-are-not-under-the-j",
+      "question": "I copied everything under a job's output prefix to retrieve results, but some task outputs are missing for a job that reused earlier work. Why are they missing and how should I get the full results?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Cache hits reuse the original task's outputPath"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Use each task's outputPath from job details"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "instead of copying the job prefix"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "fullyCached"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a033b3-0680-4a84-ac31-3abd81f7560e",
+        "ab396caf-d7e3-43d4-9785-b6b7093581bc",
+        "056313cd-4e05-40d0-87d4-d008305ab09d"
+      ],
+      "tags": [
+        "incident",
+        "Resolution",
+        "ActionItem"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "da6bcb20-5229-4d89-972a-5ab7578f7ed5",
+        "entity": "Result access: cached outputs are not under the job's own prefix"
+      }
+    },
+    {
+      "id": "okb-iam-authenticated-apis-raas-page-is-outdated",
+      "question": "Our on-call users are following the RaaS job API page on Confluence and getting rejected calls or wrong results for the job collections routes. What's causing this and what needs to change?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Outdated v1 job API documentation"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "RaaS API - Job"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "/v1/job-collections"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "both sources need to be updated"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "c7194431-5aeb-4e43-b424-a55886d590aa",
+        "e29cc41f-2713-4004-8b17-606ccec89b08",
+        "77f25fdc-d56d-46a6-aca7-55889bcecb18"
+      ],
+      "tags": [
+        "incident",
+        "ActionItem"
+      ],
+      "source": {
+        "kind": "okb-incident",
+        "ref": "77f25fdc-d56d-46a6-aca7-55889bcecb18",
+        "entity": "IAM authenticated APIs (RaaS) page is outdated"
+      }
+    },
+    {
+      "id": "rca-kpifw-2026-03-27t07-26-0-12c17def",
+      "question": "Several KPI-FW jobs are failing at the raas_response step with 'Supplier failed.' across different contexts and creators, with varying RPU exit codes. What is causing this and who should handle it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "bmw_sil_admake RPU crashes during reprocessing"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "exit codes (70, 143, 12)"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Escalate to AD-Make RPU team"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "affecting 1837 KPI-FW jobs"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "12c17def-5f54-47e3-ae70-7cfa24fb7116"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "12c17def-5f54-47e3-ae70-7cfa24fb7116",
+        "entity": "KPI-FW raas_response: bmw_sil_admake RPU crashes during reprocessing with various exit codes (70, 143, 12) across… (2026-03-27)"
+      }
+    },
+    {
+      "id": "rca-kpifw-2026-03-27t07-26-0-90b7d388",
+      "question": "Our KPI-FW pipeline is failing at the reference data response step with a 'Supplier failed.' message for the 2026-03-20 as-of date, and the whole workflow terminates. What is causing this and what should we do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "LabelDownload reference data supplier"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "waitForRefData"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Contact the UCC traffic lights labeling supplier team"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "requested_as_of=2026-03-20"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "90b7d388-0afd-4b2a-a751-9bf46396c930"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "90b7d388-0afd-4b2a-a751-9bf46396c930",
+        "entity": "KPI-FW: The ref_data_response step fails with 'Supplier failed.' when the external LabelDownload reference… (2026-03-27)"
+      }
+    },
+    {
+      "id": "rca-kpifw-2026-03-27t07-26-0-20061662",
+      "question": "Some parallel-worker intervals in our KPI-FW workflow fail at the RaaS job request step with exit code 3, while other intervals in the same run succeed. What is going on and where should I look?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "kpi-utilities-request-raas-job-submission"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "isolated to the RaaS submission utility"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Check RaaS API availability and rate limits"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "95/95 SUCCESSFUL"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "20061662-1f56-4521-a681-0a6c8a5d7b68"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "20061662-1f56-4521-a681-0a6c8a5d7b68",
+        "entity": "KPI-FW raas_request exit 3: The raas-job-request step (template: kpi-utilities-request-raas-job-submission) fails with exit… (2026-03-27)"
+      }
+    },
+    {
+      "id": "rca-kpifw-2026-03-27t07-26-0-580c250e",
+      "question": "Our KPI-FW road-kpi-version-3 pipeline exited with code 1. The calculation step looks fine, but the iceberg ingest step errors out reading parquet from S3. What's going on?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "no parquet files are found"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "kpi-metric-iceberg-ingest"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "kpi-metric-calculation step succeeds"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "does not produce output parquet files"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "580c250e-ffd4-4ce9-93e5-ce0d40334487"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "580c250e-ffd4-4ce9-93e5-ce0d40334487",
+        "entity": "KPI-FW road-kpi-version-3 exit 1: kpi-metric-iceberg-ingest step fails because no parquet files are found at the expected S3 input… (2026-03-27)"
+      }
+    },
+    {
+      "id": "rca-kpifw-2026-03-27t07-26-0-d9527803",
+      "question": "Our fasinfo-frown-event-kpi step in the KPI-FW pipeline keeps failing with exit code 53 even after all retries. What is causing this and what should I look at?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "GT DataFrame is empty"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "ground-truth data source returned no rows"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "all three intervals"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "d9527803-cb1d-49f4-a112-8cb60a5f4802"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "d9527803-cb1d-49f4-a112-8cb60a5f4802",
+        "entity": "KPI-FW fasinfo-frown-event-kpi exit 53: GT DataFrame is empty — the ground-truth data source returned no rows for all three intervals,… (2026-03-27)"
+      }
+    },
+    {
+      "id": "rca-kpifw-2026-03-27t07-26-0-0418e0bc",
+      "question": "Our KPI-FW pipeline's Signal Extractor step keeps failing after several retries, and then all the parallel sev2 worker tasks fail too. The exit code is 12. What is causing this and what needs fixing?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "ip_next_with_delimiters.xml"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "missing required short_name entries"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "bmw_fasinfo_tsli_log_ScoLogdata"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "bmw_fasinfo_tsli_log_WarningControlLogdata"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "0418e0bc-1c16-4ec5-94da-3a819eafca82"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "0418e0bc-1c16-4ec5-94da-3a819eafca82",
+        "entity": "KPI-FW: Signal Extractor (SEv2) fails with exit code 12 due to DLT description parsing error (2026-03-27)"
+      }
+    },
+    {
+      "id": "rca-raas-2026-03-30t08-12-14-e075f34e",
+      "question": "Our bmw_sil_admake jobs all fail within ~9 seconds with exit code 12 in the main container and no retries happen. All of them use the same context and RPU version, with trigger data from a single SGROW session. What is behind this and what should I look at?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "NoReproTriggerSignal"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "trigger signal missing in input data"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "session c7ce7395"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "interval-set or trigger config fix"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "e075f34e-023a-4826-b378-96430de422ea"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "e075f34e-023a-4826-b378-96430de422ea",
+        "entity": "RaaS bmw_sil_admake: RPU ad_make exits with code 12 (NoReproTriggerSignal) (2026-03-30)"
+      }
+    },
+    {
+      "id": "rca-raas-2026-03-30t08-12-14-f2fa229c",
+      "question": "Our RaaS jobs for the BMW SIL admake step keep dying with exit code 143 after about two hours, and Argo says the pod was active longer than allowed. What's causing this and what should we do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "exceeding Kubernetes activeDeadlineSeconds"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Increase activeDeadlineSeconds for bmw_sil_admake"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "ad_make process runs longer than the allocated pod deadline"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "ad_make_release_2604"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "f2fa229c-5573-4d1a-96b5-aad5ef7959c9"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "f2fa229c-5573-4d1a-96b5-aad5ef7959c9",
+        "entity": "RaaS: RPU bmw_sil_admake killed by SIGTERM (exit code 143) after exceeding Kubernetes… (2026-03-30)"
+      }
+    },
+    {
+      "id": "rca-raas-2026-03-30t08-12-14-74c3d878",
+      "question": "Our bmw_sil_admake step fails with exit code 10 complaining about an empty file list for the BN_IPBETH and BN_IUKETH streams. The upstream converter task was served from cache. What is going on and how do I get past it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "cached BN_CONVERTER output"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "empty BN_IPBETH/BN_IUKETH streams"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "cache invalidation"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "re-run without cache"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "74c3d878-3911-4db6-88fc-2e62ebe87e0b"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "74c3d878-3911-4db6-88fc-2e62ebe87e0b",
+        "entity": "RaaS exit 10: bmw_sil_admake InputFileException: empty file list for BN_IPBETH,BN_IUKETH from upstream… (2026-03-30)"
+      }
+    },
+    {
+      "id": "rca-raas-2026-03-30t08-12-14-179789a1",
+      "question": "Our RaaS valeo_sil_isp task died with exit code 141 after about 5 hours of processing, and the downstream LLP, merger and admake tasks are stuck in CREATED. Argo logs aren't retrievable. What is the likely cause and what should we do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "SIGPIPE (exit code 141)"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "broken pipe in output stream"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Report SIGPIPE exit 141 to Valeo ISP RPU team"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "camera stream output writer at 30fps"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "179789a1-0af1-4917-b93f-4fd53497d799"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "179789a1-0af1-4917-b93f-4fd53497d799",
+        "entity": "RaaS: valeo_sil_isp RPU terminated with SIGPIPE (exit code 141) after ~5h processing, likely broken pipe… (2026-03-30)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--48d8f0ae",
+      "question": "Our KPI framework run for the TSLI KPIs on semantic road keeps failing at the metric calculation step with exit code 1, even though the earlier marker creation and update steps pass. What is causing this and what should we do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "error no marker file inputted hence exiting!"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "src.utils.marker_utilities"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "mrtl_feature_tsli_gt_expected_warning_type__20260327-165005_8e81f4c0"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "Contact KPI owner"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "48d8f0ae-51f9-4769-a828-3b3d5c881e4a"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "48d8f0ae-51f9-4769-a828-3b3d5c881e4a",
+        "entity": "KPI-FW kpi_metrics exit 1: The KPI 'sr-mrtl-main-20260313_tsli_kpis' (TSLI KPIs for semantic road) fails at the… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--2a22f2e3",
+      "question": "Our kpi_metrics_ingest step for the lss-kpi-version-2-1 KPI fails with exit 1 on every interval in every job we sampled, and it started after a recent change. What is causing it and how do we fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "24 DIM"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "One or more columns of target table not present in fields to update"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "update the KPI to output the new DIM columns"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "revert the table schema change"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "2a22f2e3-27d4-425d-a703-2616692c9147"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "2a22f2e3-27d4-425d-a703-2616692c9147",
+        "entity": "KPI-FW kpi_metrics_ingest exit 1: Iceberg table 'asf_mid_lss_kpi_version_2_1_metrics' (created/updated 2026-03-26) contains 24 DIM… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--d25902bd",
+      "question": "All of our fasinfo KPI metric calculations for endurance run sessions are failing in the kpi_metrics pipeline, and the downstream Iceberg ingest steps fail after them. What does this exit code mean and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "exit code 52"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "data quality error range (50-59)"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Contact fasinfo KPI owner"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "missing or corrupt signal data"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "d25902bd-9bbd-4dbb-8d22-d70840020dc4"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "d25902bd-9bbd-4dbb-8d22-d70840020dc4",
+        "entity": "KPI-FW kpi_metrics: Systematic data quality failures (exit code 52) across all 7 fasinfo KPI metric calculations for… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--5d4d5ef2",
+      "question": "Our KPI calculation step for the sr-mrtl-main tsli_kpis pipeline keeps failing with a generic 'main: Error (exit code 1)'. Many jobs from the same trigger are affected. What is likely causing it and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "kpi_sem_road_test container"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "feature branch build"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "tsli_gt_expected_warning_type"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "Compare against the previous stable image tag"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "5d4d5ef2-bbdc-4dae-a061-bd6655325322"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "5d4d5ef2-bbdc-4dae-a061-bd6655325322",
+        "entity": "KPI-FW sr-mrtl-main-20260313_tsli_kpis: The kpi-metric-calculation step fails with 'main: Error (exit code 1)' for the… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--d3f45114",
+      "question": "Our kpi_metrics step is failing across nearly all jobs in an endurance run, and one of the event KPIs is failing at the marker creation call with a schema validation complaint on a field value. What is causing it and how do we fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "usecase_type='Ntor'"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "marker definition only allows"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Update the marker definition schema"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "fasinfo-frown-event-kpi"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "d3f45114-4ef7-42a6-ba61-9afcd36eea9a"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "d3f45114-4ef7-42a6-ba61-9afcd36eea9a",
+        "entity": "KPI-FW kpi_metrics exit 12: Marker schema validation rejects 'Ntor' usecase_type (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--79606a46",
+      "question": "Our KPI-FW road-kpi-version-3 pipeline exits with code 1 at the iceberg ingest step, even though the upstream KPI calculation pods show Succeeded. What is going on and where should I look?",
+      "checklist": [
+        {
+          "id": "f2",
+          "match": {
+            "value": "kpi-metric-iceberg-ingest"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "markers but no metrics"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "S3 write permissions or path mismatch"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "79606a46-befe-46b8-9735-56884d3cbacf"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "79606a46-befe-46b8-9735-56884d3cbacf",
+        "entity": "KPI-FW road-kpi-version-3 exit 1: The kpi-metric-iceberg-ingest step (template: kpi-utilities-insert-iceberg-table) fails because no… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--48755bc1",
+      "question": "Our RaaS smoke-test jobs triggered from a recent PR all fail in the main container of the SIL reprocessing step after only ~25 seconds, with no retries. What is causing this and what should I check?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "exits with code 12"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "NoReproTriggerSignal"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "lack trigger signal"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "verify interval selection"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "48755bc1-453b-455b-bf09-a00aa19d3591"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "48755bc1-453b-455b-bf09-a00aa19d3591",
+        "entity": "RaaS: RPU bmw_sil_admake exits with code 12 (NoReproTriggerSignal) (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--adbdc305",
+      "question": "Our RaaS bmw_sil_admake step keeps failing with exit 10 across several jobs created by the same automated run. What's causing it and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "adp::resi::InputFileException"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "RunFatalChecksOnInputConfig"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "MF4 files are either missing from S3"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "mark affected jobs as non-retriable"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "adbdc305-9598-4ac5-b606-91c5098dba9a"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "adbdc305-9598-4ac5-b606-91c5098dba9a",
+        "entity": "RaaS bmw_sil_admake exit 10: RPU ad_make_rpu throws adp::resi::InputFileException during fatal input config check: MF4 recording… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--07be5b0c",
+      "question": "Our RaaS job for the AD Make SiL step keeps dying with exit code 143 after running for a long time, across several different contexts. What is killing it and what should we change?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "activeDeadlineSeconds"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Pod was active on the node longer than the specified deadline"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Increase activeDeadlineSeconds for bmw_sil_admake RPU tasks"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "adding exit code 143 to retry_exit_codes"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "07be5b0c-8b53-43be-b89d-c5f44c1de10a"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "07be5b0c-8b53-43be-b89d-c5f44c1de10a",
+        "entity": "RaaS exit 143: bmw_sil_admake pods are killed by Kubernetes activeDeadlineSeconds enforcement (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-03-31t05-48-00--af0a6e5c",
+      "question": "Our multi-stage RaaS workflow exited with code 10. The first converter step fails almost immediately, the second one fails a few minutes later complaining about a corrupted video file, and the final BMW step never starts. What is going on and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "MF4 recording files are missing or inaccessible"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "file index 000132"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "start_index/end_index"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "bmw_sil_admake never runs"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "af0a6e5c-d2de-4c21-9da1-a6e6fe00e0fe"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "af0a6e5c-d2de-4c21-9da1-a6e6fe00e0fe",
+        "entity": "RaaS exit 10: Multi-RPU workflow (BN_CONVERTER + qualcomm_sil_cvdn_fcw + bmw_sil_admake) fails because MF4… (2026-03-31)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--3c00467b",
+      "question": "Our kpi_metrics_ingest jobs for the lss-kpi-version-2-1 KPI all fail at the Iceberg ingest step with exit 1 after retries are exhausted, and the log says columns of the target table are missing from the fields to update. What's causing this and how do we fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "28 columns"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "not present in KPI lss-kpi-version-2-1 output fields"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "migrate table schema"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "3c00467b-1ea3-4b58-bc62-f953ce928d67"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "3c00467b-1ea3-4b58-bc62-f953ce928d67",
+        "entity": "KPI-FW kpi_metrics_ingest exit 1: Iceberg table schema has 28 columns (dim_*/oncoming_objects_*) not present in KPI… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--49d130b8",
+      "question": "Every task in our KPI-FW runs is failing at the KPI metrics step with a generic 'Request failed' message and a non-zero exit code. It happens across all intervals and sessions, not just certain data. What's causing it and what should we do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "exit code 12"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "semantic_road/mrtl/kpi_metrics.py"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "ad_make_master_056_048_015_20260407T215438"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "Do not retrigger"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "49d130b8-f088-4ddb-b56e-e0927f19ca77"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "49d130b8-f088-4ddb-b56e-e0927f19ca77",
+        "entity": "KPI-FW: All sampled jobs fail uniformly at the sev2 (KPI metrics) step with exit code 12 from the… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--c5cb2ec6",
+      "question": "Our KPI-FW workflow fails at the reference data response stage, even though the request step before it looks fine. Many jobs across several contexts are failing at once. What's causing this and where does the failure originate?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "LabelDownload v2.0"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "returned FAILED state"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "suspend-template-ref-data"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "job-state=FAILED"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "c5cb2ec6-d11e-42e4-a7aa-29781bbd2abb"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "c5cb2ec6-d11e-42e4-a7aa-29781bbd2abb",
+        "entity": "KPI-FW ref_data_response: External reference data supplier (LabelDownload v2.0) returned FAILED state for at least one… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--49ebde7c",
+      "question": "Our KPI-FW pipeline keeps failing: the metric calculation step for one KPI exits with code 1 across many parallel workers and retries never kick in. The downstream iceberg ingest step also fails with no retries left. What is going on and where should I look?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "release-2602"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "argo-artifacts-bucket-009603782950-prod"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "sr_sgtl"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "cascading from upstream metric calculation failures"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "49ebde7c-a282-4704-9f6b-969354f88eaa"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "49ebde7c-a282-4704-9f6b-969354f88eaa",
+        "entity": "KPI-FW: KPI sr_sgtl metric calculation fails with exit code 1 in run-metrics-container (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--011c7a49",
+      "question": "Our KPI-FW sev2 workflow shards all died and the sev2 containers exited with code 143, even though the processing didn't seem to be erroring. Pending tasks failed with a shutdown message. What caused this and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "spec.shutdown=Stop"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "system-serviceaccount-argo-argo-workflows-server-sa"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "retrigger the 4 shards"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "check Argo server audit logs"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "011c7a49-199e-42ae-9f09-f3741b9d3f82"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "011c7a49-199e-42ae-9f09-f3741b9d3f82",
+        "entity": "KPI-FW sev2: All 3 sampled workflows were explicitly stopped (spec.shutdown=Stop) by the Argo system service… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--ff884bf8",
+      "question": "Our bmw_sil_admake jobs for a single PR are all failing within seconds of starting, and the retry logic doesn't kick in. The log says it couldn't find a trigger signal or a MIPI stream in the data. What's causing this and what should we do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Session 03852a07 lacks trigger signal"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "notify PR author markusfidorra"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "check session data quality or interval selection"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "RPU exit code 12"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "ff884bf8-1c75-48d6-b022-b0d55271083e"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "ff884bf8-1c75-48d6-b022-b0d55271083e",
+        "entity": "RaaS bmw_sil_admake: RPU exit code 12: no repro trigger signal detected in input and MIPI input stream not found in… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--44f5beca",
+      "question": "Our bmw_sil_admake RPU job keeps aborting with exit code 10 and an input file exception complaining about message ordering in the trace buffer. What's causing it and should I just rerun it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "corrupt timestamps (negative car time values)"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "IPN_IPC_000277.MF4"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Do NOT retry these jobs"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "Flag session 8b72637b in the data quality system"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "44f5beca-79fa-40ea-8b72-181e42c339f7"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "44f5beca-79fa-40ea-8b72-181e42c339f7",
+        "entity": "RaaS bmw_sil_admake exit 10: InputFileException in TraceMessageBuffer — MF4 trace message ordering violation causes… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-04-08t15-18-27--55b3a96f",
+      "question": "Our Qualcomm FCW SIL job in RaaS keeps terminating on its own with exit code 50 on a handful of sessions. What is causing this and what should we do about it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "MotionDataPassthrough"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "10 consecutive waves"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "FCW_MIPI stream"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "pre-flight data-quality check"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "55b3a96f-6e2a-488b-919e-cc8eee961171"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "55b3a96f-6e2a-488b-919e-cc8eee961171",
+        "entity": "RaaS: Qualcomm FCW SIL exits with code 50: MotionDataPassthrough not received (10 consecutive waves… (2026-04-08)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--941ca32b",
+      "question": "Our KPI metrics step exits with code 2 and argparse complains about unrecognized arguments for a JSON config flag and a markers update flag. The container image looks older than the workflow. What's going on and how do I fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "CLI arg mismatch"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Update keep_distance container image"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "align workflow template args"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "-jc and --update-dp-markers"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "941ca32b-f1c8-4cca-ad4b-cbf8772156e5"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "941ca32b-f1c8-4cca-ad4b-cbf8772156e5",
+        "entity": "KPI-FW kpi_metrics exit 2: CLI arg mismatch: workflow passes -jc / --update-dp-markers not accepted by keep_distance container (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--3e6012fb",
+      "question": "Our kpi_metrics step fails with exit 1 and the log says no scenario was found in the session interval because the vehicle barely moved. What causes this and how do we stop it recurring?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "vehicle drove 0.0m"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "<50m required"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Filter out zero-distance / standstill sessions"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "automated candidate triggers"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "3e6012fb-5d98-42b6-ab85-d59b80f5e7b9"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "3e6012fb-5d98-42b6-ab85-d59b80f5e7b9",
+        "entity": "KPI-FW kpi_metrics exit 1: Stationary test interval evaluated: vehicle drove 0.0m (<50m required) triggering evaluator error (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--18fa6783",
+      "question": "Our KPI-FW ref_data_response step exits 1 during LabelDownload because the cache key pre-flight gets a 404 from the labeling service's label-version endpoint. What is causing this and how do I fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "label specification 'UCC traffic lights labeling v5.1'"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "AD-Labeling label service API returned HTTP 404"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "published in AD-Labeling service"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "for queried date range"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "18fa6783-2eec-41c7-92a2-3452d3b307ec"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "18fa6783-2eec-41c7-92a2-3452d3b307ec",
+        "entity": "KPI-FW ref_data_response exit 1: AD-Labeling label service API returned HTTP 404 for label specification 'UCC traffic lights… (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--a0118c79",
+      "question": "Our kpi_metrics step in KPI-FW fails with exit 1 and an IndexError saying index 0 is out of bounds for an axis of size 0, raised from get_kpi_df. What's causing it and how do I fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "driving_tube_smoke_test"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "kpis array empty"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "handle empty kpis array gracefully"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "instead of indexing kpis[0]"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "a0118c79-cfe3-434d-9c0a-946d53ce5388"
+      ],
+      "tags": [
+        "rca-run",
+        "kpifw"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "a0118c79-cfe3-434d-9c0a-946d53ce5388",
+        "entity": "KPI-FW kpi_metrics exit 1: IndexError in driving_tube_smoke_test metric script: kpis array empty (index 0 out of bounds for… (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--69705ffe",
+      "question": "Our qualcomm_sil_cvdn_svc RaaS run exits with code 10 because it can't open the front MIPI video MF4 input file and reports it as corrupted. What's causing this and how do I fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Input file missing or corrupted in S3"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Verify S3 data integrity"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "re-ingest corrupted SVC_MIPI_FRON stream"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "6a5f56eb-5918-4e1e-a7ac-0194a7be809f"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "69705ffe-0926-48f3-958d-4c1d36a590cc"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "69705ffe-0926-48f3-958d-4c1d36a590cc",
+        "entity": "RaaS qualcomm_sil_cvdn_svc exit 10: Input file missing or corrupted in S3 (SVC_MIPI_FRON video MF4 failed to open) (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--bb0c3ac4",
+      "question": "Our qualcomm_sil_cvdn_fcw RaaS run exits with code 10. The MdfReader reports a path not found for an FCW_MIPI MF4 file, and the InputProvider then says the video file is corrupted. What is causing this and how do I fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Input file missing in S3"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Check ingestion pipeline"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "missing CP82599 trigger streams"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "re-ingest session c14de415-9ae9-4ac4-a97a-0193240e5864"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "bb0c3ac4-4523-46f9-9932-718c5a43c947"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "bb0c3ac4-4523-46f9-9932-718c5a43c947",
+        "entity": "RaaS qualcomm_sil_cvdn_fcw exit 10: Input file missing in S3 (CP82599_CV_DRIVING_DEBUG and FCW_MIPI MF4 files not found) (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--c1bbd5f6",
+      "question": "Our aptiv_sil_srrhead RaaS job fails with exit code 51 and the runtime complains about too many consecutive drops on the radar input. What is causing this and how do I get past it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "RDD RAW data exceeds consecutive drop threshold"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Apply DQ filter"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "exclude sessions with RDD packet drops"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "adjust drop tolerance in srr_head configuration"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "c1bbd5f6-3a98-4abe-83b1-ee18dfbe8add"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "c1bbd5f6-3a98-4abe-83b1-ee18dfbe8add",
+        "entity": "RaaS aptiv_sil_srrhead exit 51: Radar data drops: RDD RAW data exceeds consecutive drop threshold… (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--2bd93c08",
+      "question": "Our qualcomm_sil_cvdn_fcw RaaS run exits with code 50. The reader says a path wasn't found for one of the MF4 chunks and the input provider reports the video file as corrupted. What's causing this and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Missing / truncated video frame in S3"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "FCW_MIPI file not found at expected timestamp chunk"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Investigate S3 stream completeness"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "missing chunk 47"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "2bd93c08-3691-4331-91a7-31d98537132f"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "2bd93c08-3691-4331-91a7-31d98537132f",
+        "entity": "RaaS qualcomm_sil_cvdn_fcw exit 50: Missing / truncated video frame in S3: FCW_MIPI file not found at expected timestamp chunk (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--8b01298c",
+      "question": "Our bmw_sil_admake RaaS step exits with code 10 and the log says the input config check failed because some MF4 input files couldn't be opened for reading. What's causing this and what should I check?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "S3 bucket permissions"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "file presence"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "IPN_IPC_PROTO"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "964704be-54c0-48a5-a50f-01a25195e4b3"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "8b01298c-324e-4993-936d-744b1005bfa5"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "8b01298c-324e-4993-936d-744b1005bfa5",
+        "entity": "RaaS bmw_sil_admake exit 10: Fatal input config check failed: IPN_IPC_PROTO files could not be opened for reading (2026-12-10)"
+      }
+    },
+    {
+      "id": "rca-e2e-2026-12-10t13-20-12--41ab3df0",
+      "question": "Our bmw_sil_admake RaaS job fails with exit 15 and complains that reprocessing cycle messages are missing for AdMake80msAsilB and AdMake80msQm in the input trace. What's causing this and how do I get the job to run?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Use continuous playback mode instead of by_stamp"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "ensure input session trace includes ReprocessingCycle bus signals"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "by_stamp"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "41ab3df0-a78d-420c-be3b-d19d717926eb"
+      ],
+      "tags": [
+        "rca-run",
+        "raas"
+      ],
+      "source": {
+        "kind": "okb-rca-run",
+        "ref": "41ab3df0-a78d-420c-be3b-d19d717926eb",
+        "entity": "RaaS bmw_sil_admake exit 15: Missing repro-cycle signals in input trace for playback mode 'by_stamp' (ReprocessingCycle missing… (2026-12-10)"
+      }
+    }
+  ]
+}

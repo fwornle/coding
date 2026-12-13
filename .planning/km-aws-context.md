@@ -274,6 +274,26 @@ Deviations from the design, and why:
 - **Repeated question** finds nothing in this data: 76 questions in 30 days, no cluster across 3 sessions even at Jaccard 0.25. Left on; the acceptance report will show it.
 - Proxy route: `bg-kb-gap-miner` falls to `defaults.background` (medium), like `bg-consolidator-insight`; no route added in rapid-llm-proxy.
 
+## P4 as built (2026-12-13)
+
+- Scenario sets `config/kb-eval/{coding,okb}.json`, built by `scripts/kb-eval.mjs build` (`lib/kb-eval/build.mjs`): coding = the kb-ab fact sets whose facts are still in their insight, then questions drafted from current insights (rapid-llm-proxy, process `kb-eval-build`; facts must be verbatim in the answer text, the question may not state one); OKB = incidents with a RootCause → Incident → Resolution/Decision/ActionItem chain, then the RCA-run incidents (repeats deduped). Grep filter: a scenario one `git grep` of a question token answers is dropped.
+- **Selected for discrimination.** A scenario joins only if it passes with its target entities and fails with them excluded (ablation). Raw rates kept in each set's `selection`: coding 80 drafted → 1 grep-answerable, 8 fail even with the KB, 11 redundant (facts held elsewhere too), 60 kept (85 % of passing drafts discriminate); OKB 72 → 26 fail, 1 redundant, 45 kept (98 %). The OKB set is 45, not 60: that is all its graph and RCA runs support.
+- Runner `lib/kb-eval/evaluate.mjs` grades with `lib/kgbench/graders.mjs` (checklist). Per scenario three views of one retrieval: **items** (kb_retrieve's hits read in full — the gate score), **pack** (kb_retrieve's evidence pack as returned), **inject** (the hook's `/api/retrieve` markdown). Baselines committed in `.data/kb-eval/baselines/<kb>.json`; runs, gate verdicts and scheduler state stay machine-local.
+- Gate `kb-eval.mjs gate <kb> [--group|--batch]`: compares with the last passing run (else the baseline); a drop > 3 points HOLDs and reverts the unit to held with the flipped scenarios as the note. `kb-eval.mjs auto` (health coordinator, every 15 min, feature `observations`, no presence gate — no LLM calls): each wave-analysis run (groupId) and each bulk accept > 50 (`review.batch`) once quiet 15 min, plus both sets weekly. Performance → Benchmarks card (`kb-eval-card.tsx`, obs-api `GET /api/kb-eval/summary`).
+- km-core undo (decision, user 2026-12-13: revert to held): the gate records each apply's before-state and after-fingerprints; `revert`, `revertGroup`, `revertBatch`, routes `POST /changesets/:id/revert`, `POST /changesets/revert-group {groupId|batch, hold, force}`; refuses when a touched entity changed since. Id-less puts get their id before applying. New status `reverted`.
+
+Deviations, and why:
+
+- **No LLM answering, no judge.** The gate must give the same verdict twice and runs unattended. Retrieval's own LLM relevance judge (2.5 s, fail-open) flipped 5 of 60 scenarios between two runs over one KB; the evaluation now calls `/api/retrieve` with `judge: false` (new request option) and two runs agree exactly. The score measures what the KB holds and how hybrid search ranks it, not the judge.
+- **After the fact, not before.** Writes apply as they go (P1), so the gate judges an applied unit and undoes it — hence km-core undo.
+- **OKB: graded weekly only.** OKM's vendored km-core has no undo yet (comes with P6's published km-core).
+- Exit "gate ran on two wave-analysis runs" is open: no wave-analysis run has written since P1 (0 wave-analysis changesets). The coordinator gates the next ones automatically.
+
+Findings:
+
+- **kb_retrieve's pack is nearly useless as returned:** 1.7 % of coding scenarios pass on the pack (300-char snippets), 100 % on the same hits read in full; injection passes 100 % at about the same tokens (~2.2k). For the P2 exit metric: the MCP arm only competes if the agent follows up with `kb_get`. Fix candidate: fill the pack's budget with fuller text.
+- **Incident 2026-12-13:** obs-api's graph LevelDB was corrupt (missing tables) — semantic-analysis' sse-server had opened the same LevelDB through the container's bind mount on 2026-12-12 (LevelDB's LOCK does not hold across the VM file share). Repaired from a copy (`ClassicLevel.repair`, matched the exports), corrupt copy kept as `leveldb.corrupt-2026-12-13`; sse-server now uses a LevelDB of its own in containers (semantic-analysis 636e288).
+
 ## Status
 
 | Phase | State |
@@ -281,6 +301,6 @@ Deviations from the design, and why:
 | P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
 | P2 Knowledge MCP | done (opt-in MCP + `kb` CLI); exit metric "MCP arm ≥ injection at ≤ 1.25× tokens" measured in P4 |
 | P3 Gap mining | done; exit metric (≥ 20/week, > 50 % accepted) measured from `mine-kb-gaps.mjs --report` over the next weeks; Claude injection hook back on (2026-12-13) |
-| P4 Evaluation gate | not started |
+| P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); open: gate on two real wave-analysis runs; pack-text finding for P2 |
 | P5 Trust | not started |
 | P6 Consolidation | not started |

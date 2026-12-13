@@ -310,7 +310,10 @@ export class RetrievalService {
       `only the top ${JUDGE_TOP_K} fit the token budget — the tail is trimmed before judging`);
 
     let judgeOutcome = null;
-    relevant = await this._judge(query, judgePool, {
+    if (options.judge === false) {
+      relevant = judgePool;
+      judgeOutcome = 'skipped';
+    } else relevant = await this._judge(query, judgePool, {
       // Experiment cells are batch measurements: give the judge a generous cap so a cold/contended
       // proxy usually completes, AND fail CLOSED (inject nothing) if it still can't — "judge-
       // confirmed know-how, or nothing". Interactive stays tight and fails OPEN to the IDF set so
@@ -326,6 +329,7 @@ export class RetrievalService {
       judgeOutcome === 'fail-open' ? 'judge unavailable — failed OPEN, kept the heuristic set'
       : judgeOutcome === 'fail-closed' ? 'judge unavailable — failed CLOSED, injected nothing'
       : judgeOutcome === 'cache' ? 'judge verdict served from cache'
+      : judgeOutcome === 'skipped' ? 'judge skipped by the caller (judge: false)'
       : 'dropped: not genuinely useful for this task');
 
     // Step 5: Token-budgeted markdown assembly (semantic budget after WM). Assembled over the

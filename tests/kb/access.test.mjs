@@ -235,8 +235,8 @@ test('inject: the host fixes cwd and scope; the caller picks query, budget, thre
   const r = await a.inject({ query: 'q'.repeat(3000), budget: 99999, threshold: 0.1, task_id: 'sess-1', cwd: '/elsewhere', teams: 'other' });
   assert.equal(r.markdown, '## Insights');
   assert.equal(sent.url, `${CODING}/api/retrieve`);
-  assert.equal(sent.body.query.length, 2000);
-  assert.equal(sent.body.budget, 6000);
+  assert.equal(sent.body.query.length, 500);
+  assert.equal(sent.body.budget, 5000);
   assert.equal(sent.body.threshold, 0.5);
   assert.equal(sent.body.task_id, 'sess-1');
   assert.deepEqual(sent.body.context, { cwd: '/repo', project: 'repo', agent: 'claude', teams: 'coding' });

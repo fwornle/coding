@@ -1131,6 +1131,7 @@ async function pollKnowledgePipeline() {
   }
 
   maybeMineKbGaps(now);
+  maybeGateKb(now);
 }
 
 // KB gap mining (KM roadmap P3, scripts/mine-kb-gaps.mjs): once a day, at the
@@ -1168,6 +1169,34 @@ function maybeMineKbGaps(now = Date.now()) {
   };
   child.on('exit', done);
   child.on('error', (err) => { log(`[kb-gaps] spawn failed: ${err.message}`); done(-1); });
+}
+
+// KB evaluation gate (KM roadmap P4, scripts/kb-eval.mjs auto): every 15
+// minutes, judge each finished wave-analysis run and large bulk accept (and
+// both sets weekly); a run that costs more than 3 points of the scenario pass
+// rate is reverted to held. No presence gate: it makes no LLM calls (retrieval
+// without the judge). Fails CLOSED on the feature config, like the miner.
+const KB_GATE_INTERVAL_MS = 15 * 60_000;
+function maybeGateKb(now = Date.now()) {
+  if (maybeGateKb._child) return;
+  if (maybeGateKb._startedAt && now - maybeGateKb._startedAt < KB_GATE_INTERVAL_MS) return;
+  const features = currentFeatures();
+  if (!features || features.observations !== true) return;
+  maybeGateKb._startedAt = now;
+  const logFile = path.join(REPO_ROOT, '.logs', 'kb-eval.log');
+  let fd;
+  try { fd = fs.openSync(logFile, 'a'); } catch (err) { log(`[kb-eval] cannot open ${logFile}: ${err.message}`); return; }
+  const child = spawn(process.execPath, [path.join(REPO_ROOT, 'scripts', 'kb-eval.mjs'), 'auto'], {
+    cwd: REPO_ROOT, stdio: ['ignore', fd, fd], env: process.env,
+  });
+  maybeGateKb._child = child;
+  const done = (code) => {
+    maybeGateKb._child = null;
+    try { fs.closeSync(fd); } catch { /* closed */ }
+    if (code) log(`[kb-eval] auto run exited ${code} (see .logs/kb-eval.log)`);
+  };
+  child.on('exit', done);
+  child.on('error', (err) => { log(`[kb-eval] spawn failed: ${err.message}`); done(-1); });
 }
 
 /**
