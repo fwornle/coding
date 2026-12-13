@@ -12,6 +12,7 @@
  * Raw metadata.
  */
 
+import { TrustBlock } from '@/panels/TrustBlock';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import type { ApiClient } from '@/api/ApiClient';
 import type { System } from '@/config/system-endpoints';
@@ -1373,6 +1374,13 @@ export const NodeDetails: React.FC<NodeDetailsProps> = ({ apiClient, system }) =
             return (
               <>
                 {viewToggle}
+                {/* KM roadmap P5: km-core trust (shown once OKM stores it) */}
+                <div className="mb-2">
+                  <TrustBlock
+                    metadata={selectedEntity?.metadata as Record<string, unknown> | undefined}
+                    cite={selectedEntity ? `kb://okb/${selectedEntity.entityType || 'Entity'}/${selectedEntity.id}` : undefined}
+                  />
+                </div>
                 <div className="space-y-1.5 mb-3">
                   {/* Loading indicator */}
                   {confidenceLoading && (

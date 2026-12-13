@@ -47,6 +47,10 @@ const TIER_HEADERS = {
  * @returns {string} Formatted markdown block
  */
 export function formatResult(item) {
+  return formatBody(item) + citeLine(item);
+}
+
+function formatBody(item) {
   const p = item.payload || {};
   switch (item.tier) {
     case 'insights':
@@ -59,6 +63,17 @@ export function formatResult(item) {
     default:
       return `*${p.agent || 'agent'}* (${p.date || ''}, ${p.project || ''})\n${p.summary_preview || ''}\n`;
   }
+}
+
+/**
+ * KM roadmap P5: every injected item ends with its cite (resolvable with
+ * `kb get` / kb_get) and one source line. Set by the retrieval service's
+ * trust rerank on items it resolved to a km-core entity.
+ */
+function citeLine(item) {
+  if (!item.cite) return '';
+  const src = item.citeSource && item.citeSource !== 'unknown' ? ` · source: ${String(item.citeSource).slice(0, 160)}` : '';
+  return `cite: ${item.cite}${src}\n`;
 }
 
 /**
@@ -152,6 +167,8 @@ function pickItem(item) {
     rrfScore: typeof item.rrfScore === 'number' ? item.rrfScore : null,
     score: typeof item.score === 'number' ? item.score : null,
     payload: item.payload || {},
+    ...(item.cite ? { cite: item.cite } : {}),
+    ...(typeof item._trust === 'number' ? { trust: item._trust } : {}),
   };
 }
 

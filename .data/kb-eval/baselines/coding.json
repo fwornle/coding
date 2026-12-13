@@ -1,8 +1,8 @@
 {
   "kb": "coding",
   "setVersion": 2,
-  "at": "2026-12-13T08:11:47.139Z",
-  "ms": 34250,
+  "at": "2026-12-13T08:46:26.120Z",
+  "ms": 33156,
   "options": {
     "ablate": true,
     "inject": true,
@@ -16,11 +16,11 @@
     "targetRetrievedRate": 1,
     "meanScore": 1,
     "citationValidity": 1,
-    "meanTokens": 2983.5,
+    "meanTokens": 2976.4,
     "discriminationRate": 1,
     "discriminationOfPassing": 1,
     "injectPassRate": 1,
-    "injectMeanTokens": 2242.7
+    "injectMeanTokens": 2469.3
   },
   "results": [
     {
@@ -31,15 +31,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 4,
-      "tokens": 2998,
+      "items": 7,
+      "tokens": 2985,
       "invalidCites": [],
-      "ms": 2604,
+      "ms": 2462,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2580
+      "injectTokens": 2666
     },
     {
       "id": "kbab-coding-v1-benchmark-cgidx-smoke-test-diagnosis",
@@ -49,15 +49,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 16,
-      "tokens": 2993,
+      "items": 3,
+      "tokens": 2998,
       "invalidCites": [],
-      "ms": 1992,
+      "ms": 2135,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2248
+      "injectTokens": 2969
     },
     {
       "id": "kbab-coding-v1-benchmark-cross-agent-matrix-runs-x1",
@@ -70,12 +70,12 @@
       "items": 5,
       "tokens": 2995,
       "invalidCites": [],
-      "ms": 2876,
+      "ms": 2137,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2777
+      "injectTokens": 2992
     },
     {
       "id": "kbab-coding-v1-benchmark-per-question-cell-level",
@@ -88,12 +88,12 @@
       "items": 6,
       "tokens": 2996,
       "invalidCites": [],
-      "ms": 2894,
+      "ms": 2457,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2545
+      "injectTokens": 2850
     },
     {
       "id": "kbab-graphify-incremental-rebuild-watch-py-call-chain",
@@ -106,12 +106,12 @@
       "items": 14,
       "tokens": 2989,
       "invalidCites": [],
-      "ms": 2299,
+      "ms": 1677,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1936
+      "injectTokens": 2219
     },
     {
       "id": "kbab-gsd-plan-phase-skill-phase-planning",
@@ -121,15 +121,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 5,
+      "items": 4,
       "tokens": 2996,
       "invalidCites": [],
-      "ms": 2722,
+      "ms": 2881,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2987
+      "injectTokens": 2917
     },
     {
       "id": "kbab-health-coordinator-idle-gate",
@@ -142,12 +142,12 @@
       "items": 3,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 1918,
+      "ms": 2565,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2638
+      "injectTokens": 2915
     },
     {
       "id": "kbab-runs-management-bulk-deletion-ui",
@@ -160,12 +160,12 @@
       "items": 14,
       "tokens": 2988,
       "invalidCites": [],
-      "ms": 2034,
+      "ms": 2979,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2037
+      "injectTokens": 2321
     },
     {
       "id": "kbab-system-health-dashboard-cgr-reindex-api",
@@ -176,14 +176,14 @@
       "packScore": 1,
       "targetRetrieved": true,
       "items": 4,
-      "tokens": 2996,
+      "tokens": 2998,
       "invalidCites": [],
-      "ms": 2465,
+      "ms": 2641,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2920
+      "injectTokens": 2764
     },
     {
       "id": "kbab-tmux-proxy-badge-detection",
@@ -196,12 +196,12 @@
       "items": 5,
       "tokens": 2996,
       "invalidCites": [],
-      "ms": 2596,
+      "ms": 2168,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2940
+      "injectTokens": 2997
     },
     {
       "id": "kbab-v7-2-performance-measurement-system-architecture",
@@ -211,15 +211,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 13,
-      "tokens": 2975,
+      "items": 14,
+      "tokens": 2991,
       "invalidCites": [],
-      "ms": 1419,
+      "ms": 1729,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2826
+      "injectTokens": 2832
     },
     {
       "id": "kbab-vkb-server-kgbench-question-sets-api-stability",
@@ -229,15 +229,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 13,
-      "tokens": 3000,
+      "items": 8,
+      "tokens": 2991,
       "invalidCites": [],
-      "ms": 2065,
+      "ms": 2024,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2528
+      "injectTokens": 2611
     },
     {
       "id": "ins-glass-release-idle-notices",
@@ -250,12 +250,12 @@
       "items": 6,
       "tokens": 2992,
       "invalidCites": [],
-      "ms": 2660,
+      "ms": 2799,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2968
+      "injectTokens": 2944
     },
     {
       "id": "ins-enhanced-transcript-monitor-etm-artifact-extract",
@@ -268,12 +268,12 @@
       "items": 4,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2268,
+      "ms": 2106,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2136
+      "injectTokens": 2427
     },
     {
       "id": "ins-rapid-automations-submodule-pointer-conflicts",
@@ -283,15 +283,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 16,
-      "tokens": 2991,
+      "items": 8,
+      "tokens": 2993,
       "invalidCites": [],
-      "ms": 2407,
+      "ms": 1652,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1857
+      "injectTokens": 2138
     },
     {
       "id": "ins-torch-build-backend-configuration",
@@ -304,12 +304,12 @@
       "items": 4,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2445,
+      "ms": 2243,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2386
+      "injectTokens": 2674
     },
     {
       "id": "ins-linux-gpu-passthrough-for-container",
@@ -322,12 +322,12 @@
       "items": 15,
       "tokens": 2974,
       "invalidCites": [],
-      "ms": 2577,
+      "ms": 1806,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1980
+      "injectTokens": 2263
     },
     {
       "id": "ins-unified-viewer-documentation-visibility-modes",
@@ -337,15 +337,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 4,
-      "tokens": 2998,
+      "items": 5,
+      "tokens": 2997,
       "invalidCites": [],
-      "ms": 3865,
+      "ms": 2952,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2884
+      "injectTokens": 2993
     },
     {
       "id": "ins-coding-compose-loopback-proxy-rewrite",
@@ -358,12 +358,12 @@
       "items": 5,
       "tokens": 2997,
       "invalidCites": [],
-      "ms": 2772,
+      "ms": 2185,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1850
+      "injectTokens": 2133
     },
     {
       "id": "ins-squash-merge-verification-and-local-main-reset",
@@ -376,12 +376,12 @@
       "items": 11,
       "tokens": 2988,
       "invalidCites": [],
-      "ms": 2435,
+      "ms": 2413,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1992
+      "injectTokens": 2230
     },
     {
       "id": "ins-per-process-llm-routing-rapid-llm-proxy-and-okm",
@@ -391,15 +391,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 18,
-      "tokens": 2993,
+      "items": 7,
+      "tokens": 2995,
       "invalidCites": [],
-      "ms": 1772,
+      "ms": 1960,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1866
+      "injectTokens": 2102
     },
     {
       "id": "ins-agent-box-global-skills-mounting",
@@ -412,12 +412,12 @@
       "items": 11,
       "tokens": 2986,
       "invalidCites": [],
-      "ms": 2005,
+      "ms": 2335,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2070
+      "injectTokens": 2373
     },
     {
       "id": "ins-km-core-submodule-structure-okm-integration",
@@ -427,15 +427,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 12,
-      "tokens": 2985,
+      "items": 13,
+      "tokens": 2994,
       "invalidCites": [],
-      "ms": 2025,
+      "ms": 2405,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1857
+      "injectTokens": 2024
     },
     {
       "id": "ins-okm-server-correlation-analysis-performance",
@@ -445,15 +445,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 5,
-      "tokens": 2998,
+      "items": 9,
+      "tokens": 2992,
       "invalidCites": [],
-      "ms": 2008,
+      "ms": 1664,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2415
+      "injectTokens": 2749
     },
     {
       "id": "ins-unified-viewer-documentation-node-styling",
@@ -463,15 +463,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 4,
+      "items": 5,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 1895,
+      "ms": 1999,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2193
+      "injectTokens": 2776
     },
     {
       "id": "ins-unified-viewer-hosting-migration-routing-patch-y",
@@ -484,12 +484,12 @@
       "items": 15,
       "tokens": 2993,
       "invalidCites": [],
-      "ms": 1950,
+      "ms": 1721,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1551
+      "injectTokens": 1819
     },
     {
       "id": "ins-constraint-monitor-guard-image-build-sharp-libvi",
@@ -502,12 +502,12 @@
       "items": 16,
       "tokens": 2990,
       "invalidCites": [],
-      "ms": 2138,
+      "ms": 2252,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1606
+      "injectTokens": 1880
     },
     {
       "id": "ins-vkb-okb-unified-viewer-architecture",
@@ -520,12 +520,12 @@
       "items": 4,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2321,
+      "ms": 2202,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2586
+      "injectTokens": 2878
     },
     {
       "id": "ins-github-actions-workflow-linting-with-actionlint",
@@ -538,12 +538,12 @@
       "items": 3,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2361,
+      "ms": 2279,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2747
+      "injectTokens": 2952
     },
     {
       "id": "ins-glass-docker-opt-in-policy-box-flag",
@@ -553,15 +553,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 5,
-      "tokens": 2996,
+      "items": 10,
+      "tokens": 2992,
       "invalidCites": [],
-      "ms": 2493,
+      "ms": 2094,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2322
+      "injectTokens": 2270
     },
     {
       "id": "ins-kgbench-benchmark-progress-monitoring",
@@ -574,12 +574,12 @@
       "items": 4,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2013,
+      "ms": 2140,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2334
+      "injectTokens": 2631
     },
     {
       "id": "ins-kgbench-b2-checklist-regrade-workflow",
@@ -592,12 +592,12 @@
       "items": 4,
       "tokens": 2996,
       "invalidCites": [],
-      "ms": 1964,
+      "ms": 2354,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2520
+      "injectTokens": 2835
     },
     {
       "id": "ins-observationwriter-triviality-gate-evidence-floor",
@@ -610,12 +610,12 @@
       "items": 3,
       "tokens": 2997,
       "invalidCites": [],
-      "ms": 1929,
+      "ms": 1895,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2498
+      "injectTokens": 2761
     },
     {
       "id": "ins-glass-overlay-release-process-mirrored-pr-pairs",
@@ -628,12 +628,12 @@
       "items": 9,
       "tokens": 2989,
       "invalidCites": [],
-      "ms": 2026,
+      "ms": 2134,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1604
+      "injectTokens": 1923
     },
     {
       "id": "ins-guardrail-hardening-program-constraint-hooks-red",
@@ -643,15 +643,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 4,
-      "tokens": 2998,
+      "items": 15,
+      "tokens": 3000,
       "invalidCites": [],
-      "ms": 2193,
+      "ms": 2115,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2408
+      "injectTokens": 2335
     },
     {
       "id": "ins-override-constraint-removal-host-guard-approval-",
@@ -664,12 +664,12 @@
       "items": 9,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2079,
+      "ms": 1884,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2116
+      "injectTokens": 2440
     },
     {
       "id": "ins-release-installer-staged-plan-p-numbered",
@@ -682,12 +682,12 @@
       "items": 11,
       "tokens": 2997,
       "invalidCites": [],
-      "ms": 2136,
+      "ms": 2179,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1940
+      "injectTokens": 2243
     },
     {
       "id": "ins-install-update-flow-diagrams",
@@ -700,12 +700,12 @@
       "items": 4,
       "tokens": 2997,
       "invalidCites": [],
-      "ms": 2527,
+      "ms": 2381,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2839
+      "injectTokens": 2958
     },
     {
       "id": "ins-project-specific-settings-hygiene-stale-coding-h",
@@ -718,12 +718,12 @@
       "items": 16,
       "tokens": 2974,
       "invalidCites": [],
-      "ms": 2167,
+      "ms": 2169,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1702
+      "injectTokens": 2025
     },
     {
       "id": "ins-glass-job-classes-documentation-refresh-workflow",
@@ -736,12 +736,12 @@
       "items": 9,
       "tokens": 2986,
       "invalidCites": [],
-      "ms": 2508,
+      "ms": 2302,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2136
+      "injectTokens": 2436
     },
     {
       "id": "ins-glass-0-1-101-release-tracking",
@@ -754,12 +754,12 @@
       "items": 9,
       "tokens": 2991,
       "invalidCites": [],
-      "ms": 2146,
+      "ms": 1995,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1676
+      "injectTokens": 1956
     },
     {
       "id": "ins-glass-extraction-gated-on-viewer-build-verificat",
@@ -772,12 +772,12 @@
       "items": 8,
       "tokens": 2992,
       "invalidCites": [],
-      "ms": 2083,
+      "ms": 2363,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1747
+      "injectTokens": 2067
     },
     {
       "id": "ins-sync-status-table-rendering-timing-bug",
@@ -787,15 +787,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 4,
-      "tokens": 2998,
+      "items": 19,
+      "tokens": 2995,
       "invalidCites": [],
-      "ms": 2505,
+      "ms": 2016,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2271
+      "injectTokens": 2223
     },
     {
       "id": "ins-glass-release-0-1-101-release-tracking",
@@ -808,12 +808,12 @@
       "items": 8,
       "tokens": 2989,
       "invalidCites": [],
-      "ms": 2009,
+      "ms": 2070,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1784
+      "injectTokens": 2111
     },
     {
       "id": "ins-extract-script-publish-flag-pr-deduplication-log",
@@ -826,12 +826,12 @@
       "items": 10,
       "tokens": 2988,
       "invalidCites": [],
-      "ms": 2514,
+      "ms": 2448,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2015
+      "injectTokens": 2327
     },
     {
       "id": "ins-glass-release-extraction",
@@ -844,12 +844,12 @@
       "items": 9,
       "tokens": 2987,
       "invalidCites": [],
-      "ms": 2109,
+      "ms": 2106,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1861
+      "injectTokens": 2156
     },
     {
       "id": "ins-release-notification-system-health-coordinator-u",
@@ -862,12 +862,12 @@
       "items": 9,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2287,
+      "ms": 2700,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2117
+      "injectTokens": 2408
     },
     {
       "id": "ins-memory-store-maintenance-process",
@@ -877,15 +877,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 12,
-      "tokens": 2969,
+      "items": 9,
+      "tokens": 2989,
       "invalidCites": [],
-      "ms": 2977,
+      "ms": 2156,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1850
+      "injectTokens": 2132
     },
     {
       "id": "ins-glass-release-0-1-98-and-update-process",
@@ -898,12 +898,12 @@
       "items": 8,
       "tokens": 2992,
       "invalidCites": [],
-      "ms": 2404,
+      "ms": 2415,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1696
+      "injectTokens": 1994
     },
     {
       "id": "ins-glass-claude-md-skill-catalog-generation",
@@ -913,15 +913,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 6,
-      "tokens": 2436,
+      "items": 5,
+      "tokens": 1994,
       "invalidCites": [],
-      "ms": 2008,
+      "ms": 1892,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 1668
+      "injectTokens": 1975
     },
     {
       "id": "ins-shared-job-classes-plan-document",
@@ -934,12 +934,12 @@
       "items": 8,
       "tokens": 2994,
       "invalidCites": [],
-      "ms": 2142,
+      "ms": 2407,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2239
+      "injectTokens": 2570
     },
     {
       "id": "ins-job-classes-cli-publish-command-routing",
@@ -952,12 +952,12 @@
       "items": 8,
       "tokens": 2991,
       "invalidCites": [],
-      "ms": 1946,
+      "ms": 2401,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2242
+      "injectTokens": 2574
     },
     {
       "id": "ins-job-classes-config-deployment-and-known-follow-c",
@@ -968,14 +968,14 @@
       "packScore": 1,
       "targetRetrieved": true,
       "items": 3,
-      "tokens": 2996,
+      "tokens": 2998,
       "invalidCites": [],
-      "ms": 2256,
+      "ms": 2115,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2727
+      "injectTokens": 2699
     },
     {
       "id": "ins-cluster-credentials-cluster-ops-key-consolidatio",
@@ -988,12 +988,12 @@
       "items": 12,
       "tokens": 2988,
       "invalidCites": [],
-      "ms": 2129,
+      "ms": 1893,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2152
+      "injectTokens": 2472
     },
     {
       "id": "ins-tmux-statusline-box-mode-color-indicator",
@@ -1006,12 +1006,12 @@
       "items": 4,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2133,
+      "ms": 1979,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2392
+      "injectTokens": 2620
     },
     {
       "id": "ins-vpn-network-switch-seamless-failover-health-coor",
@@ -1024,12 +1024,12 @@
       "items": 13,
       "tokens": 2995,
       "invalidCites": [],
-      "ms": 2170,
+      "ms": 1969,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2433
+      "injectTokens": 2726
     },
     {
       "id": "ins-cluster-architecture-diagram-system-health-dashb",
@@ -1042,12 +1042,12 @@
       "items": 5,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 2205,
+      "ms": 2255,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2656
+      "injectTokens": 2997
     },
     {
       "id": "ins-continuousintegration-cross-platform-dependency-",
@@ -1057,15 +1057,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 15,
-      "tokens": 2991,
+      "items": 11,
+      "tokens": 2993,
       "invalidCites": [],
-      "ms": 1914,
+      "ms": 1949,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2263
+      "injectTokens": 2261
     },
     {
       "id": "ins-docs-build-toolchain-mkdocs",
@@ -1078,12 +1078,12 @@
       "items": 4,
       "tokens": 2998,
       "invalidCites": [],
-      "ms": 1887,
+      "ms": 1586,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2298
+      "injectTokens": 2566
     },
     {
       "id": "ins-glass-pi-cli-launch-and-install-sh-provisioning",
@@ -1093,15 +1093,15 @@
       "packPass": true,
       "packScore": 1,
       "targetRetrieved": true,
-      "items": 4,
-      "tokens": 2998,
+      "items": 9,
+      "tokens": 2990,
       "invalidCites": [],
-      "ms": 1379,
+      "ms": 1585,
       "ablatedPass": false,
       "discriminates": true,
       "injectPass": true,
       "injectScore": 1,
-      "injectTokens": 2147
+      "injectTokens": 2062
     }
   ]
 }

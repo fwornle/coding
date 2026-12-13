@@ -1132,6 +1132,44 @@ async function pollKnowledgePipeline() {
 
   maybeMineKbGaps(now);
   maybeGateKb(now);
+  maybeRecomputeTrust(now);
+}
+
+// KB trust (KM roadmap P5, obs-api POST /api/kb/trust/recompute): asked
+// hourly with ifOlderThanHours 20, so obs-api runs it once a day and keeps
+// the date itself (survives restarts of either side). No presence gate: no
+// LLM calls, a scan of ~4k entities that writes only trust that moved.
+const KB_TRUST_ASK_MS = 3600_000;
+function maybeRecomputeTrust(now = Date.now()) {
+  if (maybeRecomputeTrust._askedAt && now - maybeRecomputeTrust._askedAt < KB_TRUST_ASK_MS) return;
+  const features = currentFeatures();
+  if (!features || features.observations !== true) return;
+  maybeRecomputeTrust._askedAt = now;
+  fetch(`${OBS_API_URL}/api/kb/trust/recompute`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ifOlderThanHours: 20 }),
+    signal: AbortSignal.timeout(120_000),
+  }).then(async (r) => {
+    const j = await r.json().catch(() => ({}));
+    if (j.skipped) return;
+    log(`[kb-trust] recompute: ${j.written ?? '?'}/${j.scanned ?? '?'} written, ${j.belowFloor ?? '?'} below floor${r.ok ? '' : ` (HTTP ${r.status})`}`);
+    // The OKB in the same daily beat, with the OKB feedback agents recorded
+    // here (kb_feedback is machine-local; OKM cannot read it). OKM down is
+    // not an error worth more than a line.
+    const { readFeedback } = await import('../lib/kb/trust.mjs');
+    const signals = Object.fromEntries(readFeedback({ kb: 'okb' }));
+    const okm = (process.env.OKM_API_URL || 'http://localhost:8090').replace(/\/+$/, '');
+    const o = await fetch(`${okm}/api/okm/trust/recompute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signals }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    const oj = await o.json().catch(() => ({}));
+    const d = oj.data ?? oj;
+    log(`[kb-trust] OKB recompute: ${d.written ?? '?'}/${d.scanned ?? '?'} written, ${d.belowFloor ?? '?'} below floor${o.ok ? '' : ` (HTTP ${o.status})`}`);
+  }).catch((err) => log(`[kb-trust] recompute request failed: ${err.message}`));
 }
 
 // KB gap mining (KM roadmap P3, scripts/mine-kb-gaps.mjs): once a day, at the

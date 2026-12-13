@@ -66,6 +66,7 @@ import {
 // + consolidator paths (D-06.2). Plan 58-01 ships the mentions classifier
 // that produces the targetIds passed into writeInsight options.
 import { ObservationWriter } from './ObservationWriter.js';
+import { computeTrust, storedTrust } from '@fwornle/km-core';
 import { loadMentionCandidates, classifyMentions } from './MentionsClassifier.js';
 
 /**
@@ -3787,8 +3788,19 @@ ${memberBlock}`,
         continue;
       }
 
-      // Pick canonical = highest digest count, breaking ties by confidence.
+      // Pick canonical = most trusted (KM roadmap P5: km-core trust, the
+      // score retrieval ranks by — a verified, confirmed insight outranks a
+      // stale one), then highest digest count, then confidence.
+      const trustAt = new Date();
+      const trustOfMember = (m) => {
+        const e = m._entity;
+        if (!e) return 0;
+        return (storedTrust(e) ?? computeTrust(e, { now: trustAt })).score;
+      };
+      for (const m of members) m._trustScore = trustOfMember(m);
       members.sort((a, b) => {
+        const dt = b._trustScore - a._trustScore;
+        if (Math.abs(dt) >= 0.005) return dt;
         const dc = (JSON.parse(b.digest_ids || '[]').length) - (JSON.parse(a.digest_ids || '[]').length);
         if (dc !== 0) return dc;
         return b.confidence - a.confidence;

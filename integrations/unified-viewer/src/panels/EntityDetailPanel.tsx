@@ -36,6 +36,7 @@ import { ChevronRight, ChevronDown } from 'lucide-react'
 import type { ApiClient, ConfidencePayload } from '@/api/ApiClient'
 // The band thresholds, mirrored from the server. See schemas.ts.
 import { classifyConfidence } from '@/api/schemas'
+import { TrustBlock, readTrust } from './TrustBlock'
 import type { System } from '@/config/system-endpoints'
 import { useGraphData } from '@/graph/useGraphData'
 import { headline, hasArticle } from '@/lib-domain/headline'
@@ -1271,10 +1272,22 @@ export function EntityDetailPanel({ apiClient, system }: EntityDetailPanelProps)
         <EvolutionContent entity={entity as unknown as Record<string, unknown>} />
       )}
       {descViewMode === 'confidence' && (
-        <ConfidenceContent
-          entity={entity as unknown as Record<string, unknown>}
-          apiClient={apiClient}
-        />
+        <div className="space-y-3">
+          {/* KM roadmap P5: km-core trust, the score retrieval ranks by */}
+          <TrustBlock
+            metadata={(entity as unknown as { metadata?: Record<string, unknown> }).metadata}
+            cite={`kb://coding/${entity.entityType || 'Entity'}/${entity.id}`}
+          />
+          {/* The heuristic below is a client estimate (no backend serves the
+              confidence endpoint); next to stored trust it only contradicts
+              it ("Low · 50%" under "Moderate · 74%"), so it is the fallback. */}
+          {!readTrust((entity as unknown as { metadata?: Record<string, unknown> }).metadata) && (
+            <ConfidenceContent
+              entity={entity as unknown as Record<string, unknown>}
+              apiClient={apiClient}
+            />
+          )}
+        </div>
       )}
       {descViewMode === 'timeline' && (
         <TimelineContent entity={entity as unknown as Record<string, unknown>} />
