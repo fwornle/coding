@@ -70,6 +70,26 @@ const mockEntities: Entity[] = [
     createdAt: TWO_HRS_AGO,
     metadata: { source: 'auto', team: 'coding' },
   } as unknown as Entity,
+  {
+    // Created three days ago, edited by an approved changeset two minutes ago.
+    id: 'i-updated',
+    name: 'Approved Update Insight',
+    entityType: 'Insight',
+    ontologyClass: 'Insight',
+    createdAt: new Date(NOW - 3 * 86_400_000).toISOString(),
+    updatedAt: new Date(NOW - 2 * 60_000).toISOString(),
+    metadata: { source: 'auto', team: 'coding' },
+  } as unknown as Entity,
+  {
+    // updatedAt is the creation write itself (a few ms later): still "created".
+    id: 'i-same-write',
+    name: 'Same Write Insight',
+    entityType: 'Insight',
+    ontologyClass: 'Insight',
+    createdAt: new Date(NOW - 26 * 3_600_000).toISOString(),
+    updatedAt: new Date(NOW - 26 * 3_600_000 + 40).toISOString(),
+    metadata: { source: 'auto', team: 'coding' },
+  } as unknown as Entity,
 ]
 
 vi.mock('@/graph/useGraphData', () => ({
@@ -119,6 +139,18 @@ describe('HistorySidebar (Plan 56-02 Task 1)', () => {
     if (typeof (Element.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView !== 'function') {
       ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = () => {}
     }
+  })
+
+  test('orders by the last change and labels it: an approved update rises above newer creations', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(NOW - performance.timeOrigin)
+    renderPanel()
+    const ids = Array.from(document.querySelectorAll('[data-history-id]')).map((el) => el.getAttribute('data-history-id'))
+    expect(ids).toEqual(['i-just-now', 'i-updated', 'i-min', 'i-hr', 'i-same-write'])
+    const label = (id: string) => document.querySelector(`[data-history-id="${id}"] [data-testid="history-change"]`)?.textContent
+    expect(label('i-updated')).toBe('updated 2m ago')
+    expect(label('i-hr')).toBe('created 2h ago')
+    expect(label('i-same-write')).toBe('created 1d ago')
+    vi.restoreAllMocks()
   })
 
   test('Test 1: renders data-history-id on every row (fixes dead-code selector at line 106)', () => {
