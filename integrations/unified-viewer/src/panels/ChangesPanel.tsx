@@ -14,6 +14,7 @@ import {
   type ChangeSet,
   type ChangeSetOp,
   type ChangeSetStatus,
+  type OntologyOp,
 } from '@/api/ApiClient'
 import type { System } from '@/config/system-endpoints'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +41,7 @@ const STATUS_STYLE: Record<ChangeSetStatus, string> = {
   discarded: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
   failed: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
   proposed: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
+  reverted: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
 }
 
 const REVIEWER_KEY = 'unified-viewer:reviewer'
@@ -71,6 +73,8 @@ function ago(iso: string | null | undefined): string {
   return `${Math.round(h / 24)} days ago`
 }
 
+const opCount = (cs: ChangeSet) => cs.ops.length + (cs.ontologyOps?.length ?? 0)
+
 const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id)
 
 /** Names for the ids a changeset mentions, from its own puts. */
@@ -80,6 +84,30 @@ function namesOf(cs: ChangeSet): Map<string, string> {
     if (op.type === 'putEntity' && op.entity.id) names.set(String(op.entity.id), op.entity.name)
   }
   return names
+}
+
+function OntologyOpLine({ op }: { op: OntologyOp }) {
+  if (op.type === 'deleteClass') {
+    return (
+      <li data-testid="ontology-op">
+        <span className="font-mono text-rose-700 dark:text-rose-400">− class</span>{' '}
+        <span className="font-medium">{op.className}</span>{' '}
+        <span className="text-muted-foreground">from {op.file}</span>
+      </li>
+    )
+  }
+  const d = op.classDef
+  return (
+    <li data-testid="ontology-op">
+      <span className="font-mono text-emerald-700 dark:text-emerald-400">+ class</span>{' '}
+      <span className="font-medium">{op.className}</span>{' '}
+      <span className="text-muted-foreground">
+        {d.extends ? `extends ${d.extends}` : 'root'}
+        {d.category ? ` · ${d.category}` : ''} · {op.file}
+      </span>
+      <div className="ml-6 text-muted-foreground line-clamp-3 whitespace-pre-wrap">{d.description}</div>
+    </li>
+  )
 }
 
 function OpLine({ op, names }: { op: ChangeSetOp; names: Map<string, string> }) {
@@ -165,7 +193,7 @@ function ChangeSetCard({
             <Badge variant="outline">{cs.source}</Badge>
             <Badge variant="outline">{cs.kind}</Badge>
             <span className="text-muted-foreground">
-              {cs.ops.length} op{cs.ops.length === 1 ? '' : 's'} · {ago(cs.createdAt)}
+              {opCount(cs)} op{opCount(cs) === 1 ? '' : 's'} · {ago(cs.createdAt)}
             </span>
             {cs.groupId && <span className="font-mono text-muted-foreground">{cs.groupId}</span>}
           </div>
@@ -195,6 +223,9 @@ function ChangeSetCard({
           {open && (
             <div className="mt-2 space-y-2 text-xs" data-testid="changeset-detail">
               <ul className="space-y-1">
+                {(cs.ontologyOps ?? []).map((op, i) => (
+                  <OntologyOpLine key={`o${i}`} op={op} />
+                ))}
                 {cs.ops.slice(0, 200).map((op, i) => (
                   <OpLine key={i} op={op} names={names} />
                 ))}

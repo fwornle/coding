@@ -244,7 +244,7 @@ export interface SourceEnrichmentStatus {
 // ── KM roadmap P1: changesets (`/api/v1/changesets`, km-core CurationGate) ──
 
 export type ChangeSetStatus =
-  | 'proposed' | 'applied' | 'held' | 'accepted' | 'rejected' | 'discarded' | 'failed'
+  | 'proposed' | 'applied' | 'held' | 'accepted' | 'rejected' | 'discarded' | 'failed' | 'reverted'
 
 /** One write op inside a changeset (km-core BatchOp, as JSON). */
 export type ChangeSetOp =
@@ -254,11 +254,22 @@ export type ChangeSetOp =
   | { type: 'removeRelation'; relation: Relation }
   | { type: 'mergeAttributes'; id: string; attributes: Record<string, unknown> }
 
+/** An ontology class edit (km-core OntologyOp, P6), kind `ontology` only. */
+export type OntologyOp =
+  | {
+      type: 'putClass'
+      file: string
+      className: string
+      classDef: { extends?: string; description: string; category?: string; relationships: Record<string, string[]> }
+    }
+  | { type: 'deleteClass'; file: string; className: string }
+
 export interface ChangeSet {
   id: string
   source: string
   kind: string
   ops: ChangeSetOp[]
+  ontologyOps?: OntologyOp[]
   provenance: { provider: string; model: string; runId: string; timestamp: string }
   rationale: string
   evidence: Array<{ kind: string; ref: string; excerpt?: string }>

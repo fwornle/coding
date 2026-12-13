@@ -6,6 +6,7 @@
   },
   "classes": {
     "File": {
+      "category": "System",
       "description": "A single source file — the atomic unit of the code hierarchy",
       "relationships": {},
       "properties": {
@@ -55,6 +56,7 @@
       }
     },
     "Service": {
+      "category": "System",
       "description": "A deployable or runnable unit composed of files",
       "relationships": {},
       "properties": {
@@ -120,6 +122,7 @@
       }
     },
     "Feature": {
+      "category": "System",
       "description": "A user-facing capability composed of one or more services",
       "relationships": {},
       "properties": {
@@ -147,6 +150,7 @@
       }
     },
     "Project": {
+      "category": "Organization",
       "description": "Top-level anchor for a team's wave-analysis emissions — every entity ultimately roots back to a Project. Minted by ensureProjectAnchor when the registry first sees a team's wave-analysis run.",
       "relationships": {},
       "properties": {
@@ -165,6 +169,7 @@
       "level": 0
     },
     "Contract": {
+      "category": "System",
       "description": "A specification of what a component promises to do — the intended behavior, interface, and invariants. This is the 'positive' counterpart to Fault (which captures what goes wrong).",
       "relationships": {},
       "properties": {
@@ -208,6 +213,7 @@
       }
     },
     "RuntimeDiagnostics": {
+      "category": "Data",
       "description": "Observable diagnostic output available while the system runs",
       "relationships": {},
       "properties": {
@@ -244,6 +250,7 @@
       }
     },
     "StaticDiagnostics": {
+      "category": "Data",
       "description": "Checks that verify correctness without running the system",
       "relationships": {},
       "properties": {
@@ -270,6 +277,7 @@
       }
     },
     "Port": {
+      "category": "System",
       "description": "A network port used for inter-component communication",
       "relationships": {},
       "properties": {
@@ -300,6 +308,7 @@
       }
     },
     "Config": {
+      "category": "Workflow",
       "description": "A configuration source that controls system behavior",
       "relationships": {},
       "properties": {
@@ -331,6 +340,7 @@
       }
     },
     "Container": {
+      "category": "System",
       "description": "A Docker container or compose service",
       "relationships": {},
       "properties": {
@@ -350,6 +360,7 @@
       }
     },
     "Process": {
+      "category": "Execution",
       "description": "A running OS-level process",
       "relationships": {},
       "properties": {
@@ -371,6 +382,7 @@
       }
     },
     "Fault": {
+      "category": "Failure",
       "description": "A known failure mode with symptoms and resolution",
       "relationships": {},
       "properties": {
@@ -403,6 +415,7 @@
       }
     },
     "Limitation": {
+      "category": "Knowledge",
       "description": "A known boundary, constraint, or area of technical debt. Not a failure, but an inherent limit on what the system can do. Covers: scalability limits, missing features, technical debt, and planned future work.",
       "relationships": {},
       "properties": {
@@ -443,6 +456,7 @@
       }
     },
     "Revision": {
+      "category": "Data",
       "description": "A significant change milestone in the codebase. Not every git commit, but a meaningful event that altered structure or behavior. The lower ontology may link to specific commit ranges.",
       "relationships": {},
       "properties": {
@@ -489,6 +503,7 @@
       }
     },
     "LearningArtifact": {
+      "category": "Knowledge",
       "defaultLayer": "evidence",
       "description": "Abstract upper class for online-learning artifacts (Observation/Digest/Insight tiers).",
       "relationships": {},

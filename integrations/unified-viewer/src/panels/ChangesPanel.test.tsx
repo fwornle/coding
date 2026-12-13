@@ -24,7 +24,7 @@ function cs(over: Partial<ChangeSet>): ChangeSet {
   }
 }
 
-const SUMMARY = { kb: 'coding', proposed: 0, applied: 5, held: 2, accepted: 1, rejected: 0, discarded: 0, failed: 0, heldOldestAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }
+const SUMMARY = { kb: 'coding', proposed: 0, applied: 5, held: 2, accepted: 1, rejected: 0, discarded: 0, failed: 0, reverted: 0, heldOldestAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }
 
 function mockFetch(routes: Record<string, (init?: RequestInit) => { status?: number; body: unknown }>) {
   const calls: Array<{ url: string; init?: RequestInit }> = []
@@ -77,6 +77,28 @@ describe('ChangesPanel', () => {
     expect(detail.textContent).toMatch(/\+ put\s*Insight\s*Proposed insight/)
     expect(detail.textContent).toMatch(/what it says/)
     expect(detail.textContent).toMatch(/session:\s*lsl:2026-12-12#42/)
+  })
+
+  test('an ontology changeset shows its class edits (P6)', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({
+        body: {
+          success: true,
+          data: [cs({
+            kind: 'ontology',
+            ops: [],
+            ontologyOps: [{ type: 'putClass', file: 'coding.lower.json', className: 'PluginHost', classDef: { extends: 'Component', description: 'hosts plugins', relationships: {} } }],
+          })],
+        },
+      }),
+    })
+    renderPanel()
+    expect((await screen.findByText(/1 op ·/)).textContent).toMatch(/1 op/)
+    fireEvent.click(screen.getByTestId('changeset-toggle'))
+    const op = screen.getByTestId('ontology-op')
+    expect(op.textContent).toMatch(/\+ class\s*PluginHost\s*extends Component · coding\.lower\.json/)
+    expect(op.textContent).toMatch(/hosts plugins/)
   })
 
   test('accept posts the reviewer and refreshes', async () => {

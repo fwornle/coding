@@ -337,6 +337,7 @@
       }
     },
     "IntervalSet": {
+      "category": "Data",
       "description": "Time interval set for reprocessing configuration",
       "relationships": {},
       "extends": "IntervalSet",

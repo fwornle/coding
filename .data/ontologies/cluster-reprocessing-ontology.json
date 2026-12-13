@@ -7,6 +7,7 @@
   },
   "classes": {
     "RecordedData": {
+      "category": "Data",
       "description": "Vehicle-recorded sensor and ECU data from test drives",
       "relationships": {},
       "properties": {
@@ -50,6 +51,7 @@
       }
     },
     "VirtualTarget": {
+      "category": "System",
       "description": "Software representation of vehicle ECU for simulation",
       "relationships": {},
       "properties": {
@@ -77,6 +79,7 @@
       }
     },
     "RPU": {
+      "category": "System",
       "description": "Reprocessing Unit - Dockerized virtual target for cloud execution",
       "relationships": {},
       "properties": {
@@ -104,6 +107,7 @@
       }
     },
     "CompoundReprocessing": {
+      "category": "Workflow",
       "description": "Multi-RPU reprocessing with DAG workflow coordination",
       "relationships": {},
       "properties": {
@@ -132,6 +136,7 @@
       }
     },
     "KPIFramework": {
+      "category": "System",
       "description": "Key Performance Indicator evaluation framework",
       "relationships": {},
       "properties": {
@@ -162,6 +167,7 @@
       }
     },
     "KPIDefinition": {
+      "category": "Data",
       "description": "Individual KPI metric definition",
       "relationships": {},
       "properties": {
@@ -190,6 +196,7 @@
       }
     },
     "ValidationResult": {
+      "category": "Data",
       "description": "KPI evaluation result for a reprocessing run",
       "relationships": {},
       "properties": {
@@ -216,6 +223,7 @@
       }
     },
     "SOTIFScenario": {
+      "category": "Data",
       "description": "Safety Of The Intended Functionality scenario",
       "relationships": {},
       "properties": {
@@ -278,6 +286,7 @@
       }
     },
     "FunctionComponent": {
+      "category": "System",
       "description": "Individual ADAS function component",
       "relationships": {},
       "properties": {
@@ -314,6 +323,7 @@
       }
     },
     "DataFlowConnection": {
+      "category": "System",
       "description": "Signal/data flow between function components",
       "relationships": {},
       "properties": {
@@ -337,6 +347,7 @@
       }
     },
     "ResourceAllocation": {
+      "category": "Execution",
       "description": "Computational resource allocation for reprocessing",
       "relationships": {},
       "properties": {
@@ -366,6 +377,7 @@
       }
     },
     "ExecutionMetrics": {
+      "category": "Data",
       "description": "Reprocessing execution performance metrics",
       "relationships": {},
       "properties": {
@@ -392,6 +404,7 @@
       }
     },
     "StorageBackend": {
+      "category": "System",
       "description": "Data storage backend (S3, filesystem)",
       "relationships": {},
       "properties": {
@@ -424,6 +437,7 @@
       }
     },
     "CacheStrategy": {
+      "category": "Knowledge",
       "description": "Data caching strategy for performance optimization",
       "relationships": {},
       "properties": {
@@ -459,6 +473,7 @@
       }
     },
     "CostMetric": {
+      "category": "Data",
       "description": "Cloud cost tracking metric (FinOps)",
       "relationships": {},
       "properties": {
@@ -488,6 +503,7 @@
       }
     },
     "OptimizationRule": {
+      "category": "Knowledge",
       "description": "Cost or performance optimization rule",
       "relationships": {},
       "properties": {
@@ -516,6 +532,7 @@
       }
     },
     "IntervalSet": {
+      "category": "Data",
       "description": "Time interval set for reprocessing or evaluation",
       "relationships": {},
       "properties": {
@@ -539,6 +556,7 @@
       }
     },
     "TimestampRange": {
+      "category": "Data",
       "description": "Time range with start and end timestamps",
       "relationships": {},
       "properties": {
@@ -558,6 +576,7 @@
       }
     },
     "RecordingMetadata": {
+      "category": "Data",
       "description": "Metadata associated with recorded data",
       "relationships": {},
       "properties": {
@@ -588,6 +607,7 @@
       }
     },
     "DataQualityMetric": {
+      "category": "Data",
       "description": "Data quality assessment metric (R-DQ framework)",
       "relationships": {},
       "properties": {
@@ -620,6 +640,7 @@
       }
     },
     "NormalizationLayer": {
+      "category": "System",
       "description": "Data normalization and format conversion layer",
       "relationships": {},
       "properties": {
@@ -646,6 +667,7 @@
       }
     },
     "ReprocessingDAG": {
+      "category": "Workflow",
       "description": "Directed Acyclic Graph for compound reprocessing workflow",
       "relationships": {},
       "properties": {
@@ -677,6 +699,7 @@
       }
     },
     "ConfigurationData": {
+      "category": "Workflow",
       "description": "Configuration data for reprocessing",
       "relationships": {},
       "properties": {
@@ -700,6 +723,7 @@
       }
     },
     "DocumentationAsset": {
+      "category": "Knowledge",
       "description": "Documentation or specification document",
       "relationships": {},
       "properties": {
@@ -734,6 +758,7 @@
       }
     },
     "SystemComponent": {
+      "category": "System",
       "description": "General system component or service",
       "relationships": {},
       "properties": {
@@ -761,6 +786,7 @@
       }
     },
     "ModelComponent": {
+      "category": "System",
       "description": "ML model or algorithm component",
       "relationships": {},
       "properties": {
@@ -793,6 +819,7 @@
       }
     },
     "ExecutionContext": {
+      "category": "Execution",
       "description": "Execution environment context",
       "relationships": {},
       "properties": {
@@ -817,6 +844,7 @@
       }
     },
     "DataRepresentation": {
+      "category": "Data",
       "description": "Data representation or encoding",
       "relationships": {},
       "properties": {
@@ -835,6 +863,7 @@
       }
     },
     "QualityMetric": {
+      "category": "Data",
       "description": "Quality assessment metric",
       "relationships": {},
       "properties": {
@@ -862,6 +891,7 @@
       }
     },
     "AnalysisArtifact": {
+      "category": "Knowledge",
       "description": "Analysis result or artifact",
       "relationships": {},
       "properties": {

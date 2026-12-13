@@ -1139,35 +1139,9 @@ install_semantic_analysis() {
             return 1
         fi
 
-        # This package.json pins @fwornle/km-core to a PACKED TARBALL
-        # (file:../../lib/km-core/fwornle-km-core-0.1.0.tgz) rather than to the
-        # submodule directory, and that tarball is npm-pack output: gitignored,
-        # never committed, and produced nowhere else in this script. On a fresh
-        # clone it simply does not exist, so `npm install` here fails with an
-        # ENOENT on a path no error message explains. Pack it first.
-        #
-        # ensure_km_core_link() has already built lib/km-core/dist by this point,
-        # which matters: km-core's "files" field ships dist/ and nothing else,
-        # and it declares no prepack script — so packing an unbuilt submodule
-        # yields a tarball with no code in it and the failure moves to runtime.
-        local km_core_dir="$CODING_REPO/lib/km-core"
-        if [[ -f "$km_core_dir/package.json" ]]; then
-            # Derive the expected filename from the pin instead of assuming the
-            # version. npm names the archive after the version in package.json,
-            # so a km-core version bump silently stops satisfying a pin that
-            # still spells 0.1.0 — better to say so than to emit a bare ENOENT.
-            local km_pin km_tgz
-            km_pin="$(node -p "require('./package.json').dependencies['@fwornle/km-core'] || ''" 2>/dev/null || true)"
-            km_tgz="${km_pin##*/}"
-            info "Packing @fwornle/km-core tarball for semantic-analysis..."
-            (cd "$km_core_dir" && npm pack >/dev/null 2>&1) \
-                || warning "Failed to pack @fwornle/km-core tarball"
-            if [[ -n "$km_tgz" && "$km_pin" == file:* && ! -f "$km_core_dir/$km_tgz" ]]; then
-                warning "km-core packed, but not as '$km_tgz' (version drift?)"
-                info "  → produced: $(cd "$km_core_dir" && ls -1 ./*.tgz 2>/dev/null | tr '\n' ' ')"
-                info "  → fix: update the @fwornle/km-core pin in $SEMANTIC_ANALYSIS_DIR/package.json"
-            fi
-        fi
+        # @fwornle/km-core is linked from the submodule (file:../../lib/km-core):
+        # ensure_km_core_link() has built lib/km-core/dist by this point, and a
+        # link carries no version in its name and no integrity hash to drift.
 
         # Install dependencies and build.
         #
@@ -1184,22 +1158,6 @@ install_semantic_analysis() {
         # (no better-sqlite3, no node-gyp build). The one platform-specific
         # binary that does matter, fastembed's tokenizer, is installed
         # explicitly by install_fastembed_native().
-        #
-        # The lock pins that km-core tarball with an integrity hash, but the
-        # tarball is packed just above from the local build, so its hash
-        # changes with every km-core build: npm ci/install then fails with
-        # EINTEGRITY ("wrong integrity value in package-lock"). Drop the hash of
-        # file: entries only — every registry dependency stays pinned. Same trap
-        # docker/Dockerfile.coding-services documents.
-        node -e '
-          const fs = require("fs"); const f = "package-lock.json";
-          if (!fs.existsSync(f)) process.exit(0);
-          const lock = JSON.parse(fs.readFileSync(f, "utf8")); let n = 0;
-          for (const p of Object.values(lock.packages || {})) {
-            if (String(p.resolved || "").startsWith("file:") && p.integrity) { delete p.integrity; n++; }
-          }
-          if (n) fs.writeFileSync(f, JSON.stringify(lock, null, 2) + "\n");
-        ' || warning "Could not relax the semantic-analysis lock's local tarball hash"
 
         # A failure here leaves the knowledge feature without its server, so it
         # is a FAILURE of the install, not a warning the summary forgets.

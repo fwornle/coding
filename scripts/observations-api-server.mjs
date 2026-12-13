@@ -3070,6 +3070,12 @@ function createCurationGate(store) {
         return _trustSignalCache?.signalsFor(id);
       },
     },
+    // Ontology changesets (P6) edit the curated directory's files (through
+    // its symlinks) and reload the live registry. The bundled km-core
+    // fallback directory is package content, never edited.
+    ...(KG_ONTOLOGY_DIR !== defaultOntologyDir()
+      ? { ontology: { dir: KG_ONTOLOGY_DIR, reload: () => store.ontology?.reload?.() } }
+      : {}),
   });
   if (gate) trustSignalsNow(gate).catch(() => {});
   if (gate) {
