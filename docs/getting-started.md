@@ -487,7 +487,8 @@ The test script operates in three modes for safety:
 ```bash
 # Test commands
 vkb --version
-coding --help
+coding --version   # "coding X (release)" or "(dev checkout <path> @ <sha>)"
+coding --help      # subcommands (update, box, …) first, then launch options
 
 # View the knowledge graph
 vkb  # Should open browser to http://localhost:8080

@@ -804,3 +804,61 @@ describe('knowledge relay (KM P2) — kb in the box goes through the host', () =
     }
   });
 });
+
+// Started in the home folder, the box would get the guard's keys: the launcher
+// asks `check-workspace` first and stops with a message, not a stack trace.
+describe('workspaceProblem', () => {
+  test('a folder holding the guard home is refused, with the way out', async () => {
+    const { workspaceProblem } = await import('../../scripts/agent-box.mjs');
+    const env = { CODING_GUARD_HOME: '' };
+    const msg = workspaceProblem('/home/u', { env, home: '/home/u' });
+    assert.match(msg, /cannot use ~ as the project: it contains the guard's keys \(~\/\.coding\/guard\)/);
+    assert.match(msg, /coding --no-box/);
+    assert.ok(workspaceProblem('/home', { env, home: '/home/u' }), 'a parent of home is refused too');
+  });
+  test('a project folder is fine', async () => {
+    const { workspaceProblem } = await import('../../scripts/agent-box.mjs');
+    assert.equal(workspaceProblem('/home/u/Agentic/repo', { env: {}, home: '/home/u' }), null);
+    assert.equal(workspaceProblem('/home/u/.coding/releases/current', { env: {}, home: '/home/u' }), null);
+  });
+});
+
+// A fresh box home: Claude Code's first start checks api.anthropic.com before
+// /login, and the gate refuses that host, so the entrypoint marks onboarding
+// done. Runs the entrypoint's own snippet on sample files.
+describe('entrypoint ↔ fresh Claude onboarding', () => {
+  const entry = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'docker', 'agent-box', 'entrypoint.sh'), 'utf8');
+  const snippet = entry.match(/node -e '\n([\s\S]*?)\n\s*' "\$home\/\.claude\.json"/)?.[1];
+  const runOn = (file) => execFileSync(process.execPath, ['-e', snippet, file]);
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'box-onboard-'));
+
+  test('only for claude, and before the agent starts', () => {
+    assert.ok(snippet, 'the onboarding snippet is in the entrypoint');
+    assert.ok(entry.indexOf('hasCompletedOnboarding') < entry.indexOf('exec setpriv'));
+    assert.match(entry, /\[ "\$\(basename "\$1"\)" = claude \]/);
+  });
+  test('marks a fresh .claude.json done and keeps everything else', () => {
+    const d = tmp();
+    const f = path.join(d, '.claude.json');
+    fs.writeFileSync(f, JSON.stringify({ userID: 'u', oauthAccount: { a: 1 } }));
+    runOn(f);
+    assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { userID: 'u', oauthAccount: { a: 1 }, hasCompletedOnboarding: true });
+    fs.rmSync(d, { recursive: true });
+  });
+  test('creates the file when there is none; leaves a done or unreadable one alone', () => {
+    const d = tmp();
+    const missing = path.join(d, 'missing.json');
+    runOn(missing);
+    assert.deepEqual(JSON.parse(fs.readFileSync(missing, 'utf8')), { hasCompletedOnboarding: true });
+    assert.equal((fs.statSync(missing).mode & 0o777).toString(8), '600', 'a created file is owner-only');
+    const done = path.join(d, 'done.json');
+    fs.writeFileSync(done, '{"hasCompletedOnboarding":true,"x":1}');
+    runOn(done);
+    assert.equal(fs.readFileSync(done, 'utf8'), '{"hasCompletedOnboarding":true,"x":1}');
+    const broken = path.join(d, 'broken.json');
+    fs.writeFileSync(broken, '{ half');
+    runOn(broken);
+    assert.equal(fs.readFileSync(broken, 'utf8'), '{ half');
+    fs.rmSync(d, { recursive: true });
+  });
+});

@@ -1124,7 +1124,20 @@ volumes:
   - ${CODING_REPO:-.}/.data:/coding/.data
   - ${CODING_REPO:-.}/.specstory:/coding/.specstory
   - ${HOME}/Agentic:/workspace
+  - ${CODING_REPO:-.}:/workspace/coding:ro   # graphify indexes this
 ```
+
+**C. Files owned by root in the repo or data home:**
+The container's programs run as the user who owns `/coding/.data` (you), not
+as root (`docker/entrypoint.sh`; `CODING_RUN_AS_ROOT=true` opts out). At start
+the entrypoint gives back root-owned entries left in the writable mounts by
+older versions. Files created by a `docker exec` as root are not covered; give
+them back with:
+```bash
+docker exec -u 0 coding-services chown -R "$(id -u):$(id -g)" /coding/.data
+```
+`coding update` stops on an unreadable file outside a rebuildable cache and
+prints the `chown` command for the host path.
 
 ### 5. Database Container Issues
 
@@ -1222,7 +1235,29 @@ unset CODING_DOCKER_MODE
 ./bin/start-services.sh
 ```
 
-### 7. Docker Quick Reference
+### 7. Agent Box Won't Start
+
+**"No agent box image. Build it first: coding box build"**: run
+`coding box build` once. On a release install this needs a release with
+`box-context.tar` (8.5.2 or later); before that, `coding box status` failed
+with `fatal: not a git repository`. Run `coding update` first.
+
+**"the agent box cannot use ~ as the project"**: `coding` was started in your
+home folder, which contains the guard's keys (`~/.coding/guard`). The box gets
+write access to its project, so it refuses. Start `coding` in a project folder
+(`cd ~/Agentic/<repo> && coding`), or run on the host with `coding --no-box`
+(written to the guard audit log).
+
+**"Unable to connect to Anthropic services … api.anthropic.com: ERR_PROXY_TUNNEL"**
+in a new box, with the box network refusing `api.anthropic.com`: the gate
+deliberately does not allow that host (model calls go through the LLM proxy),
+and Claude Code's first-start onboarding checks it before offering `/login`.
+The box entrypoint marks onboarding done in the box's own `~/.claude.json`
+(agent-box images from 8.5.3; rebuild with `coding box build`). Then log in
+once inside the box with `/login`; the login is kept in the `coding-box-home`
+volume, separate from the host's.
+
+### 8. Docker Quick Reference
 
 **Essential Commands:**
 ```bash

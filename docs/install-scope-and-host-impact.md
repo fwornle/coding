@@ -45,7 +45,9 @@ Two things about unattended runs, because they are easy to get wrong:
   `--global-agents` or `CODING_INSTALL_GLOBAL_AGENTS=1`.
 - Background services (the LLM proxy at login) are the same: they need
   `CODING_INSTALL_SYSTEM_SERVICES=1`. Previously `--yes` alone installed a
-  login-persistent daemon.
+  login-persistent daemon. Without the service, the launcher starts the proxy
+  for the session when `llm-proxy` is on (`lib/agents/ensure-proxy.mjs`), so
+  the proxy-routing check that gates the agent launch still passes.
 
 ## How each agent is configured without writing to shared files
 
@@ -110,7 +112,9 @@ Skipped unless you opt in.
 
 ### Background services that survive logout
 
-Skipped unless you opt in with `CODING_INSTALL_SYSTEM_SERVICES=1`.
+Skipped unless you opt in with `CODING_INSTALL_SYSTEM_SERVICES=1`. Without it,
+`coding` starts the LLM proxy on demand (log: `.logs/llm-proxy-service.log`); it
+then runs until you stop it or log out.
 
 | Path | Action | Platform |
 |---|---|---|

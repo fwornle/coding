@@ -38,6 +38,24 @@ if ! getent group "$gid" >/dev/null; then echo "agent:x:$gid:" >> /etc/group; fi
 if ! getent passwd "$uid" >/dev/null; then echo "agent:x:$uid:$gid:agent:$home:/bin/bash" >> /etc/passwd; fi
 
 export HOME="$home"
+# A fresh box home has no Claude onboarding, and Claude Code's first start runs
+# a connectivity check against api.anthropic.com before it offers /login. The
+# gate refuses that host on purpose (model calls go through the LLM proxy;
+# gate/egress-allow.json), so a new box could never get to its login. The
+# onboarding screens are cosmetic, the check is the only thing that fails, and
+# the login itself goes through the allowed claude.ai hosts: mark onboarding
+# done, as your user, and change nothing else in the file.
+if [ $# -gt 0 ] && [ "$(basename "$1")" = claude ]; then
+  setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs -- \
+    node -e '
+      const fs = require("fs"), f = process.argv[1];
+      let j = {};
+      try { j = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { if (e.code !== "ENOENT") process.exit(0); }
+      if (j.hasCompletedOnboarding) process.exit(0);
+      j.hasCompletedOnboarding = true;
+      fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n", { mode: 0o600 });
+    ' "$home/.claude.json" || echo "agent-box: could not mark Claude onboarding done in $home/.claude.json" >&2
+fi
 # The host's web UIs at their usual localhost:<port> (localhost-relay.mjs), for a
 # browser in the box — view-only, enforced by the gate. Started as nobody, so the
 # agent can neither stop it nor take its ports. Not in --strict-box (the launcher
