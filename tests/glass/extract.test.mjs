@@ -13,7 +13,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { scanSource } from '../../scripts/glass/import-graph.mjs';
-import { extract, defaultRoots, diffTrees, parseRemote, isShortRemote, checkTargetRemote, commitExtract, ExtractError, releaseChanges, addReleaseNotes, compareVersions } from '../../scripts/glass/extract.mjs';
+import { extract, defaultRoots, diffTrees, parseRemote, isShortRemote, checkTargetRemote, commitExtract, ExtractError, releaseChanges, addReleaseNotes, compareVersions, proxyPaths } from '../../scripts/glass/extract.mjs';
 
 test('scanner: static, dynamic, require and createRequire edges; computed sites', () => {
   const src = [
@@ -392,5 +392,93 @@ test('release notes: merged PRs and direct commits since the previous release ta
   fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ version: '0.1.0' }));
   assert.match(addReleaseNotes(tree, glass, { codingRoot: coding, manifest, target: null }).skipped, /no release before 0\.1\.0/);
   assert.equal(compareVersions('v0.1.10', '0.1.9') > 0, true);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('release notes: work merged without a PR, and the proxy, are listed', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-notes-merged-'));
+  const g = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  const repo = (name) => {
+    const dir = path.join(base, name);
+    fs.mkdirSync(path.join(dir, 'glass'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'other'));
+    g(base, 'init', '--quiet', '--initial-branch=main', dir);
+    return dir;
+  };
+  const commit = (dir, file, msg) => { fs.appendFileSync(path.join(dir, file), `${msg}\n`); g(dir, 'add', '-A'); g(dir, 'commit', '--quiet', '-m', msg); return g(dir, 'rev-parse', 'HEAD'); };
+
+  // coding: a feature branch merged locally, and origin/main (with a PR merge on it)
+  // merged into the local main — neither merge is a PR of its own.
+  const coding = repo('coding');
+  g(coding, 'remote', 'add', 'origin', 'git@github.com:o/coding.git');
+  // The previous release came from origin/main (after PR #11). The local main had a
+  // feature branch merged locally, then merged origin/main (with #11, the release and
+  // PR #12) — neither merge is a PR of its own, and #11 must not be listed again.
+  commit(coding, 'glass/a', 'init');
+  g(coding, 'checkout', '--quiet', '-b', 'upstream');
+  g(coding, 'checkout', '--quiet', '-b', 'pr-old');
+  commit(coding, 'glass/c', 'old work');
+  g(coding, 'checkout', '--quiet', 'upstream');
+  g(coding, 'merge', '--quiet', '--no-ff', 'pr-old', '-m', 'Merge pull request #11 from o/pr-old', '-m', 'feat: shipped in 0.1.1');
+  const released = commit(coding, 'glass/a', 'glass 0.1.1: first');
+  g(coding, 'checkout', '--quiet', '-b', 'pr-branch');
+  commit(coding, 'glass/b', 'work on the PR');
+  g(coding, 'checkout', '--quiet', 'upstream');
+  g(coding, 'merge', '--quiet', '--no-ff', 'pr-branch', '-m', 'Merge pull request #12 from o/pr-branch', '-m', 'feat(cli): coding --version');
+  g(coding, 'checkout', '--quiet', 'main');
+  g(coding, 'checkout', '--quiet', '-b', 'feat/local');
+  commit(coding, 'other/x', 'feat(other): not glass');
+  commit(coding, 'glass/a', 'fix(kb): relay in the box');
+  g(coding, 'checkout', '--quiet', 'main');
+  g(coding, 'merge', '--quiet', '--no-ff', 'feat/local', '-m', "Merge branch 'feat/local'");
+  g(coding, 'merge', '--quiet', '--no-ff', 'upstream', '-m', "Merge remote-tracking branch 'origin/main'", '-X', 'ours');
+  commit(coding, 'glass/a', 'glass 0.1.2: box relay');
+  const head = g(coding, 'rev-parse', 'HEAD');
+
+  const notes = releaseChanges({ root: coding, since: released, until: head, paths: ['glass'], version: '0.1.2', repo: 'o/coding' });
+  assert.equal(notes.summary, 'box relay');
+  assert.deepEqual(notes.changes.map((c) => c.title), ['fix(kb): relay in the box', 'feat(cli): coding --version']);
+  assert.match(notes.changes[0].ref, /^coding@[0-9a-f]{7,}$/);
+  assert.equal(notes.changes[1].ref, 'o/coding#12');
+
+  // proxy: a PR merge and a direct commit on the selected file; another file is not glass's.
+  const proxy = repo('proxy');
+  fs.mkdirSync(path.join(proxy, 'bridge'));
+  const pSince = commit(proxy, 'bridge/c.mjs', 'init');
+  g(proxy, 'checkout', '--quiet', '-b', 'band');
+  commit(proxy, 'bridge/c.mjs', 'work');
+  g(proxy, 'checkout', '--quiet', 'main');
+  g(proxy, 'merge', '--quiet', '--no-ff', 'band', '-m', 'Merge pull request #107 from internal-org/band', '-m', 'fix(classifier): keep the band');
+  commit(proxy, 'other/y', 'chore: not glass');
+  commit(proxy, 'bridge/c.mjs', 'fix(bridge): direct');
+  const pUntil = g(proxy, 'rev-parse', 'HEAD');
+
+  const manifest = { select: [{ source: 'proxy', files: ['bridge/c.mjs'] }], compile: [], build: [] };
+  assert.deepEqual(proxyPaths(manifest), ['bridge/c.mjs']);
+  const glass = path.join(base, 'glass');
+  fs.mkdirSync(glass);
+  g(base, 'init', '--quiet', '--initial-branch=main', glass);
+  fs.writeFileSync(path.join(glass, 'EXTRACTED.json'), JSON.stringify({ sources: { coding: { sha: released }, proxy: { sha: pSince } } }));
+  g(glass, 'add', '-A'); g(glass, 'commit', '--quiet', '-m', 'extract'); g(glass, 'tag', 'v0.1.1');
+  const tree = path.join(base, 'tree');
+  fs.mkdirSync(tree);
+  fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ version: '0.1.2' }));
+  const prov = { sources: { coding: { sha: head }, proxy: { sha: pUntil } } };
+  fs.writeFileSync(path.join(tree, 'EXTRACTED.json'), JSON.stringify(prov));
+  const r = addReleaseNotes(tree, glass, { codingRoot: coding, proxyRoot: proxy, manifest, target: { name: 'public', deny: [/internal-org/i], denyValuesFrom: [] } });
+  assert.equal(r.proxySkipped, undefined);
+  assert.deepEqual(r.since, { version: '0.1.1', coding: released, proxy: pSince });
+  assert.deepEqual(r.changes.map((c) => `${c.title} (${c.ref.replace(/@[0-9a-f]+$/, '@sha')})`), [
+    'fix(kb): relay in the box (coding@sha)',
+    'feat(cli): coding --version (o/coding#12)',
+    'fix(classifier): keep the band (proxy#107)',
+    'fix(bridge): direct (proxy@sha)',
+  ]);
+
+  // Without a proxy checkout the coding part still comes through, and the reason is said.
+  fs.writeFileSync(path.join(tree, 'EXTRACTED.json'), JSON.stringify(prov));
+  const noProxy = addReleaseNotes(tree, glass, { codingRoot: coding, manifest, target: null });
+  assert.equal(noProxy.changes.length, 2);
+  assert.equal(noProxy.proxySkipped, 'no proxy checkout');
   fs.rmSync(base, { recursive: true, force: true });
 });
