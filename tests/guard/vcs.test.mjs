@@ -24,6 +24,7 @@ import { createGuard, hostRunner } from '../../scripts/coding-guard-daemon.mjs';
 import { guardPaths } from '../../lib/guard/home.mjs';
 import { parseRemoteUrl, ghPlan, pinRemotes, normaliseRemotes, VcsError } from '../../lib/guard/vcs.mjs';
 import { parsePush, splitGlobal, inlineBodyFile } from '../../docker/agent-box/vcs/vcs-client.mjs';
+import { guardRuleText } from '../../lib/guard/rule-text.mjs';
 
 const CLIENT = fileURLToPath(new URL('../../docker/agent-box/vcs/vcs-client.mjs', import.meta.url));
 const URL_ = 'https://github.example/acme/widget.git';
@@ -318,4 +319,15 @@ describe('vcs rules (pure)', () => {
     assert.deepEqual(inlineBodyFile(['pr', 'create', '--body-file', 'f'], () => 'BODY'), ['pr', 'create', '--body', 'BODY']);
     assert.deepEqual(inlineBodyFile(['run', 'view', '-F', 'x'], () => 'no'), ['run', 'view', '-F', 'x']);
   });
+});
+
+
+test('guard rule text: the guard describes its own svc, vcs and gh rules, and only those', () => {
+  assert.match(guardRuleText('svc:rebuild'), /docker compose build/);
+  assert.match(guardRuleText('svc:up'), /docker compose up -d coding-services/);
+  assert.match(guardRuleText('vcs:remote https://github.com/o/r.git'), /Approving pins https:\/\/github\.com\/o\/r\.git/);
+  assert.match(guardRuleText('gh:pr create @o/r'), /run pr create @o\/r/);
+  assert.equal(guardRuleText('svc:status'), null);
+  assert.equal(guardRuleText('no-eval-usage'), null);
+  assert.equal(guardRuleText(undefined), null);
 });

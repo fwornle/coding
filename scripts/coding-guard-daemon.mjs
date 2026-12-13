@@ -76,6 +76,7 @@ import { FactorStore } from '../lib/guard/factors.mjs';
 import { Ceremonies } from '../lib/guard/ceremonies.mjs';
 import { appendAudit, readAudit, verifyAudit } from '../lib/guard/audit.mjs';
 import { svcPlan, parsePrograms, SvcError, SERVICES_CONTAINER, GATED_VERBS } from '../lib/guard/svc.mjs';
+import { guardRuleText } from '../lib/guard/rule-text.mjs';
 import { composeSetup, resolveDataEnv } from '../lib/docker/compose.mjs';
 import { describePrepared, prepareMounts as prepareComposeMounts } from '../lib/docker/mounts.mjs';
 import { peekClipboardImage, readClipboardImage } from '../lib/guard/clipboard.mjs';
@@ -399,6 +400,7 @@ export function createGuard({
     const status = explain && !explanation ? 'draft' : 'pending';
     const r = { id, status, created: t, source, approve: `${pageOrigin}/approve/${id}` };
     for (const [key, max] of Object.entries(FIELD_LIMITS)) r[key] = clip(body[key], max);
+    if (!r.ruleText) r.ruleText = clip(guardRuleText(r.rule), FIELD_LIMITS.ruleText);
     if (explain) {
       // An agent's own `reason` field is not an explanation; need + why are.
       r.reason = null;
@@ -449,8 +451,10 @@ export function createGuard({
       const rule = `svc:${verb}`;
       const grant = liveGrants(session).find((g) => g.payload.rule === rule);
       if (!grant) {
-        const r = newRequest({ rule, session, agent: body.agent, tool: 'svc', reason: body.reason ?? `coding svc ${verb}` });
-        throw new HttpError(403, `'${verb}' needs your approval: ${r.approve}`, { request: r });
+        // need: the command; why: the caller's `coding svc … --why "…"`, shown on the page.
+        const r = newRequest({ rule, session, agent: body.agent, tool: 'svc', need: `coding svc ${verb}`, why: body.why ?? null, reason: body.reason ?? `coding svc ${verb}` });
+        const hint = body.why ? '' : ` (add --why "<reason>" so the page says why)`;
+        throw new HttpError(403, `'${verb}' needs your approval: ${r.approve}${hint}`, { request: r });
       }
       if (grant.payload.scope === 'call') grant.consumed = now();
       save();
