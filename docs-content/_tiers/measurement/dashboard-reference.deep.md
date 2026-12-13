@@ -320,6 +320,17 @@ lists, × tier weight, × project/topic-overlap boosts."*
 
 ---
 
+## Benchmarks tab
+
+The second top-level tab (next to **Experiments**) holds the kgbench launcher, run monitor and
+results — see [kgbench](kgbench.md) — and, at the bottom, the **Knowledge-base evaluation gate**
+card. Every column, row and verdict on that card, with its hover text, is explained in
+[Knowledge-Base Evaluation Gate](kb-eval.md).
+
+![Knowledge-base evaluation gate card](../images/measurement-kb-eval-card.png)
+
+---
+
 ## Badges & status glossary
 
 Badges carry provenance as well as state — whether a figure was observed live or reconstructed

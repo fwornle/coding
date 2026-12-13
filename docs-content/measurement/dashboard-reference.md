@@ -20,6 +20,10 @@ hover tooltips, written out as visible prose.
 
     Plus a **Context & Caching** explainer for the per-turn context breakdown.
 
+    The page's second top-level tab, **Benchmarks**, holds the kgbench launcher and results
+    ([kgbench](kgbench.md)) and the **Knowledge-base evaluation gate** card
+    ([Knowledge-Base Evaluation Gate](kb-eval.md)).
+
     ## The rule to remember
 
     A variant is **only cost-ranked if it passed an objective test gate**. Anything that failed,
