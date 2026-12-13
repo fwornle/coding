@@ -3,7 +3,9 @@
 // no node is selected. Mirrors the VKB reference
 // (memory-visualizer/src/components/KnowledgeGraph/HistorySidebar.tsx):
 //
-//   - newest first (sorted by metadata.createdAt or entity.createdAt)
+//   - newest change first: the later of createdAt and updatedAt, labelled
+//     "created …" or "updated …" (an approved changeset that edits an
+//     existing insight moves it up, and says so)
 //   - shows name + entityType + source badge (Manual/Batch/Auto) + relative
 //     time + team
 //   - clicking a row selects the node in the graph
@@ -40,9 +42,14 @@ interface HistoryItem {
   entityType: string
   source: LearningSource
   headline: string
-  createdAt: string
+  /** When it last changed: updatedAt when that is later than createdAt, else createdAt. */
+  at: string
+  change: 'created' | 'updated'
   team: string
 }
+
+/** An update this close to creation is the creation write itself, not a later change. */
+const SAME_WRITE_MS = 60_000
 
 function formatRelativeTime(iso: string): string {
   if (!iso) return ''
@@ -107,6 +114,8 @@ export function HistorySidebar({ apiClient, system }: HistorySidebarProps) {
       const created = (e.createdAt as string | undefined)
         ?? (meta.createdAt as string | undefined)
         ?? ''
+      const updated = (e.updatedAt as string | undefined) ?? ''
+      const isUpdate = Boolean(updated) && Date.parse(updated) - Date.parse(created || updated) > SAME_WRITE_MS
       // 2026-09-08: was `rawSource === 'manual' ? 'manual' : 'auto'`, which
       // collapsed every non-manual source into Auto — so a UKB batch run's
       // output badged red beside genuine ETM captures, and the sidebar
@@ -122,11 +131,12 @@ export function HistorySidebar({ apiClient, system }: HistorySidebarProps) {
         entityType: e.entityType as string,
         source,
         headline: headline(e as Parameters<typeof headline>[0]),
-        createdAt: created,
+        at: isUpdate ? updated : created,
+        change: isUpdate ? 'updated' : 'created',
         team: teamOf({ metadata: meta }, teamScope),
       })
     }
-    return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    return out.sort((a, b) => b.at.localeCompare(a.at))
   }, [entities, selectedTeams, teamScope, teamProjects])
 
   // 2026-06-13 (Phase 56 / CR-01 fix): route through the canonical
@@ -264,7 +274,7 @@ export function HistorySidebar({ apiClient, system }: HistorySidebarProps) {
                 <div className="flex items-center justify-between mt-1 text-[11px] text-muted-foreground">
                   <span>{item.entityType}</span>
                   <span>
-                    {formatRelativeTime(item.createdAt)} · {item.team}
+                    <span data-testid="history-change">{item.change} {formatRelativeTime(item.at)}</span> · {item.team}
                   </span>
                 </div>
               </button>
