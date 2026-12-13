@@ -34,6 +34,7 @@ import ProcessStateManager from './process-state-manager.js';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { loadFeatures } from '../lib/features/index.mjs';
 import { writeSnapshot } from '../lib/features/snapshot.cjs';
+import { ensureProxy } from '../lib/agents/ensure-proxy.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -659,60 +660,20 @@ const SERVICE_CONFIGS = {
   llmCliProxy: {
     name: 'LLM CLI Proxy',
     feature: 'llm-proxy',
-    psmPath: 'integrations/llm-cli-proxy/dist/server.js',
+    // The proxy is its own repo (_work/rapid-llm-proxy); integrations/llm-cli-proxy,
+    // which this entry used to build and run, no longer exists. Started the same
+    // way the launcher does it: its service when installed, else on demand
+    // (lib/agents/ensure-proxy.mjs).
+    psmPath: 'scripts/llm-proxy-service.sh',
     required: false, // OPTIONAL - host-side HTTP bridge for CLI LLM providers
-    maxRetries: 2,
-    timeout: 15000,
+    maxRetries: 1,
+    timeout: 70000,
     startFn: async () => {
-      console.log('[LLMCliProxy] Starting LLM CLI proxy bridge...');
-
-      // Check if already running on the port
-      if (await isPortListening(PORTS.LLM_CLI_PROXY)) {
-        console.log(`[LLMCliProxy] Already running on port ${PORTS.LLM_CLI_PROXY} - using existing instance`);
-        return { pid: 'already-running', service: 'llm-cli-proxy', skipRegistration: true };
-      }
-
-      const proxyDir = path.join(CODING_DIR, 'integrations/llm-cli-proxy');
-      const distEntry = path.join(proxyDir, 'dist/server.js');
-
-      // Check if built
-      if (!fs.existsSync(distEntry)) {
-        // Try to build
-        if (fs.existsSync(path.join(proxyDir, 'node_modules'))) {
-          console.log('[LLMCliProxy] dist/server.js not found - building...');
-          try {
-            execSync('npm run build', { cwd: proxyDir, timeout: 30000, stdio: 'pipe' });
-          } catch (buildError) {
-            throw new Error(`Build failed: ${buildError.message}`);
-          }
-        } else {
-          throw new Error('node_modules not found - run: cd integrations/llm-cli-proxy && npm install && npm run build');
-        }
-      }
-
-      const proxyLogFile = path.join(CODING_DIR, '.data', 'llm-cli-proxy.log');
-      const proxyLogFd = fs.openSync(proxyLogFile, 'a');
-      const child = spawn('node', [distEntry], {
-        detached: true,
-        stdio: ['ignore', proxyLogFd, proxyLogFd],
-        cwd: proxyDir,
-        env: {
-          ...process.env,
-          LLM_CLI_PROXY_PORT: String(PORTS.LLM_CLI_PROXY)
-        }
-      });
-      fs.closeSync(proxyLogFd);
-
-      child.unref();
-
-      // Brief wait for process to start
-      await sleep(1000);
-
-      if (!isProcessRunning(child.pid)) {
-        throw new Error('LLM CLI proxy process died immediately');
-      }
-
-      return { pid: child.pid, port: PORTS.LLM_CLI_PROXY, service: 'llm-cli-proxy' };
+      console.log('[LLMCliProxy] Ensuring the LLM proxy is running...');
+      const r = await ensureProxy({ env: { ...process.env, CODING_REPO: CODING_DIR }, codingRepo: CODING_DIR });
+      for (const line of r.log) console.log(`[LLMCliProxy] ${line}`);
+      if (r.state === 'failed') throw new Error('LLM proxy did not answer /health');
+      return { pid: 'external', port: PORTS.LLM_CLI_PROXY, service: 'llm-cli-proxy', skipRegistration: true };
     },
     healthCheckFn: async (result) => {
       if (result.skipRegistration) return true;
