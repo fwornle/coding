@@ -16,6 +16,17 @@ PORT="${GRAPHIFY_MCP_PORT:-3851}"
 VENV=/coding/integrations/graphify/.venv
 export GRAPHIFY_OUT
 
+# The container runs as root, but .data is a bind mount of the HOST's tree:
+# hand what this wrote back to the host user who owns /coding/.data. Root-only
+# files there (graphify's cache is written 0600) made `coding update` fail
+# copying .data into the next release with EACCES. No-op when .data is
+# root-owned itself, and never fails the caller.
+give_back() {
+    _owner="$(stat -c %u:%g /coding/.data 2>/dev/null)" || return 0
+    [ -n "${_owner}" ] && [ "${_owner}" != "0:0" ] || return 0
+    chown -R "${_owner}" "$@" 2>/dev/null || true
+}
+
 mkdir -p "${GRAPHIFY_OUT}"
 
 if [ ! -f "${GRAPH}" ]; then
@@ -45,6 +56,8 @@ json.dump({
 }, open(meta, "w"))
 PY
 fi
+
+give_back "${DIR}"
 
 if [ -f "${GRAPH}" ]; then
     echo "[graphify] serving ${GRAPH} on http://0.0.0.0:${PORT}/mcp (Streamable HTTP MCP)"
