@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { snapshotAll } from '../../scripts/kb-snapshot.mjs';
+import { pushSnapshotTags } from '../../lib/history/sync.mjs';
 
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' }).trim();
 
@@ -35,5 +36,52 @@ test('snapshotAll tags each checkout and reports a failing one without stopping'
     assert.ok(results[1].error, 'the checkout without git reports an error');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('pushSnapshotTags pushes only tags whose commit origin already has', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-snapshot-push-'));
+  const id = ['-c', 'user.name=t', '-c', 'user.email=t@example.test'];
+  try {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'learning');
+    execFileSync('git', ['init', '-q', '--bare', origin]);
+    fs.mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'remote', 'add', 'origin', origin);
+    git(repo, ...id, 'commit', '-q', '--allow-empty', '-m', 'pushed');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    git(repo, 'tag', 'snapshot/weekly-a');
+    git(repo, ...id, 'commit', '-q', '--allow-empty', '-m', 'transcript, not pushed');
+    git(repo, 'tag', 'snapshot/weekly-b');
+    git(repo, 'tag', 'other-tag');
+
+    const first = pushSnapshotTags(repo);
+    assert.deepEqual(first.tagsPushed, ['snapshot/weekly-a']);
+    assert.deepEqual(first.tagsHeld, ['snapshot/weekly-b'], 'a tag over an unpushed commit waits');
+    const remoteTags = () => execFileSync('git', ['-C', origin, 'tag', '-l'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    assert.deepEqual(remoteTags(), ['snapshot/weekly-a']);
+    assert.equal(execFileSync('git', ['-C', origin, 'rev-list', '--all', '--count'], { encoding: 'utf8' }).trim(), '1', 'no unpushed commit went out');
+
+    git(repo, 'push', '-q'); // what a confirmed `coding sync --push` does first
+    const second = pushSnapshotTags(repo);
+    assert.deepEqual(second.tagsPushed, ['snapshot/weekly-b']);
+    assert.deepEqual(second.tagsHeld, []);
+    assert.deepEqual(remoteTags(), ['snapshot/weekly-a', 'snapshot/weekly-b']);
+    assert.deepEqual(pushSnapshotTags(repo).tagsPushed, [], 'nothing left to push');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('pushSnapshotTags does nothing without an origin', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-snapshot-noorigin-'));
+  try {
+    git(repo, 'init', '-q');
+    git(repo, '-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '--allow-empty', '-m', 'x');
+    git(repo, 'tag', 'snapshot/weekly-a');
+    assert.deepEqual(pushSnapshotTags(repo), { tagsPushed: [], tagsHeld: [] });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
   }
 });

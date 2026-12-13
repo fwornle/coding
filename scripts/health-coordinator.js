@@ -1138,7 +1138,8 @@ async function pollKnowledgePipeline() {
 
 // KB snapshots (KM roadmap P6, scripts/kb-snapshot.mjs): a git tag per
 // learning checkout once a week. Checked hourly; the script keeps the date
-// (survives coordinator restarts). No presence gate, no LLM: local git only.
+// (survives coordinator restarts). No presence gate, no LLM. The only network
+// step pushes snapshot tags whose commit origin already has (no new content).
 function maybeSnapshotKb(now = Date.now()) {
   if (maybeSnapshotKb._child) return;
   if (maybeSnapshotKb._checkedAt && now - maybeSnapshotKb._checkedAt < 3600_000) return;

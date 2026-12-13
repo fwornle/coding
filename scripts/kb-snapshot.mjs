@@ -5,13 +5,16 @@
 // checkout (<repo>/.coding/kb/knowledge-graph, lib/kb/layout.mjs). A snapshot
 // tags every linked checkout `snapshot/<label>-<UTC ts>` (km-core
 // SnapshotManager: commits the export dir first when it changed, never
-// anything else in the index). The tags are machine-local: `coding sync
-// --push` pushes the branch, not tags.
+// anything else in the index). Then it pushes the snapshot tags origin lacks,
+// but only those whose commit origin already has (lib/history/sync.mjs
+// pushSnapshotTags): a tag uploads every commit under it, and unpushed
+// commits can hold transcripts that only a confirmed `coding sync --push` may
+// send. Tags held back here go out with that push.
 //
 // The health coordinator runs `--if-older-than-days 7` hourly: one weekly
 // snapshot, dated in <data home>/var/kb-snapshots/state.json.
 //
-// Usage: node scripts/kb-snapshot.mjs [--label weekly] [--if-older-than-days N] [--dry-run]
+// Usage: node scripts/kb-snapshot.mjs [--label weekly] [--if-older-than-days N] [--dry-run] [--no-push]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { SnapshotManager } from '@fwornle/km-core';
 import { projectKbDirs, GRAPH_SUBDIR } from '../lib/kb/layout.mjs';
 import { isMainModule } from '../lib/utils/esm-cli.js';
+import { pushSnapshotTags } from '../lib/history/sync.mjs';
 
 const require = createRequire(import.meta.url);
 const dataHome = require('../lib/paths/data-home.cjs');
@@ -40,18 +44,34 @@ export function snapshotTargets(opts = {}) {
   return out;
 }
 
-export async function snapshotAll({ label = 'weekly', dryRun = false, targets = snapshotTargets() } = {}) {
+export async function snapshotAll({ label = 'weekly', dryRun = false, push = true, run, targets = snapshotTargets() } = {}) {
   const results = [];
   for (const t of targets) {
     if (dryRun) { results.push({ ...t, dryRun: true }); continue; }
+    let result;
     try {
       const entry = await new SnapshotManager({ exportDir: t.exportDir }).createSnapshot(label);
-      results.push({ ...t, id: entry.id, commit: entry.commit_sha.slice(0, 9) });
+      result = { ...t, id: entry.id, commit: entry.commit_sha.slice(0, 9) };
     } catch (err) {
       results.push({ ...t, error: err.message.split('\n')[0] });
+      continue;
     }
+    // A failed tag push never fails the snapshot: the tag is made, and the
+    // next run or `coding sync --push` tries again.
+    if (push) Object.assign(result, pushSnapshotTags(t.exportDir, run ? { run } : {}));
+    results.push(result);
   }
   return results;
+}
+
+function describe(r) {
+  if (r.error) return `FAILED ${r.error}`;
+  if (r.dryRun) return `would tag ${r.exportDir}`;
+  const parts = [`${r.id} @ ${r.commit}`];
+  if (r.tagsPushed?.length) parts.push(`pushed ${r.tagsPushed.length} tag(s)`);
+  if (r.tagsHeld?.length) parts.push(`${r.tagsHeld.length} tag(s) wait for coding sync --push`);
+  if (r.tagsError) parts.push(`tag push failed: ${r.tagsError}`);
+  return parts.join(', ');
 }
 
 async function main(argv) {
@@ -67,10 +87,8 @@ async function main(argv) {
     process.stdout.write(`skipped: last snapshot ${state.lastRunAt}\n`);
     return 0;
   }
-  const results = await snapshotAll({ label, dryRun });
-  for (const r of results) {
-    process.stdout.write(`${r.project}: ${r.error ? `FAILED ${r.error}` : r.dryRun ? `would tag ${r.exportDir}` : `${r.id} @ ${r.commit}`}\n`);
-  }
+  const results = await snapshotAll({ label, dryRun, push: !argv.includes('--no-push') });
+  for (const r of results) process.stdout.write(`${r.project}: ${describe(r)}\n`);
   if (!results.length) process.stdout.write('no learning checkout with a graph export\n');
   if (!dryRun) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
