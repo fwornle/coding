@@ -103,3 +103,39 @@ describe('carry', () => {
     }
   });
 });
+
+describe('carry: rebuildable caches', () => {
+  test('an unreadable graphify cache file is left behind, the rest is carried', { skip: process.getuid?.() === 0 && 'root reads everything' }, async () => {
+    const { carry } = await import('../../lib/install/update.mjs');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'carry-cache-'));
+    const from = path.join(tmp, 'old');
+    const to = path.join(tmp, 'new');
+    const cache = path.join(from, '.data', 'graphify', 'graphify-out', 'cache', 'ast');
+    fs.mkdirSync(cache, { recursive: true });
+    fs.mkdirSync(to);
+    fs.writeFileSync(path.join(from, '.data', 'knowledge.db'), 'kb');
+    fs.writeFileSync(path.join(cache, 'ok.json'), '{}');
+    const locked = path.join(cache, 'locked.json');
+    fs.writeFileSync(locked, '{}');
+    fs.chmodSync(locked, 0o000);
+    let skipped = null;
+    try {
+      assert.deepEqual(carry(from, to, { onSkip: (s) => { skipped = s; } }), ['.data']);
+      assert.deepEqual(skipped, ['.data/graphify/graphify-out/cache/ast/locked.json']);
+      assert.ok(fs.existsSync(path.join(to, '.data', 'knowledge.db')), 'data carried');
+      assert.ok(fs.existsSync(path.join(to, '.data', 'graphify', 'graphify-out', 'cache', 'ast', 'ok.json')), 'readable cache carried');
+      assert.ok(!fs.existsSync(path.join(to, '.data', 'graphify', 'graphify-out', 'cache', 'ast', 'locked.json')));
+    } finally {
+      fs.chmodSync(locked, 0o600);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('every rebuildable path says why and lies inside CARRY', async () => {
+    const { REBUILDABLE, CARRY } = await import('../../lib/install/update.mjs');
+    for (const [p, why] of REBUILDABLE) {
+      assert.ok(why, `${p}: no reason`);
+      assert.ok(CARRY.some(([c]) => p.startsWith(`${c}/`)), `${p} is not inside a CARRY entry`);
+    }
+  });
+});
