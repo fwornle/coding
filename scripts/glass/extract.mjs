@@ -9,7 +9,7 @@
 //        of that checkout's origin — the checkout itself is untouched), push, open a PR;
 //        when an extract PR is already open, update that one instead (one per target)
 //   --check and --publish write the release notes into EXTRACTED.json as `release`:
-//   coding's merged PRs since the previous release tag (see addReleaseNotes)
+//   what coding and the proxy changed since the previous release tag (see addReleaseNotes)
 //   --node <path>   node binary for the build smoke (default: this one)
 //
 // Pipeline (glass/manifest.yaml drives every step): select → compile → rewrite →
@@ -633,43 +633,75 @@ export function codingPaths(manifest) {
   return [...paths];
 }
 
+/**
+ * The proxy's paths whose history is glass's history: what the manifest selects
+ * or compiles from the proxy.
+ */
+export function proxyPaths(manifest) {
+  const paths = new Set();
+  for (const s of [...(manifest.select || []), ...(manifest.compile || [])]) {
+    if (s.source === 'proxy') for (const f of s.files || []) paths.add(f);
+  }
+  return [...paths];
+}
+
 const RECORD = '\x1e';
 
 /**
- * What a release changes: coding's first-parent commits in since..until that touch
- * `paths`. A merged PR is its title (GitHub writes it as the merge body) and
- * `<repo>#<n>`; a commit straight on main is its subject and `coding@<sha>`. A
- * version bump (`glass <x.y.z>: …`) is no entry: the bump to `version` is the
- * release's summary. Changes come oldest first.
+ * What a release changes: a source's commits in since..until that touch `paths`.
+ * The first-parent line is walked; a merged PR is its title (GitHub writes it as
+ * the merge body) and `<repo>#<n>` (`<name>#<n>` without a repo); a commit straight
+ * on main is its subject and `<name>@<sha>`. Any other merge — a feature branch
+ * merged locally, or `origin/main` merged into a local main — is not an entry
+ * itself: the commits it brought in (merge^1..merge^2, less what `since` has) are
+ * walked the same way, so work merged without a PR still shows up. A version bump
+ * (`glass <x.y.z>: …`) is no entry: the bump to `version` is the release's summary.
+ * Changes come oldest first.
  */
-export function releaseChanges({ codingRoot, since, until, paths, version, repo = null }) {
-  const raw = git(codingRoot, ['log', '--first-parent', `--format=%h%x00%s%x00%b${RECORD}`, `${since}..${until}`, '--', ...paths]);
+export function releaseChanges({ codingRoot, root = codingRoot, since, until, paths, version, repo = null, name = 'coding' }) {
   let summary = null;
-  const changes = [];
-  for (const rec of raw.split(RECORD)) {
-    const [sha, subject = '', body = ''] = rec.replace(/^\s+/, '').split('\0');
-    if (!sha) continue;
-    const pr = /^Merge pull request #(\d+) from /.exec(subject);
-    if (!pr && /^Merge (remote-tracking )?branch /.test(subject)) continue;
-    const title = (pr ? body.split('\n').find((l) => l.trim()) || subject : subject).trim();
-    const bump = /^glass (\d+\.\d+\.\d+): (.+)$/.exec(title);
-    if (bump) {
-      if (bump[1] === version && !summary) summary = bump[2];
-      continue;
+  // Which commits touch `paths` is decided here from each commit's files against its
+  // first parent, not by a git pathspec: history simplification hides a merge whose
+  // tree equals an included parent's, which a PR merge onto an excluded base is.
+  const touches = (files) => files.some((f) => paths.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, '')}/`)));
+  // A range is a tip plus what to leave out; `since` is always left out, so a merge's
+  // walk never lists what the previous release already had.
+  const walk = (tip, base) => {
+    const raw = git(root, ['log', '--first-parent', '--diff-merges=first-parent', '--name-only', `--format=${RECORD}%h%x00%P%x00%s%x00%b%x00`, tip, `^${base}`, `^${since}`]);
+    const out = [];
+    for (const rec of raw.split(RECORD)) {
+      const [sha, parents = '', subject = '', body = '', names = ''] = rec.replace(/^\s+/, '').split('\0');
+      if (!sha || !touches(names.split('\n').map((l) => l.trim()).filter(Boolean))) continue;
+      const pr = /^Merge pull request #(\d+) from /.exec(subject);
+      const [p1, p2] = parents.trim().split(/\s+/);
+      if (!pr && p2) {
+        out.push(...walk(p2, p1));
+        continue;
+      }
+      const title = (pr ? body.split('\n').find((l) => l.trim()) || subject : subject).trim();
+      const bump = /^glass (\d+\.\d+\.\d+): (.+)$/.exec(title);
+      if (bump) {
+        if (bump[1] === version && !summary) summary = bump[2];
+        continue;
+      }
+      out.push({ title, ref: pr ? `${repo || name}#${pr[1]}` : `${name}@${sha}` });
     }
-    changes.push({ title, ref: pr ? `${repo || ''}#${pr[1]}` : `coding@${sha}` });
-  }
+    return out;
+  };
+  const changes = walk(until, since);
   return { summary, changes: changes.reverse() };
 }
 
 /**
  * The release notes of the tree's version, written into its EXTRACTED.json as
  * `release`: the changes since the newest release tag below that version in
- * `glassDir` (that tag's EXTRACTED.json names the coding commit it came from).
- * Titles the target's deny scan would refuse are left out. Returns the notes plus
- * `dropped`, or {skipped: reason} when there is no earlier release to count from.
+ * `glassDir` — coding's, then the proxy's (that tag's EXTRACTED.json names the
+ * commit of each source it came from). Titles the target's deny scan would refuse
+ * are left out. Returns the notes plus `dropped`, or {skipped: reason} when there
+ * is no earlier release to count from. The proxy's part is left out, with
+ * `proxySkipped` saying why, when its history cannot be read.
  */
-export function addReleaseNotes(tree, glassDir, { codingRoot, manifest, target }) {
+export function addReleaseNotes(tree, glassDir, { codingRoot, proxyRoot = null, manifest, target }) {
   const provFile = path.join(tree, PROVENANCE);
   const prov = JSON.parse(fs.readFileSync(provFile, 'utf8'));
   const { version } = JSON.parse(fs.readFileSync(path.join(tree, 'package.json'), 'utf8'));
@@ -677,33 +709,51 @@ export function addReleaseNotes(tree, glassDir, { codingRoot, manifest, target }
     .filter((t) => compareVersions(t, version) < 0)
     .sort((a, b) => compareVersions(b, a))[0];
   if (!prev) return { skipped: `no release before ${version} in ${glassDir}` };
-  let since;
+  let prevSources;
   try {
-    since = JSON.parse(git(glassDir, ['show', `${prev}:${PROVENANCE}`])).sources.coding.sha;
+    prevSources = JSON.parse(git(glassDir, ['show', `${prev}:${PROVENANCE}`])).sources;
   } catch {
     return { skipped: `${prev} has no ${PROVENANCE} naming its coding commit` };
   }
+  const since = prevSources?.coding?.sha;
+  if (!since) return { skipped: `${prev} has no ${PROVENANCE} naming its coding commit` };
   const gh = parseRemote(git(codingRoot, ['remote', 'get-url', 'origin']) || '');
   let notes;
   try {
     notes = releaseChanges({
-      codingRoot, since, until: prov.sources.coding.sha, paths: codingPaths(manifest), version,
+      root: codingRoot, since, until: prov.sources.coding.sha, paths: codingPaths(manifest), version,
       repo: gh?.host === 'github.com' ? gh.repo : null,
     });
   } catch (e) {
     return { skipped: `coding history ${since.slice(0, 8)}..: ${String(e.message).split('\n')[0]}` };
+  }
+  // The proxy is an internal repository: its changes are `proxy#<n>` / `proxy@<sha>`,
+  // never its remote's name.
+  const proxySince = prevSources?.proxy?.sha;
+  const proxyUntil = prov.sources?.proxy?.sha;
+  const pPaths = proxyPaths(manifest);
+  let proxySkipped = null;
+  if (!proxyRoot || !proxySince || !proxyUntil || !pPaths.length) {
+    proxySkipped = !pPaths.length ? null : !proxyRoot ? 'no proxy checkout' : `${!proxySince ? prev : 'the tree'} names no proxy commit`;
+  } else if (proxySince !== proxyUntil) {
+    try {
+      const p = releaseChanges({ root: proxyRoot, since: proxySince, until: proxyUntil, paths: pPaths, version, name: 'proxy' });
+      notes.changes.push(...p.changes);
+    } catch (e) {
+      proxySkipped = `proxy history ${proxySince.slice(0, 8)}..: ${String(e.message).split('\n')[0]}`;
+    }
   }
   const deny = [...(target?.deny || []), ...(target ? valuePatterns(target) : [])];
   const clean = (t) => !deny.some((re) => re.test(t));
   const changes = notes.changes.filter((c) => clean(c.title));
   prov.release = {
     version,
-    since: { version: prev.replace(/^v/, ''), coding: since },
+    since: { version: prev.replace(/^v/, ''), coding: since, ...(proxySince ? { proxy: proxySince } : {}) },
     ...(notes.summary && clean(notes.summary) ? { summary: notes.summary } : {}),
     changes,
   };
   fs.writeFileSync(provFile, JSON.stringify(prov, null, 2) + '\n');
-  return { ...prov.release, dropped: notes.changes.length - changes.length };
+  return { ...prov.release, dropped: notes.changes.length - changes.length, ...(proxySkipped ? { proxySkipped } : {}) };
 }
 
 /**
@@ -800,9 +850,10 @@ function main() {
     say(`smoke: ${JSON.stringify(report.smoke)}`);
     if (report.childProcess.length) say(`child_process (reported, allowed): ${report.childProcess.join(', ')}`);
     const manifest = loadManifest(manifestFile);
-    const notesFrom = { codingRoot: defaultRoots().coding, manifest, target: targetOf(manifest, args.target) };
+    const roots = defaultRoots();
+    const notesFrom = { codingRoot: roots.coding, proxyRoot: roots.proxy, manifest, target: targetOf(manifest, args.target) };
     const sayNotes = (n) => say(n.skipped ? `release notes: none (${n.skipped})`
-      : `release notes ${n.version} since ${n.since.version}: ${n.changes.length} change(s)${n.dropped ? `, ${n.dropped} left out by the deny scan` : ''}`);
+      : `release notes ${n.version} since ${n.since.version}: ${n.changes.length} change(s)${n.dropped ? `, ${n.dropped} left out by the deny scan` : ''}${n.proxySkipped ? ` (proxy left out: ${n.proxySkipped})` : ''}`);
     if (args.check) {
       sayNotes(addReleaseNotes(out, path.resolve(args.check), notesFrom));
       const d = diffTrees(out, path.resolve(args.check));
