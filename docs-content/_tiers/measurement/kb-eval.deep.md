@@ -90,7 +90,7 @@ card above.
 
 ---
 
-## The columns
+## Column by column
 
 Every percentage is *the share of scenarios* for which something holds. Hover any percentage to
 see its count:
