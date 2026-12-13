@@ -36,6 +36,8 @@ sources and are served by different servers.
     - [Building the Knowledge](../guides/knowledge-workflows.md): how the coding knowledge is
       made
     - [Ontology](../core-systems/ontology.md): the classes both graphs are typed with
+    - [Knowledge-Base Evaluation Gate](../measurement/kb-eval.md): the scenario tests that
+      check both KBs still answer, and hold back changes that make them worse
 
 === "📚 Full"
 

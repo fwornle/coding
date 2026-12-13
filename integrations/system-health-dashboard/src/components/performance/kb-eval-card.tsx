@@ -7,10 +7,11 @@
 // it is waiting in the viewer's Changes view with the flipped scenarios as its note.
 // Read-only: served by obs-api (/api/kb-eval/summary), proxied by server.js.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface Summary {
   scenarios: number
@@ -51,14 +52,63 @@ interface Data {
 const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 1000) / 10}%`)
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '–')
 
-function Row({ label, s }: { label: string; s: Summary | undefined }) {
+// Hover explanations — the same text as docs-content/measurement/kb-eval.md, so a
+// reader who has never seen the gate can read the card without the docs open.
+const HELP = {
+  discriminate:
+    'How the scenario set was chosen. An LLM drafted questions from KB entries; drafts that failed even with the KB intact, or that one grep of a question word answers, were dropped. Of the rest ("passing drafts"), this share fails once its target entries are removed — so it really depends on them and can notice if they break. Only those are kept; the others get their facts elsewhere and could not see a regression.',
+  pass:
+    'The gate score. For each scenario: search the KB with the question (kb_retrieve, 3000-token budget, no LLM judge), open every hit in full, and check that every required fact of its checklist is there. Share of scenarios where all facts were found.',
+  pack:
+    "Same check, but only on the search result as returned (kb_retrieve's evidence pack) — what an agent sees if it never opens the hits. Diagnostic only: the gate does not act on it.",
+  inject:
+    'Same check on the block the prompt hook injects into an agent\'s context (the "Insights" block). Coding KB only — the hook does not inject OKB — and only measured when a run asks for it (--inject; the coding baseline does, scheduled gate runs do not). "–" means not measured.',
+  target:
+    "Share of scenarios where at least one of the scenario's target entries (the KB entries that hold its facts) is among the search hits — the right entry was found, not just one that happens to share the words.",
+  tokens:
+    'Mean size of the search result per question, in tokens, against the 3000-token budget. Tracks retrieval cost and whether the budget is filled.',
+  baseline:
+    'The committed reference run (kb-eval.mjs baseline): every scenario also re-run with its targets removed, to prove it discriminates. Rewritten on purpose — when gating starts, the set is rebuilt, or retrieval changes.',
+  latest:
+    'The most recent run of any kind (gate, weekly or manual). Hidden while the baseline is itself the latest run.',
+  gates:
+    'Each KB change (a wave-analysis run, or a bulk accept of more than 50 changesets) is re-graded once it has been quiet for 15 minutes and compared, scenario by scenario, with the last passing run (else the baseline). A drop of more than 3 points of pass rate — or more than half the scenarios erroring — is HOLD: a coding-KB change reverts to held for review (OKB changes are only reported). "scheduled run" is the weekly check, which only records.',
+} as const
+
+function Explain({ text, children, className }: { text: string; children: ReactNode; className?: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={`cursor-help underline decoration-dotted underline-offset-2 ${className ?? ''}`}>{children}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs text-xs leading-snug">{text}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+// A rate cell with its count on hover ("59 of 60 scenarios").
+function RateCell({ rate, of, last }: { rate: number | null | undefined; of: number; last?: boolean }) {
+  const cls = `py-1 font-mono ${last ? '' : 'pr-3'}`
+  if (rate == null) return <td className={cls}>–</td>
+  return (
+    <td className={cls}>
+      <Tooltip>
+        <TooltipTrigger asChild><span className="cursor-help">{pct(rate)}</span></TooltipTrigger>
+        <TooltipContent className="text-xs">{Math.round(rate * of)} of {of} scenarios</TooltipContent>
+      </Tooltip>
+    </td>
+  )
+}
+
+function Row({ label, at, help, s }: { label: string; at: string | undefined; help: string; s: Summary | undefined }) {
+  const graded = s ? s.scenarios - s.errors : 0
   return (
     <tr className="border-b last:border-0">
-      <td className="py-1 pr-3 text-muted-foreground">{label}</td>
-      <td className="py-1 pr-3 font-mono">{pct(s?.passRate)}</td>
-      <td className="py-1 pr-3 font-mono">{pct(s?.packPassRate)}</td>
-      <td className="py-1 pr-3 font-mono">{s?.injectPassRate == null ? '–' : pct(s.injectPassRate)}</td>
-      <td className="py-1 pr-3 font-mono">{pct(s?.targetRetrievedRate)}</td>
+      <td className="py-1 pr-3 text-muted-foreground"><Explain text={help}>{label}</Explain> · {when(at)}</td>
+      <RateCell rate={s?.passRate} of={graded} />
+      <RateCell rate={s?.packPassRate} of={graded} />
+      <RateCell rate={s?.injectPassRate} of={graded} />
+      <RateCell rate={s?.targetRetrievedRate} of={graded} />
       <td className="py-1 font-mono">{s?.meanTokens ?? '–'}</td>
     </tr>
   )
@@ -74,8 +124,8 @@ function KbPanel({ kb, b }: { kb: string; b: KbBlock }) {
         <h3 className="text-sm font-semibold">{kb === 'okb' ? 'OKB' : 'Coding KB'}</h3>
         <span className="text-xs text-muted-foreground">{b.scenarios ?? 0} scenarios</span>
         {b.selection && (
-          <span className="text-xs text-muted-foreground" title="Built scenarios that pass with the KB, of which this share fails once their target entities are removed. The rest are redundant (the facts are held elsewhere too) and are not in the set.">
-            · {pct(unselected)} of passing drafts discriminate
+          <span className="text-xs text-muted-foreground">
+            · <Explain text={HELP.discriminate}>{pct(unselected)} of passing drafts discriminate</Explain>
           </span>
         )}
       </div>
@@ -84,21 +134,21 @@ function KbPanel({ kb, b }: { kb: string; b: KbBlock }) {
           <thead>
             <tr className="border-b text-left text-muted-foreground">
               <th className="py-1 pr-3 font-normal"></th>
-              <th className="py-1 pr-3 font-normal" title="All required facts in the retrieved items, read in full">Pass</th>
-              <th className="py-1 pr-3 font-normal" title="All required facts in kb_retrieve's evidence pack as returned (clipped snippets)">Pack</th>
-              <th className="py-1 pr-3 font-normal" title="All required facts in the block the prompt hook injects">Inject</th>
-              <th className="py-1 pr-3 font-normal">Target hit</th>
-              <th className="py-1 font-normal">Tokens</th>
+              <th className="py-1 pr-3 font-normal"><Explain text={HELP.pass}>Pass</Explain></th>
+              <th className="py-1 pr-3 font-normal"><Explain text={HELP.pack}>Pack</Explain></th>
+              <th className="py-1 pr-3 font-normal"><Explain text={HELP.inject}>Inject</Explain></th>
+              <th className="py-1 pr-3 font-normal"><Explain text={HELP.target}>Target hit</Explain></th>
+              <th className="py-1 font-normal"><Explain text={HELP.tokens}>Tokens</Explain></th>
             </tr>
           </thead>
           <tbody>
-            <Row label={`Baseline · ${when(b.baseline?.at)}`} s={b.baseline?.summary} />
-            {b.latest && b.latest.at !== b.baseline?.at && <Row label={`Latest · ${when(b.latest.at)}`} s={b.latest.summary} />}
+            <Row label="Baseline" at={b.baseline?.at} help={HELP.baseline} s={b.baseline?.summary} />
+            {b.latest && b.latest.at !== b.baseline?.at && <Row label="Latest" at={b.latest.at} help={HELP.latest} s={b.latest.summary} />}
           </tbody>
         </table>
       </div>
       <div className="space-y-1">
-        <div className="text-xs font-medium">Gate verdicts</div>
+        <div className="text-xs font-medium"><Explain text={HELP.gates}>Gate verdicts</Explain></div>
         {b.gates.length === 0 && <div className="text-xs text-muted-foreground">None yet.</div>}
         {b.gates.map((g) => (
           <div key={g.at} className="text-xs flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
@@ -149,9 +199,11 @@ export function KbEvalCard() {
           </Alert>
         )}
         {data && (
-          <div className="grid gap-6 md:grid-cols-2">
-            {Object.entries(data.kbs).map(([kb, b]) => <KbPanel key={kb} kb={kb} b={b} />)}
-          </div>
+          <TooltipProvider delayDuration={150}>
+            <div className="grid gap-6 md:grid-cols-2">
+              {Object.entries(data.kbs).map(([kb, b]) => <KbPanel key={kb} kb={kb} b={b} />)}
+            </div>
+          </TooltipProvider>
         )}
       </CardContent>
     </Card>
