@@ -1248,6 +1248,15 @@ write access to its project, so it refuses. Start `coding` in a project folder
 (`cd ~/Agentic/<repo> && coding`), or run on the host with `coding --no-box`
 (written to the guard audit log).
 
+**"Unable to connect to Anthropic services … api.anthropic.com: ERR_PROXY_TUNNEL"**
+in a new box, with the box network refusing `api.anthropic.com`: the gate
+deliberately does not allow that host (model calls go through the LLM proxy),
+and Claude Code's first-start onboarding checks it before offering `/login`.
+The box entrypoint marks onboarding done in the box's own `~/.claude.json`
+(agent-box images from 8.5.3; rebuild with `coding box build`). Then log in
+once inside the box with `/login`; the login is kept in the `coding-box-home`
+volume, separate from the host's.
+
 ### 8. Docker Quick Reference
 
 **Essential Commands:**
