@@ -103,16 +103,47 @@ Upper Ontology (13 entity types)
 ```
 
 !!! info "Inheritance Rules"
-    - Lower ontology entities extend upper ontology entities via `extendsEntity`
-    - Properties merge (lower overrides upper)
-    - Required properties accumulate
+    - A class extends its parent with `extends`; the parent's relationships and
+      properties merge in (the child wins on a conflict)
     - Lower ontologies are team-scoped
 
-**File locations**:
+**File locations** (one flat directory; km-core's `OntologyRegistry` loads
+`upper.json` first, then every other `*.json` except `*.display.json`):
 
-- Upper: `.data/ontologies/upper/development-knowledge-ontology.json`
-- Lower: `.data/ontologies/lower/{team}-ontology.json`
+- obs-api and wave-analysis: `.data/ontologies/obs-api/` — links to the files
+  in `.data/ontologies/` (`upper.json`, `coding-ontology.json` with the L1
+  classes, `coding.lower.json` with L2, the domain files) plus
+  `learning-artifacts.json` (Observation / Digest / Insight)
+- OKB: `ontology/` in the OKM checkout (`upper.json` + `raas`, `kpifw`, `rdq`,
+  `business`)
+- Bundled fallback: `lib/km-core/ontology/` (LearningArtifact only)
 - Schema: `.data/ontologies/schemas/ontology-schema.json`
+
+## Shared upper categories
+
+Both KBs map every class to one of seven categories, km-core's
+`UPPER_CATEGORIES`: **System, Workflow, Execution, Data, Failure, Knowledge,
+Organization** — the roots of the OKB's upper ontology. A coding root class
+names its category (`"category": "System"`); subclasses inherit it along
+`extends`, and an OKB class descends from a root that *is* a category. Unlike
+`extends`, a category merges nothing into the class, so it does not change
+what a class may link to.
+
+`OntologyRegistry.categoryOf(cls)` answers it, `/api/v1/ontology/classes?withDisplay=true`
+returns it per class, and the kb tools show it and filter by it
+(`kb search "…" --category Failure`, MCP `kb_search` `category`) — one question
+across both KBs.
+
+## Ontology changes are changesets
+
+A class added, changed or removed is a changeset of kind `ontology` with
+`ontologyOps` (`putClass` / `deleteClass` on one file of the KB's ontology
+directory). Both curation policies hold every one for review, whoever
+proposes it; accepting it rewrites the file (through the directory's links)
+and reloads the live registry, and it can be undone while the class still
+reads as the accept left it. Wave-analysis' auto-extend and the
+`suggest_ontology_extension` tool propose classes this way (held in the
+viewer's Changes view) instead of writing `pending-classes.json`.
 
 ## 4-Layer Classification Pipeline
 
@@ -151,7 +182,7 @@ const result = await classifier.classify(knowledge, {
 {
   "ontology": {
     "enabled": true,
-    "upperOntologyPath": ".data/ontologies/upper/development-knowledge-ontology.json",
+    "upperOntologyPath": ".data/ontologies/upper.json",
     "team": "coding",
     "confidenceThreshold": 0.7,
     "validation": {

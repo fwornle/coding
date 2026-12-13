@@ -312,6 +312,26 @@ Deviations, and why:
 - **OKB verifier not extended.** OKB entities citing code: 2 of 3,068 (in repos not on this machine); job ids: 1 (checking needs the RaaS API's OAuth); the 849 artifact refs are mkdocs pages behind the docs gateway. km-core reads `metadata.verification {ratio, checked}` the moment a verifier writes it.
 - OKB trust is recomputed daily from the coding host's coordinator; OKM has no scheduler of its own.
 
+## P6 as built (2026-12-13)
+
+- **km-core by version.** 0.2.1 is the first published release: a `v<version>` tag (checked against package.json) builds, tests and attaches the npm tarball to a GitHub release (`publish.yml`); https://github.com/fwornle/km-core/releases/tag/v0.2.1. OKM pins that URL (lockfile integrity included) instead of `vendor/fwornle-km-core-0.1.0.tgz`; semantic-analysis links the submodule (`file:../../lib/km-core`) instead of a packed tarball named 0.1.0 (the Dockerfile no longer packs, install.sh no longer packs or strips integrity, compose no longer mounts host km-core over the link). Drift checks: coding `tests/kb/km-core-version.test.mjs` (semantic-analysis link; OKM pin = submodule version where an OKM checkout exists), OKM `tests/unit/km-core-version.test.ts` (pin = lockfile = install).
+- **km-core CI green** for the first time since October; four Linux-only failures, two of them real store races: an export right after `reloadSources()` skipped the file it had just merged (the exporter took it for an unmerged external change — reproduced deterministically), and `close()` did not wait for a debounced export already in flight. Also: overlapping exports are queued instead of dropped; the coding-data ontology suites skip in a standalone checkout.
+- **`~/Agentic/km-core` retired.** Its learning checkout (km-core-history) moved to `lib/km-core/.coding`; discovery registers a submodule that has its own learning checkout, the layout reads a submodule's exclude through its `.git` file; `~/.coding/{teams,repos}.yaml` repointed; the clone went to the Trash (stash included, user's decision).
+- **One upper ontology.** km-core `UPPER_CATEGORIES` = OKM's seven roots (System, Workflow, Execution, Data, Failure, Knowledge, Organization); a class names its `category` (inherited along `extends`, merges nothing else); `OntologyRegistry.categoryOf`, `/ontology/classes?withDisplay=true` carries it. Coding's 46 root classes categorised; all 147 coding and 55 OKM classes and every live coding entity resolve (System 1,517 · Knowledge 1,710 · Organization 2). kb tools show `category`, filter `--category` / MCP `category`.
+- **Ontology edits as changesets.** kind `ontology` with `ontologyOps` (putClass / deleteClass on a file of the KB's ontology dir); the gate checks the edited hierarchy, writes the real file (through the obs-api dir's symlinks), reloads the registry, records undo. obs-api and OKM wire their ontology dirs (OKM's `ontology/` now bind-mounted rw). semantic-analysis' auto-extend and `suggest_ontology_extension` submit held changesets instead of `pending-classes.json`. Viewer Changes view renders class edits. Live probe found a policy-order bug: the `wave-analysis → apply` rule came before `[reclassify, ontology] → hold`, so a wave run's class proposal applied unreviewed (reverted; rule moved up in both policies, test added).
+- **Knowledge packs.** `okb ingest-pack <checkout>` (`src/ingestion/adapters/knowledge-pack-adapter.ts`, both manifest schemas): one item per document with `reviewedAt` (its last commit) and `reviewDue` (its `stale_after`, else the pack's review date) on the entities it creates; same 55 documents and domain split as `ingest-packs.py`, which is gone (`rebuild-okb.sh` calls `okb ingest-pack`; the open owner items moved into `ingest-deltas.py`). Trust: freshness counts from `reviewedAt` (not the ingest), capped at 0.5 once `reviewDue` passed (bases `review` / `overdue`; the creation stamp no longer counts as a confirmation). The 215 pack entities already in the OKB got their dates through `--dates-only` (one migration changeset); all 215 now age by review.
+- **Dead paths.** `integrations/memory-visualizer`, `knowledge-management/{ukb,ckb,…}` (the insights symlink stays), `.data/knowledge.db` (3 empty tables) with the scripts and install step that existed only for it; the transcript monitor's unused DatabaseManager / inference imports.
+- **Snapshots.** `scripts/kb-snapshot.mjs`: a `snapshot/weekly-<ts>` tag on every learning checkout (17 today), weekly from the health coordinator; km-core `createSnapshot` commits only the export dir and only when it changed. obs-api `/snapshots` points at the coding repo's learning checkout (it pointed at the data-home copy: "No .git found").
+- **OKB evaluation gate** (P4's open item): OKM has undo now, so `kb-eval auto` also judges OKB units — RCA import runs (`rca-<run>-<jobId>`) and bulk accepts — and reverts them through OKM; armed 2026-12-13.
+
+Deviations, and why:
+
+- **0.2.1, not 0.2.0.** The v0.2.0 tag's publish run failed on the `close()` race; deleting a pushed tag was refused, so 0.2.0 is a tag without a release.
+- **GitHub release tarball, not GitHub Packages:** installing from npm.pkg.github.com needs a token even for public packages, which OKM's Docker build does not have.
+- **OKB snapshots not scheduled** (user, 2026-12-13): the OKB's exports are tracked in the rapid-automations work repo; no timed commits there.
+- **The rest of the legacy SQLite stack stays** (`DatabaseManager`, `KnowledgeQueryService`, `UKBDatabaseWriter`, `UnifiedInferenceEngine`): nothing live imports it any more, but removing it touches `src/ontology` and tests; a separate cleanup.
+- **Restore** over `/snapshots/:id/restore` is not meaningful for the coding KB (hydrate is a union merge; an older file does not remove newer entities).
+
 ## Status
 
 | Phase | State |
@@ -319,6 +339,6 @@ Deviations, and why:
 | P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
 | P2 Knowledge MCP | done (opt-in MCP + `kb` CLI); exit metric "MCP arm ≥ injection at ≤ 1.25× tokens" measured in P4 |
 | P3 Gap mining | done; exit metric (≥ 20/week, > 50 % accepted) measured from `mine-kb-gaps.mjs --report` over the next weeks; Claude injection hook back on (2026-12-13) |
-| P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); open: gate on two real wave-analysis runs; pack-text finding fixed (2026-12-13) |
+| P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); OKB units gated since P6; open: gate on two real wave-analysis runs; pack-text finding fixed (2026-12-13) |
 | P5 Trust | done (km-core trust, both KBs rank by it and store it, cited injection, viewer); OKB verifier deferred (nothing local to verify) |
-| P6 Consolidation | not started |
+| P6 Consolidation | done (km-core 0.2.1 released and pinned, one upper ontology + ontology changesets, pack adapter with review dates, dead paths, weekly snapshots, OKB gate); legacy SQLite classes left for a separate cleanup |

@@ -5,8 +5,8 @@
 // checkout (<repo>/.coding/kb/knowledge-graph, lib/kb/layout.mjs). A snapshot
 // tags every linked checkout `snapshot/<label>-<UTC ts>` (km-core
 // SnapshotManager: commits the export dir first when it changed, never
-// anything else in the index). Tags stay local; `coding sync --push` is the
-// only thing that publishes.
+// anything else in the index). The tags are machine-local: `coding sync
+// --push` pushes the branch, not tags.
 //
 // The health coordinator runs `--if-older-than-days 7` hourly: one weekly
 // snapshot, dated in <data home>/var/kb-snapshots/state.json.

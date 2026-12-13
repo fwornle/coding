@@ -105,6 +105,14 @@ Git is the only transport, and it carries **files**, not database state:
 A repo you do not have checked out can still be read: list its `X-history` remote under a
 team's `repos:` and it is cloned (pull-only) under `var/shared/X/`.
 
+Once a week the health coordinator tags every learning checkout
+`snapshot/weekly-<UTC time>` (`scripts/kb-snapshot.mjs`, km-core `SnapshotManager`): it commits
+`kb/knowledge-graph/` first when that changed, never anything else staged, and otherwise tags
+`HEAD`. The tags are machine-local (`coding sync --push` pushes the branch, not tags).
+`GET /api/v1/snapshots` lists the coding
+repo's own. A submodule with its own learning checkout is a project too — km-core's lives in
+`lib/km-core/.coding`.
+
 ## Hydrate is a union merge
 
 `lib/km-core/src/store/merge.ts`, used at startup, on `POST /api/kb/reload`, by the git merge
