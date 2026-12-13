@@ -342,9 +342,6 @@ integrations/browser-access/logs/
 # graphify/metadata.json, code-graph-meta/, kb-ab-sampler/{specs,mine-specs}/.
 .data/knowledge-graph/
 .data/knowledge-graph-migrated/
-.data/knowledge.db
-.data/knowledge.db-shm
-.data/knowledge.db-wal
 .data/backups/
 .data/exports/*.pre-*-backup
 

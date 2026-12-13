@@ -158,7 +158,7 @@ provider). Set `RAPID_LLM_PROXY_REPO` to use another location; an existing check
 used as it is.
 Details: [Feature modularity](./architecture/features.md).
 
-**Note**: The repository uses git submodules for integration components (memory-visualizer, semantic-analysis, constraint-monitor, graphify). The `--recurse-submodules` flag ensures all submodules are initialized during clone.
+**Note**: The repository uses git submodules for integration components (semantic-analysis, constraint-monitor, graphify, serena, km-core). The `--recurse-submodules` flag ensures all submodules are initialized during clone.
 
 ### Installation Safety
 
@@ -237,7 +237,7 @@ The repository uses git submodules for integration components. Here's how to man
 git submodule update --remote
 
 # Or update a specific submodule
-git submodule update --remote integrations/memory-visualizer
+git submodule update --remote integrations/semantic-analysis
 ```
 
 **Initialize Missing Submodules:**
@@ -251,7 +251,6 @@ git submodule update --init integrations/semantic-analysis
 
 **Submodule Structure:**
 - `integrations/constraint-monitor` (Own repo - SSH)
-- `integrations/memory-visualizer` (Own repo - SSH)
 - `integrations/semantic-analysis` (Own repo - SSH)
 
 ---
@@ -633,9 +632,8 @@ CODING_FORCE_CN=false coding --claude
 
 ### Internal Mirrors
 
-When inside a corporate network, the installer automatically uses internal mirrors for:
-- memory-visualizer (CN mirror with team modifications)
-- Other components (graceful fallback to public repos)
+Every submodule is cloned from its public github.com URL (`.gitmodules`); there are no
+per-network mirrors any more.
 
 ---
 
@@ -698,19 +696,15 @@ echo $CODING_REPO
 
 **Note**: There is no `ukb` shell command. Knowledge base updates are triggered exclusively through the MCP semantic-analysis server within Claude Code sessions.
 
-### Memory Visualizer Won't Start
+### Knowledge Viewer Won't Start
+
+The viewer is the Unified Viewer in the `coding-services` container
+(`http://localhost:3032/viewer/coding`); its data comes from obs-api on `:12436`.
 
 ```bash
-# Check if installed
-ls -la integrations/memory-visualizer/
-
-# If missing, initialize submodule
-git submodule update --init --recursive integrations/memory-visualizer
-cd integrations/memory-visualizer
-npm install && npm run build
-
-# Test viewer
-vkb --debug
+curl -sI http://localhost:3032/viewer/coding | head -1
+curl -s "http://localhost:12436/api/v1/entities?limit=1" | head -c 200
+vkb
 ```
 
 ### Network/Connectivity Issues
@@ -775,7 +769,6 @@ If installation is corrupted:
 
 # Remove all data (WARNING: loses knowledge base)
 rm -rf ~/.coding-tools/
-rm -rf integrations/memory-visualizer/node_modules integrations/memory-visualizer/dist
 rm -rf .data/knowledge-export/*.json
 
 # Reinstall from scratch

@@ -69,10 +69,6 @@ Thumbs.db
 # Serena memories and cache
 .serena
 
-# Knowledge management (exclude non-insight files)
-knowledge-management/ckb/
-knowledge-management/schemas/
-
 # Session history (legacy layout; transcripts now live in .coding/history)
 .specstory/
 

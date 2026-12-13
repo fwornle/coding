@@ -204,17 +204,18 @@ store. The pass (`semantic workflow run wave-analysis --team coding`, which the 
 
 ### VKB Won't Start
 
+The viewer is the Unified Viewer, built into the `coding-services` image and served at
+`http://localhost:3032/viewer/coding`; its data comes from obs-api on `:12436`.
+
 ```bash
-# Check if installed
-ls -la integrations/memory-visualizer/
+# Is the container up and serving the viewer?
+curl -sI http://localhost:3032/viewer/coding | head -1
 
-# If missing, initialize submodule
-git submodule update --init --recursive integrations/memory-visualizer
-cd integrations/memory-visualizer
-npm install && npm run build
+# Does obs-api answer?
+curl -s http://localhost:12436/api/v1/entities?limit=1 | head -c 200
 
-# Test viewer
-vkb --debug
+# Open it
+vkb
 ```
 
 ### Missing Knowledge Export
@@ -291,7 +292,6 @@ you will perform again. Use it only if the installation itself is corrupted:
 
 # Remove all data (WARNING: loses knowledge base)
 rm -rf ~/.coding-tools/
-rm -rf integrations/memory-visualizer/node_modules
 rm -rf .data/knowledge-export/*.json
 
 # Reinstall
