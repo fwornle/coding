@@ -49,7 +49,7 @@ import { _computeRetentionBoundary, _mergeObservations, _mergeDigests } from './
 // config/teams/ read at runtime — the predefined team/project registry the
 // unified viewer's Teams / Views rail groups by. Served at GET /api/teams.
 import { loadRegistry } from '../lib/teams/registry.mjs';
-import { kbLayout } from '../lib/kb/layout.mjs';
+import { kbLayout, repoKbDir } from '../lib/kb/layout.mjs';
 import { createIndexScheduler } from '../lib/kb/embed-index.mjs';
 import { recordEndpoint } from '../lib/kb/obs-api-endpoint.mjs';
 import { parseTeams, projectsOfTeams, teamPredicate, projectOf, retrievalScope } from '../lib/teams/scope.mjs';
@@ -3141,7 +3141,11 @@ app.use('/api/v1', (req, res) => {
 function mountKMRoutes(store) {
   createKmCoreRouter(store, kmRouter, {
     ontologyRegistry: store.ontology,
-    snapshotDir: KG_EXPORT_DIR,
+    // Snapshots are git tags, so they live where the export is in git: the
+    // coding repo's own learning checkout (KG_EXPORT_DIR is the data-home
+    // copy, no repository — /snapshots answered "No .git found"). The weekly
+    // tags of every checkout come from scripts/kb-snapshot.mjs (P6).
+    snapshotDir: path.join(repoKbDir(REPO_ROOT), 'knowledge-graph'),
     restartCommand: 'launchctl kickstart -k gui/$(id -u) com.coding.obs-api',
     // Phase 45 Plan 04 follow-up — wire the display-overlay loader. The
     // overlay file lives at `.data/ontologies/{system}.display.json`,

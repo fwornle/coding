@@ -1133,6 +1133,35 @@ async function pollKnowledgePipeline() {
   maybeMineKbGaps(now);
   maybeGateKb(now);
   maybeRecomputeTrust(now);
+  maybeSnapshotKb(now);
+}
+
+// KB snapshots (KM roadmap P6, scripts/kb-snapshot.mjs): a git tag per
+// learning checkout once a week. Checked hourly; the script keeps the date
+// (survives coordinator restarts). No presence gate, no LLM: local git only.
+function maybeSnapshotKb(now = Date.now()) {
+  if (maybeSnapshotKb._child) return;
+  if (maybeSnapshotKb._checkedAt && now - maybeSnapshotKb._checkedAt < 3600_000) return;
+  maybeSnapshotKb._checkedAt = now;
+  const features = currentFeatures();
+  if (!features || features.observations !== true) return;
+  const child = spawn(process.execPath, [path.join(REPO_ROOT, 'scripts', 'kb-snapshot.mjs'), '--if-older-than-days', '7'], {
+    cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: process.env,
+  });
+  maybeSnapshotKb._child = child;
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  const done = (code) => {
+    maybeSnapshotKb._child = null;
+    if (!out.startsWith('skipped')) {
+      const lines = out.trim().split('\n');
+      const failed = lines.filter((l) => l.includes('FAILED'));
+      log(`[kb-snapshot] ${lines.length - failed.length} checkout(s) tagged${failed.length ? `, ${failed.length} failed: ${failed.join('; ')}` : ''} (exit ${code})`);
+    }
+  };
+  child.on('exit', done);
+  child.on('error', (err) => { log(`[kb-snapshot] spawn failed: ${err.message}`); done(-1); });
 }
 
 // KB trust (KM roadmap P5, obs-api POST /api/kb/trust/recompute): asked
