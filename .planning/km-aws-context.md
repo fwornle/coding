@@ -291,7 +291,7 @@ Deviations, and why:
 
 Findings:
 
-- **kb_retrieve's pack is nearly useless as returned:** 1.7 % of coding scenarios pass on the pack (300-char snippets), 100 % on the same hits read in full; injection passes 100 % at about the same tokens (~2.2k). For the P2 exit metric: the MCP arm only competes if the agent follows up with `kb_get`. Fix candidate: fill the pack's budget with fuller text.
+- **kb_retrieve's pack was nearly useless as returned:** 1.7 % of coding scenarios passed on the pack (300-char snippets), 100 % on the same hits read in full; injection passes 100 % at about the same tokens (~2.2k). **Fixed 2026-12-13:** the pack now fills its budget with text — matches with a short text, then extended toward their full text in equal shares up to a per-KB share of the budget (coding 1.0, OKB 0.5), then one-hop neighbours round-robin over the top three hits, then the rest in equal shares; cut items say `truncated` (complete in `kb_get`). Default budget 2000 → 3000 (the hook's). Pack pass rate at 3000: coding 1.7 → 100 %, OKB 53 → 78 %; gate score and discrimination stay 100 % on both; baselines rewritten. Against injection (100 % at 2.24k tokens) the coding pack passes 98 % at 2.24k and 100 % from 2.49k (1.11×), so the P2 exit metric (MCP ≥ injection at ≤ 1.25× tokens) holds on the pack itself, without `kb_get` follow-ups. Tried and dropped: neighbours first (coding 48 %), a fixed neighbour reserve (coding 18–43 %), neighbours last (OKB gate 84 %).
 - **Incident 2026-12-13:** obs-api's graph LevelDB was corrupt (missing tables) — semantic-analysis' sse-server had opened the same LevelDB through the container's bind mount on 2026-12-12 (LevelDB's LOCK does not hold across the VM file share). Repaired from a copy (`ClassicLevel.repair`, matched the exports), corrupt copy kept as `leveldb.corrupt-2026-12-13`; sse-server now uses a LevelDB of its own in containers (semantic-analysis 636e288).
 
 ## Status
@@ -301,6 +301,6 @@ Findings:
 | P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
 | P2 Knowledge MCP | done (opt-in MCP + `kb` CLI); exit metric "MCP arm ≥ injection at ≤ 1.25× tokens" measured in P4 |
 | P3 Gap mining | done; exit metric (≥ 20/week, > 50 % accepted) measured from `mine-kb-gaps.mjs --report` over the next weeks; Claude injection hook back on (2026-12-13) |
-| P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); open: gate on two real wave-analysis runs; pack-text finding for P2 |
+| P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); open: gate on two real wave-analysis runs; pack-text finding fixed (2026-12-13) |
 | P5 Trust | not started |
 | P6 Consolidation | not started |
