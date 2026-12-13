@@ -818,6 +818,12 @@ launch_agent() {
     # guard or box changes, and an automatic build would bake them in. In a
     # terminal YOU decide (status has just listed what changed and the commits);
     # without one, warn and run the old image.
+    # The box refuses a project folder that contains the guard's keys (your
+    # home, when coding starts there). Say so here, before tmux starts.
+    if ! node "$CODING_REPO/scripts/agent-box.mjs" check-workspace "$TARGET_PROJECT_DIR" >&2; then
+      _agent_log "❌ Not launching ${AGENT_DISPLAY_NAME} in the agent box (see above)"
+      exit 1
+    fi
     local box_status=0
     node "$CODING_REPO/scripts/agent-box.mjs" status >&2 || box_status=$?
     if [ "$box_status" = "1" ]; then

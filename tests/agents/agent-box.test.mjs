@@ -804,3 +804,21 @@ describe('knowledge relay (KM P2) — kb in the box goes through the host', () =
     }
   });
 });
+
+// Started in the home folder, the box would get the guard's keys: the launcher
+// asks `check-workspace` first and stops with a message, not a stack trace.
+describe('workspaceProblem', () => {
+  test('a folder holding the guard home is refused, with the way out', async () => {
+    const { workspaceProblem } = await import('../../scripts/agent-box.mjs');
+    const env = { CODING_GUARD_HOME: '' };
+    const msg = workspaceProblem('/home/u', { env, home: '/home/u' });
+    assert.match(msg, /cannot use ~ as the project: it contains the guard's keys \(~\/\.coding\/guard\)/);
+    assert.match(msg, /coding --no-box/);
+    assert.ok(workspaceProblem('/home', { env, home: '/home/u' }), 'a parent of home is refused too');
+  });
+  test('a project folder is fine', async () => {
+    const { workspaceProblem } = await import('../../scripts/agent-box.mjs');
+    assert.equal(workspaceProblem('/home/u/Agentic/repo', { env: {}, home: '/home/u' }), null);
+    assert.equal(workspaceProblem('/home/u/.coding/releases/current', { env: {}, home: '/home/u' }), null);
+  });
+});

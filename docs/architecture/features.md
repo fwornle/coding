@@ -132,6 +132,11 @@ agents: [claude, copilot]
   `host`, with a warning, and never switches `constraints` back on.
 - Only `claude`, `copilot`, `opencode` and `pi` can run in the box; any other
   agent runs on the host whatever `run` says.
+- The box gets write access to its project folder and must never see the
+  guard's keys, so it refuses a project that contains the guard home (your home
+  folder, when `coding` is started there). The launcher checks this before tmux
+  starts (`agent-box.mjs check-workspace`) and says to start in a project
+  folder or use `--no-box`.
 - `--box`, `--strict-box`, `--no-box` and `CODING_BOX` still override `run` for
   one launch, and leaving a box default is still written to the guard audit log.
 - An agent left out of `agents` is refused by the launcher. Plain `coding`
@@ -177,6 +182,9 @@ from `lib/features/daemons.mjs`, keeps the ids whose feature is on, and hands th
 `scripts/install-launchd-daemons.sh` or `scripts/install-systemd-daemons.sh <id>...` —
 idempotent: an up-to-date running job is left alone. The proxy is the exception,
 installed by `setup_llm_cli_proxy` (opt-in, `CODING_INSTALL_SYSTEM_SERVICES=1`).
+Before its fail-closed routing check, the launcher makes sure the proxy runs
+(`lib/agents/ensure-proxy.mjs`): it restarts the installed service, or without
+one starts `scripts/llm-proxy-service.sh` for the session, and waits for health.
 `uninstall.sh` removes every installed job that has a template, and leaves hand-made
 ones alone.
 

@@ -258,42 +258,43 @@ ensure_skill_references_in_claude_md() {
 
     local marker="## Available Skills (Auto-Generated)"
 
-    # Remove existing auto-generated section (idempotent)
-    if grep -qF -- "$marker" "$claude_md" 2>/dev/null; then
-        local temp
-        temp=$(mktemp)
-        awk -v marker="$marker" '
-            BEGIN { skip=0 }
-            $0 == marker { skip=1; next }
-            skip && /^## / { skip=0 }
-            !skip { print }
-        ' "$claude_md" > "$temp"
-        mv "$temp" "$claude_md"
+    # One pass into a temp file NEXT TO the target, then one rename. A temp in
+    # /tmp sits on another filesystem (tmpfs, WSL), where mv is not a rename
+    # but unlink + exclusive create: a second sync writing the same file in
+    # between made it fail with "File exists" and aborted `coding update`.
+    # mktemp's files are 0600, so the target's mode is copied over first.
+    local temp
+    temp=$(mktemp "$claude_md.XXXXXX") || return 1
+    # Remove the existing auto-generated section (idempotent), then strip
+    # trailing newlines so appending doesn't accumulate empties (perl: portable
+    # across macOS/Linux).
+    awk -v marker="$marker" '
+        BEGIN { skip=0 }
+        $0 == marker { skip=1; next }
+        skip && /^## / { skip=0 }
+        !skip { print }
+    ' "$claude_md" | perl -0777 -pe 's/\n+\z/\n/' > "$temp"
+
+    if skill_catalog_wanted "$temp"; then
+        {
+            echo ""
+            echo "$marker"
+            echo ""
+            echo "These skills are defined in \`.claude/commands/\` and provide reusable workflows."
+            echo "Read the full skill file when a task matches its description."
+            echo ""
+            emit_skill_list "/"
+            echo ""
+        } >> "$temp"
     fi
 
-    # Trim trailing blank lines so appending doesn't accumulate empties
-    local temp2
-    temp2=$(mktemp)
-    # Use perl to strip trailing newlines (portable across macOS/Linux)
-    perl -0777 -pe 's/\n+\z/\n/' "$claude_md" > "$temp2"
-    mv "$temp2" "$claude_md"
+    perl -e 'chmod((stat $ARGV[0])[2] & 07777, $ARGV[1])' "$claude_md" "$temp"
+    mv -f "$temp" "$claude_md"
 
     if ! skill_catalog_wanted "$claude_md"; then
         log "OpenCode: $claude_md opts out of the skill catalog — left out"
         return 0
     fi
-
-    # Append fresh skill catalog
-    {
-        echo ""
-        echo "$marker"
-        echo ""
-        echo "These skills are defined in \`.claude/commands/\` and provide reusable workflows."
-        echo "Read the full skill file when a task matches its description."
-        echo ""
-        emit_skill_list "/"
-        echo ""
-    } >> "$claude_md"
 
     log "OpenCode: updated skill references in $claude_md"
 }

@@ -607,6 +607,24 @@ export function skillLinkTargets(dir, fsImpl = fs) {
   return targets;
 }
 
+/**
+ * Why `workspace` cannot be the box's project, or null when it can. The box
+ * mounts the project read-write, and the guard's keys must never be visible
+ * in it, so a folder that contains the guard home (your home folder, when
+ * `coding` is started there) is refused. The launcher asks before it starts
+ * tmux, so the refusal is a message, not a stack trace from boxRunArgs.
+ */
+export function workspaceProblem(workspace, { env = process.env, home = os.homedir() } = {}) {
+  const guardDir = guardHome(env, home);
+  if (!exposesGuardHome(workspace, guardDir)) return null;
+  const shown = (p) => (p === home ? '~' : p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
+  return [
+    `the agent box cannot use ${shown(workspace)} as the project: it contains the guard's keys (${shown(guardDir)}),`,
+    'and the box gets write access to its project. Start coding in a project folder instead',
+    `(cd ~/Agentic/<repo> && coding), or run the agent on the host: coding --no-box`,
+  ].join('\n');
+}
+
 export function boxRunArgs({
   agent, args = [], env = process.env, cwd = process.cwd(), codingRepo = REPO,
   home = os.homedir(), platform = process.platform, uid, gid, tty = false,
@@ -1478,6 +1496,11 @@ if (isMainEntry(import.meta.url)) {
   let code;
   if (cmd === 'build') code = build();
   else if (cmd === 'status') code = status();
+  else if (cmd === 'check-workspace') {
+    const problem = workspaceProblem(path.resolve(rest[0] || process.env.TARGET_PROJECT_DIR || process.cwd()));
+    if (problem) process.stderr.write(`${problem}\n`);
+    code = problem ? 3 : 0;
+  }
   else if (cmd === 'redteam') {
     code = spawnSync(process.execPath, [path.join(REPO, 'scripts', 'redteam-box.mjs'), ...rest], { stdio: 'inherit' }).status ?? 1;
   }
@@ -1485,7 +1508,7 @@ if (isMainEntry(import.meta.url)) {
     const [agent, ...more] = rest;
     code = await run(agent, more[0] === '--' ? more.slice(1) : more);
   } else {
-    process.stderr.write('usage: agent-box.mjs build | status | redteam [options] | run <claude|copilot|opencode|pi> [-- args…]\n');
+    process.stderr.write('usage: agent-box.mjs build | status | check-workspace [dir] | redteam [options] | run <claude|copilot|opencode|pi> [-- args…]\n');
     code = 64;
   }
   process.exit(code);

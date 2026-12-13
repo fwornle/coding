@@ -95,10 +95,22 @@ A push to a `feat/release-*` branch runs every job except `publish`; that's how
 the pipeline itself is changed.
 
 **The tarball** holds every file tracked at HEAD, minus a developer-only
-exclusion list (`EXCLUDE` in the builder; each entry says why it's there). Every
+exclusion list (`EXCLUDE` in the builder; each entry says why it's there). `KEEP`
+names the files inside an excluded folder that shipped code still imports (the
+glass cluster modules obs-api loads); the build fails if one is not tracked, and a
+test fails when shipped code imports an excluded file. Every
 submodule is vendored at the SHA the superproject pins, so installing needs no git
 and no submodule clone. `install.sh` checks `submodule_vendored` and skips fetching.
 `node_modules` is not bundled: its native builds differ per OS and architecture.
+
+**The agent box** bakes in the committed guard, which a checkout reads from git
+and a release cannot. So the build stages the box's docker build context from git,
+exactly as `coding box build` does in a checkout, ships it as `box-context.tar`,
+and records the guard identity (constraint-monitor SHA, rules, box files, grants,
+digest) and the tarball's sha256 under `guard` in `release.json`. On a release,
+`coding box build` extracts that tarball after checking its sha256 (a mismatch
+refuses the build), and `coding box status` compares the image against the recorded
+digest. A release and a checkout at the same commit build the same image.
 
 **The notes** (`scripts/release/notes.mjs`) list the conventional commits since the
 previous `v8+` release; the first release counts from the last milestone tag.
@@ -166,12 +178,12 @@ Implementation: `lib/install/update.mjs`. Steps on the release channel, in order
 |---|---|---|
 | 1 | read the redirect of `github.com/fwornle/coding/releases/latest` (not the API: 60 anonymous calls an hour per IP, used up behind a shared corporate egress); `curl`, so the proxy variables apply | exit 1, nothing changed |
 | 2 | download the tarball and `.sha256`, verify, unpack, `adopt` as `releases/<ver>` | nothing switched |
-| 3 | carry the machine files (`CARRY`: `.env`, `.npmrc`, `.coding`, `.data`) from `current`; anything the new release ships wins | nothing switched |
+| 3 | carry the machine files (`CARRY`: `.env`, `.npmrc`, `.coding`, `.data`) from `current`; anything the new release ships wins. An unreadable file under a rebuildable cache (`REBUILDABLE`, e.g. graphify's) is left behind; any other unreadable file stops the update with the `chown` command that fixes it | nothing switched |
 | 4 | `<ver>/install.sh --update=build`: npm installs and builds inside the new folder only | nothing switched |
 | 5 | when a Docker feature is on: `docker pull ghcr.io/fwornle/coding-services:<ver>`, tagged as the name compose uses for the built image | nothing switched |
 | 6 | switch `current` | |
 | 7 | `current/install.sh --update=register`: MCP config, agent settings, hooks, daemons, `.activate`, run through `current` so every stored path names it | switch back, restart |
-| 8 | `apply-features`, restart the installed daemons, recreate the `coding-services` container | switch back, restart |
+| 8 | `apply-features`, restart the installed daemons, recreate the `coding-services` container. The recreate resolves `CODING_DATA_HOME` and `CODING_SCOPE` (`bin/coding-data-home`, which compose requires) and creates the bind-mount sources first, so Docker never creates them as root | switch back, restart |
 
 `install.sh --update=…` runs a fixed subset of the installer (`run_update_phase`).
 It never runs the one-time or prompting steps, and never the ones that are
