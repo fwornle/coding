@@ -24,6 +24,7 @@ describe('restartOnto', () => {
       return { ok: true, status: 0, stdout: '', stderr: '' };
     };
     const asked = [];
+    const prepared = [];
     await restartOnto('/releases/current', {
       exec,
       needsDocker: true,
@@ -33,7 +34,13 @@ describe('restartOnto', () => {
         asked.push(root);
         return { CODING_DATA_HOME: '/data/home', CODING_SCOPE: 'team-a' };
       },
+      prepareMounts: async ({ codingRepo, env }) => {
+        prepared.push({ codingRepo, dataHome: env.CODING_DATA_HOME });
+        assert.equal(calls.filter((c) => c.cmd === 'docker').length, 0, 'mounts must be prepared BEFORE the recreate');
+        return { created: [], reclaimed: [], seeded: [], warnings: [] };
+      },
     });
+    assert.deepEqual(prepared, [{ codingRepo: '/releases/current', dataHome: '/data/home' }]);
     const up = calls.find((c) => c.cmd === 'docker');
     assert.ok(up, 'docker compose was not run');
     assert.deepEqual(asked, ['/releases/current']);
