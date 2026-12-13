@@ -12,8 +12,8 @@ export interface AgentDefinition {
   usesLLM: boolean
   /**
    * Phase 52 D-08 — Process tag for live LLM badge resolution.
-   * Imported from the frozen registry (process-tags.ts via the
-   * semantic-analysis submodule's compiled dist). When set, the trace-modal
+   * Imported from the frozen registry (the semantic-analysis submodule's
+   * src/agents/process-tags.ts). When set, the trace-modal
    * renders the live provider/model from the most-recent N=10 rows of
    * token_usage.db where process = this tag. Falls back to the static
    * `llmModel` string when no rows match (D-03 empty-bucket case).
