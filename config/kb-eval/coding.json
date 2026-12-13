@@ -1,0 +1,2845 @@
+{
+  "version": 2,
+  "kb": "coding",
+  "_comment": "Built by scripts/kb-eval.mjs build coding (lib/kb-eval/build.mjs). Every fact matches its target's text; scenarios one grep of a question token answers are rejected, and only scenarios that discriminate (pass with their targets, fail without) are kept — `selection` counts the rest. Edit freely; rebuild overwrites.",
+  "builtAt": "2026-12-13T07:20:57.013Z",
+  "selection": {
+    "drafted": 80,
+    "grepAnswerable": 1,
+    "failing": 8,
+    "redundant": 11,
+    "kept": 60
+  },
+  "scenarios": [
+    {
+      "id": "kbab-coding-v1-benchmark-a1-question-and-codegraph",
+      "question": "Nominal citation ≠ retrieval — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019ff505-58df-70f8-b5fb-96f244bc280d"
+      ],
+      "checklist": [
+        {
+          "id": "target-file-docker-compose",
+          "match": {
+            "type": "regex",
+            "value": "docker-compose\\.yml",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "graphify-hallucination",
+          "match": {
+            "type": "regex",
+            "value": "LevelDB",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "tool-allowlist-restriction",
+          "match": {
+            "type": "regex",
+            "value": "allowlist",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "line-anchored-citation-criterion",
+          "match": {
+            "type": "regex",
+            "value": "line-anchored",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "r7-truncation-anomaly",
+          "match": {
+            "type": "regex",
+            "value": "truncat|incomplete execution",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-coding-v1-benchmark-a1-question-and-codegraph",
+        "entity": "coding-v1 Benchmark — A1 Question and CodeGraph Retrieval Gap"
+      }
+    },
+    {
+      "id": "kbab-coding-v1-benchmark-cgidx-smoke-test-diagnosis",
+      "question": "The smoke test exits cleanly with code 0, yet the subsequent full run indexes only a small fraction of expected data after many minutes — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019ff866-aa6f-74a7-83d4-bc589d50eae0"
+      ],
+      "checklist": [
+        {
+          "id": "index-state-directory",
+          "match": {
+            "type": "regex",
+            "value": "\\.data/k(?![a-zA-Z])",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "smoke-log-artifact",
+          "match": {
+            "type": "regex",
+            "value": "cgidx-smoke\\.log",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "db-rollback-masking-cause",
+          "match": {
+            "type": "regex",
+            "value": "rollback|rolls back",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "cold-build-baseline-timing",
+          "match": {
+            "type": "regex",
+            "value": "36 second|52\\s*s",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-coding-v1-benchmark-cgidx-smoke-test-diagnosis",
+        "entity": "coding-v1 Benchmark — cgidx Smoke Test Diagnosis"
+      }
+    },
+    {
+      "id": "kbab-coding-v1-benchmark-cross-agent-matrix-runs-x1",
+      "question": "Two differently-scoped benchmark runs both labeled \"r9\" report differing cell counts and results, causing figures to be cited inconsistently — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019fec88-089c-7e64-9373-99a92baea512"
+      ],
+      "checklist": [
+        {
+          "id": "r9-run-path",
+          "match": {
+            "type": "regex",
+            "value": "\\.data/kgbench/runs/coding-v1-r9",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "r8-run-path",
+          "match": {
+            "type": "regex",
+            "value": "\\.data/kgbench/runs/coding-v1-r8",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "cell-count-ambiguity",
+          "match": {
+            "type": "regex",
+            "value": "408[^.]{0,80}384|384[^.]{0,80}408",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "measurement-lessons-file",
+          "match": {
+            "type": "regex",
+            "value": "measurement-lessons\\.md",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "r8-claims-checker-pin",
+          "match": {
+            "type": "regex",
+            "value": "274 claims",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "archive-before-delete-r8",
+          "match": {
+            "type": "regex",
+            "value": "archive[^.]{0,80}(delete|discard)|(delete|discard)[^.]{0,80}archive",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-coding-v1-benchmark-cross-agent-matrix-runs-x1",
+        "entity": "coding-v1 Benchmark — Cross-Agent Matrix Runs (x1, x2, r8)"
+      }
+    },
+    {
+      "id": "kbab-coding-v1-benchmark-per-question-cell-level",
+      "question": "A4 appears to show arm separation in a new run — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019ff4e5-31e8-7770-969f-13479d28f91d"
+      ],
+      "checklist": [
+        {
+          "id": "l2-codegraph-9-9-fail",
+          "match": {
+            "type": "regex",
+            "value": "9/9",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "docker-compose-yaml-location",
+          "match": {
+            "type": "regex",
+            "value": "docker-compose\\.yml:82",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "graph-json-zero-yaml-nodes",
+          "match": {
+            "type": "regex",
+            "value": "graph\\.json",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "cell-level-vs-median-method",
+          "match": {
+            "type": "regex",
+            "value": "cell-level count",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "a4-retracted",
+          "match": {
+            "type": "regex",
+            "value": "A4[^.]{0,80}retract|retract[^.]{0,80}A4",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "hallucination-p-018",
+          "match": {
+            "type": "regex",
+            "value": "P\\s*=\\s*0\\.18",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-coding-v1-benchmark-per-question-cell-level",
+        "entity": "coding-v1 Benchmark — Per-Question Cell-Level Findings (L2, B3, A1, A4)"
+      }
+    },
+    {
+      "id": "kbab-graphify-incremental-rebuild-watch-py-call-chain",
+      "question": "`_reconcile_existing_graph` not reflecting changes — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019fd349-48f2-71a5-b866-30d8a7bd4d2d"
+      ],
+      "checklist": [
+        {
+          "id": "rebuild-code-function",
+          "match": {
+            "type": "regex",
+            "value": "_rebuild_code",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "watch-py-file",
+          "match": {
+            "type": "regex",
+            "value": "watch\\.py",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "corpus-cache-file",
+          "match": {
+            "type": "regex",
+            "value": "\\.detect_corpus_cache\\.json",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "full-reindex-endpoint",
+          "match": {
+            "type": "regex",
+            "value": "POST /api/cgr/reindex|graphify-reindex\\.sh",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "graphifyignore-cache-invalidation",
+          "match": {
+            "type": "regex",
+            "value": "\\.graphifyignore",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-graphify-incremental-rebuild-watch-py-call-chain",
+        "entity": "Graphify Incremental Rebuild — watch.py Call Chain"
+      }
+    },
+    {
+      "id": "kbab-gsd-plan-phase-skill-phase-planning",
+      "question": "Planning state contaminating execution — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019ee99a-44d1-75b8-a6ca-0f14c85b2820"
+      ],
+      "checklist": [
+        {
+          "id": "invocation-command",
+          "match": {
+            "type": "regex",
+            "value": "/gsd-execute-phase",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "gaps-only-flag",
+          "match": {
+            "type": "regex",
+            "value": "--gaps-only",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "gap-closure-frontmatter",
+          "match": {
+            "type": "regex",
+            "value": "gap_closure:\\s*true",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "wave-equals-unrecognized",
+          "match": {
+            "type": "regex",
+            "value": "--wave=2",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "pre-execution-context-reset",
+          "match": {
+            "type": "regex",
+            "value": "context reset",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "integrity-gate-checker",
+          "match": {
+            "type": "regex",
+            "value": "gsd-plan-checker",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-gsd-plan-phase-skill-phase-planning",
+        "entity": "gsd-plan-phase Skill — Phase Planning Orchestration"
+      }
+    },
+    {
+      "id": "kbab-health-coordinator-idle-gate",
+      "question": "Hourly \"say OK\" LLM proxy health-check pings continue firing even after several days of no user activity on the machine — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019f0dab-6399-7098-bc8e-992765c518c6"
+      ],
+      "checklist": [
+        {
+          "id": "health-coordinator-file",
+          "match": {
+            "type": "regex",
+            "value": "health-coordinator\\.js",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "user-active-now-function",
+          "match": {
+            "type": "regex",
+            "value": "userActiveNow\\(\\)",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "transcript-path-mtime-fix",
+          "match": {
+            "type": "regex",
+            "value": "transcriptPath",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "lastbeat-regression-cause",
+          "match": {
+            "type": "regex",
+            "value": "lastBeat",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "mtimems-fix-implementation",
+          "match": {
+            "type": "regex",
+            "value": "mtimeMs|statSync",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-health-coordinator-idle-gate",
+        "entity": "Health Coordinator — Idle Gate"
+      }
+    },
+    {
+      "id": "kbab-runs-management-bulk-deletion-ui",
+      "question": "Orphaned Score/Outcome/Route records after deletion — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019f3182-f4b0-7c20-ad56-08b91b163dbe"
+      ],
+      "checklist": [
+        {
+          "id": "runs-table-file",
+          "match": {
+            "type": "regex",
+            "value": "runs-table\\.tsx",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "tooltip-confirmation-file",
+          "match": {
+            "type": "regex",
+            "value": "tooltip\\.tsx",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "filter-scoped-selection",
+          "match": {
+            "type": "regex",
+            "value": "active filter|filter-scoped|filtered",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-runs-management-bulk-deletion-ui",
+        "entity": "Runs Management — Bulk Deletion UI"
+      }
+    },
+    {
+      "id": "kbab-system-health-dashboard-cgr-reindex-api",
+      "question": "Reindex appears to do nothing — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019fd31b-01b3-7e55-abee-07b9240d307f"
+      ],
+      "checklist": [
+        {
+          "id": "reindex-endpoint-route",
+          "match": {
+            "type": "regex",
+            "value": "POST /api/cgr/reindex|/api/cgr/reindex",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "server-js-file",
+          "match": {
+            "type": "regex",
+            "value": "integrations/system-health-dashboard/server\\.js",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "reindex-shell-script",
+          "match": {
+            "type": "regex",
+            "value": "graphify-reindex\\.sh",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "proxy-port-3032-vs-3033",
+          "match": {
+            "type": "regex",
+            "value": "3032|3033",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "incremental-vs-full-contrast",
+          "match": {
+            "type": "regex",
+            "value": "_rebuild_code",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "direct-browser-violation",
+          "match": {
+            "type": "regex",
+            "value": "architectural violation|direct browser",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-system-health-dashboard-cgr-reindex-api",
+        "entity": "System Health Dashboard — CGR Reindex API"
+      }
+    },
+    {
+      "id": "kbab-tmux-proxy-badge-detection",
+      "question": "Persistent `P:OFF` when proxy is confirmed running — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019eb544-0ffb-783e-956d-49e444ffcb44"
+      ],
+      "checklist": [
+        {
+          "id": "env-var-primary-signal",
+          "match": {
+            "type": "regex",
+            "value": "HTTP_PROXY|HTTPS_PROXY",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "px-toggle-command",
+          "match": {
+            "type": "regex",
+            "value": "px-toggle",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "port-3128-legacy-signal",
+          "match": {
+            "type": "regex",
+            "value": "3128",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "renderer-file",
+          "match": {
+            "type": "regex",
+            "value": "combined-status-line\\.js",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "faded-badge-self-resolve",
+          "match": {
+            "type": "regex",
+            "value": "self-resolve|self resolves",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-tmux-proxy-badge-detection",
+        "entity": "Tmux Proxy Badge Detection"
+      }
+    },
+    {
+      "id": "kbab-v7-2-performance-measurement-system-architecture",
+      "question": "Token usage records show as zero or missing for a run despite the agent task having executed and completed normally — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "019eb544-0f9a-7560-baea-199e5a69786c"
+      ],
+      "checklist": [
+        {
+          "id": "measurement-lifecycle-scripts",
+          "match": {
+            "type": "regex",
+            "value": "measurement-start\\.mjs|measurement-stop\\.mjs",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "token-usage-db",
+          "match": {
+            "type": "regex",
+            "value": "token-usage\\.db",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "task-id-format",
+          "match": {
+            "type": "regex",
+            "value": "exp-\\{context\\}-\\{condition\\}-\\{model\\}-\\{run\\}|exp-dash-start-control-claude-opus",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "first-writer-wins-dedup",
+          "match": {
+            "type": "regex",
+            "value": "first-writer-wins",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "data-dir-gitignored",
+          "match": {
+            "type": "regex",
+            "value": "\\.data/[^.]{0,60}git-ignored|git-ignored[^.]{0,60}\\.data/",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "proxy-base-url-vars",
+          "match": {
+            "type": "regex",
+            "value": "ANTHROPIC_BASE_URL|COPILOT_PROVIDER_BASE_URL",
+            "flags": ""
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-v7-2-performance-measurement-system-architecture",
+        "entity": "v7.2 Performance Measurement System — Architecture and Scoping"
+      }
+    },
+    {
+      "id": "kbab-vkb-server-kgbench-question-sets-api-stability",
+      "question": "Stale/bloated store cleanup — what is the root cause, how do I confirm it, and what fixes it?",
+      "targets": [
+        "01a005f8-99fe-7d22-888e-beb1110dd88b"
+      ],
+      "checklist": [
+        {
+          "id": "persist-on-close-flag",
+          "match": {
+            "type": "regex",
+            "value": "persistOnClose",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "open-experiment-store-readonly",
+          "match": {
+            "type": "regex",
+            "value": "openExperimentStore\\(\\s*\\{\\s*readOnly:\\s*true",
+            "flags": ""
+          },
+          "must": true
+        },
+        {
+          "id": "oom-kill-cgroup-signals",
+          "match": {
+            "type": "regex",
+            "value": "oom_kill|cgroup",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "leveldb-sst-bloat",
+          "match": {
+            "type": "regex",
+            "value": "SST|\\.ldb|LevelDB",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "experiments-runs-endpoint",
+          "match": {
+            "type": "regex",
+            "value": "/api/experiments/runs",
+            "flags": "i"
+          },
+          "must": true
+        },
+        {
+          "id": "pagination-streaming-fix",
+          "match": {
+            "type": "regex",
+            "value": "pagination|streaming",
+            "flags": "i"
+          },
+          "must": true
+        }
+      ],
+      "tags": [
+        "kb-ab",
+        "Insight"
+      ],
+      "source": {
+        "kind": "kb-ab",
+        "ref": "kbs-vkb-server-kgbench-question-sets-api-stability",
+        "entity": "vkb-server / Kgbench Question-Sets API Stability"
+      }
+    },
+    {
+      "id": "ins-glass-release-idle-notices",
+      "question": "I keep getting automated idle messages from one of our glass sessions saying it's waiting. What do they mean and what should I do about them?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "waiting on a release PR merge"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "They are passive events, not requests for work"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a26994-17e2-76b1-b689-362b0d3dc8a4"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a26994-17e2-76b1-b689-362b0d3dc8a4",
+        "entity": "Glass Release Idle Notices"
+      }
+    },
+    {
+      "id": "ins-enhanced-transcript-monitor-etm-artifact-extract",
+      "question": "After fixing a misobservation bug, I want to clean up last week's bad observation rows and broken Artifacts lines, but I don't want existing digests to point at missing rows. How does the backfill handle fragment rows and what should I check if digest references break?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "written IN PLACE"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "delete a fragment row only if no digest cites it"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "rows were rewritten in place and not recreated under new IDs"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a0ba42-ac4a-78fc-bd3d-f2d2dfbbfa0b"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a0ba42-ac4a-78fc-bd3d-f2d2dfbbfa0b",
+        "entity": "Enhanced Transcript Monitor (ETM) — Artifact Extraction & Backfill"
+      }
+    },
+    {
+      "id": "ins-rapid-automations-submodule-pointer-conflicts",
+      "question": "I tried to delete an old remote branch of our toolkit repo with git push origin --delete and it was rejected even though I own the branch. How do I figure out why and what are my options?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Cannot delete this branch"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "repository ruleset"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "GitHub Enterprise API"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "bypass or an admin"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a114b3-0ad8-77d3-829c-78892d39aa45"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a114b3-0ad8-77d3-829c-78892d39aa45",
+        "entity": "rapid-automations Submodule Pointer Conflicts"
+      }
+    },
+    {
+      "id": "ins-torch-build-backend-configuration",
+      "question": "I want to confirm whether my coding-services container ended up with a CPU-only or CUDA PyTorch after building. How can I check, and how do I get CUDA on my GPU host?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "python -c \"import torch; print(torch.__version__)\""
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "rebuild"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2560d-c874-745c-84a0-635435cec27d"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2560d-c874-745c-84a0-635435cec27d",
+        "entity": "Torch Build Backend Configuration"
+      }
+    },
+    {
+      "id": "ins-linux-gpu-passthrough-for-container",
+      "question": "I'm on a Linux box with an NVIDIA card and want the coding-services container to see the GPU, but I'm not sure how to check that the GPU settings actually get into the compose setup. How do I verify it, and what do I check if the GPU is missing?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "coding-compose --explain"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "NVIDIA container toolkit"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "nvidia-smi"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "GPU reservation"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2560d-c877-7162-b304-777a2d2d09b4"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2560d-c877-7162-b304-777a2d2d09b4",
+        "entity": "Linux GPU Passthrough for Container"
+      }
+    },
+    {
+      "id": "ins-unified-viewer-documentation-visibility-modes",
+      "question": "In the unified viewer's documentation map, when I pick a product to highlight, the graph nodes jump around and re-layout instead of just fading the other products. What's going wrong?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "restyle path was bypassed"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "Nodes jumping on product highlight"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "It goes through the restyle path"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a25610-8e56-775c-a861-5b616425ad1e"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a25610-8e56-775c-a861-5b616425ad1e",
+        "entity": "Unified Viewer — Documentation Visibility Modes"
+      }
+    },
+    {
+      "id": "ins-coding-compose-loopback-proxy-rewrite",
+      "question": "My Docker image build hangs for around ten minutes during the npm step and then fails, but the wrapper still seemed to finish fine and the container came up with stale code. I have an HTTP proxy set to localhost on my machine. What's going on and how should I build?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "host.docker.internal:3128"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "loopback proxy"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "compose then recreates the container on the OLD image"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2594d-2528-7af5-b113-cc75783c92a1"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2594d-2528-7af5-b113-cc75783c92a1",
+        "entity": "coding-compose Loopback Proxy Rewrite"
+      }
+    },
+    {
+      "id": "ins-squash-merge-verification-and-local-main-reset",
+      "question": "My PR was squash-merged on GitHub, but my local main still has my original commit with a different SHA than origin/main. How can I verify nothing is lost and then bring local main in line without clobbering my uncommitted edits?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "git rev-parse <local-commit>^{tree}"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "git reset --keep origin/main"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "git fetch --prune origin"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "git cherry"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a25a5b-a99e-731a-b925-845fc42d63be"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a25a5b-a99e-731a-b925-845fc42d63be",
+        "entity": "Squash-Merge Verification and Local Main Reset"
+      }
+    },
+    {
+      "id": "ins-per-process-llm-routing-rapid-llm-proxy-and-okm",
+      "question": "I changed the tier for one of our background tasks in the routing config, but the model that serves the requests never changes. What was the underlying bug and what do I need to do after updating the library for it to take effect?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "the library dropped the requested tier"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "passing tier and process through"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Restart the proxy (launchd)"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "rebuild the OKM container"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a26622-8a33-7c1e-86a1-4fd6c7051f5c"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a26622-8a33-7c1e-86a1-4fd6c7051f5c",
+        "entity": "Per-Process LLM Routing (rapid-llm-proxy and OKM)"
+      }
+    },
+    {
+      "id": "ins-agent-box-global-skills-mounting",
+      "question": "I installed skills globally on my host, but when I launch an agent in box mode some skill links are broken or the skills don't appear at all. What should I check or do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "rebuild the box image"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "target was probably not mounted"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "on Windows"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "mounted read-only"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a26622-8a41-73ce-bc02-220de5e9a7f4"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a26622-8a41-73ce-bc02-220de5e9a7f4",
+        "entity": "Agent Box Global Skills Mounting"
+      }
+    },
+    {
+      "id": "ins-km-core-submodule-structure-okm-integration",
+      "question": "I need to fix the activeSnapshot value that the viewer shows from the OKM integration, and I'm about to create a branch and worktree for it. Where should I do the work, and how do I get the change into the main repo?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "lib/km-core"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "separate commits and pushes"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "submodule-pointer bump"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "Create it from within the submodule"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a24b45-c85a-71c7-8d39-7fc05798cfb8"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a24b45-c85a-71c7-8d39-7fc05798cfb8",
+        "entity": "km-core Submodule Structure (OKM Integration)"
+      }
+    },
+    {
+      "id": "ins-okm-server-correlation-analysis-performance",
+      "question": "Our OKM correlation analysis is extremely slow and the graph is bloated with low-value links. What is driving this on the server side, and what changes are planned to fix it?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "similar-root-cause and same-day temporal rules"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "re-serialized on every edge write"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "batch writes instead of per-edge serialization"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "~15k junk correlation edges"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a24af9-4188-74ef-bc8f-22ab9cd4ac3c"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a24af9-4188-74ef-bc8f-22ab9cd4ac3c",
+        "entity": "OKM Server Correlation Analysis Performance"
+      }
+    },
+    {
+      "id": "ins-unified-viewer-documentation-node-styling",
+      "question": "I changed the documentation visibility state in the unified viewer, but the graph canvas looks the same when I switch to the dim or docs-only option. Where should I look?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "check that the canvas/encoding layer actually reads the new store field"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "integrations/unified-viewer/src/store/viewer-store.ts"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "rebuild the container"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a25010-3226-76da-b929-143756ffffe9"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a25010-3226-76da-b929-143756ffffe9",
+        "entity": "Unified Viewer — Documentation Node Styling"
+      }
+    },
+    {
+      "id": "ins-unified-viewer-hosting-migration-routing-patch-y",
+      "question": "I rebuilt our OKM Docker image after pulling main, and compose just says the container is Running. How can I be sure the container is actually on the new build, and what do I do if it isn't?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "docker inspect <container> --format '{{.Image}}'"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "docker images"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "docker compose up -d --force-recreate"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "\"Running\" instead of \"Recreated\""
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a22289-8021-7261-8d83-82a3b1c84128"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a22289-8021-7261-8d83-82a3b1c84128",
+        "entity": "Unified Viewer Hosting Migration & Routing PATCH YAML Bug"
+      }
+    },
+    {
+      "id": "ins-constraint-monitor-guard-image-build-sharp-libvi",
+      "question": "Our coding-services Docker build reports success, but the container behaves as if dependencies are missing or it's running an old image. How do I find out whether install errors are being hidden in the build?",
+      "checklist": [
+        {
+          "id": "f2",
+          "match": {
+            "value": "swallow non-zero exit codes from npm"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "inspect raw build logs"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1ba8e-5d26-7ca4-a329-2401f3e4ce4f"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1ba8e-5d26-7ca4-a329-2401f3e4ce4f",
+        "entity": "Constraint-Monitor Guard Image Build — Sharp/libvips Network Dependency"
+      }
+    },
+    {
+      "id": "ins-vkb-okb-unified-viewer-architecture",
+      "question": "We're midway through migrating the unified viewer away from scattered system-specific conditionals, and my grep results for the discovery step look partial. How should I verify and recover before defining the new profile fields?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "re-run the grep"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "all seven previously identified files"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "~15 conditional branch points"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a24a45-648a-7224-99cc-154c903631bc"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a24a45-648a-7224-99cc-154c903631bc",
+        "entity": "VKB/OKB Unified Viewer Architecture"
+      }
+    },
+    {
+      "id": "ins-github-actions-workflow-linting-with-actionlint",
+      "question": "My workflow's run step builds a Node snippet with template-string interpolation and the workflow linter keeps flagging the shell line as a false positive. How should I handle it without rewriting working code?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "# shellcheck disable=SC2016"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "inline"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "scoped to the offending line"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a244f0-73c8-7f14-89de-0e4ff2d08511"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a244f0-73c8-7f14-89de-0e4ff2d08511",
+        "entity": "GitHub Actions Workflow Linting with actionlint"
+      }
+    },
+    {
+      "id": "ins-glass-docker-opt-in-policy-box-flag",
+      "question": "A PR I'm reviewing makes `glass ab run` execute inside a Docker sandbox by default. Is that acceptable, and how should we handle it if it already shipped?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "strictly opt-in"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "git revert"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "glass/overlay/lib/glass/cli.mjs"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "glass ab run --help"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a23a7d-1306-712b-84ca-20a08b9efd90"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a23a7d-1306-712b-84ca-20a08b9efd90",
+        "entity": "Glass Docker Opt-In Policy (--box flag)"
+      }
+    },
+    {
+      "id": "ins-kgbench-benchmark-progress-monitoring",
+      "question": "I have a long kgbench run going in the background on a remote host and want to check how far along it is and whether results look healthy, without interrupting it or changing code. What should I look at, and how should I estimate the remaining time?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "supervisor status file"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "results.jsonl"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "projected per-arm and summed"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "never by inferring health from process liveness alone"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2403f-af0d-737e-957b-a3a859ef7c48"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2403f-af0d-737e-957b-a3a859ef7c48",
+        "entity": "kgbench Benchmark Progress Monitoring"
+      }
+    },
+    {
+      "id": "ins-kgbench-b2-checklist-regrade-workflow",
+      "question": "I asked the agent to fix a benchmark checklist and regrade one of our kgbench runs, but the transcript just says it's in progress and I see no diff or regrade output. Is it broken, and what should I do?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "Skill invocation is opaque"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "check the skill's own logs/output separately"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Re-invoke or poll the skill"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "rather than assuming failure"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a23fd8-d37e-7b02-a8f2-549ea2c7fbca"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a23fd8-d37e-7b02-a8f2-549ea2c7fbca",
+        "entity": "kgbench B2 Checklist Regrade Workflow"
+      }
+    },
+    {
+      "id": "ins-observationwriter-triviality-gate-evidence-floor",
+      "question": "Our A4 answers cite lines in a generated graph JSON, but the source shifted and the cited lines no longer match. How can the verifier detect this drift, and what do I update when it flags one?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "line-number-plus-line-content"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "comparing cited content against the actual current line"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "update both the line number and stored line content"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "scratch worktree"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a0cddf-d9f6-7def-b548-2c705bcd6555"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a0cddf-d9f6-7def-b548-2c705bcd6555",
+        "entity": "ObservationWriter Triviality Gate — Evidence-Floor Filtering"
+      }
+    },
+    {
+      "id": "ins-glass-overlay-release-process-mirrored-pr-pairs",
+      "question": "We just published a glass release to both the internal and public repos and the release workflow went green, but I'm unsure if we can call it done and move on to the dependent coding release. What should I check before deciding?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "check all workflows (release, tests, docs) independently"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "gh run list"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "tests/docs workflows may still be running"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "independent of the release-publish workflow's success"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a22297-1730-72a6-aac1-f60f2d1dc579"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a22297-1730-72a6-aac1-f60f2d1dc579",
+        "entity": "Glass Overlay Release Process (Mirrored PR Pairs)"
+      }
+    },
+    {
+      "id": "ins-guardrail-hardening-program-constraint-hooks-red",
+      "question": "My push to main got rejected because someone bumped a version on the remote while I was updating the guard override docs. How should I integrate their changes without messing up shared history?",
+      "checklist": [
+        {
+          "id": "f2",
+          "match": {
+            "value": "not a rebase"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "glass version bump"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1b700-0041-7d51-b110-95831794eaa5"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1b700-0041-7d51-b110-95831794eaa5",
+        "entity": "Guardrail Hardening Program (Constraint Hooks, Redaction, Network, Agent Box)"
+      }
+    },
+    {
+      "id": "ins-override-constraint-removal-host-guard-approval-",
+      "question": "A Box agent's attempt to request approval after a constraint block can't reach the guard daemon. What environment setting should I check, and which command is the client entrypoint?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "CODING_GUARD_URL"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "coding guard ask"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Box agents reach the daemon over HTTP"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1f917-d020-7a3f-af98-aded34ff2257"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1f917-d020-7a3f-af98-aded34ff2257",
+        "entity": "OVERRIDE_CONSTRAINT Removal — Host-Guard Approval Flow"
+      }
+    },
+    {
+      "id": "ins-release-installer-staged-plan-p-numbered",
+      "question": "We're planning the fresh-machine installer stage of our release rollout. What was the final scope decided for it, and how does it hand off so users still get the tier selection menu?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "standalone curl-pipe-bash bootstrap script"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "unnecessary churn given P4's reuse"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2271d-4282-74cc-bf5d-24eda7b85ee2"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2271d-4282-74cc-bf5d-24eda7b85ee2",
+        "entity": "Release/Installer Staged Plan (P-numbered)"
+      }
+    },
+    {
+      "id": "ins-install-update-flow-diagrams",
+      "question": "Our install flow diagram says the installer writes MCP config and hooks to a certain Claude file, but a subagent claimed that's wrong. How should I figure out what's actually true and make sure the corrected diagram is good?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "grep installer source"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "claude_desktop_config.json"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "visually inspect the rendered PNG"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "docs/puml/installation-flow.puml"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a221c4-9d64-7245-b84c-19cb8730baa5"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a221c4-9d64-7245-b84c-19cb8730baa5",
+        "entity": "Install/Update Flow Diagrams"
+      }
+    },
+    {
+      "id": "ins-project-specific-settings-hygiene-stale-coding-h",
+      "question": "Old hook entries from earlier launcher versions keep showing up in one of my project's local config files and mess with current tooling. Where is this cleaned up, and what should I check if the stale entries come back after updating?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "settings.local.json"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "git branch --contains"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "origin/main"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "stale hooks"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a21d49-1a6e-7a13-89fd-99edca1e2f9e"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a21d49-1a6e-7a13-89fd-99edca1e2f9e",
+        "entity": "Project-Specific Settings Hygiene — Stale Coding Hooks Removal"
+      }
+    },
+    {
+      "id": "ins-glass-job-classes-documentation-refresh-workflow",
+      "question": "After a subagent regenerated our job-classes docs and diagrams across the repos, what should I check before merging its output, and what do I do about diagrams that look broken?",
+      "checklist": [
+        {
+          "id": "f2",
+          "match": {
+            "value": "reconciling numeric discrepancies"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "visually inspecting re-rendered diagram screenshots"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "Diagrams that render with overlapping elements need manual re-render/fix"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a20928-b068-708c-b8c1-c35923032ce4"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a20928-b068-708c-b8c1-c35923032ce4",
+        "entity": "Glass Job-Classes Documentation Refresh Workflow"
+      }
+    },
+    {
+      "id": "ins-glass-0-1-101-release-tracking",
+      "question": "I'm checking the glass 0.1.101 release and my local machine still reports the previous version even though it's published. Should I upgrade it myself, and where do I confirm the release landed everywhere?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "confirm with developer before upgrading"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "PR #141"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "PR #109"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "upgrades are not automatic post-release"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a221c7-2d22-7735-b92f-d2822d0b4897"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a221c7-2d22-7735-b92f-d2822d0b4897",
+        "entity": "Glass 0.1.101 Release Tracking"
+      }
+    },
+    {
+      "id": "ins-glass-extraction-gated-on-viewer-build-verificat",
+      "question": "I've got two glass PRs open, one on the internal remote and one on the public mirror, and CI failed on only one of them. Should I merge the green one, and what should I do next?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "do not merge the other"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "re-poll until both are green"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "paired PRs (internal + public) are gated together"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a22297-177d-7f37-b0e7-15a543e6bb77"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a22297-177d-7f37-b0e7-15a543e6bb77",
+        "entity": "Glass Extraction Gated on Viewer Build Verification"
+      }
+    },
+    {
+      "id": "ins-sync-status-table-rendering-timing-bug",
+      "question": "Our sync command prints a status table, but the gate pass/fail info is missing or stale in the output. What's the suspected cause and where should I look?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "lib/history/sync.mjs"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "render call executes before gate-step results are appended"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "ensureMergeDriver"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a20cc2-610f-7da4-a03d-362e00278a8e"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a20cc2-610f-7da4-a03d-362e00278a8e",
+        "entity": "Sync Status Table Rendering Timing Bug"
+      }
+    },
+    {
+      "id": "ins-glass-release-0-1-101-release-tracking",
+      "question": "I'm trying to confirm whether the latest glass release actually passed CI on both the internal and public repos before I rely on it. Where do I look and what does the status mean?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": ".planning/coding-releases.md"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "in-progress pending CI"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "background watcher tasks"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "AIMAAD/glass"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a22256-4e4f-7253-86af-6591dfdccfa2"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a22256-4e4f-7253-86af-6591dfdccfa2",
+        "entity": "Glass Release 0.1.101 Release Tracking"
+      }
+    },
+    {
+      "id": "ins-extract-script-publish-flag-pr-deduplication-log",
+      "question": "I keep running the glass extract script with its publish option after each release and worry it will spam the target repos with new pull requests. How does it decide whether to open a new PR or reuse an existing one, and which one gets updated if several are open?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "updates an existing open extract PR"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "scripts/glass/extract.mjs"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "per target"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a12f18-d3c9-7666-8b53-ad0079bf43f2"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a12f18-d3c9-7666-8b53-ad0079bf43f2",
+        "entity": "Extract Script Publish Flag — PR Deduplication Logic"
+      }
+    },
+    {
+      "id": "ins-glass-release-extraction",
+      "question": "My glass extraction keeps failing because the import graph doesn't close, even though the missing module is just a built-in with no dependencies of its own. I also edited the config locally and the run behaves oddly. What should I check?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "glass/manifest.yaml"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "must be listed explicitly"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Node built-ins"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "clean checkout"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1ba1b-c4bb-709c-b618-f078147bd780"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1ba1b-c4bb-709c-b618-f078147bd780",
+        "entity": "Glass Release Extraction"
+      }
+    },
+    {
+      "id": "ins-release-notification-system-health-coordinator-u",
+      "question": "We added the release-notification work but the update-available badge never shows up in the status line, even though the dashboard side seems fine. What should I check first, and what feeds the badge?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "not yet implemented"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "lib/install/release-check.mjs"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "localOnly"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "scripts/health-coordinator.js"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a21e93-421e-71c9-927b-06da0068dab2"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a21e93-421e-71c9-927b-06da0068dab2",
+        "entity": "Release Notification System — Health Coordinator Update-Available Notice"
+      }
+    },
+    {
+      "id": "ins-memory-store-maintenance-process",
+      "question": "I just finished a coding session and learned several new lessons that overlap with notes we already have. How should I record them in the memory folder so I don't end up with duplicate notes?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "merge/rewrite in place"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "rather than creating a new file with an incremented suffix"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "review existing overlapping memory notes"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "grouped by topic"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2213c-bc60-750b-8f95-6e64427560f0"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2213c-bc60-750b-8f95-6e64427560f0",
+        "entity": "Memory Store Maintenance Process"
+      }
+    },
+    {
+      "id": "ins-glass-release-0-1-98-and-update-process",
+      "question": "A new glass release was merged on both remotes, but my machine still reports the older version. How do I get onto the new version without killing my running sessions, and how do I check it worked?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "glass update"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "glass --version"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "glass status"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "new pid"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a221c5-e750-7a92-aa27-676fbf8e3c8f"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a221c5-e750-7a92-aa27-676fbf8e3c8f",
+        "entity": "Glass Release 0.1.98 and Update Process"
+      }
+    },
+    {
+      "id": "ins-glass-claude-md-skill-catalog-generation",
+      "question": "Every time I work in the glass repo, my overlay's CLAUDE.md gets a regenerated list of available skills injected and shows up as a local diff. How do I stop the generator from clobbering this curated file?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "no-skill-catalog"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "scripts/generate-agent-instructions.sh"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "glass/overlay/CLAUDE.md"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "beneath the title"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a20bf0-e331-753c-8df6-bd75a8ff0c69"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a20bf0-e331-753c-8df6-bd75a8ff0c69",
+        "entity": "Glass CLAUDE.md Skill Catalog Generation"
+      }
+    },
+    {
+      "id": "ins-shared-job-classes-plan-document",
+      "question": "Our team enabled gate-check sharing per job class, but the counts from different members never add up into a combined total. What should I verify in the config?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "model ids match exactly"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "label table"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "mismatched ids silently prevent aggregation"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a183f8-a8d0-769c-8320-fe3fa5aa4aad"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a183f8-a8d0-769c-8320-fe3fa5aa4aad",
+        "entity": "Shared Job-Classes Plan Document"
+      }
+    },
+    {
+      "id": "ins-job-classes-cli-publish-command-routing",
+      "question": "When I run the job-classes publish subcommand for the coding team, I get a status screen rather than the publish happening. Where should I start looking to find out why?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "lib/job-classes/cli.mjs"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "default-command fallback"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "Root cause remains unidentified"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "routing-config.mjs"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a20928-b060-74a2-91e8-fb9e51feda14"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a20928-b060-74a2-91e8-fb9e51feda14",
+        "entity": "Job-Classes CLI — Publish Command Routing"
+      }
+    },
+    {
+      "id": "ins-job-classes-config-deployment-and-known-follow-c",
+      "question": "After I flip a routing toggle in the dashboard, the proxy's config files get unrelated lines reformatted in the diff. What's going on and should I just fix the formatting by hand?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "dashboard routing toggles reformat unrelated lines"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "check for the pending reformat-fix PR status"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "blocked pending merge"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "proxy has not yet been restarted"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a18b5b-302d-7324-a144-561d2ffc5fe5"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a18b5b-302d-7324-a144-561d2ffc5fe5",
+        "entity": "Job-Classes Config Deployment and Known Follow-<COMPANY_NAME_REDACTED>"
+      }
+    },
+    {
+      "id": "ins-cluster-credentials-cluster-ops-key-consolidatio",
+      "question": "The Offload settings in the dashboard can't authenticate against the cluster after I rolled out the shared key changes. What merge ordering should I double-check, and where does the key live locally?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "coding #38"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "before coding #37"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "~/.glass/.env"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "rapid-llm-proxy #93 first"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a2042a-7f84-7459-9276-1a4db9a66665"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a2042a-7f84-7459-9276-1a4db9a66665",
+        "entity": "Cluster Credentials — CLUSTER_OPS_KEY Consolidation"
+      }
+    },
+    {
+      "id": "ins-tmux-statusline-box-mode-color-indicator",
+      "question": "In our tmux statusline the proxy indicator looks the same whether or not the proxy is really being used. When the network is wide open I'd expect it to look inactive. What controls this and how do I check it works?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "dimmed/greyed out"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "N:OPEN"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "only display color is conditioned on network mode"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "reads live network-mode state rather than a cached value"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1e305-8805-7d8d-8fe0-df3a0ac534a5"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1e305-8805-7d8d-8fe0-df3a0ac534a5",
+        "entity": "Tmux Statusline Box-Mode Color Indicator"
+      }
+    },
+    {
+      "id": "ins-vpn-network-switch-seamless-failover-health-coor",
+      "question": "After I switch between a hotspot and the VPN, my agent's in-flight requests get dropped and the LLM proxy seems to restart even though nothing is wrong upstream. What causes this and what should happen instead?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "/api/egress/reevaluate"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "zero traffic"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "full restart"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "waiting"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a10d5e-90ed-769f-83e4-409d4633f2c9"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a10d5e-90ed-769f-83e4-409d4633f2c9",
+        "entity": "VPN Network Switch Seamless Failover (health-coordinator)"
+      }
+    },
+    {
+      "id": "ins-cluster-architecture-diagram-system-health-dashb",
+      "question": "In the glass-ui cluster diagram, the arrowheads show up black and some labels overlap, and the sshd number doesn't match the real cluster. Where should I look and how should I fix and verify this?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "cluster-architecture.tsx"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "inline drawing script"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "hardcoded"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "live cluster state"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1f3d0-16a9-734c-92ca-b4a2cbd2064a"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1f3d0-16a9-734c-92ca-b4a2cbd2064a",
+        "entity": "Cluster Architecture Diagram (system-health-dashboard)"
+      }
+    },
+    {
+      "id": "ins-continuousintegration-cross-platform-dependency-",
+      "question": "Our hosted macOS CI jobs sit in the queue for ages after each PR push. Where is the job configuration and what should I change to reduce the wait?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "glass/manifest.yaml"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "macOS job matrix"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "single Node version"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "multiple Node versions on macOS multiply runner demand"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a0b971-0077-7b04-86d2-64ca615fc6e2"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a0b971-0077-7b04-86d2-64ca615fc6e2",
+        "entity": "ContinuousIntegration: cross-platform, dependency, and native-binary CI gating"
+      }
+    },
+    {
+      "id": "ins-docs-build-toolchain-mkdocs",
+      "question": "I want to run the strict docs build locally before pushing, but the shell says the mkdocs command isn't found, and when I tried it earlier a plugin error about minify showed up. How should I set up the toolchain and confirm it worked?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "pipx install mkdocs-material"
+          },
+          "must": true
+        },
+        {
+          "id": "f2",
+          "match": {
+            "value": "pipx inject mkdocs-material mkdocs-minify-plugin"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "pipx list"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "mkdocs build --strict"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1e3e4-ce26-700c-9fc8-98b789af02d3"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1e3e4-ce26-700c-9fc8-98b789af02d3",
+        "entity": "Docs Build Toolchain (mkdocs)"
+      }
+    },
+    {
+      "id": "ins-glass-pi-cli-launch-and-install-sh-provisioning",
+      "question": "Running the glass pi command ends right away no matter which option I pass, and I also expect it to start in boxed mode with a colored statusline. Where should I start looking?",
+      "checklist": [
+        {
+          "id": "f1",
+          "match": {
+            "value": "add tracing/logging at the very start of argument parsing"
+          },
+          "must": true
+        },
+        {
+          "id": "f3",
+          "match": {
+            "value": "confirm the statusline renderer actually receives that flag"
+          },
+          "must": true
+        },
+        {
+          "id": "f4",
+          "match": {
+            "value": "blue background"
+          },
+          "must": true
+        }
+      ],
+      "targets": [
+        "01a1e5d5-9390-7ec2-ae7d-2104ba9c90ef"
+      ],
+      "tags": [
+        "drafted",
+        "Insight"
+      ],
+      "source": {
+        "kind": "insight",
+        "ref": "01a1e5d5-9390-7ec2-ae7d-2104ba9c90ef",
+        "entity": "Glass Pi CLI Launch and install.sh Provisioning"
+      }
+    }
+  ]
+}

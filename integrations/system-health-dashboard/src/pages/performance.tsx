@@ -36,6 +36,7 @@ import { ComparisonMatrix } from '@/components/performance/comparison-matrix'
 import { KgbenchLauncher } from '@/components/performance/kgbench-launcher'
 import { KgbenchMonitor } from '@/components/performance/kgbench-monitor'
 import { KgbenchResults } from '@/components/performance/kgbench-results'
+import { KbEvalCard } from '@/components/performance/kb-eval-card'
 import {
   fetchKgbenchActiveRun,
   setKgbenchActiveRunId,
@@ -385,6 +386,7 @@ export function PerformancePage() {
           <KgbenchLauncher />
           <KgbenchMonitor />
           <KgbenchResults />
+          <KbEvalCard />
         </TabsContent>
       </Tabs>
 

@@ -2237,7 +2237,7 @@ function retrievalTeams(body) {
 
 app.post('/api/retrieve', async (req, res) => {
   const startMs = Date.now();
-  const { query, budget = 1000, threshold = 0.75, context = null, task_id = null } = req.body || {};
+  const { query, budget = 1000, threshold = 0.75, context = null, task_id = null, judge = true } = req.body || {};
 
   if (!query || typeof query !== 'string' || query.trim().length === 0) {
     return res.status(400).json({ error: 'query (string) is required' });
@@ -2266,6 +2266,9 @@ app.post('/api/retrieve', async (req, res) => {
       // and suppress the task-agnostic Working Memory scaffold for it (already read for the
       // Phase-B capture below).
       taskId: task_id,
+      // judge:false — skip the LLM relevance judge: the KB evaluation (scripts/kb-eval.mjs)
+      // needs the same answer twice, and the judge's 2.5 s fail-open makes it a coin toss.
+      judge: judge !== false,
     });
     result.meta.latency_ms = Date.now() - startMs;
     // Phase B: persist the structured capture keyed by the run id (best-effort).
@@ -2291,6 +2294,16 @@ registerKgbenchRoutes(app, {
   logger: console,
 });
 process.stderr.write('[obs-api] /api/experiments + /api/kgbench routes mounted\n');
+// KB evaluation gate (KM roadmap P4): baselines, latest run and recent gate
+// verdicts for the Performance tab (dashboard proxies /api/kb-eval/*).
+app.get('/api/kb-eval/summary', async (_req, res) => {
+  try {
+    const { kbEvalSummary } = await import('../lib/kb-eval/summary.mjs');
+    res.json({ success: true, data: kbEvalSummary({ dir: path.join(REPO_ROOT, '.data', 'kb-eval'), setDir: path.join(REPO_ROOT, 'config', 'kb-eval') }) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 // The Cluster tab: polled from here because the nodes are reached from the host, not the container.
 registerClusterRoutes(app, {
   log: (line) => process.stderr.write(`[obs-api] ${line}\n`),

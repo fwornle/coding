@@ -601,6 +601,16 @@ class SystemHealthAPIServer {
              }
          });
 
+         // KB evaluation (KM roadmap P4) — read on the host by obs-api, which owns .data/kb-eval.
+         this.app.get('/api/kb-eval/summary', async (_req, res) => {
+             try {
+                 const resp = await fetch('http://host.docker.internal:12436/api/kb-eval/summary', { signal: AbortSignal.timeout(15_000) });
+                 res.status(resp.status).json(await resp.json());
+             } catch (err) {
+                 res.status(502).json({ success: false, error: 'obs-api unreachable', details: err.message });
+             }
+         });
+
          // Cluster tab — the on-prem cluster's nodes and the routing history beside them. Read
          // on the host by obs-api (lib/cluster/cluster-routes.mjs): the nodes answer only on the
          // corporate network, and the routing rows are in the host's token database. The node
