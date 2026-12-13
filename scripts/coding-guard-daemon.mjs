@@ -77,6 +77,7 @@ import { Ceremonies } from '../lib/guard/ceremonies.mjs';
 import { appendAudit, readAudit, verifyAudit } from '../lib/guard/audit.mjs';
 import { svcPlan, parsePrograms, SvcError, SERVICES_CONTAINER, GATED_VERBS } from '../lib/guard/svc.mjs';
 import { composeSetup } from '../lib/docker/compose.mjs';
+import { describePrepared, prepareMounts as prepareComposeMounts } from '../lib/docker/mounts.mjs';
 import { peekClipboardImage, readClipboardImage } from '../lib/guard/clipboard.mjs';
 import { VcsError, gitRequest, ghPlan, parseRemoteUrl, parseRefs, normaliseRemotes, pinRemotes } from '../lib/guard/vcs.mjs';
 import { listenLocal, isAllowedHost } from '../lib/network/local-only.mjs';
@@ -243,6 +244,7 @@ export function createGuard({
   clipboardEnabled = () => process.env.CODING_GUARD_CLIPBOARD !== 'off',
   runHost = hostRunner, ghPath = findGh(), composeEnv = () => resolveComposeEnv(codingRepo),
   composeGpu = () => composeSetup(codingRepo),
+  prepareMounts = (fileArgs, env) => prepareComposeMounts({ fileArgs, codingRepo, env: { ...process.env, ...env } }),
   openApproval = () => {},
 } = {}) {
   const keys = ensureGuardHome(paths);
@@ -470,6 +472,18 @@ export function createGuard({
       } catch (err) {
         audit({ event: 'svc.env_failed', verb, session, error: err.message });
         throw new HttpError(500, `cannot resolve the compose environment: ${err.message}`);
+      }
+    }
+    // Before compose creates the container, make its bind sources exist and
+    // owned by the user (lib/docker/mounts.mjs) — the same step coding-compose
+    // runs. Never blocks: what it cannot fix is audited and `up` reports it.
+    if (plan.steps.some((argv) => argv[0] === 'compose' && argv.includes('up'))) {
+      try {
+        const prepared = await prepareMounts(gpuSetup?.fileArgs ?? ['-f', path.join(codingRepo, 'docker', 'docker-compose.yml')], env);
+        const lines = describePrepared(prepared);
+        if (lines.length) audit({ event: 'svc.mounts', verb, session, lines });
+      } catch (err) {
+        audit({ event: 'svc.mounts_failed', verb, session, error: err.message });
       }
     }
     const results = [];

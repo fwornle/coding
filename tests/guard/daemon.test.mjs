@@ -93,6 +93,7 @@ before(async () => {
     codingRepo: '/repo',
     composeEnv: async () => COMPOSE_ENV,
     composeGpu: async () => GPU_SETUP,
+    prepareMounts: async () => ({ created: [], reclaimed: [], seeded: [], warnings: [] }),
     runDocker: async (argv, opts = {}) => {
       dockerCalls.push(argv);
       dockerEnvs.push(opts.env);

@@ -306,8 +306,13 @@ _container_has_unbound_ports() {
   state=$(docker inspect coding-services --format '{{.State.Status}}' 2>/dev/null || echo "missing")
   [ "$state" != "running" ] && return 1
 
+  # Walk the ports compose ASKED to publish (.HostConfig.PortBindings) and look
+  # each up in what Docker actually bound. Walking .NetworkSettings.Ports instead
+  # also visits every port the image merely EXPOSEs (3847, 8080), which are never
+  # published, so they always read as unbound and every launch force-recreated a
+  # healthy container.
   local port_bindings
-  port_bindings=$(docker inspect coding-services --format '{{range $p, $conf := .NetworkSettings.Ports}}{{$p}}={{if $conf}}{{(index $conf 0).HostPort}}{{else}}UNBOUND{{end}} {{end}}' 2>/dev/null || true)
+  port_bindings=$(docker inspect coding-services --format '{{range $p, $_ := .HostConfig.PortBindings}}{{$p}}={{with index $.NetworkSettings.Ports $p}}{{(index . 0).HostPort}}{{else}}UNBOUND{{end}} {{end}}' 2>/dev/null || true)
 
   echo "$port_bindings" | grep -q "UNBOUND"
 }

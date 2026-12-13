@@ -92,3 +92,20 @@ describe('every launcher that reaches compose states both facts', () => {
     assert.ok(s.dataHome && s.scope, 'a copy-pasteable hint that fails on paste is worse than none');
   });
 });
+
+describe('docker-compose mounts the running code at /workspace/coding', () => {
+  // graphify, codegraph, the dashboard's Re-index and kgbench all index
+  // /workspace/coding. Left to `~/Agentic:/workspace`, that path is empty on a
+  // release install or a clone outside ~/Agentic — graphify then never starts
+  // its MCP server and every launch fails its readiness check.
+  test('the code root is bound there, read-only', () => {
+    assert.match(compose, /^\s+- \$\{CODING_REPO:-\.\}:\/workspace\/coding:ro\s*$/m);
+  });
+
+  test('the codegraph index is still mounted over it', () => {
+    const lines = compose.split('\n');
+    const root = lines.findIndex((l) => /:\/workspace\/coding:ro\s*$/.test(l));
+    const index = lines.findIndex((l) => /:\/workspace\/coding\/\.codegraph\s*$/.test(l));
+    assert.ok(root !== -1 && index !== -1, 'both binds must be present');
+  });
+});

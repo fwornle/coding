@@ -52,7 +52,7 @@ install_step_spec() {
             STEP_OUTPUTS="integrations/constraint-monitor/node_modules" ;;
         install_system_health_dashboard)
             STEP_INPUTS="git:integrations/system-health-dashboard integrations/system-health-dashboard/package-lock.json"
-            STEP_OUTPUTS="integrations/system-health-dashboard/node_modules" ;;
+            STEP_OUTPUTS="integrations/system-health-dashboard/node_modules integrations/system-health-dashboard/dist/index.html" ;;
         *)  return 1 ;;
     esac
     return 0

@@ -32,6 +32,7 @@ import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { repoHistoryDir } from '../lib/history/paths.cjs';
+import * as defaultDaemons from '../lib/features/daemons.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +44,10 @@ class MonitoringVerifier {
     this.projectPath = options.projectPath;
     this.strict = options.strict || false;
     this.timeout = options.timeout || 30000; // 30 seconds
+    // The per-platform daemon backend (launchd / systemd or the coding
+    // supervisor / schtasks). A seam so tests can assert every platform's
+    // verdict from one machine.
+    this.daemons = options.daemons || defaultDaemons;
     
     this.logPath = path.join(this.codingRepoPath, '.logs', 'monitoring-verifier.log');
     // Phase 33 plan 07: the four legacy daemon scripts (system watchdog,
@@ -126,33 +131,36 @@ class MonitoringVerifier {
   }
 
   /**
-   * STEP 1: Verify the host-side launchd job for the health coordinator
-   * is loaded.
+   * STEP 1: Verify the host-side daemon for the health coordinator is running
+   * under this platform's service manager — launchd on macOS, a systemd user
+   * unit (or the coding supervisor) on Linux/WSL, a scheduled task on Windows.
    *
-   * Phase 33 plan 07: the legacy launchd job com.coding.system-watchdog
-   * was retired in favor of com.coding.health-coordinator (whose
-   * KeepAlive is the authoritative supervisor for the host-side health
-   * stack). This step now checks the new plist is loaded.
+   * Phase 33 plan 07 retired com.coding.system-watchdog for the
+   * health-coordinator daemon, whose service manager is the authoritative
+   * supervisor for the host-side health stack. This step used to ask
+   * `launchctl list` on every platform, so on Linux it always failed and
+   * blocked every session even with the coordinator running.
    */
   async verifySystemWatchdog() {
-    this.log('🔍 STEP 1: Verifying launchd com.coding.health-coordinator job...');
+    const name = 'health-coordinator';
+    const where = this.daemonManagerName();
+    this.log(`🔍 STEP 1: Verifying ${where} daemon ${name}...`);
 
     try {
-      const { stdout } = await execAsync('launchctl list 2>/dev/null || true');
-      const loaded = stdout.split('\n').some(line => line.includes('com.coding.health-coordinator'));
-      if (loaded) {
+      const running = await this.daemons.listRunning();
+      if (running.has(name)) {
         this.results.systemWatchdog = {
           status: 'success',
-          details: 'launchd job com.coding.health-coordinator is loaded'
+          details: `${where} daemon ${name} is running`
         };
-        this.success('✅ System Watchdog: launchd com.coding.health-coordinator loaded');
+        this.success(`✅ System Watchdog: ${where} daemon ${name} running`);
         return true;
       }
       this.results.systemWatchdog = {
         status: 'error',
-        details: 'launchd job com.coding.health-coordinator not loaded'
+        details: `${where} daemon ${name} not running — start it: ${this.daemons.restartHint(name)}`
       };
-      this.error('❌ System Watchdog: launchd com.coding.health-coordinator not loaded');
+      this.error(`❌ System Watchdog: ${where} daemon ${name} not running`);
       return false;
     } catch (error) {
       this.results.systemWatchdog = {
@@ -161,6 +169,16 @@ class MonitoringVerifier {
       };
       this.error(`❌ System Watchdog: ${error.message}`);
       return false;
+    }
+  }
+
+  /** The service manager the daemons run under here, for messages. */
+  daemonManagerName() {
+    switch (this.daemons.platform()) {
+      case 'macos': return 'launchd';
+      case 'linux': return 'systemd/supervisor';
+      case 'windows': return 'Task Scheduler';
+      default: return 'service manager';
     }
   }
 
@@ -375,30 +393,27 @@ class MonitoringVerifier {
     this.log('🔍 STEP 5: Verifying Recovery Mechanisms...');
 
     try {
-      // Phase 33 plan 07: legacy recovery scripts are gone; the launchd
-      // KeepAlive on com.coding.health-coordinator owns recovery for the
-      // single host coordinator process. We verify here that the plist
-      // file exists on disk so a stale `launchctl bootout` could be
-      // re-bootstrapped without restoring the file from git.
-      const plistPath = path.join(
-        os.homedir(),
-        'Library', 'LaunchAgents', 'com.coding.health-coordinator.plist'
-      );
-      if (fs.existsSync(plistPath)) {
+      // Phase 33 plan 07: legacy recovery scripts are gone; the service
+      // manager's restart policy on the health-coordinator daemon owns
+      // recovery. Verify its definition is installed (plist, systemd unit,
+      // supervisor entry or scheduled task) so a stopped daemon can be
+      // started again without reinstalling.
+      const name = 'health-coordinator';
+      const where = this.daemonManagerName();
+      if (await this.daemons.isInstalled(name)) {
         this.results.recoveryTest = {
           status: 'success',
-          details: 'Recovery infrastructure: launchd plist present on disk'
+          details: `Recovery infrastructure: ${where} definition for ${name} installed`
         };
-        this.success('✅ Recovery Test: launchd plist present');
+        this.success(`✅ Recovery Test: ${where} definition for ${name} installed`);
         return true;
-      } else {
-        this.results.recoveryTest = {
-          status: 'error',
-          details: `launchd plist missing on disk: ${plistPath}`
-        };
-        this.error(`❌ Recovery Test: launchd plist missing at ${plistPath}`);
-        return false;
       }
+      this.results.recoveryTest = {
+        status: 'error',
+        details: `${where} definition for ${name} not installed — run: coding-features repair`
+      };
+      this.error(`❌ Recovery Test: ${where} definition for ${name} not installed (run: coding-features repair)`);
+      return false;
 
     } catch (error) {
       this.results.recoveryTest = {
@@ -491,11 +506,11 @@ class MonitoringVerifier {
    *
    * Phase 33 plan 07: this used to install the legacy launchd
    * com.coding.system-watchdog plist. Post-cutover, monitoring
-   * installation is owned by launchctl bootstrap of
-   * com.coding.health-coordinator (handled by the cutover commit /
-   * a fresh checkout's setup script). All this method does now is
-   * verify the new launchd job is loaded and the coordinator HTTP
-   * server is up; it does NOT mutate launchd state.
+   * installation is owned by the installer / `coding-features repair`,
+   * which registers the health-coordinator daemon with the platform's
+   * service manager. All this method does now is verify that daemon is
+   * running and the coordinator HTTP server is up; it does NOT mutate
+   * service-manager state.
    */
   async installAll() {
     this.log('🔧 Verifying monitoring components are installed...');
@@ -508,8 +523,9 @@ class MonitoringVerifier {
         this.success('🎉 All monitoring components verified');
         return true;
       }
-      this.error('Installation verification failed — bootstrap com.coding.health-coordinator manually:');
-      this.error('  launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.coding.health-coordinator.plist');
+      this.error('Installation verification failed — install and start the health coordinator:');
+      this.error('  coding-features repair');
+      this.error(`  ${this.daemons.restartHint('health-coordinator')}`);
       return false;
     } catch (error) {
       this.error(`Installation verification failed: ${error.message}`);
