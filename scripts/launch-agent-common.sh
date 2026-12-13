@@ -624,6 +624,16 @@ _inject_knowledge_context() {
 # The rules live in lib/agents/proxy-routing.mjs (proxyRouting), shared with the
 # experiment runner; tests/agents/proxy-routing-parity.test.mjs pins them.
 configure_proxy_routing() {
+  # Start the proxy first when it is not running (its service, or on demand):
+  # the gate below aborts on an unreachable proxy, and nothing else starts it
+  # on an install without the opt-in login service (lib/agents/ensure-proxy.mjs).
+  if _feature_enabled llm-proxy; then
+    local _line
+    while IFS= read -r _line; do
+      [ -n "$_line" ] && _agent_log "$_line"
+    done < <(CODING_REPO="$CODING_REPO" CODING_PROXY_ROUTE="${CODING_PROXY_ROUTE:-}" LLM_PROXY_PORT="${LLM_PROXY_PORT:-}" \
+               node "$CODING_REPO/lib/agents/ensure-proxy.mjs" 2>&1)
+  fi
   _coding_wiring route "${AGENT_NAME:-$AGENT}"
 }
 
