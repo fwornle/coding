@@ -408,11 +408,38 @@ export function toBoxUrl(value) {
 }
 
 /**
+ * A release is not a git checkout, so it cannot take the guard from commits.
+ * The release build does it instead (scripts/release/build-tarball.mjs): it
+ * stages the box build context from git exactly as `coding box build` does in a
+ * checkout, ships it as box-context.tar, and records the guard identity and the
+ * tarball's sha256 in release.json. A release and a checkout at the same commit
+ * therefore build the same image with the same digest. Without this, every
+ * launch on a release install died in `git rev-parse` before the box started.
+ */
+export const RELEASE_BOX_CONTEXT = 'box-context.tar';
+
+/** The guard release.json records, or null (a checkout, or a release built without one). */
+export function releaseGuard(repo = REPO) {
+  try {
+    const g = JSON.parse(fs.readFileSync(path.join(repo, 'release.json'), 'utf8')).guard;
+    return g && g.digest && g.context?.sha256 ? g : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Identity of the guard a build would bake in: the constraint-monitor SHA the
  * superproject pins, the committed rules blob, the committed box files and the
- * committed grant verifier. Working-tree edits never count.
+ * committed grant verifier. Working-tree edits never count. In a release, the
+ * identity its build recorded.
  */
 export function guardSource(repo = REPO) {
+  const rel = releaseGuard(repo);
+  if (rel) {
+    const { submodule, rules, box, grants, digest, head } = rel;
+    return { submodule, rules, box, grants, digest, head };
+  }
   const submodule = git(['rev-parse', `HEAD:${GUARD_SUBMODULE}`], repo);
   const rules = git(['rev-parse', `HEAD:${RULES}`], repo);
   const box = git(['rev-parse', `HEAD:${BOX_DIR}`], repo);
@@ -481,12 +508,29 @@ function gitLogOneline(range, paths, repo = REPO) {
 
 /** Uncommitted guard changes — they are NOT in the image, so say so. */
 function uncommittedGuardChanges(repo = REPO) {
+  if (releaseGuard(repo)) return []; // no git: the shipped context is checked by its sha256
   const out = git(['status', '--porcelain', '--', GUARD_SUBMODULE, RULES, BOX_DIR, GRANTS_LIB], repo);
   return out ? out.split('\n') : [];
 }
 
 /** Write the docker build context (committed content only) into `dir`. */
 export function stageContext(dir, src = guardSource(), repo = REPO) {
+  const rel = releaseGuard(repo);
+  if (rel) {
+    const file = path.join(repo, rel.context.file || RELEASE_BOX_CONTEXT);
+    let tar;
+    try {
+      tar = fs.readFileSync(file);
+    } catch (err) {
+      throw new Error(`${file}: the release's box build context is missing (${err.code}) — reinstall the release: coding update`);
+    }
+    const sha = createHash('sha256').update(tar).digest('hex');
+    if (sha !== rel.context.sha256) {
+      throw new Error(`${file} does not match release.json (sha256 ${sha.slice(0, 12)}…, expected ${rel.context.sha256.slice(0, 12)}…) — the guard would not be the released one; reinstall the release`);
+    }
+    execFileSync('tar', ['-x', '-C', dir], { input: tar, maxBuffer: 256 * 1024 * 1024 });
+    return;
+  }
   const guardDir = path.join(dir, 'guard', GUARD_SUBMODULE);
   fs.mkdirSync(guardDir, { recursive: true });
   const tar = execFileSync('git', ['-C', path.join(repo, GUARD_SUBMODULE), 'archive', '--format=tar', src.submodule],
@@ -505,6 +549,24 @@ export function stageContext(dir, src = guardSource(), repo = REPO) {
   // The box files as committed: Dockerfile, policy, entrypoint, agents/.
   const boxTar = execFileSync('git', ['archive', '--format=tar', `${src.box}`], { cwd: repo, maxBuffer: 64 * 1024 * 1024 });
   execFileSync('tar', ['-x', '-C', dir], { input: boxTar });
+}
+
+/**
+ * For the release build: stage the context from git (as `coding box build` does
+ * in a checkout) and write it to `outFile` as a tar. Returns the guard identity
+ * with the tarball's name and sha256, as release.json records it.
+ */
+export function writeReleaseBoxContext(repo, outFile) {
+  const src = guardSource(repo);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-box-context-'));
+  try {
+    stageContext(dir, src, repo);
+    execFileSync('tar', ['-cf', outFile, '-C', dir, '.']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const sha256 = createHash('sha256').update(fs.readFileSync(outFile)).digest('hex');
+  return { ...src, context: { file: path.basename(outFile), sha256 } };
 }
 
 /** The digest label of the built image, or null when there is no image. */

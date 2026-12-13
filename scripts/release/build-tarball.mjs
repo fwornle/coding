@@ -30,6 +30,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { isMainModule as isMainEntry } from '../../lib/utils/esm-cli.js';
+import { RELEASE_BOX_CONTEXT, writeReleaseBoxContext } from '../agent-box.mjs';
 
 const require = createRequire(import.meta.url);
 const { VERSION_RE, MARKER } = require('../../lib/install/layout.cjs');
@@ -129,6 +130,14 @@ export function buildTarball({ repo, out, version, keep = KEEP } = {}) {
       submodules[s.path] = s.sha;
     }
 
+    // The agent box's build context, staged from git now: an installed release
+    // has no git to take the committed guard from (scripts/agent-box.mjs
+    // releaseGuard). Only when this tree has the guard submodule at all.
+    let guard;
+    if (pinnedSubmodules(repo).some((s) => s.path === 'integrations/constraint-monitor')) {
+      guard = writeReleaseBoxContext(repo, path.join(root, RELEASE_BOX_CONTEXT));
+    }
+
     // Written LAST: its presence is what makes the folder a complete release.
     const marker = {
       version,
@@ -136,6 +145,7 @@ export function buildTarball({ repo, out, version, keep = KEEP } = {}) {
       source: 'https://github.com/fwornle/coding',
       builtAt: new Date().toISOString(),
       submodules,
+      ...(guard ? { guard } : {}),
     };
     fs.writeFileSync(path.join(root, MARKER), `${JSON.stringify(marker, null, 2)}\n`);
 
