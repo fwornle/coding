@@ -330,7 +330,11 @@ describe('svc broker', () => {
     assert.equal(first.status, 403);
     assert.equal(first.data.request.rule, 'svc:rebuild');
     assert.equal(first.data.request.session, SESSION, 'the session comes from the box token');
-    assert.match(first.data.error, /\/approve\/[0-9a-f]{12}$/);
+    assert.match(first.data.error, /\/approve\/[0-9a-f]{12} \(add --why "<reason>" so the page says why\)$/);
+    // The page explains the guard's own rule and names the command.
+    assert.match(first.data.request.ruleText, /builds its image from the current coding checkout/);
+    assert.equal(first.data.request.need, 'coding svc rebuild');
+    assert.equal(first.data.request.why, null);
     assert.equal(dockerCalls.length, 0);
 
     assert.equal((await approveWith(key, first.data.request.id, { scope: 'call' })).status, 200);
@@ -340,7 +344,10 @@ describe('svc broker', () => {
     const env = { ...COMPOSE_ENV, ...GPU_SETUP.env };
     assert.deepEqual(dockerEnvs.slice(-2), [env, env], 'compose steps get the launcher env and the host torch build');
 
-    assert.equal((await svc(box, { verb: 'rebuild' })).status, 403);
+    const third = await svc(box, { verb: 'rebuild', why: 'the viewer is baked into the image' });
+    assert.equal(third.status, 403, 'the one-call grant is spent');
+    assert.equal(third.data.request.why, 'the viewer is baked into the image');
+    assert.match(third.data.error, /\/approve\/[0-9a-f]{12}$/, 'no --why hint once a reason is given');
   });
 
   test('a box cannot act for another box: no token, a foreign session, an unknown or released token', async () => {

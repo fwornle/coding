@@ -14,7 +14,7 @@
  *   coding guard factors                  what is enrolled
  *   coding guard audit [--limit N]        tail + hash-chain check
  *   coding guard note <event> [k=v …]     record a host event (launcher uses it)
- *   coding svc <verb> [args…]             status | logs | restart | graphify | up | rebuild
+ *   coding svc <verb> [args…] [--why …]   status | logs | restart | graphify | up | rebuild
  *
  * Approving needs one of your factors, proven in the host browser — never a
  * token, so nothing that only has a shell can approve. enroll / audit / note
@@ -206,11 +206,15 @@ async function main(argv) {
       return 0;
     }
     case 'svc': {
-      const [verb, ...rest] = args;
-      if (!verb) { err('usage: coding svc <status|logs|restart|graphify|up|rebuild> [args…]'); return 64; }
+      const [verb, ...all] = args;
+      if (!verb) { err('usage: coding svc <status|logs|restart|graphify|up|rebuild> [args…] [--why "<reason>"]'); return 64; }
+      // --why: the reason the approval page shows for a gated verb (up, rebuild).
+      const w = all.indexOf('--why');
+      const why = w >= 0 ? all[w + 1] || null : null;
+      const rest = w >= 0 ? [...all.slice(0, w), ...all.slice(w + 2)] : all;
       // In a box the box token says who is asking; on the host, the approver token.
       const { status, data } = await call('POST', '/svc', {
-        body: { verb, args: rest, session: boxSession(), agent: process.env.CODING_AGENT || null },
+        body: { verb, args: rest, session: boxSession(), agent: process.env.CODING_AGENT || null, ...(why ? { why } : {}) },
         auth: process.env.CODING_BOX !== '1',
         timeout: verb === 'rebuild' ? 16 * 60_000 : 90_000,
       });
