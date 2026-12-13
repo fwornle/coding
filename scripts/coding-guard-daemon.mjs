@@ -76,7 +76,7 @@ import { FactorStore } from '../lib/guard/factors.mjs';
 import { Ceremonies } from '../lib/guard/ceremonies.mjs';
 import { appendAudit, readAudit, verifyAudit } from '../lib/guard/audit.mjs';
 import { svcPlan, parsePrograms, SvcError, SERVICES_CONTAINER, GATED_VERBS } from '../lib/guard/svc.mjs';
-import { composeSetup } from '../lib/docker/compose.mjs';
+import { composeSetup, resolveDataEnv } from '../lib/docker/compose.mjs';
 import { describePrepared, prepareMounts as prepareComposeMounts } from '../lib/docker/mounts.mjs';
 import { peekClipboardImage, readClipboardImage } from '../lib/guard/clipboard.mjs';
 import { VcsError, gitRequest, ghPlan, parseRemoteUrl, parseRefs, normaliseRemotes, pinRemotes } from '../lib/guard/vcs.mjs';
@@ -173,16 +173,7 @@ function dockerRunner(argv, { timeout = 60_000, env } = {}) {
  * compose step never runs with a guessed data root or tenant.
  */
 export function resolveComposeEnv(codingRepo) {
-  const bin = path.join(codingRepo, 'bin', 'coding-data-home');
-  const ask = (args) => new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: 15_000, encoding: 'utf8' }, (err, stdout) => {
-      const out = (stdout || '').trim();
-      if (err || !out) reject(new Error(`bin/coding-data-home ${args.join(' ')} failed${err ? `: ${err.message}` : ' (empty)'}`));
-      else resolve(out);
-    });
-  });
-  return Promise.all([ask(['--ensure']), ask(['--scope'])])
-    .then(([dataHome, scope]) => ({ CODING_REPO: codingRepo, CODING_DATA_HOME: dataHome, CODING_SCOPE: scope }));
+  return resolveDataEnv(codingRepo).then((data) => ({ CODING_REPO: codingRepo, ...data }));
 }
 
 /**
