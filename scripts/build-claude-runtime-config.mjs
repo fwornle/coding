@@ -32,8 +32,8 @@
  * is how concurrent builds (tests, most of all) stay out of each other's way.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, readdirSync, copyFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, copyFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
 
 import { isEnabled } from '../lib/features/index.mjs';
@@ -54,6 +54,12 @@ const home = homedir();
  *                                    foreground session reaches live session
  *                                    logging AND token accounting
  *   UserPromptSubmit  health       — the health verification prompt hook
+ *   UserPromptSubmit  observations — knowledge injection: the KB Insights
+ *                                    relevant to the prompt (obs-api
+ *                                    /api/retrieve, src/hooks/knowledge-
+ *                                    injection-hook.js). Off from tenancy T7
+ *                                    (2026-10-03) until 2026-12-13: it lived
+ *                                    only in the untracked settings.local.json.
  *
  * Filtering here rather than at the two call sites is what keeps wrapper scope
  * and --install-global from drifting: one hook list, one decision, both scopes.
@@ -61,27 +67,40 @@ const home = homedir();
  * `isEnabled` resolves closed on a broken config, but a broken config never
  * reaches here — the launcher's _resolve_features aborts first — so the
  * fail-closed default only applies to someone running this script by hand.
+ *
+ * @returns {Array<{event: string, feature: string, entries: object[]}>}
  */
-function allCodingHooks(repoPath) {
+function codingHookList(repoPath) {
   const preTool = `node ${repoPath}/integrations/constraint-monitor/src/hooks/pre-tool-hook-wrapper.js`;
   const postTool = `node ${repoPath}/scripts/tool-interaction-hook-wrapper.js`;
   const prompt = `node ${repoPath}/scripts/health-prompt-hook.js`;
-  return {
+  const inject = `node ${repoPath}/src/hooks/knowledge-injection-hook.js`;
+  return [
     // Explicit timeout: Claude Code proceeds when a hook times out, so the guard
     // must answer well inside it (it does no network I/O; typical < 1 s).
-    PreToolUse: { feature: 'constraints', entries: [{ matcher: '*', hooks: [{ type: 'command', command: preTool, timeout: 30 }] }] },
-    PostToolUse: { feature: 'lsl', entries: [{ matcher: '*', hooks: [{ type: 'command', command: postTool }] }] },
-    UserPromptSubmit: { feature: 'health', entries: [{ hooks: [{ type: 'command', command: prompt, timeout: 5 }] }] },
-  };
+    { event: 'PreToolUse', feature: 'constraints', entries: [{ matcher: '*', hooks: [{ type: 'command', command: preTool, timeout: 30 }] }] },
+    { event: 'PostToolUse', feature: 'lsl', entries: [{ matcher: '*', hooks: [{ type: 'command', command: postTool }] }] },
+    { event: 'UserPromptSubmit', feature: 'health', entries: [{ hooks: [{ type: 'command', command: prompt, timeout: 5 }] }] },
+    // The hook exits by itself after 5 s (fail-open); 8 leaves it room to.
+    { event: 'UserPromptSubmit', feature: 'observations', entries: [{ hooks: [{ type: 'command', command: inject, timeout: 8 }] }] },
+  ];
 }
 
-/** Just the hooks whose feature is currently on. */
-function codingHooks(repoPath) {
+/** {event: entries[]} for the hooks in `list`. */
+function byEvent(list) {
   const out = {};
-  for (const [event, { feature, entries }] of Object.entries(allCodingHooks(repoPath))) {
-    if (isEnabled(feature)) out[event] = entries;
-  }
+  for (const { event, entries } of list) out[event] = [...(out[event] || []), ...entries];
   return out;
+}
+
+/** Every hook we could install, by event — what the strip pass removes. */
+function allCodingHooks(repoPath) {
+  return byEvent(codingHookList(repoPath));
+}
+
+/** Just the hooks whose feature is currently on, by event. */
+function codingHooks(repoPath) {
+  return byEvent(codingHookList(repoPath).filter(({ feature }) => isEnabled(feature)));
 }
 
 /**
@@ -103,7 +122,7 @@ function hookScriptName(command) {
 /**
  * @param {object} userHooks  the user's own hooks, preserved
  * @param {object} ours       {event: entries[]} — what to install NOW
- * @param {object} all        {event: {feature, entries}} — everything we could
+ * @param {object} all        {event: entries[]} — everything we could
  *   install. The strip pass runs over ALL of them, not just `ours`: switching a
  *   feature off has to REMOVE the hook it installed on an earlier launch, and a
  *   strip driven by `ours` alone would leave it behind, running a disabled
@@ -111,7 +130,7 @@ function hookScriptName(command) {
  */
 function mergeHooks(userHooks = {}, ours, all) {
   const out = { ...userHooks };
-  for (const [event, { entries: everEntries }] of Object.entries(all)) {
+  for (const [event, everEntries] of Object.entries(all)) {
     const theirs = Array.isArray(out[event]) ? out[event] : [];
     const ourScripts = new Set(
       everEntries.flatMap((e) => (e.hooks || []).map((h) => hookScriptName(h.command))),

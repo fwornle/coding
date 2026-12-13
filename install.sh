@@ -5951,7 +5951,7 @@ install_constraint_monitor_hooks() {
     # Delegated to build-claude-runtime-config.mjs, which owns "what does coding
     # need in Claude's settings" for BOTH scopes. It installs only the hooks
     # whose feature is on (PreToolUse → constraints, PostToolUse → lsl,
-    # UserPromptSubmit → health), strips the ones whose feature is off, merges
+    # UserPromptSubmit → health + observations), strips the ones whose feature is off, merges
     # by script name so the user's own hooks survive, and writes nothing when
     # the result already matches disk.
     #
@@ -5975,6 +5975,7 @@ install_constraint_monitor_hooks() {
         feature_on constraints && info "  - PreToolUse: Constraint monitoring (blocks violations)"
         feature_on lsl && info "  - PostToolUse: LSL logging (captures interactions)"
         feature_on health && info "  - UserPromptSubmit: System health verification"
+        feature_on observations && info "  - UserPromptSubmit: Knowledge injection (KB insights per prompt)"
         info "  - StatusLine: wrapped (context gauge shown once, in the tmux bar)"
     else
         warning "Failed to update ~/.claude/settings.json — see $INSTALL_LOG"
