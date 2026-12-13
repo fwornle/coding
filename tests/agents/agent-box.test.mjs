@@ -671,6 +671,9 @@ describe('the coding hooks in the box', () => {
     assert.ok(policy.PostToolUse.some((e) => e.matcher === '*' && e.hooks[0].command === runner('tool-interaction')));
     assert.strictEqual(policy.UserPromptSubmit[0].hooks[0].command, runner('health-prompt'));
     assert.ok(policy.UserPromptSubmit[0].hooks[0].timeout <= 5, 'a slow coordinator must not hold up the prompt');
+    const inject = policy.UserPromptSubmit[0].hooks[1];
+    assert.strictEqual(inject.command, runner('knowledge-injection'));
+    assert.ok(inject.timeout <= 8, 'injection fails open after 5 s; the policy must not wait much longer');
     // The guard stays first and unchanged.
     assert.match(policy.PostToolUse[0].hooks[0].command, /^\/usr\/bin\/env -i .* \/opt\/coding-guard\//);
   });
@@ -687,8 +690,9 @@ describe('the coding hooks in the box', () => {
   });
 
   test('only hooks whose feature is on reach the box (fail closed)', () => {
-    assert.deepStrictEqual(boxCodingHooks(() => true), ['tool-interaction', 'health-prompt']);
+    assert.deepStrictEqual(boxCodingHooks(() => true), ['tool-interaction', 'health-prompt', 'knowledge-injection']);
     assert.deepStrictEqual(boxCodingHooks((f) => f === 'health'), ['health-prompt']);
+    assert.deepStrictEqual(boxCodingHooks((f) => f === 'observations'), ['knowledge-injection']);
     assert.deepStrictEqual(boxCodingHooks(() => { throw new Error('broken config'); }), []);
     const e = envs(boxRunArgs({ ...base, codingHooks: ['tool-interaction', 'health-prompt'] }));
     assert.strictEqual(e.CODING_BOX_HOOKS, 'tool-interaction,health-prompt');

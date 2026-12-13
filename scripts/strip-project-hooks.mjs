@@ -30,6 +30,7 @@ export const CODING_HOOK_SCRIPTS = new Set([
   'pre-prompt-hook-wrapper.js',
   'tool-interaction-hook-wrapper.js',
   'health-prompt-hook.js',
+  'knowledge-injection-hook.js',
 ]);
 
 function scriptName(command) {

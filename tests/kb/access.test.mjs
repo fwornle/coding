@@ -224,3 +224,52 @@ test('MCP: stdio round trip', async () => {
   assert.match(call.result.content[0].text, /kb:\/\/okb\/Symptom\//);
   assert.ok(msgs.some((m) => m.error?.code === -32700));
 });
+
+test('inject: the host fixes cwd and scope; the caller picks query, budget, threshold, capture id', async () => {
+  let sent = null;
+  const fetchImpl = async (url, init) => {
+    sent = { url, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ markdown: '## Insights', meta: { results_count: 1 } }), { status: 200 });
+  };
+  const a = createKbAccess({ env: { ...env, CODING_TEAMS: 'coding' }, cwd: '/repo', scope: scopeAll, fetchImpl, agent: 'claude' });
+  const r = await a.inject({ query: 'q'.repeat(3000), budget: 99999, threshold: 0.1, task_id: 'sess-1', cwd: '/elsewhere', teams: 'other' });
+  assert.equal(r.markdown, '## Insights');
+  assert.equal(sent.url, `${CODING}/api/retrieve`);
+  assert.equal(sent.body.query.length, 2000);
+  assert.equal(sent.body.budget, 6000);
+  assert.equal(sent.body.threshold, 0.5);
+  assert.equal(sent.body.task_id, 'sess-1');
+  assert.deepEqual(sent.body.context, { cwd: '/repo', project: 'repo', agent: 'claude', teams: 'coding' });
+  await assert.rejects(a.inject({ query: '  ' }), (e) => e.code === 'bad_input');
+});
+
+test('MCP: coding/inject is a method, not a listed tool', async () => {
+  const access = { inject: async (p) => ({ markdown: `for ${p.query}` }) };
+  const ok = await handleMessage({ jsonrpc: '2.0', id: 1, method: 'coding/inject', params: { query: 'x' } }, { access });
+  assert.equal(ok.result.markdown, 'for x');
+  assert.ok(!TOOLS.some((t) => t.name.includes('inject')));
+  const bad = await handleMessage({ jsonrpc: '2.0', id: 2, method: 'coding/inject', params: {} }, { access: { inject: async () => { throw new KbError('inject needs a query', 'bad_input'); } } });
+  assert.match(bad.error.message, /^bad_input:/);
+});
+
+test('retrieval client: KB_RELAY_PORT routes the hook through the knowledge relay', async () => {
+  const net = await import('node:net');
+  const { callRetrieval } = await import('../../src/hooks/retrieval-client.js');
+  const seen = [];
+  const server = net.createServer((sock) => {
+    const access = { inject: async (p) => { seen.push(p); return { markdown: '## from relay', meta: { results_count: 1 } }; } };
+    serve({ input: sock, output: sock, access });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const env = { KB_RELAY_PORT: String(server.address().port), KB_RELAY_HOST: '127.0.0.1' };
+    const r = await callRetrieval({ query: 'how', budget: 3000, threshold: 0.7, context: { agent: 'claude', cwd: '/x' }, task_id: 't1', env });
+    assert.equal(r.markdown, '## from relay');
+    assert.deepEqual(seen[0], { query: 'how', budget: 3000, threshold: 0.7, agent: 'claude', task_id: 't1' });
+    // relay gone → null, never a throw
+    const none = await callRetrieval({ query: 'how', timeout: 2000, env: { KB_RELAY_PORT: '1', KB_RELAY_HOST: '127.0.0.1' } });
+    assert.equal(none, null);
+  } finally {
+    server.close();
+  }
+});

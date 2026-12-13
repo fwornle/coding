@@ -53,6 +53,11 @@
             "type": "command",
             "command": "/usr/bin/env -u NODE_OPTIONS /usr/local/bin/node /opt/coding-box/coding-hook.mjs health-prompt",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/env -u NODE_OPTIONS /usr/local/bin/node /opt/coding-box/coding-hook.mjs knowledge-injection",
+            "timeout": 8
           }
         ]
       }

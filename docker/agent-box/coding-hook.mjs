@@ -8,6 +8,9 @@
  *
  *   coding-hook.mjs tool-interaction   PostToolUse       feature lsl
  *   coding-hook.mjs health-prompt      UserPromptSubmit  feature health
+ *   coding-hook.mjs knowledge-injection UserPromptSubmit feature observations
+ *                                      (asks the host's knowledge relay,
+ *                                      KB_RELAY_PORT: the box cannot reach obs-api)
  *
  * The scripts come from the coding repo mounted in the box (CODING_REPO), so
  * they are the same version the host runs. The launcher sets CODING_BOX_HOOKS
@@ -28,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 export const HOOK_SCRIPTS = {
   'tool-interaction': 'scripts/tool-interaction-hook-wrapper.js',
   'health-prompt': 'scripts/health-prompt-hook.js',
+  'knowledge-injection': 'src/hooks/knowledge-injection-hook.js',
 };
 
 /** The script to run for `name`, or null when it is off, unknown or missing. */
