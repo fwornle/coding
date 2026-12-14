@@ -37,8 +37,9 @@ What else is needed depends on the config. `align doctor -c align.yaml` checks i
 
 ## The skill
 
-`skills/align/SKILL.md` tells an agent how to use `align`. For Claude Code, link it into your
-skills:
+`skills/align/SKILL.md` tells an agent how to use `align`. In rapid-toolkit the skill sits with
+the others, at `.agents/skills/align/`, in the `source-alignment` plugin. For Claude Code, link it
+into your skills:
 
 ```bash
 mkdir -p ~/.claude/skills && ln -s "$(npm root -g)/align/skills/align" ~/.claude/skills/align

@@ -4,6 +4,10 @@
 //
 //   node scripts/align/extract.mjs --out <dir>     extract + verify into a new or empty dir
 //   node scripts/align/extract.mjs --check <dir>   extract to a temp dir, diff with <dir> (exit 1 on drift)
+//   node scripts/align/extract.mjs --target <name> --publish <checkout> [--dry-run]
+//        extract, then a fresh branch from the target repo's base (a worktree of
+//        that checkout; the checkout is untouched), the target's files, push, PR
+//   node scripts/align/extract.mjs --target <name> --check <checkout>   drift of the generated files
 //   --pack           also build the npm tarball into the tree's parent dir (--out only)
 //   --no-smoke       skip the install check (tests, npm pack, global install, align doctor)
 //
@@ -223,10 +227,171 @@ export function diffTrees(want, have) {
   return out.sort();
 }
 
+// ── targets: where a published tree goes in another repo ─────────────────────
+
+const TARGETS = path.join(REPO, 'align', 'targets');
+
+export function loadTarget(name, root = TARGETS) {
+  const dir = path.join(root, name);
+  const file = path.join(dir, 'target.yaml');
+  if (!fs.existsSync(file)) throw new ExtractError([`no target ${name} (align/targets/${name}/target.yaml)`]);
+  const yaml = require('../../lib/features/vendor/js-yaml.cjs');
+  return { name, dir, ...yaml.load(fs.readFileSync(file, 'utf8')) };
+}
+
+/** The skill with the target's frontmatter: name, version (the package's), description, then the target's keys. */
+export function targetSkill(skillText, target, version) {
+  const yaml = require('../../lib/features/vendor/js-yaml.cjs');
+  const m = skillText.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (!m) throw new ExtractError(['the skill has no frontmatter']);
+  const fm = yaml.load(m[1]) || {};
+  const out = { name: fm.name, version, description: fm.description, ...(target.frontmatter ?? {}) };
+  return `---\n${yaml.dump(out, { lineWidth: -1, quotingType: '"', forceQuotes: false })}---\n${skillText.slice(m[0].length)}`;
+}
+
+/**
+ * The files a target gets, as { 'path in the target repo': Buffer }, from an
+ * extracted package tree. Seed files and links are returned apart: they are
+ * written only where nothing exists yet.
+ */
+export function targetTree(target, pkg, { date = new Date().toISOString().slice(0, 10) } = {}) {
+  const version = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
+  const files = {};
+  const excluded = (rel) => (target.exclude ?? []).some((e) => rel === e || rel.startsWith(e.endsWith('/') ? e : `${e}/`));
+  for (const rel of walk(pkg)) if (!excluded(rel)) files[`${target.package}/${rel}`] = fs.readFileSync(path.join(pkg, rel));
+  files[target.skill] = Buffer.from(targetSkill(fs.readFileSync(path.join(pkg, 'skills/align/SKILL.md'), 'utf8'), target, version));
+  if (target.wiki) {
+    const tpl = fs.readFileSync(path.join(target.dir, 'wiki.md'), 'utf8');
+    files[target.wiki] = Buffer.from(tpl.replaceAll('{{date}}', date).replaceAll('{{version}}', version));
+  }
+  const seed = {};
+  const seedDir = path.join(target.dir, 'seed');
+  if (fs.existsSync(seedDir)) for (const rel of walk(seedDir)) seed[rel] = fs.readFileSync(path.join(seedDir, rel));
+  return { version, files, seed, links: target.links ?? {} };
+}
+
+const WIKI_DATE = /^last_updated: .*$/m;
+
+/** Differences between a target tree and a checkout of the target repo (the generated part only). */
+export function diffTarget(target, tree, checkout) {
+  const out = [];
+  const want = new Set(Object.keys(tree.files));
+  const pkgRoot = path.join(checkout, target.package);
+  if (fs.existsSync(pkgRoot)) for (const rel of walk(pkgRoot)) if (!want.has(`${target.package}/${rel}`)) out.push(`stray: ${target.package}/${rel}`);
+  for (const [rel, buf] of Object.entries(tree.files)) {
+    const file = path.join(checkout, rel);
+    if (!fs.existsSync(file)) { out.push(`missing: ${rel}`); continue; }
+    let a = buf.toString('utf8');
+    let b = fs.readFileSync(file, 'utf8');
+    if (rel === target.wiki) { a = a.replace(WIKI_DATE, ''); b = b.replace(WIKI_DATE, ''); }
+    if (rel.endsWith('/EXTRACTED.json')) { a = a.replace(/"coding": "[^"]*"/, ''); b = b.replace(/"coding": "[^"]*"/, ''); }
+    if (a !== b) out.push(`changed: ${rel}`);
+  }
+  return out.sort();
+}
+
+/** Write a target tree into a checkout: generated files replace, seed and links only where absent. */
+export function writeTarget(target, tree, checkout) {
+  const pkgRoot = path.join(checkout, target.package);
+  fs.rmSync(pkgRoot, { recursive: true, force: true });
+  for (const [rel, buf] of Object.entries(tree.files)) {
+    const to = path.join(checkout, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, buf);
+  }
+  fs.chmodSync(path.join(pkgRoot, 'bin/align'), 0o755);
+  const seeded = [];
+  for (const [rel, buf] of Object.entries(tree.seed)) {
+    const to = path.join(checkout, rel);
+    if (fs.existsSync(to)) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, buf);
+    seeded.push(rel);
+  }
+  for (const [rel, link] of Object.entries(tree.links)) {
+    const at = path.join(checkout, rel);
+    try { fs.lstatSync(at); continue; } catch { /* absent */ }
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.symlinkSync(link, at);
+    seeded.push(rel);
+  }
+  return seeded;
+}
+
+const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+
+/**
+ * Publish: a fresh branch from origin/<base> in a worktree of `checkout` (the
+ * checkout itself is untouched), the target tree written, one commit, push, PR.
+ * Refuses when the skill changed but the package version did not (the target's
+ * marketplace check would fail), and when nothing changed.
+ */
+export function publishTarget(target, pkg, checkout, { dryRun = false, say = () => {} } = {}) {
+  const remote = gitIn(checkout, 'remote', 'get-url', 'origin');
+  if (!remote.replace(/\.git$/, '').endsWith(target.repo.split('/').slice(1).join('/'))) {
+    throw new ExtractError([`${checkout}'s origin is ${remote}, not ${target.repo}`]);
+  }
+  gitIn(checkout, 'fetch', '-q', 'origin', target.base);
+  const tree = targetTree(target, pkg);
+  const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'align-publish-'));
+  const coding = JSON.parse(fs.readFileSync(path.join(pkg, PROVENANCE), 'utf8')).from.coding.slice(0, 9);
+  const branch = `align/publish-${tree.version}-${coding}`;
+  try {
+    gitIn(checkout, 'worktree', 'add', '-q', '--detach', wt, `origin/${target.base}`);
+    const diff = diffTarget(target, tree, wt);
+    if (!diff.length) { say(`${target.repo}: no change (align ${tree.version})`); return { changed: false, diff }; }
+    const oldSkill = path.join(wt, target.skill);
+    if (fs.existsSync(oldSkill) && diff.includes(`changed: ${target.skill}`)) {
+      const was = fs.readFileSync(oldSkill, 'utf8').match(/^version: "?([\d.]+)"?$/m)?.[1];
+      if (was === tree.version) throw new ExtractError([`the skill changed but align is still ${tree.version} there: bump align/overlay/package.json's version`]);
+    }
+    say(`${target.repo}: ${diff.length} change(s)\n  ${diff.join('\n  ')}`);
+    if (dryRun) return { changed: true, diff, dryRun: true };
+    gitIn(wt, 'switch', '-q', '-c', branch);
+    const seeded = writeTarget(target, tree, wt);
+    gitIn(wt, 'add', '-A', '--', target.package, target.skill, ...(target.wiki ? [target.wiki] : []), ...seeded);
+    gitIn(wt, 'commit', '-q', '-m', `feat(align): align ${tree.version} from coding@${coding}\n\nGenerated by coding/scripts/align/extract.mjs — do not edit tools/align or .agents/skills/align by hand.`);
+    gitIn(wt, 'push', '-q', '-u', 'origin', branch);
+    const body = [
+      `align ${tree.version}, extracted from coding@${coding} by \`scripts/align/extract.mjs\` (\`align/manifest.yaml\`, target \`align/targets/${target.name}\`).`,
+      '', 'Changes:', ...diff.map((d) => `- ${d}`),
+      ...(seeded.length ? ['', 'Seeded once (owned by this repo from now on):', ...seeded.map((x) => `- ${x}`)] : []),
+      '', '`tools/align/`, `.agents/skills/align/` and `.wiki/tools/align.md` are generated: changes go to coding.',
+    ].join('\n');
+    const pr = spawnSync('gh', ['pr', 'create', '--base', target.base, '--head', branch, '--title', `feat(align): align ${tree.version}`, '--body-file', '-'], { cwd: wt, input: body, encoding: 'utf8' });
+    if (pr.status !== 0) throw new ExtractError([`gh pr create: ${pr.stderr.trim()}`]);
+    return { changed: true, diff, branch, pr: pr.stdout.trim(), seeded };
+  } finally {
+    try { gitIn(checkout, 'worktree', 'remove', '--force', wt); } catch { fs.rmSync(wt, { recursive: true, force: true }); }
+  }
+}
+
 async function main(argv) {
   const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const say = (s) => process.stdout.write(`${s}\n`);
   try {
+    if (arg('--target')) {
+      const target = loadTarget(arg('--target'));
+      const checkout = path.resolve(arg('--publish') ?? arg('--check') ?? '');
+      if (!arg('--publish') && !arg('--check')) { say('--target needs --publish <checkout> [--dry-run] or --check <checkout>'); return 1; }
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'align-target-'));
+      try {
+        const pkg = path.join(tmp, 'align');
+        extract(pkg);
+        if (!argv.includes('--no-smoke')) smoke(pkg);
+        if (arg('--check')) {
+          const d = diffTarget(target, targetTree(target, pkg), checkout);
+          if (d.length) { say(`drift (${d.length}):\n  ${d.join('\n  ')}`); return 1; }
+          say('no drift');
+          return 0;
+        }
+        const r = publishTarget(target, pkg, checkout, { dryRun: argv.includes('--dry-run'), say });
+        if (r.pr) say(`→ ${r.pr}`);
+        return 0;
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    }
     if (arg('--out')) {
       const out = path.resolve(arg('--out'));
       const { provenance } = extract(out);
@@ -249,7 +414,7 @@ async function main(argv) {
         fs.rmSync(tmp, { recursive: true, force: true });
       }
     }
-    say('usage: node scripts/align/extract.mjs --out <dir> [--pack] [--no-smoke] | --check <dir>');
+    say('usage: node scripts/align/extract.mjs --out <dir> [--pack] [--no-smoke] | --check <dir> | --target <name> --publish <checkout> [--dry-run] | --target <name> --check <checkout>');
     return 1;
   } catch (err) {
     process.stderr.write(`${err.message}\n`);

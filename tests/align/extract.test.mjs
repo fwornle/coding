@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { diffTrees, extract, ExtractError, select, verify } from '../../scripts/align/extract.mjs';
+import { diffTarget, diffTrees, extract, ExtractError, loadTarget, select, targetSkill, targetTree, verify, writeTarget } from '../../scripts/align/extract.mjs';
 
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'align-extract-'));
 
@@ -72,5 +72,34 @@ describe('the real manifest', () => {
     fs.appendFileSync(path.join(b, 'lib/align/quotes.mjs'), '// edited\n');
     fs.writeFileSync(path.join(b, 'stray.txt'), '');
     assert.deepEqual(diffTrees(a, b), ['changed: lib/align/quotes.mjs', 'stray: stray.txt']);
+  });
+});
+
+describe('targets (rapid-toolkit)', () => {
+  test('the skill gets the target frontmatter and the package version; the body is kept', () => {
+    const out = targetSkill('---\nname: align\ndescription: d\n---\n\n# /align\nbody\n', { frontmatter: { metadata: { tags: ['x'] } } }, '0.2.0');
+    assert.match(out, /^---\nname: align\nversion: 0\.2\.0\ndescription: d\nmetadata:\n  tags:\n    - x\n---\n\n# \/align\nbody\n$/);
+  });
+
+  test('tree, drift (ignoring the wiki date and the coding commit) and seeding only what is absent', () => {
+    const pkg = path.join(tmpdir(), 'align');
+    extract(pkg);
+    const t = loadTarget('rapid-toolkit');
+    const tree = targetTree(t, pkg, { date: '2026-12-14' });
+    assert.ok(tree.files['tools/align/bin/align'] && tree.files['.agents/skills/align/SKILL.md'] && tree.files['.wiki/tools/align.md']);
+    assert.ok(!Object.keys(tree.files).some((f) => f.startsWith('tools/align/skills/')), 'the skill is not duplicated in the package');
+    const co = tmpdir();
+    fs.mkdirSync(path.join(co, 'plugins/source-alignment'), { recursive: true });
+    fs.writeFileSync(path.join(co, 'plugins/source-alignment/plugin.json'), '{"version":"1.0.7"}');
+    fs.mkdirSync(path.join(co, 'tools/align/old'), { recursive: true });
+    fs.writeFileSync(path.join(co, 'tools/align/old/stale.mjs'), '');
+    assert.ok(diffTarget(t, tree, co).includes('stray: tools/align/old/stale.mjs'));
+    const seeded = writeTarget(t, tree, co);
+    assert.deepEqual(seeded, ['plugins/source-alignment/skills/align', 'plugins/source-alignment/tools/align']);
+    assert.equal(fs.readFileSync(path.join(co, 'plugins/source-alignment/plugin.json'), 'utf8'), '{"version":"1.0.7"}'); // owned there
+    assert.ok(!fs.existsSync(path.join(co, 'tools/align/old/stale.mjs')));
+    assert.deepEqual(diffTarget(t, targetTree(t, pkg, { date: '2027-01-01' }), co), []); // only the date differs
+    fs.appendFileSync(path.join(co, '.agents/skills/align/SKILL.md'), 'edit\n');
+    assert.deepEqual(diffTarget(t, tree, co), ['changed: .agents/skills/align/SKILL.md']);
   });
 });

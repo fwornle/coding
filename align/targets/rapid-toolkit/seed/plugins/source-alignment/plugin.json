@@ -1,0 +1,20 @@
+{
+  "name": "source-alignment",
+  "description": "Compare Confluence, knowledge packs, MkDocs and code; review the disagreements and carry out accepted fixes (align)",
+  "version": "1.0.0",
+  "author": {
+    "name": "ADP Next Apps",
+    "url": "https://bmw.ghe.com/adpnext-apps"
+  },
+  "homepage": "https://bmw.ghe.com/adpnext-apps/rapid-toolkit",
+  "repository": "https://bmw.ghe.com/adpnext-apps/rapid-toolkit",
+  "license": "All Rights Reserved",
+  "keywords": [
+    "confluence",
+    "knowledge-pack",
+    "documentation",
+    "consistency",
+    "review"
+  ],
+  "category": "development"
+}

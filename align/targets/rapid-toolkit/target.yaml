@@ -1,0 +1,48 @@
+# Where the align package goes in rapid-toolkit (deployments step 3), and what
+# is specific to that repo. scripts/align/extract.mjs --target rapid-toolkit.
+#
+# Generated on every publish (and compared by --check):
+#   package → tools/align/ (the package tree, without skills/: the skill lives
+#             where rapid-toolkit's skills live)
+#   skill   → .agents/skills/align/SKILL.md: the package's skill with rapid-
+#             toolkit's frontmatter (version = the package's, so the marketplace
+#             version check passes whenever the skill changes)
+#   wiki    → .wiki/tools/align.md, regenerated so the wiki lint's "source
+#             newer than page" rule holds
+# Seeded once, then owned by rapid-toolkit (its bot bumps plugin.json):
+#   seed/   → copied only where the path does not exist yet; plus the plugin's
+#             symlinks into .agents/skills/align and tools/align
+
+repo: bmw.ghe.com/adpnext-apps/rapid-toolkit
+base: main
+package: tools/align
+exclude: [skills/]
+skill: .agents/skills/align/SKILL.md
+wiki: .wiki/tools/align.md
+links:
+  plugins/source-alignment/skills/align: ../../../.agents/skills/align
+  plugins/source-alignment/tools/align: ../../../tools/align
+
+frontmatter:
+  metadata:
+    authors:
+      - Frank Wörnle <frank.woernle@bmw.de>
+    tags:
+      - utility
+      - confluence
+      - knowledge-pack
+      - documentation
+      - consistency
+  deps:
+    internal: []
+    external:
+      - name: align
+        check: "align doctor"
+        install_hint: "npm install -g ./tools/align"
+        source_repo: "https://bmw.ghe.com/adpnext-apps/rapid-toolkit"
+        source_path: "tools/align"
+      - name: confcli
+        check: "confcli --help"
+        install_hint: "bash setup.sh"
+        source_repo: "https://bmw.ghe.com/adpnext-apps/rapid-toolkit"
+        source_path: "tools/confcli"
