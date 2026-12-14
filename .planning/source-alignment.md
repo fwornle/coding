@@ -166,3 +166,13 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   code). Package: 30 files, 48 shipped tests. Verified: local review (9 findings, accept in the
   page → `stats` / `apply --dry-run` see it), and the installed package's `align ui` against the
   OKB.
+- 2026-12-14 — Deployments steps 4–5. coding: `install_align_review_page` (install.sh,
+  install-state spec; builds `dist-align` for `align ui`, a warning on failure); the dashboard's
+  Align chip reads the coding KB and the OKB (`describeAlignmentOverview`, link to the KB with
+  the most held). glass: the align files in glass/manifest.yaml, a second build entry
+  (unified-viewer align-ui → `align-ui/`), `glass align …` dispatches to align's CLI, README row
+  and docs page. The page lives at `align-ui/` in the package and in glass (glass's `ui/` is its
+  own UI). Verified: both glass targets extract closed (public deny-clean), glass 230/230 on the
+  tree, `glass align stats` and `glass align ui` from the tree.
+  Waiting for the user: push coding, publish rapid-toolkit (PR + hand-edit patch), km-core 0.2.5
+  release + OKM pin, glass release.

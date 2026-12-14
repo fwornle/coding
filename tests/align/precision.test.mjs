@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alignmentStats, describeAlignmentChip, renderStats } from '../../lib/align/precision.mjs';
+import { alignmentStats, describeAlignmentChip, describeAlignmentOverview, renderStats } from '../../lib/align/precision.mjs';
 
 const cs = (status, finding, extra = {}) => ({
   status, createdAt: extra.createdAt ?? '2026-12-10T00:00:00Z', kind: 'source-edit',
@@ -68,5 +68,26 @@ describe('describeAlignmentChip', () => {
   test('nothing held, nothing failed: idle', () => {
     const chip = describeAlignmentChip(alignmentStats([cs('accepted', {}, { outcomes: [{ edit: 0, status: 'done' }] })]), now);
     assert.deepEqual([chip.text, chip.tone], ['0', 'idle']);
+  });
+});
+
+describe('describeAlignmentOverview (coding KB + OKB)', () => {
+  const now = Date.parse('2026-12-14T00:00:00Z');
+  test('held summed over KBs, a section per KB, the link to the KB with the most held, an unreachable KB named', () => {
+    const coding = alignmentStats([cs('held', {}, { createdAt: '2026-12-13T00:00:00Z' })]);
+    const okb = alignmentStats([cs('held', {}), cs('held', {}), cs('accepted', {}, { outcomes: [{ edit: 0, status: 'done' }] })]);
+    const o = describeAlignmentOverview([
+      { name: 'coding', label: 'coding KB', href: '/c', stats: coding },
+      { name: 'okb', label: 'OKB', href: '/o', stats: okb },
+      { name: 'x', label: 'other', href: '/x', error: 'ECONNREFUSED' },
+    ], now);
+    assert.deepEqual([o.show, o.text, o.tone, o.href], [true, '3', 'waiting', '/o']);
+    assert.match(o.title, /^coding KB:\n {2}1 finding held/);
+    assert.match(o.title, /OKB:\n {2}2 findings held/);
+    assert.match(o.title, /other: not reachable \(ECONNREFUSED\)/);
+    assert.match(o.title, /of OKB \(new tab\)\.$/);
+  });
+  test('no findings anywhere: hidden', () => {
+    assert.equal(describeAlignmentOverview([{ name: 'c', label: 'c', href: '/c', stats: alignmentStats([]) }]).show, false);
   });
 });

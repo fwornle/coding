@@ -159,15 +159,15 @@ export function ReviewQueueNavChip() {
 }
 
 // ---------------------------------------------------------------------------
-// Align chip (source alignment A4): alignment findings waiting for review,
-// with the precision of the decided ones in the tooltip. The server computes
+// Align chip (source alignment): alignment findings waiting for review in the
+// coding KB and the OKB, with the precision of the decided ones in the tooltip. The server computes
 // text, tone and tooltip (lib/align/precision.mjs, tested there).
 // ---------------------------------------------------------------------------
 
 /** The Changes view opened on the alignment findings. */
 export const ALIGN_FINDINGS_PATH = `${KNOWLEDGE_VIEWER_PATH}?mode=changes&scope=sources`
 
-interface AlignChip { show: boolean; text: string; tone: 'idle' | 'waiting' | 'attention'; title: string }
+interface AlignChip { show: boolean; text: string; tone: 'idle' | 'waiting' | 'attention'; title: string; href?: string | null }
 
 const ALIGN_TONE_CLASS: Record<AlignChip['tone'], string> = {
   idle: 'bg-secondary text-muted-foreground',
@@ -200,7 +200,7 @@ export function AlignNavChip() {
   if (!available || !chip?.show) return null
   return (
     <a
-      href={ALIGN_FINDINGS_PATH}
+      href={chip.href ?? ALIGN_FINDINGS_PATH}
       target="_blank"
       rel="noopener"
       data-testid="align-chip"

@@ -74,6 +74,7 @@ unmeasured — it never blocks your agent.
 | `glass stop` | stop the daemon; agents still running keep their sessions, which the next daemon picks up |
 | `glass update [--check]` | install the latest release (needs `gh`); `--check` only reports |
 | `glass release-notes [-n N]` | what the last N releases changed (default 5; needs `gh`) |
+| `glass align …` | source alignment: compare Confluence, knowledge packs, MkDocs and code, review the findings (`glass align ui`) and carry out accepted fixes — see [Source Alignment](docs/align.md) |
 | `glass help` | all commands and options |
 
 **Status line.** With tmux installed, `glass <agent>` runs the agent in a tmux session

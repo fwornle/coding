@@ -23,7 +23,7 @@ import { UKBProcessManager } from '../../scripts/ukb-process-manager.js';
 import { resolveScope } from '../../lib/scope/index.mjs';
 import { discoveredProjects } from '../../lib/teams/discover.mjs';
 import { buildViolations, summarizeViolations } from '../../lib/health/violations.mjs';
-import { alignmentStats, describeAlignmentChip } from '../../lib/align/precision.mjs';
+import { alignmentStats, describeAlignmentOverview } from '../../lib/align/precision.mjs';
 // RetrievalService now runs in the host Observations API service. The
 // dashboard's POST /api/retrieve handler is a thin HTTP forwarder (Phase 5).
 // observations.db is owned by the host Observations API service; the dashboard
@@ -623,18 +623,26 @@ class SystemHealthAPIServer {
              }
          });
 
-         // Align chip (source alignment A4): findings waiting for review and the precision
-         // of the decided ones, from the coding KB's source-alignment changesets.
+         // Align chip (source alignment): findings waiting for review and the precision of the
+         // decided ones, across the coding KB (obs-api) and the OKB (OKM on :8090), from their
+         // source-alignment changesets. A KB that does not answer is named, not hidden.
          this.app.get('/api/align/summary', async (_req, res) => {
-             try {
-                 const resp = await fetch('http://host.docker.internal:12436/api/v1/changesets?source=source-alignment&limit=100000', { signal: AbortSignal.timeout(10_000) });
-                 const body = await resp.json();
-                 if (!resp.ok || !body?.success) return res.status(resp.ok ? 502 : resp.status).json({ success: false, error: body?.error || `HTTP ${resp.status}` });
-                 const stats = alignmentStats(body.data);
-                 res.json({ success: true, data: { stats, chip: describeAlignmentChip(stats) } });
-             } catch (err) {
-                 res.status(502).json({ success: false, error: 'obs-api unreachable', details: err.message });
-             }
+             const kbs = [
+                 { name: 'coding', label: 'coding KB', base: 'http://host.docker.internal:12436', href: '/viewer/coding?mode=changes&scope=sources' },
+                 { name: 'okb', label: 'OKB', base: 'http://host.docker.internal:8090', href: '/viewer/okb?mode=changes&scope=sources' },
+             ];
+             const read = async (kb) => {
+                 try {
+                     const resp = await fetch(`${kb.base}/api/v1/changesets?source=source-alignment&limit=100000`, { signal: AbortSignal.timeout(10_000) });
+                     const body = await resp.json().catch(() => null);
+                     if (!resp.ok || !body?.success) return { ...kb, error: body?.error || `HTTP ${resp.status}` };
+                     return { ...kb, stats: alignmentStats(body.data) };
+                 } catch (err) {
+                     return { ...kb, error: err.cause?.code || err.message };
+                 }
+             };
+             const out = (await Promise.all(kbs.map(read))).map(({ base: _base, ...k }) => k);
+             res.json({ success: true, data: { kbs: out, chip: describeAlignmentOverview(out) } });
          });
 
          // Cluster tab — the on-prem cluster's nodes and the routing history beside them. Read

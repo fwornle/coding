@@ -56,10 +56,10 @@ computed:
 overlay: align/overlay
 
 # Browser bundles, built with the coding checkout's own node_modules (install the
-# viewer's dependencies first). `align ui` serves <package>/ui. Not scanned for
+# viewer's dependencies first). `align ui` serves <package>/align-ui. Not scanned for
 # imports: browser code, its bare imports bundled.
 build:
   - dir: integrations/unified-viewer
     script: build:align
     from: dist-align
-    to: ui
+    to: align-ui

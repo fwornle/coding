@@ -31,6 +31,23 @@ select:
       - lib/history/paths.cjs
       - lib/teams/config.cjs
       - lib/features/vendor/js-yaml.cjs
+      # glass align: source alignment (the align package's code, same files as
+      # align/manifest.yaml; the review page is built below)
+      - lib/align/apply.mjs
+      - lib/align/changesets.mjs
+      - lib/align/check.mjs
+      - lib/align/cli.mjs
+      - lib/align/config.mjs
+      - lib/align/doctor.mjs
+      - lib/align/judge.mjs
+      - lib/align/precision.mjs
+      - lib/align/quotes.mjs
+      - lib/align/report.mjs
+      - lib/align/retrieve.mjs
+      - lib/align/review-store.mjs
+      - lib/align/snapshot.mjs
+      - lib/align/ui-server.mjs
+      - lib/llm/proxy-complete.mjs
       # task binding for interactive sessions + capture retention
       - scripts/measurement-reconciler.mjs
       - lib/measurement/foreground-sessions.mjs
@@ -181,6 +198,11 @@ build:
     dir: integrations/system-health-dashboard
     config: glass-ui/vite.config.ts
     to: ui
+  # glass align ui: the viewer's Changes view, opened on Sources (lib/align/ui-server.mjs)
+  - source: coding
+    dir: integrations/unified-viewer
+    config: align-ui/vite.config.ts
+    to: align-ui
 
 # Where a tree goes, and what makes it that tree. extract.mjs --target <name> is
 # required; --publish refuses a remote that is not the target's. A target's overlay

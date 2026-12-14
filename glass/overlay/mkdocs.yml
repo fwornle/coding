@@ -95,6 +95,7 @@ nav:
     - Job Classes: job-classes.md
     - Context Window: context-window.md
     - Comparing Runs (A/B): comparing-runs.md
+    - Source Alignment: align.md
     - Status Line: status-line.md
   - How It Works:
     - Architecture: architecture.md

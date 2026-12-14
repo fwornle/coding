@@ -78,7 +78,7 @@ describe('the real manifest', () => {
 describe('targets (rapid-toolkit)', () => {
   test('the skill gets the target frontmatter and the package version; the body is kept', () => {
     const out = targetSkill('---\nname: align\ndescription: d\n---\n\n# /align\nbody\n', { frontmatter: { metadata: { tags: ['x'] } } }, '0.2.0');
-    assert.match(out, /^---\nname: align\nversion: 0\.2\.0\ndescription: d\nmetadata:\n  tags:\n    - x\n---\n\n# \/align\nbody\n$/);
+    assert.match(out, /^---\nname: align\nversion: 0\.2\.0\ndescription: d\nmetadata:\n {2}tags:\n {4}- x\n---\n\n# \/align\nbody\n$/);
   });
 
   test('tree, drift (ignoring the wiki date and the coding commit) and seeding only what is absent', () => {

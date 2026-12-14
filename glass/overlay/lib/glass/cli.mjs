@@ -29,6 +29,7 @@ import { loadCostDefaults } from './cost.mjs';
 import { billingProblems } from '../cost/billing-rules.mjs';
 import { jobClassesCmd } from './job-classes-cli.mjs';
 import { abCmd } from './ab-cli.mjs';
+import { main as alignMain } from '../align/cli.mjs';
 
 const PI_RELAY_EXTENSION = path.join(PKG_ROOT, 'lib', 'glass', 'pi-relay-extension.mjs');
 
@@ -54,6 +55,8 @@ const HELP = `glass ${VERSION} — token measurement and context insight for cod
                      until \`glass job-classes on\`); join <url> a team's taxonomy; measure
   glass ab           A/B: one agent and prompt on two or more models, interleaved and
                      repeated, each trial checked by your --check command (glass ab help)
+  glass align        compare Confluence, knowledge packs, MkDocs and code; review the
+                     findings (glass align ui) and carry out accepted fixes (glass align help)
 
 Data: GLASS_HOME (default ~/.glass). Port: GLASS_PORT (default 12445).
 --no-intercept: copilot/opencode/pi run without TLS interception (not measured by the proxy).
@@ -521,6 +524,7 @@ export async function main(argv) {
   if (AGENTS.includes(cmd)) return runMeasured(cmd, rest);
   if (cmd !== undefined && wantsHelp(rest)) {
     if (cmd === 'ab') return abCmd(['help'], { out, err, daemonFor, agentBin, whichBin, projectOf, piExtension: PI_RELAY_EXTENSION });
+    if (cmd === 'align') return alignMain(['help'], { out, err });
     out(HELP);
     return 0;
   }
@@ -533,6 +537,7 @@ export async function main(argv) {
     case 'watch': return watch(rest);
     case 'status': return status();
     case 'job-classes': return jobClassesCmd(rest, { out, err });
+    case 'align': return alignMain(rest, { out, err });
     case 'ab': return abCmd(rest, { out, err, daemonFor, agentBin, whichBin, projectOf, piExtension: PI_RELAY_EXTENSION });
     case 'doctor': return doctor();
     case 'stop': {

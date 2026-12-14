@@ -1280,6 +1280,25 @@ install_constraint_monitor() {
 }
 
 # Install System Health Dashboard
+# The align review page (`align ui`): the viewer's Changes view as its own bundle,
+# integrations/unified-viewer/dist-align. align is core (no feature): the page is
+# for reviewing source-alignment findings without a KB, or against one from the
+# host. Needs the viewer's dependencies (build-time only); a failure is a warning,
+# since align works without it (`align ui` then says how to build it).
+install_align_review_page() {
+    local viewer="$CODING_REPO/integrations/unified-viewer"
+    [[ -f "$viewer/package.json" ]] || return 0
+    echo -e "\n${CYAN}🔎 Building the align review page...${NC}"
+    if (cd "$viewer" && { npm ci --no-audit --no-fund || npm install --no-audit --no-fund; } && npm run build:align) >>"$INSTALL_LOG" 2>&1 \
+        && [[ -f "$viewer/dist-align/index.html" ]]; then
+        success "align review page built (align ui)"
+    else
+        warning "align review page not built — align works without it; build it with: npm --prefix \"$viewer\" ci && npm --prefix \"$viewer\" run build:align"
+        INSTALLATION_WARNINGS+=("align review page: build failed (see $INSTALL_LOG)")
+    fi
+    return 0
+}
+
 install_system_health_dashboard() {
     skip_unless_feature health "the health dashboard" || return 0
     echo -e "\n${CYAN}🏥 Installing System Health Dashboard...${NC}"
@@ -5194,6 +5213,7 @@ run_update_phase() {
             run_step install_semantic_analysis
             run_step install_constraint_monitor
             run_step install_system_health_dashboard
+            run_step install_align_review_page
             install_graphify
             create_example_configs
             run_step verify_host_embeddings
@@ -5303,6 +5323,7 @@ main() {
     run_step install_semantic_analysis
     run_step install_constraint_monitor
     run_step install_system_health_dashboard
+    run_step install_align_review_page
     install_graphify
     configure_docker_mode
     create_command_wrappers

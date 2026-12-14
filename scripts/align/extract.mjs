@@ -11,7 +11,7 @@
 //   --pack           also build the npm tarball into the tree's parent dir (--out only)
 //   --no-smoke       skip the install check (tests, npm pack, global install, align doctor)
 //
-// Pipeline: select (files, tests, copy) → overlay → build (the review page → ui/) (must not shadow) → provenance
+// Pipeline: select (files, tests, copy) → overlay (must not shadow) → build (the review page → align-ui/) → provenance
 // (EXTRACTED.json: coding commit + a hash per file, no timestamps, so two
 // extractions of one commit are identical) → verify (closed imports, no packages,
 // computed sites accounted for, no unreached code) → smoke (the shipped tests,

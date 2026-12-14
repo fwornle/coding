@@ -50,6 +50,9 @@ install_step_spec() {
         install_system_health_dashboard)
             STEP_INPUTS="git:integrations/system-health-dashboard integrations/system-health-dashboard/package-lock.json"
             STEP_OUTPUTS="integrations/system-health-dashboard/node_modules integrations/system-health-dashboard/dist/index.html" ;;
+        install_align_review_page)
+            STEP_INPUTS="integrations/unified-viewer/package-lock.json integrations/unified-viewer/align-ui/main.tsx integrations/unified-viewer/src/panels/ChangesPanel.tsx integrations/unified-viewer/src/api/ApiClient.ts"
+            STEP_OUTPUTS="integrations/unified-viewer/dist-align/index.html" ;;
         *)  return 1 ;;
     esac
     return 0
@@ -60,7 +63,7 @@ install_managed_node_modules() {
     local d
     for d in . lib/km-core integrations/memory-visualizer integrations/semantic-analysis \
              integrations/constraint-monitor integrations/constraint-monitor/dashboard \
-             integrations/system-health-dashboard; do
+             integrations/system-health-dashboard integrations/unified-viewer; do
         [[ -d "$CODING_REPO/$d/node_modules" ]] && printf '%s\n' "$CODING_REPO/$d/node_modules"
     done
     return 0
