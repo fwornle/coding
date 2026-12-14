@@ -63,8 +63,10 @@ commits are local and automatic, pushing is `coding sync --push`. See
 
 ### What uses it
 
-- **Your agents.** Relevant insights, digests and observations are injected into prompts
-  ([Knowledge Injection](../architecture/knowledge-injection.md)).
+- **Your agents.** Relevant insights, digests and observations are injected into prompts,
+  each with its `kb://` cite ([Knowledge Injection](../architecture/knowledge-injection.md)).
+  For more, an agent asks with `kb search` / `kb retrieve`, or through the opt-in knowledge MCP
+  server.
 - **You**, through VKB.
 
 ## Operational knowledge (OKB)
@@ -121,6 +123,23 @@ a LevelDB store plus one JSON export per domain in `.data/exports/` (`raas.json`
   root causes and known resolutions, with links to Argo, Grafana and RaaS jobs.
 - **Tools**, through the OKM API — `POST /api/okm/rca/lookup` answers "what do we know about
   this failure?" in one call.
+- **Agents**, through `kb rca` / `kb search` (or the knowledge MCP), when their repository is
+  in team `raas` or `kpifw`, or with `CODING_KB_OKB=on`.
+
+## Curated, trusted, cited — the same in both
+
+Since December 2026 both KBs share one way of changing and one way of judging what they hold.
+All of it lives in km-core, so it works the same for obs-api and the OKM server.
+
+| | What it is | Read more |
+|---|---|---|
+| **Changesets** | every write is a changeset (who proposes it, why, on what evidence); the KB's `config/curation-policy.yaml` applies it, holds it for review or discards it — first matching rule wins, default hold | [Curation & Review](curation.md) |
+| **Review queue** | held changesets wait in the viewer's **Changes** view (`?mode=changes`); the dashboard's **Review N** chip counts them | [Curation & Review](curation.md#reviewing) |
+| **Undo and the gate** | applied changes record what they replaced; the scenario tests run after each wave-analysis run, RCA import and large bulk accept, and put a unit that made the KB worse back to held | [Knowledge-Base Evaluation Gate](../measurement/kb-eval.md) |
+| **Trust** | a 0–1 score per entity from authority, freshness, verification and confirmations; ranking uses it, nothing below 0.35 is injected | [Knowledge Injection](../architecture/knowledge-injection.md#trust-and-citations) |
+| **Citations** | `kb://<kb>/<entityType>/<id>` plus a source line on every injected item and every `kb` result | [Knowledge Injection](../architecture/knowledge-injection.md#citations) |
+| **Gap mining** | a daily run that proposes fixes for what sessions needed and did not get (coding KB) | [Building the Knowledge](../guides/knowledge-workflows.md#gap-mining-what-the-kb-was-missing) |
+| **One upper ontology** | both KBs' classes sit under the same seven categories; class edits are changesets | [Ontology](../core-systems/ontology.md) |
 
 ## One viewer for both
 

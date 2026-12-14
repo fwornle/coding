@@ -178,6 +178,36 @@ next load, with no analysis run needed. See [Per-Repo Tenancy](../architecture/t
 The JSON exports are written by obs-api; do not edit them by hand. Change knowledge through
 the API or by re-running the analysis.
 
+### Review, gate and undo for a run
+
+Every write a run makes is a changeset with source `wave-analysis`, grouped under one
+`groupId` (`wave-analysis-<jobId>`). The curation policy **applies** them as the run goes — a
+run reads back what it wrote, so holding part of it would break the run — except class and
+ontology changes, which are held for review whoever proposes them. Once the run has been quiet
+for 15 minutes, the [evaluation gate](../measurement/kb-eval.md) runs the coding scenarios; a drop
+of more than 3 points reverts the whole run to *held*, where it waits in the viewer's Changes
+view with the flipped scenarios as the note. See [Curation & Review](../knowledge-bases/curation.md).
+
+### Weekly snapshots
+
+Once a week the health coordinator runs `scripts/kb-snapshot.mjs`, which puts a git tag
+`snapshot/weekly-<UTC timestamp>` on every learning checkout that holds a graph export
+(committing the export directory first if it changed, and nothing else). The date of the last
+run is kept in `<data home>/var/kb-snapshots/state.json`, so a coordinator restart does not
+tag twice.
+
+```bash
+node scripts/kb-snapshot.mjs --dry-run        # what would be tagged
+node scripts/kb-snapshot.mjs --label pre-merge --no-push   # an extra snapshot by hand
+git -C .coding tag -l 'snapshot/*'            # the snapshots of this repo
+```
+
+A tag uploads every commit under it, and unpushed commits in a learning checkout can hold
+session transcripts that only a confirmed `coding sync --push` may send. So the script pushes a
+snapshot tag **only when origin already has its commit**; the others are held back and go out
+with the next `coding sync --push`. The OKB's exports live in the OKM repository and are not
+snapshotted on a schedule.
+
 ## Looking at the result
 
 ```bash
@@ -199,6 +229,50 @@ already attached to them as evidence; online learning attaches new insights to t
 between runs. Both end up in the same store, and from there in what is injected into
 agents' prompts ([Knowledge Context Injection](../architecture/knowledge-injection.md)). The
 vector index (Qdrant) is part of that retrieval side, not of the analysis pass.
+
+## Gap mining: what the KB was missing
+
+The two paths above write what sessions and the code *showed*. The gap miner looks for what the
+KB *lacked or got wrong* when an agent needed it, and proposes fixes. It runs
+`scripts/mine-kb-gaps.mjs` over the session transcripts (LSL), the retrieval captures (what
+injection offered each turn — or, for a turn without a capture, a replay of `/api/retrieve`
+with the hook's parameters), `kb feedback` lines and the verifier's findings.
+
+| Detector | Fires when | Proposes |
+|---|---|---|
+| `weak-retrieval` | retrieval offered nothing useful (no item, or best score below 0.3), then the agent searched the repo itself at least 5 times | a new insight from what the session found |
+| `contradicted` | an agent marked an item `kb feedback … wrong` or `stale` | an update of the item |
+| `user-correction` | the user corrected the agent right after it used a KB item | an update of the item |
+| `stale-pointer` | the verifier found an insight naming a file, route or symbol that is gone, and the repo shows where it went | a path repair |
+| `repeated-question` | the same question in at least 3 sessions within the window, with nothing retrieved for it | a new insight |
+
+Detectors are pure functions in `lib/kb-gaps/detectors/`; the proposal text is written by an
+LLM through rapid-llm-proxy (process `kb-gap-miner`), which may decline when the evidence is too
+thin. All text goes through the LSL redactor.
+
+**Output.** Each finding is a changeset with source `gap-miner` and `groupId`
+`gap-miner:<detector>:<date>`, carrying the transcript and capture lines as evidence. The
+curation policy **holds** every one, so they appear in the viewer's Changes view
+(`/viewer/coding?mode=changes`) and the dashboard's **Review N** chip. At most 25 per run.
+
+**When it runs.** Not on a timer. The health coordinator starts it once a day at the **first
+moment you are active** (fresh transcript and keyboard or mouse input within 10 minutes), the
+same presence gate as consolidation: composing proposals is background LLM work, and nothing is
+gained by doing it overnight. A run with nobody present still detects, and leaves the findings
+for the next run. Output goes to `.logs/kb-gaps.log`; run reports and state to
+`<data home>/var/kb-gaps/`.
+
+```bash
+node scripts/mine-kb-gaps.mjs --dry-run                 # detect and compose, submit nothing
+node scripts/mine-kb-gaps.mjs --no-llm                  # detect only
+node scripts/mine-kb-gaps.mjs --since 2026-12-01 --only weak-retrieval,stale-pointer
+node scripts/mine-kb-gaps.mjs --report                  # per-detector review outcomes
+```
+
+**Detectors that are not useful switch themselves off.** Configuration is
+`config/kb-gap-miner.yaml` (window, thresholds, per-detector limits). Once a detector's proposals
+have been reviewed 10 times, an acceptance rate below 50 % turns it off until the file says
+`enabled: force`; `--report` shows each detector's numbers and state.
 
 ## If you are looking for the older system
 

@@ -26,6 +26,14 @@ sources and are served by different servers.
     Both are the same app ("Unified Viewer"); **VKB** / **VOKB** in its top bar switches
     between them.
 
+    ## Every change is reviewed or reversible
+
+    Neither KB is written to directly. Each write is a **changeset** that the KB's curation
+    policy applies, holds for review in the viewer's **Changes** view, or discards; applied
+    ones can be undone, and an evaluation gate undoes changes that make the KB answer worse.
+    Every entity carries a **trust score**, and what is injected into a prompt is **cited**
+    (`kb://…`). Agents can also ask both KBs directly with `kb`.
+
     ## Where to go next
 
     - [VKB — the coding knowledge](../guides/vkb-visualization.md): every panel, with
@@ -34,7 +42,11 @@ sources and are served by different servers.
     - [VOKB — the operational knowledge base](vokb.md): Issue Triage, the graph, correlations,
       ingestion
     - [Building the Knowledge](../guides/knowledge-workflows.md): how the coding knowledge is
-      made
+      made, gap mining and weekly snapshots
+    - [Curation & Review](curation.md): changesets, the curation policy, the review queue and
+      undo
+    - [Knowledge Injection](../architecture/knowledge-injection.md): trust scores, citations,
+      and the `kb` CLI / knowledge MCP
     - [Ontology](../core-systems/ontology.md): the classes both graphs are typed with
     - [Knowledge-Base Evaluation Gate](../measurement/kb-eval.md): the scenario tests that
       check both KBs still answer, and hold back changes that make them worse

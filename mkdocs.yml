@@ -118,6 +118,7 @@ nav:
     - Reading the Graph: guides/viewer-detail-levels.md
     - 'VOKB: Operational Knowledge': knowledge-bases/vokb.md
     - Building the Knowledge: guides/knowledge-workflows.md
+    - Curation & Review: knowledge-bases/curation.md
     - Ontology: core-systems/ontology.md
   - Architecture:
     - Overview: architecture/index.md

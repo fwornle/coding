@@ -154,6 +154,43 @@ See [Composing What Runs](guides/features.md) and the
 
 ---
 
+## Knowledge Bases — curated, trusted and cited (2026-12-12 to 2026-12-14)
+
+Both knowledge bases now change only through reviewable, reversible changesets, rank by a
+shared trust score and cite every item they hand an agent. Shipped in 8.5.0 (changesets, `kb`,
+gap miner, evaluation gate, trust), 8.5.2 (one upper ontology, ontology changesets, weekly
+snapshots) and 8.5.3 (snapshot tags pushed); the held-entity fix (km-core 0.2.2) and the
+dashboard chip are on `main` since.
+
+- **Changesets and curation.** Every write is a changeset that `config/curation-policy.yaml`
+  applies, holds or discards (first match wins, default hold); held ones are reviewed in the
+  viewer's Changes view; `KM_CHANGESETS=0` is the escape hatch, and
+  `tests/kb/writers-gated.test.mjs` keeps new writers behind the gate (`674e64be3`, `dd6403fbd`).
+  The OKB has its own policy.
+- **`kb` CLI and an opt-in knowledge MCP server** over both KBs, with `kb://` citations
+  (`5caf781c8`).
+- **Gap miner**: a daily run, while you are active, proposes held fixes for what sessions
+  searched for and the KB lacked (`90c655c47`).
+- **Evaluation gate with undo**: a wave-analysis run, RCA import or bulk accept of more than 50
+  that costs more than 3 points of the scenario pass rate is reverted to held (`c16882b5a`,
+  `d423cedc1`).
+- **Trust score** in km-core; retrieval ranks by it and drops items below 0.35; every injected
+  item ends with its cite (`cb469b8f9`).
+- **One upper ontology** for both KBs, class edits as changesets (`6735bd8e3`); weekly
+  `snapshot/weekly-*` tags on the learning checkouts, pushed only over commits origin already
+  has (`3bcace17e`, `b48dd5005`).
+- **Held entities** (km-core 0.2.2): a write that names an entity still under review joins its
+  changeset, and a repeated proposal of the same entity replaces the held copy instead of
+  stacking another (`ba87c67e2`). The first "accept all" of the queue had left about 100
+  orphans and 23 insights without a project before this; the repair ran as revertible
+  changesets.
+- **Review N** chip in the dashboard's nav bar, amber once the oldest held changeset is older
+  than 3 days (`4cdf37287`).
+
+See [Curation & Review](knowledge-bases/curation.md).
+
+---
+
 ## LSL — pi session format, a Sessions tab, and two redaction defects (2026-08-28)
 
 The LSL corpus now stores tranches as **pi session JSONL** instead of the ETM's

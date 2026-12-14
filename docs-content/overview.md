@@ -180,7 +180,38 @@ One person finds out. Everyone's agent knows.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-6" aria-labelledby="overview-prevent" markdown="1">
+<section class="overview-slide" id="slide-6" aria-labelledby="overview-curate" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Curate</p>
+
+## Knowledge you can check and take back {#overview-curate}
+
+Nothing writes to the knowledge graph directly. Every change is a **changeset**: what
+changes, who proposes it, and why. A policy file applies routine ones, **holds** risky ones
+(merges, deletes, near-duplicates, anything an agent proposes) and discards the rest.
+
+Held changes wait in the viewer's **Changes** view to be accepted or rejected; the
+dashboard's **Review** chip counts them. Every applied change can be **undone**, and an
+evaluation gate undoes a run that made the KB answer worse.
+
+Every entry carries a **trust score**, and what the agent is given ends with a
+`kb://` **cite** it can look up.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![The Changes view in the knowledge viewer: held changesets with their policy decision, one opened to show its operations.](images/viewer-changes-view.png)](images/viewer-changes-view.png){: target="_blank" rel="noopener" title="Open full-size image" }
+
+<figcaption>Held for review, with the rule that held it.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+What the agent learns is reviewed, ranked by trust and cited.
+[Curation & Review](knowledge-bases/curation.md)
+</p>
+</section>
+
+<section class="overview-slide" id="slide-7" aria-labelledby="overview-prevent" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Prevent</p>
@@ -209,7 +240,7 @@ Fewer known mistakes to clean up.
 </p>
 </section>
 
-<section class="overview-slide overview-wide" id="slide-7" aria-labelledby="overview-contain" markdown="1">
+<section class="overview-slide overview-wide" id="slide-8" aria-labelledby="overview-contain" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Contain</p>
@@ -249,7 +280,7 @@ Your keys, Docker and the guard stay out of the agent's reach.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-8" aria-labelledby="overview-sealed" markdown="1">
+<section class="overview-slide" id="slide-9" aria-labelledby="overview-sealed" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Contain / Measure</p>
@@ -283,7 +314,7 @@ A pass is the model's, not the answer key's.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-9" aria-labelledby="overview-measure" markdown="1">
+<section class="overview-slide" id="slide-10" aria-labelledby="overview-measure" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Measure</p>
@@ -309,7 +340,7 @@ Know what a change saved before you keep it.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-10" aria-labelledby="overview-route" markdown="1">
+<section class="overview-slide" id="slide-11" aria-labelledby="overview-route" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Route</p>
@@ -346,7 +377,7 @@ One place to count, route and fall back.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-11" aria-labelledby="overview-connect" markdown="1">
+<section class="overview-slide" id="slide-12" aria-labelledby="overview-connect" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Stay connected</p>
@@ -376,7 +407,7 @@ Move between networks. The agent keeps working.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-12" aria-labelledby="overview-compose" markdown="1">
+<section class="overview-slide" id="slide-13" aria-labelledby="overview-compose" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Compose</p>

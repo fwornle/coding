@@ -37,6 +37,14 @@ context — retrieved, ranked and budgeted, without you asking for it.
     was dropped and at which stage. That funnel is the thing to look at when the answer is "why
     did it not know that?"
 
+    ## Trusted, cited, and askable
+
+    Every entity carries a **trust score** (authority, freshness, verification, confirmations);
+    ranking scales by it and nothing below 0.35 is injected. Every injected item ends with a
+    `cite: kb://<kb>/<type>/<id>` line plus its source, which `kb get` resolves. For more than
+    the injection gave, `kb search` / `kb retrieve` ask both KBs directly; the same tools are
+    an opt-in MCP server (`CODING_KB_MCP=1`). **📚 Full** has the details.
+
 === "📚 Full"
 
     --8<-- "_tiers/architecture/knowledge-injection.deep.md"

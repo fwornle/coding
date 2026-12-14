@@ -1,7 +1,7 @@
 # Building the Knowledge
 
 How the coding knowledge base is built: an on-demand analysis pass over the code, alongside
-the online learning that runs in every session. For what the knowledge base *is*, see the
+the online learning that runs in every session, plus the daily gap miner and weekly snapshots. For what the knowledge base *is*, see the
 [Knowledge Bases overview](../knowledge-bases/index.md).
 
 === "⚡ Quick (~3 min)"
@@ -46,7 +46,18 @@ the online learning that runs in every session. For what the knowledge base *is*
     each wave persists. On disk they land in the coding repo's learning checkout:
     `.coding/kb/knowledge-graph/coding.json` and `.coding/kb/insights/*.md`.
 
-    The **📚 Full** tab covers each wave, debugging, costs, storage and troubleshooting.
+    ## Around the pass
+
+    - A run's writes apply as it goes, grouped per run; the [evaluation gate](../measurement/kb-eval.md)
+      puts a run that made the KB worse back up for review ([Curation & Review](../knowledge-bases/curation.md)).
+    - The **gap miner** (`scripts/mine-kb-gaps.mjs`) runs once a day while you are active and
+      proposes fixes for what sessions searched for and the KB lacked; every proposal is held
+      for review.
+    - Once a week every learning checkout gets a `snapshot/weekly-*` tag
+      (`scripts/kb-snapshot.mjs`).
+
+    The **📚 Full** tab covers each wave, debugging, costs, storage, gap mining, snapshots and
+    troubleshooting.
 
 === "📚 Full"
 

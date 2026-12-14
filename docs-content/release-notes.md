@@ -25,6 +25,10 @@ Numbered releases since 8.0.0, and highlights since the v6.0 Knowledge Context I
     coding release-notes -n 3  # what the newest releases changed
     ```
 
+    **Knowledge bases (8.5.x):** every KB write is now a reviewable, reversible changeset,
+    entities carry a trust score, injected items are cited, and `kb` asks both KBs directly —
+    see [Curation & Review](knowledge-bases/curation.md).
+
     Older entries, from before numbered releases, are grouped by subsystem and dated. **Full**
     has every entry with its commits.
 

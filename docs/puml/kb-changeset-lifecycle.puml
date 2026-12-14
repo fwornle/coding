@@ -1,0 +1,39 @@
+@startuml kb-changeset-lifecycle
+!include _standard-style.puml
+skinparam defaultFontSize 15
+skinparam stateFontSize 15
+skinparam arrowFontSize 13
+skinparam shadowing false
+hide empty description
+title A knowledge-base changeset, from proposal to undo
+
+[*] --> proposed : a writer submits\n(source, kind, ops, rationale)
+
+state proposed
+state applied
+state held
+state discarded
+state failed
+state accepted
+state rejected
+state reverted
+
+proposed --> applied : policy: apply
+proposed --> held : policy: hold\n(or no rule matched)
+proposed --> discarded : policy: discard
+proposed --> failed : apply threw,\nnothing written
+
+held --> accepted : a reviewer accepts\n(ops applied now)
+held --> rejected : a reviewer rejects\n(with a note)
+held --> held : follow-up write joins it\n(names-held-entity,\nsame-entity-proposed-again)
+
+applied --> reverted : revert\n(evaluation gate or a person)
+accepted --> reverted : revert
+applied --> held : revert with hold
+accepted --> held : revert with hold
+
+discarded --> [*]
+rejected --> [*]
+failed --> [*]
+reverted --> [*]
+@enduml

@@ -169,13 +169,102 @@ writer discarded that case outright.
 `GET /api/retrieve-capture?task_id=…[&turn=N]` serves them: top-level `items`/`meta` are the
 selected turn (default: the last), with the full history under `turns[]`. The dashboard's
 Performance → context explainer renders these as scored cards, a turn picker, and the funnel.
-Retention is 14 days via the existing `com.coding.context-turns-sweeper` job.
+Retention is 30 days (`RETRIEVAL_CAPTURES_RETENTION_DAYS`; the context turns themselves stay at
+14) via the existing `com.coding.context-turns-sweeper` job. The gap miner reads these captures
+([Building the Knowledge](../guides/knowledge-workflows.md#gap-mining-what-the-kb-was-missing)).
+
+## Trust and citations
+
+Since December 2026 both knowledge bases store a **trust score** on every entity, and every
+injected item says where it came from.
+
+### The trust score
+
+km-core (`lib/km-core/src/trust/`) computes `metadata.trust` — a score from 0 to 1 with its
+components kept beside it, so the number can be explained:
+
+| Component | Weight | From |
+|---|---|---|
+| **authority** | 0.35 | who wrote it: OKM's source tiers (official documentation 0.95 … user input 0.5), else the changeset source (a person 0.9, wave-analysis 0.7, consolidation 0.65, gap miner 0.5, an agent 0.4), else older provenance fields; 0.6 when nothing is known |
+| **freshness** | 0.25 | 0.05 lower per full week since it was last written or confirmed, never below 0.3. An insight whose code has not churned does not age (the consolidator's churn-gated decay); a knowledge-pack page ages from its review date and is capped at 0.5 once its review is overdue |
+| **verification** | 0.25 | the share of its code claims the verifier still finds true (coding), or a stored verification (OKB); left out when nothing was checkable |
+| **confirmations** | 0.15 | how often it was confirmed again (0 → 0.5, 1 → 0.75, …) |
+| feedback | added | `kb feedback` used / wrong / stale, accepted or rejected changesets, −0.25 once superseded |
+
+Trust is **derived** data: it is written past the curation gate (no changeset, no `updatedAt`
+change) and only when it moved, and undo ignores it, so a recompute never makes an applied
+changeset unrevertable. It is recomputed for whatever an apply touches, and once a day for the
+whole graph: the health coordinator asks obs-api (`POST /api/kb/trust/recompute`, which runs at
+most once per 20 hours) and then OKM (`POST /api/okm/trust/recompute`).
+
+### What trust changes
+
+- **Ranking.** The retrieval service resolves each candidate to its entity and scales its fused
+  score by `0.5 + 0.5 × trust`. Two funnel stages come before the relevance judge: `in-kb` drops
+  index points whose entity is no longer in the KB, and `trust-floor` drops anything below
+  **0.35**. Both show in the context explainer's funnel.
+- **OKB lookups.** `POST /api/okm/rca/lookup` ranks by relevance × 0.7 + trust × 0.3 and drops
+  matches below the floor.
+- **Merges.** When the consolidator merges duplicates, the one with the higher trust survives.
+- **The viewer.** VKB's Confidence tab and VOKB's entity panel show the score, its components,
+  the basis and the cite.
+
+### Citations
+
+Every injected item ends with a line like
+
+```text
+cite: kb://coding/Insight/01a2…f3 · source: files: src/retrieval/retrieval-service.js; by obs-api run obs-api-20716 at 2026-12-13
+```
+
+The cite has the form `kb://<kb>/<entityType>/<id>`; the source names where the knowledge came
+from (a document URL, referenced files, sessions, or the run that wrote it). `kb get <cite>`
+resolves it, and the viewer opens it at `/viewer/<kb>?entity=<id>`. One module
+(`lib/kb/cite.mjs`) builds cites for injection and for the `kb` tools, so a cite the hook
+injects is one the tools resolve.
+
+## Asking the KB on demand: `kb` and the knowledge MCP
+
+Injection decides what the agent sees before it starts. For anything more, an agent (or you)
+can ask both KBs directly:
+
+```bash
+kb search "why does the status line show K:NO"     # ranked hits from both KBs, each with its cite
+kb retrieve "consolidation stalls" --budget 3000    # an evidence pack, cited, cut to a token budget
+kb get kb://coding/Insight/<id>                     # one entity with provenance, trust, relations
+kb traverse <cite> --rel contains --depth 2         # neighbours by relation type
+kb rca "pods stuck in Pending" --pipeline raas      # OKB failure patterns and resolutions
+kb feedback <cite> wrong --note "path moved"        # mark an item used / wrong / stale
+kb propose --file proposal.json                     # a change, held for review
+kb scope                                            # which KBs and projects this directory sees
+```
+
+`bin/kb` and the `knowledge` MCP server (`lib/kb/mcp-server.mjs`, stdio) are two front ends over
+the same seven operations in `lib/kb/access.mjs` — `kb_search`, `kb_get`, `kb_traverse`,
+`kb_retrieve`, `kb_rca_lookup`, `kb_feedback`, `kb_propose`. Neither has a store of its own:
+the coding KB is read through obs-api (`/api/retrieve` for ranking, `/api/v1/*` for entities and
+relations), the OKB through OKM (`/api/okm/rca/lookup`, `/api/v1/*`). If one KB is down, the
+other still answers and the result carries a warning.
+
+| | |
+|---|---|
+| **The CLI** | always available; the `/kb` skill tells an agent when to reach for it, so it costs nothing per session |
+| **The MCP server** | **opt-in**: `CODING_KB_MCP=1 coding --claude` adds it to that launch; `kb mcp-entry [--config]` prints an entry for any other MCP config. Off by default so seven tool schemas (about 850 tokens) do not ride along in every session before the tools have shown they earn it |
+| **Scope** | the coding KB is filtered to the teams of the repository you are in (`CODING_TEAMS` overrides). The OKB is visible to teams `raas` / `kpifw` (`CODING_KB_OKB_TEAMS`), or with `CODING_KB_OKB=on` |
+| **Feedback** | `kb feedback` appends to `<data home>/var/kb-feedback/<date>.jsonl`, on this machine only; trust and the gap miner read it |
+| **Proposals** | `kb propose` submits a changeset with source `agent`; the curation policy holds every one ([Curation & Review](../knowledge-bases/curation.md)) |
+| **In the agent box** | the box cannot reach obs-api or OKM itself, so the host starts a knowledge server per box (`scripts/agent-box.mjs`, `lib/sealed-box/mcp-relay.mjs`) and `kb` in the box talks to it |
+
+`kb retrieve` fills its budget (default 3000 tokens, the hook's) with text: the matches first,
+extended toward their full text, then one-hop neighbours of the top hits. Items it had to cut say
+`truncated`; `kb get` returns them whole. On the evaluation scenarios the pack answers as well as
+injection at about the same size ([Knowledge-Base Evaluation Gate](../measurement/kb-eval.md)).
 
 ## Agent Adapters
 
 ### Claude Code (per-prompt injection)
 
-The Claude adapter runs as a `UserPromptSubmit` hook registered in `~/.claude/settings.json` (global — works in all projects). On every substantive prompt (4+ words, not a slash command):
+The Claude adapter runs as a `UserPromptSubmit` hook. `scripts/build-claude-runtime-config.mjs` installs it with the feature `observations` (global — works in all projects); in an agent box it runs from the box's managed policy and reaches retrieval through the box's knowledge relay. On every substantive prompt (4+ words, not a slash command):
 
 1. Reads prompt from stdin JSON
 2. Calls retrieval service with prompt as query + project context
