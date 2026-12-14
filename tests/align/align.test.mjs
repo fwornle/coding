@@ -239,10 +239,56 @@ describe('runChecks', () => {
   test('against the previous run: still open, new, resolved', async () => {
     const first = await runChecks(cfg, snapshot, { complete: scripted({ extract: EXTRACT, reread: '{"real":true,"supports":"A","reason":"r"}' }).complete });
     const onlyV1 = JSON.stringify({ findings: [JSON.parse(EXTRACT).findings[0]] });
-    const second = await runChecks(cfg, snapshot, { complete: scripted({ extract: onlyV1, reread: '{"real":true,"supports":"A","reason":"r"}' }).complete, previous: first });
+    // --full: the same texts would otherwise reuse the first run's answers
+    const second = await runChecks(cfg, snapshot, { complete: scripted({ extract: onlyV1, reread: '{"real":true,"supports":"A","reason":"r"}' }).complete, previous: first, full: true });
     assert.equal(second.findings[0].status, 'still-open');
     assert.equal(second.resolved.length, 1);
     assert.equal(second.resolved[0].kind, 'contradiction');
+  });
+
+  const rereadA = (m) => (m[1].content.includes('Passage: Jobs are submitted') ? '{"real":true,"supports":"A","reason":"v2 only"}' : '{"real":true,"supports":"undecided","reason":"cannot tell"}');
+
+  test('incremental: nothing changed → no model call, same findings, still open', async () => {
+    const first = await runChecks(cfg, snapshot, { complete: scripted({ extract: EXTRACT, reread: rereadA }).complete });
+    assert.deepEqual(first.run.units, { total: 1, reused: 0, judged: 1, full: false });
+    const again = scripted({ extract: () => { throw new Error('must not be asked'); }, reread: () => { throw new Error('must not be asked'); } });
+    const second = await runChecks(cfg, snapshot, { complete: again.complete, previous: first });
+    assert.equal(again.calls.length, 0);
+    assert.deepEqual(second.run.units, { total: 1, reused: 1, judged: 0, full: false });
+    assert.deepEqual(second.findings.map((f) => [f.id, f.status, f.supports.side]), first.findings.map((f) => [f.id, 'still-open', f.supports.side]));
+    assert.equal(second.resolved.length, 0);
+    // a finding names the unit and the texts it rests on
+    const [v1] = second.findings;
+    assert.equal(v1.dependsOn.unit, second.checked[0].key);
+    assert.deepEqual(Object.keys(v1.dependsOn.items), ['pack-raas:content/jobs.md', 'confluence:1001']);
+  });
+
+  test('incremental: a changed context text, judge setting or --full re-judges; config is applied to reused answers', async () => {
+    const first = await runChecks(cfg, snapshot, { complete: scripted({ extract: EXTRACT, reread: rereadA }).complete });
+    const edited = { ...snapshot, items: snapshot.items.map((i) => (i.id === 'code:JobController.java' ? { ...i, text: `${i.text}\n// retries: 6` } : i)) };
+    for (const [c, snap, opts] of [[cfg, edited, {}], [{ ...cfg, judge: { ...cfg.judge, complexity: 'low' } }, snapshot, {}], [cfg, snapshot, { full: true }]]) {
+      const s = scripted({ extract: EXTRACT, reread: rereadA });
+      const doc = await runChecks(c, snap, { complete: s.complete, previous: first, ...opts });
+      assert.equal(s.calls.length, 3);
+      assert.equal(doc.run.units.reused, 0);
+    }
+    // precedence is not part of the key: reused answers, new direction
+    const s = scripted({ extract: EXTRACT, reread: rereadA });
+    const noPrec = await runChecks({ ...cfg, precedence: [] }, snapshot, { complete: s.complete, previous: first });
+    assert.equal(s.calls.length, 0);
+    assert.equal(noPrec.findings[1].supports.by, 'judge');
+    assert.deepEqual(noPrec.findings[1].proposal, []);
+  });
+
+  test('incremental: a unit with a failed call is asked again', async () => {
+    let n = 0;
+    const flaky = scripted({ extract: EXTRACT, reread: (m) => { if (n++ === 0) throw new Error('proxy blip'); return rereadA(m); } });
+    const first = await runChecks(cfg, snapshot, { complete: flaky.complete });
+    assert.equal(first.checked[0].complete, false);
+    const s = scripted({ extract: EXTRACT, reread: rereadA });
+    const second = await runChecks(cfg, snapshot, { complete: s.complete, previous: first });
+    assert.equal(s.calls.length, 3);
+    assert.equal(second.pending.length, 0);
   });
 
   test('standalone: prompts are emitted, answered, and the run replays with the answers', async () => {

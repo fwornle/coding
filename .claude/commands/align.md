@@ -17,15 +17,24 @@ move. Plan and decisions: `.planning/source-alignment.md`.
 |---|---|
 | Check the config | `align validate -c align.yaml` |
 | Fetch every source at a version (Confluence via `confcli`, git sources at a commit) | `align snapshot -c align.yaml` |
-| Judge (two readings per finding, sides swapped) | `align check -c align.yaml` |
+| Judge (two readings per finding, sides swapped); only what changed since the last run | `align check -c align.yaml [--full]` |
 | Read the result, grouped by the source to change | `align report -c align.yaml [--json]` |
 | Put the findings up for review in a KB (held changesets, kind `source-edit`) | `align submit -c align.yaml [--dry-run]` |
 | Carry out accepted findings as configured (PR, issue, Confluence comment/edit, change request) | `align apply -c align.yaml [--dry-run] [--source <id>] [--retry]` |
 | The actions in force; sync them with the KB's config button | `align config -c align.yaml [--pull \| --push]` |
+| Precision from the reviewers' accept/reject | `align stats -c align.yaml [--json]` |
 | Accepted findings → one change-request file per source | `align export -c align.yaml [--out <dir>]` |
 
 Results land in `<workdir>/runs/<run>/` (`findings.json`, `report.md`). A run compares itself
 with the previous one: findings are `new`, `still-open`, or listed as `resolved`.
+
+`align check` is incremental. Each target is judged together with the context retrieved for it,
+and that pair has a key. The key covers both texts (content hashes), which context items were
+picked, the judge settings and the prompt code. A target whose key matches the last run is not
+sent to the model again: the stored answers are parsed anew, so `precedence` and `actions`
+changes still apply. Targets with a failed call are always asked again. Each finding records
+what it depends on in `dependsOn`: the unit key and the hashes of both sides. `--full`
+re-judges everything, for example to sample the judge's stability again.
 
 ## Review (when a KB is there)
 
@@ -57,6 +66,21 @@ skipped edits never run again; failed ones only with `--retry`.
 
 **Always run `align apply --dry-run` first and show the user the list.** Opening PRs, issues and
 Confluence comments is visible to other people: run it for real only when the user says so.
+
+## How good are the findings (`align stats`)
+
+Precision = accepted / (accepted + rejected). Held findings aren't counted yet; discarded ones
+never are. `align stats` breaks it down:
+- by kind;
+- by whether the two readings agreed;
+- by the verdict's basis (judge, one reading, precedence);
+- by whether both quotes were found verbatim.
+
+It also counts accepted edits by outcome (done / failed / skipped / waiting for `align apply`).
+The health dashboard's **Align N** chip shows how many findings are held in the coding KB, with
+precision in its tooltip. It turns amber when an accepted edit failed, and links to the Changes
+view opened on Sources (`?mode=changes&scope=sources`). When a group's precision is low, for
+example findings whose readings differ, that is the group to read more sceptically.
 
 ## Which action (the config button)
 

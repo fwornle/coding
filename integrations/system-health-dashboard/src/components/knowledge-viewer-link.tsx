@@ -157,3 +157,61 @@ export function ReviewQueueNavChip() {
     </a>
   )
 }
+
+// ---------------------------------------------------------------------------
+// Align chip (source alignment A4): alignment findings waiting for review,
+// with the precision of the decided ones in the tooltip. The server computes
+// text, tone and tooltip (lib/align/precision.mjs, tested there).
+// ---------------------------------------------------------------------------
+
+/** The Changes view opened on the alignment findings. */
+export const ALIGN_FINDINGS_PATH = `${KNOWLEDGE_VIEWER_PATH}?mode=changes&scope=sources`
+
+interface AlignChip { show: boolean; text: string; tone: 'idle' | 'waiting' | 'attention'; title: string }
+
+const ALIGN_TONE_CLASS: Record<AlignChip['tone'], string> = {
+  idle: 'bg-secondary text-muted-foreground',
+  waiting: 'bg-secondary text-secondary-foreground',
+  attention: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/40',
+}
+
+/** Nav-bar entry: "Align N". Absent while the KB holds no alignment findings, or cannot be read. */
+export function AlignNavChip() {
+  const available = useKnowledgeViewerAvailable()
+  const [chip, setChip] = useState<AlignChip | null>(null)
+
+  useEffect(() => {
+    if (!available) return
+    let cancelled = false
+    const load = async () => {
+      try {
+        const res = await fetch('/api/align/summary')
+        const body = await res.json()
+        if (!cancelled) setChip(res.ok && body?.success ? body.data.chip : null)
+      } catch {
+        if (!cancelled) setChip(null)
+      }
+    }
+    load()
+    const timer = setInterval(load, SUMMARY_REFRESH_MS)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [available])
+
+  if (!available || !chip?.show) return null
+  return (
+    <a
+      href={ALIGN_FINDINGS_PATH}
+      target="_blank"
+      rel="noopener"
+      data-testid="align-chip"
+      data-tone={chip.tone}
+      title={chip.title}
+      className="relative h-full flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+    >
+      Align
+      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${ALIGN_TONE_CLASS[chip.tone]}`}>
+        {chip.text}
+      </span>
+    </a>
+  )
+}

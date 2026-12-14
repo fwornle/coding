@@ -728,10 +728,20 @@ function ChangeSetCard({
   )
 }
 
+function initialScope(): Scope {
+  try {
+    const want = new URLSearchParams(window.location.search).get('scope')
+    return SCOPES.some((sc) => sc.id === want) ? (want as Scope) : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
 export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; system: System }) {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState<Filter>('held')
-  const [scope, setScope] = useState<Scope>('all')
+  // `?scope=sources` opens on the alignment findings (the dashboard's Align chip links there).
+  const [scope, setScope] = useState<Scope>(initialScope)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [reviewer, setReviewer] = useState(loadReviewer)
   const [message, setMessage] = useState<string | null>(null)
