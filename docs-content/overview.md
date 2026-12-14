@@ -195,6 +195,10 @@ Held changes wait in the viewer's **Changes** view to be accepted or rejected; t
 dashboard's **Review** chip counts them. Every applied change can be **undone**, and an
 evaluation gate undoes a run that made the KB answer worse.
 
+The same review covers the sources: **source alignment** (`align`) quotes where Confluence,
+a knowledge pack and the code disagree, and an accepted finding becomes a PR, an issue or a
+Confluence comment.
+
 Every entry carries a **trust score**, and what the agent is given ends with a
 `kb://` **cite** it can look up.
 
@@ -207,7 +211,7 @@ Every entry carries a **trust score**, and what the agent is given ends with a
 </figure>
 <p class="overview-takeaway" markdown="1">
 What the agent learns is reviewed, ranked by trust and cited.
-[Curation & Review](knowledge-bases/curation.md)
+[Curation & Review](knowledge-bases/curation.md) · [Source Alignment](knowledge-bases/source-alignment.md)
 </p>
 </section>
 

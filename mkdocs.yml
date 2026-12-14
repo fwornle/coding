@@ -119,6 +119,7 @@ nav:
     - 'VOKB: Operational Knowledge': knowledge-bases/vokb.md
     - Building the Knowledge: guides/knowledge-workflows.md
     - Curation & Review: knowledge-bases/curation.md
+    - Source Alignment: knowledge-bases/source-alignment.md
     - Ontology: core-systems/ontology.md
   - Architecture:
     - Overview: architecture/index.md

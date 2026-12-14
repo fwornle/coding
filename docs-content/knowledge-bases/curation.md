@@ -24,11 +24,13 @@ be undone.
     |---|---|
     | Coding KB | [localhost:3032/viewer/coding?mode=changes](http://localhost:3032/viewer/coding?mode=changes) |
     | OKB | [localhost:3032/viewer/okb?mode=changes](http://localhost:3032/viewer/okb?mode=changes) |
-    | Reminder | the dashboard's nav bar shows **Review N** (held count); amber once the oldest has waited more than 3 days |
+    | Reminder | the dashboard's nav bar shows **Review N** (held count); amber once the oldest has waited more than 3 days. **Align N** counts held source-alignment findings in both KBs |
 
     Open a changeset with **Show changes**, then **Accept** or **Reject** (with a note). Tick
     several and **Accept selected** to accept them in one go. An applied changeset has
-    **Revert**: for good, or back to review.
+    **Revert**: for good, or back to review. **Sources** lists findings of
+    [source alignment](source-alignment.md): proposed edits to Confluence, packs or code, which
+    `align apply` carries out once accepted. The **⚙** sets what accepting one does.
 
     ## What is held, what is not
 

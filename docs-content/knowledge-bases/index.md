@@ -45,6 +45,8 @@ sources and are served by different servers.
       made, gap mining and weekly snapshots
     - [Curation & Review](curation.md): changesets, the curation policy, the review queue and
       undo
+    - [Source Alignment](source-alignment.md): where Confluence, knowledge packs and the code
+      disagree, reviewed like any change and carried out as PRs, issues or comments
     - [Knowledge Injection](../architecture/knowledge-injection.md): trust scores, citations,
       and the `kb` CLI / knowledge MCP
     - [Ontology](../core-systems/ontology.md): the classes both graphs are typed with

@@ -20,8 +20,8 @@ is the same panel for both.
     | Field | Meaning |
     |---|---|
     | `id` | UUIDv7 (sorts by time) |
-    | `source` | who proposes it: `observation`, `consolidation`, `wave-analysis`, `okb-ingest`, `rca`, `verifier`, `gap-miner`, `agent`, `human`, `migration` |
-    | `kind` | `add`, `update`, `merge`, `supersede`, `delete`, `reclassify`, `ontology` |
+    | `source` | who proposes it: `observation`, `consolidation`, `wave-analysis`, `okb-ingest`, `rca`, `verifier`, `gap-miner`, `agent`, `human`, `migration`, `source-alignment` |
+    | `kind` | `add`, `update`, `merge`, `supersede`, `delete`, `reclassify`, `ontology`, `source-edit` (km-core ≥ 0.2.3) |
     | `ops` | the store operations (`putEntity`, `deleteEntity`, `addRelation`, `removeRelation`, `mergeAttributes`) |
     | `ontologyOps` | class edits, kind `ontology` only (`putClass` / `deleteClass`) |
     | `provenance` | `{ provider, model, runId, timestamp }` — required |
@@ -33,6 +33,8 @@ is the same panel for both.
     | `review` | `{ by, at, note, batch }` once a person accepted or rejected it |
     | `undo`, `reverts` | what applying changed, and each time it was undone |
     | `joined`, `aliases` | follow-up writes folded into a held changeset (see below) |
+    | `sourceEdits`, `finding` | kind `source-edit` only: edits to a source outside the KB (Confluence, a pack, docs, code) and the alignment finding behind them; no `ops` |
+    | `outcomes` | kind `source-edit`, once accepted: what carrying it out did, per edit (`done` / `failed` / `skipped`, with the PR or comment link or the error) (km-core ≥ 0.2.4) |
 
     Types: `lib/km-core/src/changesets/types.ts`.
 
@@ -47,7 +49,7 @@ is the same panel for both.
 | `held` | waits for a person | no — a held entity is **not** in the graph |
 | `accepted` | a person accepted it; the ops ran then | yes |
 | `rejected` | a person rejected it (with an optional note) | no |
-| `discarded` | the policy said discard | no |
+| `discarded` | the policy said discard, or its producer withdrew it while held (`review.note` says why; km-core ≥ 0.2.5) | no |
 | `failed` | applying threw (on submit or on accept); nothing was written | no |
 | `reverted` | undone after it was applied or accepted | no longer |
 
@@ -132,6 +134,16 @@ switches to it from the graph.
   request. More than one accepted together get a shared batch id, so the evaluation gate can
   judge and revert them as one unit.
 
+- **Graph & sources / Graph / Sources** narrows the list: changes to this graph, or
+  **source edits** — findings of [source alignment](source-alignment.md), which propose edits to
+  Confluence, a pack or the code. A source-edit card shows both quotes with links and lines, the
+  judge's verdict, each proposed edit as a diff, and what accepting it does (**on accept:
+  pull-request**, …). Accepting changes nothing in the graph: `align apply` carries it out later,
+  and the card then shows the outcome (the PR link, or the error).
+- The **⚙** at the right of the toolbar, beside Select all, sets what accepting a source-alignment
+  finding does, per source kind and finding kind (comment, edit, pull request, issue, change
+  request, none). It is saved in the KB and wins over the `actions` in `align.yaml`.
+
 - **Revert** sits on every applied or accepted card that has an undo record. It asks for an
   optional note and whether the changeset goes **back to review** (held again) or is reverted
   for good. If something it touched has changed since, the card shows the server's reason and
@@ -146,6 +158,12 @@ viewer*: N is the number of held changesets in the coding KB, polled every 60 se
 obs-api's `/api/v1/changesets/summary`. The chip turns **amber** once the oldest held changeset
 has waited more than 3 days; the tooltip names the oldest age and any failed changesets. A
 click opens the coding KB's Changes view in a new tab.
+
+Next to it, **Align N** appears once a KB holds source-alignment findings. N counts the findings
+held in the coding KB and the OKB together. The tooltip gives each KB's held count, the precision
+of the decided findings, and accepted edits that are done, failed or still waiting for
+`align apply`. The chip turns amber when an accepted edit failed. A click opens Sources in the
+KB with the most held findings.
 
 ### Undo
 
@@ -222,6 +240,9 @@ read-only router.
 | `POST /changesets/:id/accept` | accept a held one (`{ by, note }`; 409 when not held) |
 | `POST /changesets/:id/reject` | reject a held one (`{ by, note }`) |
 | `POST /changesets/accept-bulk` | accept `{ ids: [...] }`; returns the `batch` id |
+| `POST /changesets/:id/withdraw` | the producer takes back a held one → `discarded` (`{ by, note }`; km-core ≥ 0.2.5) |
+| `POST /changesets/:id/outcome` | record what carrying out an accepted `source-edit` did (`{ edit, action, status, ref?, error? }`; km-core ≥ 0.2.4) |
+| `GET`/`PUT /changesets/settings/:source` | a producer's settings, e.g. what accepting a source-alignment finding does (the ⚙; km-core ≥ 0.2.4) |
 | `POST /changesets/:id/revert` | undo one (`{ hold, force, note }`) |
 | `POST /changesets/revert-group` | undo `{ groupId }` or `{ batch }` (`{ hold, force, note }`) |
 
