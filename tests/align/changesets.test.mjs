@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import express from 'express';
 import { GraphKMStore, CurationGate, validatePolicy } from '../../lib/km-core/dist/index.js';
 import { createKmCoreRouter } from '../../lib/km-core/dist/api/index.js';
-import { changeRequests, changesetFor, existingChangesets, getSettings, putSettings, recordOutcome, submitRun } from '../../lib/align/changesets.mjs';
+import { changeRequests, changesetFor, existingChangesets, getSettings, putSettings, recordOutcome, submitRun, withdrawResolved } from '../../lib/align/changesets.mjs';
 import { planApply } from '../../lib/align/apply.mjs';
 import { parseConfig } from '../../lib/align/config.mjs';
 import { alignmentStats } from '../../lib/align/precision.mjs';
@@ -121,6 +121,28 @@ describe('against a km-core API with coding\'s policy', () => {
     assert.deepEqual([stats.total, stats.accepted, stats.rejected, stats.held, stats.precision], [2, 1, 1, 0, 0.5]);
     assert.equal(stats.outcomes.waiting, 1); // the accepted edit, not yet carried out
     assert.ok(stats.lastDecidedAt);
+  });
+
+  test('submit withdraws held findings a later run reports resolved or covered; a decided one is left alone', async () => {
+    const mk = (id) => ({ ...DOC.findings[0], id, rawId: id });
+    const run1 = { ...DOC, run: { ...DOC.run, id: 'w1' }, findings: [mk('w-a'), mk('w-b'), mk('w-c'), mk('w-d')] };
+    const ids = Object.fromEntries((await submitRun(run1, { kbUrl: url })).map((r) => [r.finding, r.changeset]));
+    await gate.accept(ids['w-d'], 'frank');
+    const run2 = {
+      ...DOC, run: { ...DOC.run, id: 'w2' },
+      findings: [{ ...mk('w-b'), covers: ['w-c'] }],
+      resolved: [mk('w-a'), mk('w-d')],
+    };
+    const dry = await withdrawResolved(run2, { kbUrl: url, dryRun: true });
+    assert.deepEqual(dry.map((r) => [r.finding, r.result]), [['w-a', 'would withdraw'], ['w-c', 'would withdraw']]);
+    const done = await withdrawResolved(run2, { kbUrl: url });
+    assert.deepEqual(done.map((r) => r.result), ['withdrawn', 'withdrawn']);
+    const a = await gate.get(ids['w-a']);
+    assert.equal(a.status, 'discarded');
+    assert.match(a.review.note, /resolved in run w2/);
+    assert.match((await gate.get(ids['w-c'])).review.note, /covered in run w2 by finding w-b/);
+    assert.equal((await gate.get(ids['w-d'])).status, 'accepted');
+    assert.equal(alignmentStats(await existingChangesets(url)).rejected, 1); // the earlier test's reject only
   });
 
   test('a KB without changesets is named as such', async () => {

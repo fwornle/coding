@@ -31,6 +31,17 @@ README says how to install it and this skill).
 Results land in `<workdir>/runs/<run>/` (`findings.json`, `report.md`). A run compares itself
 with the previous one: findings are `new`, `still-open`, or listed as `resolved`.
 
+A finding keeps its id across runs, even when the judge words it differently:
+- A finding whose quotes hash the same as before (`rawId`) carries the earlier id.
+- Otherwise the judge is asked whether it covers an open earlier finding of the same kind on the
+  same pair of items. If so, it takes that id; further earlier findings it covers are listed in
+  `covers`.
+
+`align submit` withdraws held findings that the run reports as resolved or covered (km-core
+≥ 0.2.5). They become `discarded` with the reason, which is not a rejection, so precision is
+unaffected. `--previous <run>` compares with a run other than the latest, for example the one
+whose findings the KB holds.
+
 `align check` is incremental. Each target is judged together with the context retrieved for it,
 and that pair has a key. The key covers both texts (content hashes), which context items were
 picked, the judge settings and the prompt code. A target whose key matches the last run is not

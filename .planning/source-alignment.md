@@ -144,3 +144,15 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   b7040ac, before pack PR #10. The KB-side tests moved from apply.test.mjs into
   changesets.test.mjs, so apply.test.mjs ships. Package: 24 files, 42 shipped tests. Open: where
   to publish it (a repo, or a release asset of coding).
+- 2026-12-14 — Finding identity (before the deployments). A fresh judgment re-words quotes, so
+  the 15:52 re-check of the OKB pack (now `origin/main`, after pack PR #10) matched none of the
+  8 KB findings by id. Fix: `rawId` (the quote hash) carries the earlier id; otherwise a match call
+  (`matchMessages`: same kind, same item pair, "does finding 2 cover finding 1's fact") adopts the
+  first covered id and lists further ones in `covers` (covered = neither new nor resolved).
+  `align check --previous <run>`. km-core 0.2.5 (branch feat/withdraw, unreleased): `withdraw`
+  → discarded with a note; `align submit` withdraws resolved/covered held findings. Live re-check
+  against the 12:08 run: 2 kept their id (including the accepted one → PR #11), 7 resolved. Two
+  of those (14-day grace period, `useCacheVersionGroup`) were checked as really fixed by pack
+  PR #10. Not submitted yet (OKM needs 0.2.5).
+  A3 follow-up: apply opened pack PR #11; a missing-here addition with no anchor lands at the
+  end of the file (after the footnotes).

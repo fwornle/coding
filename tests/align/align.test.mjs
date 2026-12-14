@@ -291,6 +291,52 @@ describe('runChecks', () => {
     assert.equal(second.pending.length, 0);
   });
 
+  test('identity: a re-worded finding the judge calls the same issue keeps its id; later runs carry it without asking', async () => {
+    const one = { ...cfg, judge: { ...cfg.judge, readings: 1 } };
+    const first = await runChecks(one, snapshot, { complete: scripted({ extract: EXTRACT, reread: '' }).complete });
+    const [v1, retries] = first.findings;
+    // a fresh judgment words the v1 quote differently → another raw id
+    const reworded = JSON.parse(EXTRACT);
+    reworded.findings[0].target_quote = 'Submit jobs with POST /v1/jobs';
+    const asked = [];
+    const s = scripted({ extract: JSON.stringify(reworded), reread: (m) => { asked.push(m[0].content); return '{"same":true,"reason":"both: v1 endpoint"}'; } });
+    const second = await runChecks(one, snapshot, { complete: s.complete, previous: first, full: true });
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /SAME issue/);
+    assert.equal(second.findings[0].id, v1.id);
+    assert.notEqual(second.findings[0].rawId, v1.rawId);
+    assert.deepEqual(second.findings.map((f) => f.status), ['still-open', 'still-open']);
+    assert.equal(second.resolved.length, 0);
+    assert.equal(second.findings[1].id, retries.id); // same raw id: no call
+    // next run reuses the answers: same raw id → the carried id, nothing asked
+    const t = scripted({ extract: () => { throw new Error('no'); }, reread: () => { throw new Error('no'); } });
+    const third = await runChecks(one, snapshot, { complete: t.complete, previous: second });
+    assert.equal(t.calls.length, 0);
+    assert.equal(third.findings[0].id, v1.id);
+  });
+
+  test('identity: one new finding covering two earlier ones keeps the first id; the second is covered, not resolved', async () => {
+    const one = { ...cfg, judge: { ...cfg.judge, readings: 1 } };
+    const two = JSON.parse(EXTRACT);
+    two.findings[1] = { ...two.findings[0], target_quote: 'Submit jobs', other_quote: 'Jobs are submitted' };
+    const first = await runChecks(one, snapshot, { complete: scripted({ extract: JSON.stringify(two), reread: '' }).complete });
+    const merged = { findings: [{ ...two.findings[0], target_quote: 'Submit jobs with POST /v1/jobs' }] };
+    const second = await runChecks(one, snapshot, { complete: scripted({ extract: JSON.stringify(merged), reread: '{"same":true,"reason":"covers it"}' }).complete, previous: first, full: true });
+    assert.equal(second.findings[0].id, first.findings[0].id);
+    assert.deepEqual(second.findings[0].covers, [first.findings[1].id]);
+    assert.equal(second.resolved.length, 0);
+  });
+
+  test('identity: a different issue stays new, and the earlier one is resolved', async () => {
+    const one = { ...cfg, judge: { ...cfg.judge, readings: 1 } };
+    const first = await runChecks(one, snapshot, { complete: scripted({ extract: EXTRACT, reread: '' }).complete });
+    const reworded = JSON.parse(EXTRACT);
+    reworded.findings[0].target_quote = 'Submit jobs with POST /v1/jobs';
+    const second = await runChecks(one, snapshot, { complete: scripted({ extract: JSON.stringify(reworded), reread: '{"same":false,"reason":"other fact"}' }).complete, previous: first, full: true });
+    assert.equal(second.findings[0].status, 'new');
+    assert.equal(second.resolved.length, 1);
+  });
+
   test('standalone: prompts are emitted, answered, and the run replays with the answers', async () => {
     const cfg1 = { ...cfg, judge: { ...cfg.judge, readings: 1 } };
     const missing = [];
