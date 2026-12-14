@@ -233,7 +233,7 @@ Deviations from the design, and why:
 - **Wave-analysis applies per run** (grouped `wave-analysis-<jobId>`), not "hold L0–L2": a run reads back what it wrote mid-run, so holding part of it breaks the run. Holding a whole run is P4's gate.
 - **OKB ingest applies** regardless of authority: the pipeline links what it extracts in the same run.
 - **Experiment KB** (`lib/experiments/*`) is not curated: run records, not knowledge.
-- **Held count on the health dashboard** not done: the coordinator has no check type for it; the Changes view shows held count and oldest age. Open item.
+- **Held count on the health dashboard** (done 2026-12-14): a "Review N" chip in the dashboard nav bar, next to "Knowledge viewer", from obs-api `/api/v1/changesets/summary` (proxied as `/api/changesets/summary`, polled every 60 s). Amber once the oldest held changeset is older than 3 days (the queue-age exit target); the tooltip adds the oldest age and the failed count; a click opens `/viewer/coding?mode=changes`. A nav chip rather than a coordinator check: the coordinator has no check type for it, and the queue is something to act on, not a health state.
 - semantic-analysis' stdio-MCP path (private store when no host) is not gated; production wave runs go through obs-api.
 
 ## P2 as built (2026-12-12)
@@ -332,13 +332,25 @@ Deviations, and why:
 - **The rest of the legacy SQLite stack stays** (`DatabaseManager`, `KnowledgeQueryService`, `UKBDatabaseWriter`, `UnifiedInferenceEngine`): nothing live imports it any more, but removing it touches `src/ontology` and tests; a separate cleanup.
 - **Restore** over `/snapshots/:id/restore` is not meaningful for the coding KB (hydrate is a union merge; an older file does not remove newer entities).
 
+## After rollout: held entities and follow-up writes (km-core 0.2.2, 2026-12-14)
+
+The first "accept all" of the review queue (2026-12-13) left about 100 orphans and 23 Insights with no Project above them. Cause: a held entity is not in the graph until accepted, and writes that came after it did not know that.
+
+- Relations to a held Digest were applied at once, failed ("names a node that does not exist") and were never retried.
+- `ObservationWriter.writeInsight`'s upsert could not see a held Insight, so every consolidation cycle proposed another held copy (60 edgeless plus 23 connected duplicates came in with the bulk accept).
+- `ObservationConsolidator._pushInsightToKG` returned as soon as an insight was held, so its `has_insight` edge was never written.
+
+Fix, **km-core 0.2.2** (`CurationGate.submit`): a submission that names entities missing from the store but added by one held changeset joins that changeset (`names-held-entity`) and lands on accept; the same source proposing the same entity (type + normalised name) again while it is held replaces the held content instead of stacking a copy (`same-entity-proposed-again`), with `aliases` renaming later references to the kept id. Both are listed on the held changeset (`joined`). The consolidator now writes `has_insight` for held insights too. Released as v0.2.2; OKM pins it (OKM #22); coding's submodule follows.
+
+Data repair (all as changesets, revertible): 96 failed relations re-applied (`migration`); 83 duplicate-Insight changesets reverted (newest copy kept); 23 `has_insight` edges and one Digest `contains` added; 6 entities whose only parent had been merged away re-parented under the merge survivor. Viewer after repair: orphans 0, connectivity 100 %, 1 unanchored — a May `Detail` claimed by `has_insight` (the attribution report's "wrong class" case, an ontology decision).
+
 ## Status
 
 | Phase | State |
 | --- | --- |
-| P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip open |
+| P1 Changesets | done (exit metrics measured over the next two weeks); dashboard held-count chip done 2026-12-14; held-entity follow-up writes fixed in km-core 0.2.2 |
 | P2 Knowledge MCP | done (opt-in MCP + `kb` CLI); exit metric "MCP arm ≥ injection at ≤ 1.25× tokens" measured in P4 |
 | P3 Gap mining | done; exit metric (≥ 20/week, > 50 % accepted) measured from `mine-kb-gaps.mjs --report` over the next weeks; Claude injection hook back on (2026-12-13) |
 | P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); OKB units gated since P6; open: gate on two real wave-analysis runs; pack-text finding fixed (2026-12-13) |
 | P5 Trust | done (km-core trust, both KBs rank by it and store it, cited injection, viewer); OKB verifier deferred (nothing local to verify) |
-| P6 Consolidation | done (km-core 0.2.1 released and pinned, one upper ontology + ontology changesets, pack adapter with review dates, dead paths, weekly snapshots, OKB gate); legacy SQLite classes left for a separate cleanup |
+| P6 Consolidation | done (km-core 0.2.1 released and pinned, now 0.2.2, one upper ontology + ontology changesets, pack adapter with review dates, dead paths, weekly snapshots, OKB gate); legacy SQLite classes left for a separate cleanup |

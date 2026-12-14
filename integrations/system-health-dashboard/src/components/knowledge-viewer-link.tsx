@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { ExternalLink, Network } from 'lucide-react'
 import { useAppSelector } from '@/store'
 
@@ -54,6 +55,105 @@ export function KnowledgeViewerButton({ label = 'Open in viewer' }: { label?: st
       <Network className="h-4 w-4" aria-hidden="true" />
       {label}
       <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+    </a>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Review-queue chip (KM roadmap P1): how many changesets wait for a person.
+// ---------------------------------------------------------------------------
+
+/** The viewer's Changes view, where held changesets are accepted or rejected. */
+export const KNOWLEDGE_CHANGES_PATH = `${KNOWLEDGE_VIEWER_PATH}?mode=changes`
+
+/** P1's exit target: nothing waits in the review queue longer than this. */
+export const HELD_AGE_LIMIT_MS = 3 * 86_400_000
+
+const SUMMARY_REFRESH_MS = 60_000
+
+export interface ChangesetSummary {
+  held: number
+  failed: number
+  heldOldestAt: string | null
+}
+
+function age(ms: number): string {
+  const h = Math.floor(ms / 3_600_000)
+  if (h < 1) return `${Math.max(1, Math.floor(ms / 60_000))} min`
+  if (h < 48) return `${h} h`
+  return `${Math.floor(h / 24)} days`
+}
+
+/** Chip text, tone and tooltip for a summary (or the error that replaced it). */
+export function describeReviewQueue(summary: ChangesetSummary | null, error: string | null, now = Date.now()): {
+  text: string; tone: 'idle' | 'waiting' | 'overdue' | 'unknown'; title: string
+} {
+  if (error) return { text: '?', tone: 'unknown', title: `Review queue: unavailable (${error})` }
+  if (!summary) return { text: '…', tone: 'unknown', title: 'Review queue: loading…' }
+  const oldestMs = summary.heldOldestAt ? now - Date.parse(summary.heldOldestAt) : 0
+  const overdue = summary.held > 0 && oldestMs > HELD_AGE_LIMIT_MS
+  const lines = [
+    summary.held === 0
+      ? 'Review queue: nothing held for review.'
+      : `Review queue: ${summary.held} changeset${summary.held === 1 ? '' : 's'} held for review, oldest ${age(oldestMs)} old.`,
+  ]
+  if (overdue) lines.push('The oldest has waited longer than 3 days (the target).')
+  if (summary.failed > 0) lines.push(`${summary.failed} failed (nothing was written for those).`)
+  lines.push('Click to open the Changes view in the knowledge viewer (new tab).')
+  return {
+    text: String(summary.held),
+    tone: summary.held === 0 ? 'idle' : overdue ? 'overdue' : 'waiting',
+    title: lines.join('\n'),
+  }
+}
+
+const TONE_CLASS: Record<ReturnType<typeof describeReviewQueue>['tone'], string> = {
+  idle: 'bg-secondary text-muted-foreground',
+  waiting: 'bg-secondary text-secondary-foreground',
+  overdue: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/40',
+  unknown: 'bg-secondary text-muted-foreground',
+}
+
+/** Nav-bar entry: "Review N", linking to the viewer's Changes view. */
+export function ReviewQueueNavChip() {
+  const available = useKnowledgeViewerAvailable()
+  const [summary, setSummary] = useState<ChangesetSummary | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!available) return
+    let cancelled = false
+    const load = async () => {
+      try {
+        const res = await fetch('/api/changesets/summary')
+        const body = await res.json()
+        if (!res.ok || !body?.success) throw new Error(body?.error || `HTTP ${res.status}`)
+        if (!cancelled) { setSummary(body.data); setError(null) }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+      }
+    }
+    load()
+    const timer = setInterval(load, SUMMARY_REFRESH_MS)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [available])
+
+  if (!available) return null
+  const view = describeReviewQueue(summary, error)
+  return (
+    <a
+      href={KNOWLEDGE_CHANGES_PATH}
+      target="_blank"
+      rel="noopener"
+      data-testid="review-queue-chip"
+      data-tone={view.tone}
+      title={view.title}
+      className="relative h-full flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+    >
+      Review
+      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${TONE_CLASS[view.tone]}`}>
+        {view.text}
+      </span>
     </a>
   )
 }

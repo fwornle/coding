@@ -611,6 +611,17 @@ class SystemHealthAPIServer {
              }
          });
 
+         // Changeset review queue (KM roadmap P1) — the nav bar's held-count chip. obs-api
+         // owns the coding KB's changesets; the counts are one LevelDB scan there.
+         this.app.get('/api/changesets/summary', async (_req, res) => {
+             try {
+                 const resp = await fetch('http://host.docker.internal:12436/api/v1/changesets/summary', { signal: AbortSignal.timeout(10_000) });
+                 res.status(resp.status).json(await resp.json());
+             } catch (err) {
+                 res.status(502).json({ success: false, error: 'obs-api unreachable', details: err.message });
+             }
+         });
+
          // Cluster tab — the on-prem cluster's nodes and the routing history beside them. Read
          // on the host by obs-api (lib/cluster/cluster-routes.mjs): the nodes answer only on the
          // corporate network, and the routing rows are in the host's token database. The node
