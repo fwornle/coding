@@ -119,8 +119,13 @@ switches to it from the graph.
   Failed, or All.
 - Each card shows status, source, kind, the number of ops and their age, the rationale, and the
   policy decision with its reason (and the similarity, for a near-duplicate). **Show changes**
-  lists every op as a diff (`+ put`, `+ link`, `− delete`), class edits for ontology
-  changesets, the evidence, and the provenance.
+  opens with a summary ("23 updated (DocumentSource): description"), then lists every op with
+  the entity's name and class (click the name to select it on the graph) and each changed field
+  as a word diff, before → after. For an applied changeset "before" is the state the gate
+  recorded just before applying it; for a held one it is the entity as it is now. Changesets
+  applied before undo existed show only the new values. A near-duplicate hold also shows the
+  **closest existing entity** it matched, with a diff of the two (holds from before
+  2026-12-14 do not record the match). Class edits, the evidence and the provenance follow.
 - **Accept** applies a held changeset; **Reject** asks for an optional note. Enter your name in
   **Reviewer** once (kept in the browser) so reviews are attributed.
 - Tick several held cards (or **Select all**) and **Accept selected** to accept them in one
