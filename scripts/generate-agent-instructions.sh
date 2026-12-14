@@ -12,6 +12,8 @@
 #   Claude   → copies .claude/commands/*.md to ~/.claude/commands/ (global slash commands)
 #   Copilot  → generates .github/copilot-instructions.md (CLAUDE.md + skill catalog)
 #   OpenCode → appends "Available Skills" section to CLAUDE.md (idempotent)
+#   Agent Skills (copilot, opencode, pi) → ~/.coding/agent-skills/<name>/SKILL.md,
+#              linked into ~/.agents/skills in global scope (pi: per launch otherwise)
 #
 # Opting a project out of the skill catalogs:
 #   Put the line  <!-- coding:no-skill-catalog -->  anywhere in its CLAUDE.md.
@@ -124,6 +126,19 @@ emit_skill_list() {
     done
 }
 
+# The skills whose owning feature is on (lib/features/skills.cjs), space-separated.
+# Empty when node is missing or the resolver fails: callers then take every skill
+# (fails open — a launcher that cannot ask must not silently drop skills).
+enabled_skill_names() {
+    command -v node >/dev/null 2>&1 || return 0
+    CODING_REPO="$CODING_REPO" node -e '
+        const [repo, ...names] = process.argv.slice(1);
+        const { isEnabled } = require(repo + "/lib/features/resolve.cjs");
+        const { skillEnabled } = require(repo + "/lib/features/skills.cjs");
+        process.stdout.write(names.filter((n) => skillEnabled(n, isEnabled)).join(" "));
+    ' "$CODING_REPO" $(cd "$COMMANDS_DIR" && ls -1 *.md 2>/dev/null | sed 's/\.md$//') 2>/dev/null || true
+}
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 1. Claude: install slash commands globally
 # ──────────────────────────────────────────────────────────────────────────────
@@ -161,15 +176,8 @@ install_claude_global() {
     # disabled feature's skill would only offer a command that fails. A copy
     # from an earlier, larger selection is removed for the same reason. No node
     # means no way to ask, so every skill is installed (fails open).
-    local enabled_skills=""
-    if command -v node >/dev/null 2>&1; then
-        enabled_skills="$(CODING_REPO="$CODING_REPO" node -e '
-            const [repo, ...names] = process.argv.slice(1);
-            const { isEnabled } = require(repo + "/lib/features/resolve.cjs");
-            const { skillEnabled } = require(repo + "/lib/features/skills.cjs");
-            process.stdout.write(names.filter((n) => skillEnabled(n, isEnabled)).join(" "));
-        ' "$CODING_REPO" $(cd "$COMMANDS_DIR" && ls -1 *.md 2>/dev/null | sed 's/\.md$//') 2>/dev/null)" || enabled_skills=""
-    fi
+    local enabled_skills
+    enabled_skills="$(enabled_skill_names)"
     local count=0 name
     for cmd_file in "$COMMANDS_DIR"/*.md; do
         [[ -f "$cmd_file" ]] || continue
@@ -184,6 +192,66 @@ install_claude_global() {
 
     _CLAUDE_GLOBAL_INSTALLED=true
     log "Claude: installed $count skill(s) → $target"
+}
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 1b. Agent Skills (copilot, opencode, pi): <name>/SKILL.md
+# ──────────────────────────────────────────────────────────────────────────────
+# Copilot, OpenCode and pi load real skills from the Agent Skills locations
+# (~/.agents/skills/<name>/SKILL.md); without this they only had the catalog
+# line pointing at .claude/commands/<name>.md. Two steps:
+#
+#   tree   $AGENT_SKILLS_DIR/<name>/SKILL.md — every enabled skill, sanitised
+#          like the Claude copies, rebuilt from scratch each run (so a disabled
+#          or deleted skill disappears). Both scopes: in wrapper scope pi.sh
+#          links it into pi's per-launch agent dir instead of $HOME.
+#   links  GLOBAL SCOPE ONLY, like ~/.claude/commands: ~/.agents/skills/<name>
+#          → the tree. An entry coding did not make (rapid-toolkit's or glass's
+#          align, the user's own) is never replaced; a link of ours whose skill
+#          is gone is removed.
+AGENT_SKILLS_DIR="${CODING_AGENT_SKILLS_DIR:-$HOME/.coding/agent-skills}"
+
+build_agent_skills_tree() {
+    [[ -d "$COMMANDS_DIR" ]] || return 0
+    local enabled_skills name tmp
+    enabled_skills="$(enabled_skill_names)"
+    mkdir -p "$(dirname "$AGENT_SKILLS_DIR")"
+    tmp="$(mktemp -d "${AGENT_SKILLS_DIR%/}.XXXXXX")" || { log "Agent Skills: cannot write next to $AGENT_SKILLS_DIR — skipped"; return 0; }
+    for cmd_file in "$COMMANDS_DIR"/*.md; do
+        [[ -f "$cmd_file" ]] || continue
+        name="$(basename "$cmd_file" .md)"
+        [[ -n "$enabled_skills" && " $enabled_skills " != *" $name "* ]] && continue
+        # Agent Skills needs name + description frontmatter; a command without it is not a skill.
+        head -1 "$cmd_file" | grep -q '^---$' || continue
+        mkdir -p "$tmp/$name"
+        sanitize_paths < "$cmd_file" > "$tmp/$name/SKILL.md"
+    done
+    rm -rf "$AGENT_SKILLS_DIR"
+    mv "$tmp" "$AGENT_SKILLS_DIR"
+}
+
+link_agent_skills_global() {
+    local scope="${CODING_AGENT_SCOPE:-}"
+    if [[ -z "$scope" && -f "$CODING_REPO/.env" ]]; then
+        scope="$(grep -m1 '^CODING_AGENT_SCOPE=' "$CODING_REPO/.env" 2>/dev/null | cut -d= -f2- || true)"
+    fi
+    [[ "${scope:-wrapper}" == "global" ]] || return 0
+    local target="$HOME/.agents/skills" linked=0 skipped="" dest name
+    mkdir -p "$target"
+    for dir in "$AGENT_SKILLS_DIR"/*/; do
+        [[ -f "$dir/SKILL.md" ]] || continue
+        name="$(basename "$dir")"; dest="$target/$name"
+        if [[ -L "$dest" && "$(readlink "$dest")" == "$AGENT_SKILLS_DIR/$name" ]]; then linked=$((linked + 1)); continue; fi
+        if [[ -e "$dest" || -L "$dest" ]]; then skipped+=" $name"; continue; fi
+        ln -s "$AGENT_SKILLS_DIR/$name" "$dest" && linked=$((linked + 1))
+    done
+    # Our links whose skill left the tree (feature off, skill deleted).
+    for dest in "$target"/*; do
+        [[ -L "$dest" && "$(readlink "$dest")" == "$AGENT_SKILLS_DIR/"* && ! -e "$dest" ]] && rm -f "$dest"
+    done
+    local note=""
+    [[ -n "$skipped" ]] && note="; left alone (not made by coding):$skipped"
+    log "Agent Skills: $linked skill(s) → $target (copilot, opencode, pi)$note"
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -307,6 +375,8 @@ main() {
 
     # Always do all three — one skill addition, all agents updated
     install_claude_global
+    build_agent_skills_tree
+    link_agent_skills_global
     generate_copilot_instructions "$PROJECT_DIR"
     ensure_skill_references_in_claude_md "$CLAUDE_MD"
 
@@ -325,7 +395,7 @@ main() {
     # global Claude command dir was deliberately skipped, and claiming otherwise
     # would send someone hunting for files that were never written.
     if [[ "${_CLAUDE_GLOBAL_INSTALLED:-false}" == "true" ]]; then
-        log "Done — skills active in Claude (global), Copilot, and OpenCode"
+        log "Done — skills active in Claude (global), Copilot, OpenCode and pi (~/.agents/skills)"
     else
         log "Done — skills active for Copilot and OpenCode; Claude gets them per-launch via 'coding' (wrapper-scoped)"
     fi
