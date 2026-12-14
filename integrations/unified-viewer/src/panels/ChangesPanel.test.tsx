@@ -74,7 +74,8 @@ describe('ChangesPanel', () => {
     renderPanel()
     fireEvent.click(await screen.findByTestId('changeset-toggle'))
     const detail = screen.getByTestId('changeset-detail')
-    expect(detail.textContent).toMatch(/\+ put\s*Insight\s*Proposed insight/)
+    expect(await screen.findByText('1 added (Insight)')).toBeInTheDocument()
+    expect(detail.textContent).toMatch(/\+ add\s*Insight\s*Proposed insight/)
     expect(detail.textContent).toMatch(/what it says/)
     expect(detail.textContent).toMatch(/session:\s*lsl:2026-12-12#42/)
   })
@@ -168,6 +169,83 @@ describe('ChangesPanel', () => {
     })
     renderPanel()
     expect(await screen.findByText('Policy: apply — trusted source')).toBeInTheDocument()
+  })
+
+  test('an applied update shows the entity by name and its field before → after', async () => {
+    const before = { id: 'd1', name: 'Accessing RaaS APIs', entityType: 'DocumentSource', ontologyClass: 'DocumentSource', description: 'Confluence page. ## Overview | **Gateway** |' }
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({
+        body: {
+          success: true,
+          data: [cs({
+            status: 'applied',
+            ops: [{ type: 'mergeAttributes', id: 'd1', attributes: { description: 'Confluence page. RaaS exposes two API gateways.', updatedAt: 'x' } }],
+            undo: { entities: { d1: before }, relations: {}, after: {} },
+          })],
+        },
+      }),
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByTestId('changeset-toggle'))
+    expect(screen.getByTestId('changeset-summary').textContent).toMatch(/1 updated \(DocumentSource\): description/)
+    expect(screen.getByTestId('changeset-summary').textContent).toMatch(/as it was just before this was applied/)
+    expect(screen.getByTestId('op-item').textContent).toMatch(/~ update\s*DocumentSource\s*Accessing RaaS APIs/)
+    const diff = screen.getByTestId('field-diff')
+    const text = (sel: string) => [...diff.querySelectorAll(sel)].map((e) => e.textContent).join(' ')
+    expect(text('del')).toMatch(/##.*Overview.*Gateway/)
+    expect(text('ins')).toMatch(/RaaS.*exposes.*gateways/)
+    expect(screen.getAllByTestId('field-change')).toHaveLength(1) // updatedAt is not a change
+  })
+
+  test('a held update is compared with the entity as it is now, and links name both ends', async () => {
+    const calls = mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({
+        body: {
+          success: true,
+          data: [cs({
+            ops: [
+              { type: 'mergeAttributes', id: 'i1', attributes: { entityType: 'Insight', ontologyClass: 'Insight' } },
+              { type: 'addRelation', relation: { from: 'p1', to: 'i1', type: 'has_insight' } },
+            ],
+          })],
+        },
+      }),
+      '/api/v1/entities/i1': () => ({ body: { success: true, data: { id: 'i1', name: 'Context Injection Service', entityType: 'Detail', ontologyClass: 'Detail' } } }),
+      '/api/v1/entities/p1': () => ({ body: { success: true, data: { id: 'p1', name: 'Coding', entityType: 'Project', ontologyClass: 'Project' } } }),
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByTestId('changeset-toggle'))
+    await waitFor(() => expect(screen.getAllByTestId('op-item')[1].textContent).toMatch(/Project\s*Coding\s*—has_insight→\s*Detail\s*Context Injection Service/))
+    expect(calls.filter((c) => c.url.includes('/api/v1/entities/')).map((c) => c.url.split('/').pop()).sort()).toEqual(['i1', 'p1'])
+    expect(screen.getByTestId('changeset-summary').textContent).toMatch(/Compared with the graph as it is now/)
+    const fields = screen.getAllByTestId('field-change').map((f) => f.textContent)
+    expect(fields).toEqual([expect.stringMatching(/^entityType.*Detail.*Insight/), expect.stringMatching(/^ontologyClass.*Detail.*Insight/)])
+  })
+
+  test('a similarity hold shows the existing entity it matched and how the two differ', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({
+        body: {
+          success: true,
+          data: [cs({
+            source: 'consolidation',
+            ops: [{ type: 'putEntity', entity: { id: 'n1', name: 'Factory Simulation', entityType: 'Insight', description: 'R-DQ flow as a factory' } }],
+            decision: { action: 'hold', rule: 2, reason: 'near-duplicate of an existing insight', similarity: 0.9, similarTo: 'old1', at: 't' },
+          })],
+        },
+      }),
+      '/api/v1/entities/old1': () => ({ body: { success: true, data: { id: 'old1', name: 'Factory Simulation', entityType: 'Insight', ontologyClass: 'Insight', description: 'RaaS flow as a factory' } } }),
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByTestId('changeset-toggle'))
+    const box = await screen.findByTestId('closest-match')
+    await waitFor(() => expect(box.textContent).toMatch(/Closest existing entity \(similarity 0\.90\): Insight\s*Factory Simulation/))
+    const diff = screen.getByTestId('closest-match-diff')
+    expect(diff.querySelector('del')?.textContent).toBe('RaaS')
+    expect(diff.querySelector('ins')?.textContent).toBe('R-DQ')
   })
 
   describe('revert', () => {

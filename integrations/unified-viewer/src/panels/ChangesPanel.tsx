@@ -7,16 +7,18 @@
 // reverted: for good, or back into the review queue. Same panel for both KBs:
 // it only talks to the shared /api/v1 contract.
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChangesetsUnavailableError,
   type ApiClient,
   type ChangeSet,
-  type ChangeSetOp,
   type ChangeSetStatus,
+  type Entity,
   type OntologyOp,
 } from '@/api/ApiClient'
+import { useViewerStore } from '@/store/viewer-store'
+import { closestMatch, describeOps, diffWords, idsToFetch, shortId, show, summarize, type DiffPart, type FieldChange, type OpView } from './changeset-diff'
 import type { System } from '@/config/system-endpoints'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -82,16 +84,6 @@ export const isRevertConflict = (error: string) => /changed since it was applied
 
 const opCount = (cs: ChangeSet) => cs.ops.length + (cs.ontologyOps?.length ?? 0)
 
-const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id)
-
-/** Names for the ids a changeset mentions, from its own puts. */
-function namesOf(cs: ChangeSet): Map<string, string> {
-  const names = new Map<string, string>()
-  for (const op of cs.ops) {
-    if (op.type === 'putEntity' && op.entity.id) names.set(String(op.entity.id), op.entity.name)
-  }
-  return names
-}
 
 function OntologyOpLine({ op }: { op: OntologyOp }) {
   if (op.type === 'deleteClass') {
@@ -117,49 +109,197 @@ function OntologyOpLine({ op }: { op: OntologyOp }) {
   )
 }
 
-function OpLine({ op, names }: { op: ChangeSetOp; names: Map<string, string> }) {
-  const label = (id: string) => names.get(id) ?? shortId(id)
-  switch (op.type) {
-    case 'putEntity':
-      return (
-        <li>
-          <span className="font-mono text-emerald-700 dark:text-emerald-400">+ put</span>{' '}
-          <span className="text-muted-foreground">{op.entity.entityType}</span>{' '}
-          <span className="font-medium">{op.entity.name}</span>
-          {op.entity.description && (
-            <div className="ml-6 text-muted-foreground line-clamp-3 whitespace-pre-wrap">{String(op.entity.description)}</div>
-          )}
-        </li>
-      )
-    case 'mergeAttributes':
-      return (
-        <li>
-          <span className="font-mono text-sky-700 dark:text-sky-400">~ update</span>{' '}
-          <span className="font-medium">{label(op.id)}</span>{' '}
-          <span className="text-muted-foreground">{Object.keys(op.attributes).join(', ')}</span>
-        </li>
-      )
-    case 'deleteEntity':
-      return (
-        <li>
-          <span className="font-mono text-rose-700 dark:text-rose-400">− delete</span>{' '}
-          <span className="font-medium">{label(op.id)}</span>
-        </li>
-      )
-    case 'addRelation':
-    case 'removeRelation':
-      return (
-        <li>
-          <span className={`font-mono ${op.type === 'addRelation' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
-            {op.type === 'addRelation' ? '+ link' : '− link'}
-          </span>{' '}
-          {label(String(op.relation.from))} <span className="text-muted-foreground">—{op.relation.type}→</span>{' '}
-          {label(String(op.relation.to))}
-        </li>
-      )
-    default:
-      return <li className="text-muted-foreground">unknown op</li>
+const KIND_STYLE: Record<OpView['kind'], { label: string; cls: string }> = {
+  add: { label: '+ add', cls: 'text-emerald-700 dark:text-emerald-400' },
+  update: { label: '~ update', cls: 'text-sky-700 dark:text-sky-400' },
+  delete: { label: '− delete', cls: 'text-rose-700 dark:text-rose-400' },
+  link: { label: '+ link', cls: 'text-emerald-700 dark:text-emerald-400' },
+  unlink: { label: '− link', cls: 'text-rose-700 dark:text-rose-400' },
+}
+
+/** Select an entity on the knowledge graph (same as a `?entity=` deep link). */
+function showInGraph(id: string) {
+  const st = useViewerStore.getState()
+  st.setMode('kg')
+  st.setSelection({
+    nodeIds: new Set<string>([id]),
+    bucketKeys: new Set<string>(),
+    focal: { nodeId: id, bucketKey: null },
+    highlightedRowKey: id,
+    source: 'history',
+  })
+}
+
+function EntityLink({ id, name, cls }: { id?: string; name: string; cls?: string }) {
+  return (
+    <>
+      {cls && <span className="text-muted-foreground">{cls} </span>}
+      {id ? (
+        <button
+          type="button"
+          className="font-medium hover:underline"
+          title="Show in the knowledge graph"
+          onClick={() => showInGraph(id)}
+          data-testid="op-entity-link"
+        >
+          {name}
+        </button>
+      ) : (
+        <span className="font-medium">{name}</span>
+      )}
+    </>
+  )
+}
+
+function DiffText({ parts }: { parts: DiffPart[] }) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.kind === 'same' ? (
+          <span key={i}>{p.text}</span>
+        ) : p.kind === 'del' ? (
+          <del key={i} className="bg-rose-500/15 text-rose-800 dark:text-rose-300">{p.text}</del>
+        ) : (
+          <ins key={i} className="bg-emerald-500/15 text-emerald-800 no-underline dark:text-emerald-300">{p.text}</ins>
+        ),
+      )}
+    </>
+  )
+}
+
+/** The existing entity a similarity rule matched, and how the proposal differs from it. */
+function ClosestMatch({ cs, live, loading }: { cs: ChangeSet; live: Map<string, Entity>; loading: boolean }) {
+  const m = closestMatch(cs, live)
+  if (!m) return null
+  const sim = typeof cs.decision?.similarity === 'number' ? ` (similarity ${cs.decision.similarity.toFixed(2)})` : ''
+  const e = m.existing
+  return (
+    <div className="rounded-md border border-amber-300/60 bg-amber-50/50 px-2 py-1.5 dark:border-amber-700/50 dark:bg-amber-950/20" data-testid="closest-match">
+      <div>
+        <span className="font-medium">Closest existing entity{sim}: </span>
+        {e ? (
+          <EntityLink id={e.id} name={e.name} cls={e.ontologyClass ?? e.entityType} />
+        ) : (
+          <span className="font-mono text-muted-foreground">{loading ? 'loading…' : `${shortId(m.id)} (no longer in the graph)`}</span>
+        )}
+      </div>
+      {e && m.proposed && (
+        <>
+          <div className="mt-1 text-muted-foreground">
+            Existing → proposed (<del className="bg-rose-500/15">only in the existing one</del>,{' '}
+            <ins className="bg-emerald-500/15 no-underline">only in the proposal</ins>):
+          </div>
+          <div className="mt-0.5 max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded bg-background/60 px-2 py-1" data-testid="closest-match-diff">
+            <DiffText parts={diffWords(`${e.name}\n${e.description ?? ''}`, `${m.proposed.name}\n${m.proposed.description}`)} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Before → after of one field: a word diff for text, the two values otherwise. */
+function FieldDiff({ f, baseline }: { f: FieldChange; baseline: OpView['baseline'] }) {
+  const after = show(f.after)
+  const box = 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted/40 px-2 py-1'
+  let body
+  if (baseline === 'unknown') {
+    body = (
+      <div className={box}>
+        <span className="text-muted-foreground">now: </span>
+        {after}
+        <div className="mt-0.5 text-muted-foreground">(the earlier value was not recorded)</div>
+      </div>
+    )
+  } else if (f.removed) {
+    body = <div className={box}><del className="bg-rose-500/15 text-rose-800 dark:text-rose-300">{show(f.before)}</del></div>
+  } else if (f.added || f.before === undefined || f.before === null || f.before === '') {
+    body = <div className={box}><ins className="bg-emerald-500/15 text-emerald-800 no-underline dark:text-emerald-300">{after}</ins></div>
+  } else {
+    body = (
+      <div className={box} data-testid="field-diff">
+        <DiffText parts={diffWords(show(f.before), after)} />
+      </div>
+    )
   }
+  return (
+    <div className="mt-1" data-testid="field-change">
+      <div className="font-mono text-[11px] text-muted-foreground">
+        {f.field}
+        {f.added ? ' (new)' : f.removed ? ' (removed)' : ''}
+      </div>
+      {body}
+    </div>
+  )
+}
+
+function OpItem({ v }: { v: OpView }) {
+  const k = KIND_STYLE[v.kind]
+  return (
+    <li data-testid="op-item" className="border-l-2 border-border pl-2">
+      <div>
+        <span className={`font-mono ${k.cls}`}>{k.label}</span>{' '}
+        {v.rel ? (
+          <>
+            <EntityLink id={v.rel.from.id} name={v.rel.from.name} cls={v.rel.from.cls} />{' '}
+            <span className="text-muted-foreground">—{v.rel.type}→</span>{' '}
+            <EntityLink id={v.rel.to.id} name={v.rel.to.name} cls={v.rel.to.cls} />
+          </>
+        ) : (
+          <EntityLink id={v.id} name={v.name} cls={v.cls} />
+        )}
+        {v.kind === 'update' && v.fields.length === 0 && (
+          <span className="text-muted-foreground"> — no visible change</span>
+        )}
+      </div>
+      {v.description && (
+        <div className={`mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted/40 px-2 py-1 ${v.kind === 'delete' ? 'line-through text-muted-foreground' : ''}`}>
+          {v.description}
+        </div>
+      )}
+      {v.fields.map((f) => (
+        <FieldDiff key={f.field} f={f} baseline={v.baseline} />
+      ))}
+    </li>
+  )
+}
+
+const PAGE = 25
+
+function ChangeDetail({ cs, live, loading }: { cs: ChangeSet; live: Map<string, Entity>; loading: boolean }) {
+  const [shown, setShown] = useState(PAGE)
+  const views = describeOps(cs, live)
+  const lines = summarize(views)
+  const baseline = cs.status === 'held'
+    ? 'Compared with the graph as it is now.'
+    : cs.undo
+      ? 'Compared with the graph as it was just before this was applied.'
+      : cs.status === 'applied' || cs.status === 'accepted'
+        ? 'Applied before earlier values were recorded: only the new values are shown.'
+        : null
+  return (
+    <>
+      <div className="rounded-md bg-muted/40 px-2 py-1.5" data-testid="changeset-summary">
+        {lines.map((l) => <div key={l}>{l}</div>)}
+        {baseline && <div className="mt-0.5 text-muted-foreground">{baseline}</div>}
+        {loading && <div className="mt-0.5 text-muted-foreground">Loading the entities it touches…</div>}
+      </div>
+      <ClosestMatch cs={cs} live={live} loading={loading} />
+      <ul className="space-y-2">
+        {(cs.ontologyOps ?? []).map((op, i) => (
+          <OntologyOpLine key={`o${i}`} op={op} />
+        ))}
+        {views.slice(0, shown).map((v, i) => (
+          <OpItem key={i} v={v} />
+        ))}
+      </ul>
+      {views.length > shown && (
+        <button type="button" className="text-primary hover:underline" onClick={() => setShown((n) => n + PAGE * 4)} data-testid="changeset-more">
+          Show {Math.min(PAGE * 4, views.length - shown)} more of {views.length - shown}
+        </button>
+      )}
+    </>
+  )
 }
 
 function ChangeSetCard({
@@ -170,6 +310,7 @@ function ChangeSetCard({
   onReject,
   onRevert,
   revertError,
+  loadEntities,
   busy,
 }: {
   cs: ChangeSet
@@ -180,6 +321,8 @@ function ChangeSetCard({
   onRevert: (req: RevertRequest) => void
   /** The server's reason the last revert of this changeset was refused. */
   revertError?: string
+  /** Fetch entities by id (names, and the "before" of a held changeset). */
+  loadEntities: (ids: string[]) => Promise<Map<string, Entity>>
   busy: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -187,7 +330,12 @@ function ChangeSetCard({
   const [reverting, setReverting] = useState(false)
   const [note, setNote] = useState('')
   const [backToReview, setBackToReview] = useState(false)
-  const names = useMemo(() => namesOf(cs), [cs])
+  const entitiesQ = useQuery({
+    queryKey: ['changesets', 'entities', cs.id, cs.status],
+    queryFn: () => loadEntities(idsToFetch(cs)),
+    enabled: open,
+    staleTime: 60_000,
+  })
   const held = cs.status === 'held'
   const applied = cs.status === 'applied' || cs.status === 'accepted'
   const revertable = applied && cs.undo !== undefined && cs.undo !== null
@@ -250,15 +398,7 @@ function ChangeSetCard({
           </button>
           {open && (
             <div className="mt-2 space-y-2 text-xs" data-testid="changeset-detail">
-              <ul className="space-y-1">
-                {(cs.ontologyOps ?? []).map((op, i) => (
-                  <OntologyOpLine key={`o${i}`} op={op} />
-                ))}
-                {cs.ops.slice(0, 200).map((op, i) => (
-                  <OpLine key={i} op={op} names={names} />
-                ))}
-                {cs.ops.length > 200 && <li className="text-muted-foreground">… {cs.ops.length - 200} more</li>}
-              </ul>
+              <ChangeDetail cs={cs} live={entitiesQ.data ?? new Map()} loading={entitiesQ.isLoading} />
               {cs.evidence.length > 0 && (
                 <div>
                   <div className="font-medium">Evidence</div>
@@ -401,6 +541,16 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   })
 
   const by = reviewer.trim() || 'viewer'
+  // At most 300 lookups per changeset, 8 at a time; a missing one stays an id.
+  const loadEntities = async (ids: string[]) => {
+    const out = new Map<string, Entity>()
+    const todo = ids.slice(0, 300)
+    for (let i = 0; i < todo.length; i += 8) {
+      const got = await Promise.all(todo.slice(i, i + 8).map((id) => apiClient.getEntity(id).catch(() => null)))
+      got.forEach((e, j) => { if (e) out.set(todo[i + j], e) })
+    }
+    return out
+  }
   const refresh = () => {
     setSelected(new Set())
     void queryClient.invalidateQueries({ queryKey: ['changesets', system] })
@@ -550,6 +700,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
               onReject={(note) => review.mutate({ verb: 'reject', id: cs.id, note: note || undefined })}
               onRevert={(req) => revert.mutate({ id: cs.id, ...req })}
               revertError={revertErrors[cs.id]}
+              loadEntities={loadEntities}
             />
           ))}
         </ul>

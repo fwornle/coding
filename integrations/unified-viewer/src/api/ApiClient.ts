@@ -277,7 +277,7 @@ export interface ChangeSet {
   layer?: string
   createdAt: string
   status: ChangeSetStatus
-  decision?: { action: 'apply' | 'hold' | 'discard'; rule: number; reason: string; similarity?: number | null; at: string }
+  decision?: { action: 'apply' | 'hold' | 'discard'; rule: number; reason: string; similarity?: number | null; similarTo?: string; at: string }
   review?: { by: string; at: string; note?: string }
   appliedAt?: string
   error?: string
@@ -542,6 +542,17 @@ export class ApiClient {
 
   async rejectChangeset(id: string, by: string, note?: string): Promise<ChangeSet> {
     return this.changesetsPost<ChangeSet>(`/${encodeURIComponent(id)}/reject`, { by, ...(note ? { note } : {}) })
+  }
+
+  /** One entity by id, or null when this graph has none by that id. */
+  async getEntity(id: string): Promise<Entity | null> {
+    const url = `${this.baseUrl}/api/v1/entities/${encodeURIComponent(id)}`
+    const res = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (res.status === 404) return null
+    if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`)
+    const body = (await res.json()) as ApiSuccess<Entity | null> | ApiError
+    if (!body.success) throw new Error(body.error)
+    return body.data ?? null
   }
 
   /**

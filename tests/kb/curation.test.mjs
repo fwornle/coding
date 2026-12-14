@@ -92,15 +92,16 @@ describe('similarityScorer', () => {
       embed: async (t) => t.length,
       search: async (v) => [{ id: 'a', score: v > 10 ? 0.95 : 0.4 }, { id: 'b', score: 0.2 }],
     });
-    assert.equal(await score(cs([put('short', '')])), 0.4);
-    assert.equal(await score(cs([put('short', ''), put('a much longer name', 'and text')])), 0.95);
+    assert.deepEqual(await score(cs([put('short', '')])), { score: 0.4, match: 'a' });
+    assert.deepEqual(await score(cs([put('short', ''), put('a much longer name', 'and text')])), { score: 0.95, match: 'a' });
   });
 
   test('NaN when there is nothing to compare or the lookup fails (the rule is skipped)', async () => {
     const failing = similarityScorer({ embed: async () => { throw new Error('index down'); }, search: async () => [] });
-    assert.ok(Number.isNaN(await failing(cs([put('x', 'y')]))));
+    assert.ok(Number.isNaN((await failing(cs([put('x', 'y')]))).score));
     const empty = similarityScorer({ embed: async () => 1, search: async () => [] });
-    assert.ok(Number.isNaN(await empty(cs([{ type: 'deleteEntity', id: 'z' }]))));
+    assert.deepEqual(Object.keys(await empty(cs([{ type: 'deleteEntity', id: 'z' }]))), ['score']);
+    assert.ok(Number.isNaN((await empty(cs([{ type: 'deleteEntity', id: 'z' }]))).score));
   });
 
   test('a gate with the scorer holds a near-duplicate consolidation insight', async () => {
@@ -114,6 +115,7 @@ describe('similarityScorer', () => {
       assert.equal(await s2.getEntity(id), undefined);
       assert.equal(w.lastChangeset.status, 'held');
       assert.equal(w.lastChangeset.decision.reason, 'near-duplicate of an existing insight');
+      assert.equal(w.lastChangeset.decision.similarTo, 'old');
     } finally {
       await s2.close();
       fs.rmSync(dir2, { recursive: true, force: true });
