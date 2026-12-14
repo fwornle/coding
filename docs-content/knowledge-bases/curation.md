@@ -27,7 +27,8 @@ be undone.
     | Reminder | the dashboard's nav bar shows **Review N** (held count); amber once the oldest has waited more than 3 days |
 
     Open a changeset with **Show changes**, then **Accept** or **Reject** (with a note). Tick
-    several and **Accept selected** to accept them in one go.
+    several and **Accept selected** to accept them in one go. An applied changeset has
+    **Revert**: for good, or back to review.
 
     ## What is held, what is not
 

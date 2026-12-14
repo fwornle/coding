@@ -127,8 +127,12 @@ switches to it from the graph.
   request. More than one accepted together get a shared batch id, so the evaluation gate can
   judge and revert them as one unit.
 
-Undo has no button in the viewer: reverting goes through the API (below) or the evaluation
-gate.
+- **Revert** sits on every applied or accepted card that has an undo record. It asks for an
+  optional note and whether the changeset goes **back to review** (held again) or is reverted
+  for good. If something it touched has changed since, the card shows the server's reason and
+  offers **Revert anyway**, which overwrites the later change. Reverted cards say who reverted
+  them, and the **Reverted** filter lists them. Whole groups and bulk-accept batches are
+  reverted through the API (below) or by the evaluation gate.
 
 ### The dashboard reminder
 
