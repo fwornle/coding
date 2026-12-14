@@ -1,0 +1,45 @@
+# Source alignment — example config (copy to align.yaml next to your work dir).
+# Reference: the comment block at the top of lib/align/config.mjs.
+
+workdir: .align
+
+sources:
+  - id: confluence-raas
+    kind: confluence
+    roots: ['1761176057']          # a page and everything below it
+  - id: pack-raas-foundations
+    kind: pack
+    repo: ~/Agentic/_work/knowledge-pack-raas-foundations
+    ref: main
+    include: ['content/**/*.md']
+  - id: reprocessing
+    kind: code
+    repo: ~/Agentic/_work/reprocessing
+    ref: main
+    include: ['**/*.java', '**/*.yaml', '**/*.yml', '**/*.properties']
+    exclude: ['**/test/**']
+
+checks:
+  - target: pack-raas-foundations
+    against: [confluence-raas, reprocessing]
+  - target: confluence-raas
+    against: [reprocessing]
+
+# Only proposes a direction when the judge says "undecided"; never hides a finding.
+precedence:
+  - topic: behaviour
+    prefer: code
+    reason: the code is what runs (a disagreement may still be a code bug)
+  - topic: decision
+    prefer: confluence
+    reason: decision records are kept in Confluence
+
+actions:
+  confluence: { default: comment, contradiction: change-request }
+  pack: { default: pull-request }
+  code: { default: issue }
+
+judge:
+  process: source-alignment      # proxy route bg-source-alignment: high band, never offloaded
+  complexity: high
+  readings: 2

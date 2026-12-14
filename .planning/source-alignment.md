@@ -1,0 +1,97 @@
+# Source alignment — keeping Confluence, knowledge packs and code consistent
+
+Living plan. Started 2026-12-14. Update the phase table and the session log each session.
+
+## The problem
+
+The OKB ingests Confluence, knowledge packs, MkDocs and code (graphify) as they stand, one
+source at a time. None of the ingest pipelines compares them. The comparison has been done
+once, by hand, in `~/Agentic/_work/source-alignment` (2026-12-11/12, `crosscheck.py`,
+`fetch_confluence.py`, `verify_change_requests.py`, hand-written `code-findings/*.md`), and
+fed into the OKB as "open corrections" by `_work/okm-rebuild/ingest-findings.py` and
+`ingest-deltas.py`. It worked, but it lives outside every repo, cannot be re-run, writes
+markdown instead of reviewable changesets, and nothing applies a fix.
+
+## Decisions
+
+1. **A separate step, not part of ingest.** Ingest stays per source and deterministic; it only
+   records exact provenance on every node (Confluence page id + version, pack path + commit,
+   code repo + commit). Alignment reads several sources, needs an LLM and the code, and its
+   fixes go to the sources themselves, not into the graph.
+2. **No source is the master by default** (user, 2026-12-14). A pack is often derived from
+   Confluence, but it can be better than the page (more context), and some packs were written
+   from scratch. Code is usually right about behaviour, but a contradiction can be a code bug.
+   So a finding states what each side says, with verbatim quotes, and the judge says which
+   side its evidence supports and why. Precedence is CONFIG (per source pair and per topic
+   kind), used to propose a direction, never to suppress a finding. "Only in the pack" is a
+   proposal to add it to Confluence as much as a drift.
+   The 2026-12-11 `crosscheck.py` prompt ("Confluence is the authoritative master") is
+   therefore not carried over.
+3. **What accepting a finding does is configurable** (user, 2026-12-14): per target source and
+   finding kind — edit the Confluence page, comment on it, open a pack PR, open a code issue or
+   draft PR, export a change request for the owner — in `align.yaml`, and from a config button
+   on the changeset page (the button writes the same file).
+4. **Reuse the judging that exists**:
+   - `lib/kgbench/judge.mjs` — judge pinned to a strong model independent of the subject;
+     per-item booleans over a checklist instead of a free-form score; tri-state, never throws
+     (proxy down → pending, the run keeps what it has).
+   - `lib/job-classes/replay-judge.mjs` — each comparison judged twice with the order
+     swapped; a verdict only when both readings agree (cancels position bias).
+   - `lib/job-classes/measure.mjs` — Cohen's kappa between two judge passes, to report how
+     stable the judge is.
+   - the proxy client (`proxyTeacher`), factored out to `lib/llm/proxy-complete.mjs` so the
+     alignment code does not pull in job-classes' team/git closure.
+5. **Standalone first, integrated when present** (user, 2026-12-14). The tool must run on a
+   machine without coding: zero-dependency Node ESM in `lib/align/` (vendored js-yaml from
+   `lib/features/vendor/`), its own CLI (`align`), its own skill file, extracted into a
+   standalone package the same way glass is (`glass/manifest.yaml` pattern). The model call
+   is injected: rapid-llm-proxy when reachable, otherwise the agent running the skill does the
+   judging (`align check --emit-prompts` / `align ingest-judgments`). With coding or glass
+   present, findings become changesets in the KB (km-core `source-edit`) and show in their
+   viewers' Changes view.
+
+## Findings format (A1)
+
+One JSON document per run (`<workdir>/runs/<run-id>/findings.json`):
+
+```text
+run       id, started, config hash, model, snapshot ids
+sources   per source: kind (confluence | pack | mkdocs | code), ref (space / repo + commit),
+          items fetched
+findings  id (stable hash of kind + both locators + normalised quotes)
+          kind        contradiction | outdated | missing-here | only-here | code-finding
+          topic       short label
+          sides[]     source, locator (page id + version + heading | repo@commit:path:line),
+                      url, quote (verbatim), quoteVerified
+          supports    which side the judge's evidence supports, or "undecided"; reason
+          proposal    per side that should change: target source, locator, current text,
+                      proposed text, priority P1–P3
+          readings    the two judge readings (order swapped) and whether they agree
+          status      new | still-open | resolved (vs the previous run)
+```
+
+## Phases
+
+| Phase | What | Status |
+|---|---|---|
+| A1 | `lib/align/`: config + findings format, snapshots (Confluence via confcli with code blocks, git files at a commit), retrieval (TF-IDF, port), symmetric judge with two readings, quote verification with locators, `align snapshot / check / report`; re-run on the 2026-12-11 targets and compare | done 2026-12-14 (code-side checks still TF-IDF only; graphify retrieval is open) |
+| A2 | Findings → changesets (`source-edit`, km-core) reviewable in the Changes view; accept = export only | |
+| A3 | Appliers per target, chosen by `align.yaml` actions (Confluence edit/comment via confcli, pack PR, code issue/draft PR, owner change request); config button | |
+| A4 | Incremental re-checks (a finding records what it depends on), dashboard chip, precision from accept/reject | |
+| A5 | Standalone extraction (manifest, package, install check) | |
+
+## Session log
+
+- 2026-12-14 — plan written; existing judges surveyed (decision 4); A1 built: `lib/align/`
+  (config, snapshot, retrieve, quotes, judge, check, report, cli), `bin/align`, `/align` skill,
+  `config/align.example.yaml`, `lib/llm/proxy-complete.mjs` (job-classes' `proxyTeacher` now
+  delegates to it), proxy route `bg-source-alignment` (high, never offloaded; rapid-llm-proxy
+  config). Tests: `tests/align/align.test.mjs`.
+  Comparison run: pack raas-foundations concepts at b7040ac (the state the 2026-12-11 run saw)
+  against the 40 Confluence pages that run used as context. Old run: 27 findings, no second
+  reading. New: 17 raw, 8 dismissed by the second reading, 9 kept, all quotes verbatim, readings
+  agree on 5. Lessons folded in: (1) the second reading must ask a question per kind — asking
+  "incompatible?" of a missing fact dismissed 8 of 8 missing-here findings; (2) one undecided
+  reading is not a disagreement; (3) crosscheck.py's IDF log(N/(1+df)) is ≤ 0 for common words
+  in a small corpus (smoothed to log(1+N/df)); (4) the 20 % common-word cut only from 20 items.
+  Open for A1 follow-up: code retrieval via graphify instead of TF-IDF; a run over code.

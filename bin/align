@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+/**
+ * align — keep Confluence, knowledge packs, MkDocs and code consistent
+ * (.planning/source-alignment.md). The work is in lib/align/; this file only
+ * finds it, also through a symlink.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))), '..');
+const { main } = await import(path.join(REPO, 'lib/align/cli.mjs'));
+try {
+  process.exitCode = await main();
+} catch (err) {
+  process.stderr.write(`align: ${err.message}\n`);
+  process.exitCode = 1;
+}
