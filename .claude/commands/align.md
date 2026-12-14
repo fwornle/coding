@@ -9,12 +9,15 @@ description: Compare Confluence pages, knowledge-pack documents, MkDocs pages an
 what disagrees. No source is the master: a pack can be better than its Confluence page, and a
 contradiction with the code can be a code bug. Each finding quotes both sides verbatim, says
 which side the evidence supports (or "undecided"), and proposes a change to the side that should
-move. Plan and decisions: `.planning/source-alignment.md`.
+move. Plan and decisions: `.planning/source-alignment.md` in the coding repo. Without coding,
+`align` is the standalone package (extracted from coding by `scripts/align/extract.mjs`; its
+README says how to install it and this skill).
 
 ## Commands
 
 | Step | Command |
 |---|---|
+| Install check: tools, logins, sources up to date, LLM proxy, KB version | `align doctor [-c align.yaml]` |
 | Check the config | `align validate -c align.yaml` |
 | Fetch every source at a version (Confluence via `confcli`, git sources at a commit) | `align snapshot -c align.yaml` |
 | Judge (two readings per finding, sides swapped); only what changed since the last run | `align check -c align.yaml [--full]` |
@@ -77,7 +80,7 @@ never are. `align stats` breaks it down:
 - by whether both quotes were found verbatim.
 
 It also counts accepted edits by outcome (done / failed / skipped / waiting for `align apply`).
-The health dashboard's **Align N** chip shows how many findings are held in the coding KB, with
+With coding, the health dashboard's **Align N** chip shows how many findings are held in the coding KB, with
 precision in its tooltip. It turns amber when an accepted edit failed, and links to the Changes
 view opened on Sources (`?mode=changes&scope=sources`). When a group's precision is low, for
 example findings whose readings differ, that is the group to read more sceptically.

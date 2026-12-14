@@ -1,0 +1,11 @@
+{
+  "name": "align",
+  "version": "0.1.0",
+  "description": "Compare Confluence pages, knowledge packs, MkDocs pages and source code; report where they disagree, with verbatim quotes on both sides, and carry out accepted fixes.",
+  "type": "module",
+  "bin": { "align": "bin/align" },
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test tests/align/*.test.mjs" },
+  "license": "UNLICENSED",
+  "private": true
+}
