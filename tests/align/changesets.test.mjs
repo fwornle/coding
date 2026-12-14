@@ -1,0 +1,123 @@
+// lib/align A2: findings → source-edit changesets in a KB, reviewed, exported.
+// A real km-core gate and API in-process, with coding's curation policy.
+
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import express from 'express';
+import { GraphKMStore, CurationGate, validatePolicy } from '../../lib/km-core/dist/index.js';
+import { createKmCoreRouter } from '../../lib/km-core/dist/api/index.js';
+import { changeRequests, changesetFor, existingChangesets, submitRun } from '../../lib/align/changesets.mjs';
+
+const require = createRequire(import.meta.url);
+const yaml = require('../../lib/features/vendor/js-yaml.cjs');
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+
+const side = (role, source, sourceKind, itemId, quote, extra = {}) => ({
+  role, source, sourceKind, itemId, title: itemId.split(':').pop(), url: `https://x/${itemId}`, locator: {}, quote, quoteVerified: true, ...extra,
+});
+
+const DOC = {
+  run: { id: 'run-1', startedAt: '2026-12-14T10:00:00.000Z', judge: { process: 'source-alignment' } },
+  findings: [
+    {
+      id: 'f-outdated', kind: 'outdated', topic: 'behaviour', priority: 'P1', status: 'new', dismissed: false,
+      sides: [side('target', 'pack', 'pack', 'pack:jobs.md', 'POST /v1/jobs'), side('other', 'confluence', 'confluence', 'confluence:1761176449', 'POST /v2/jobs')],
+      supports: { side: 'confluence', reason: 'v1 was removed', by: 'judge' },
+      proposal: [{ source: 'pack', sourceKind: 'pack', itemId: 'pack:jobs.md', current: 'POST /v1/jobs', proposed: 'POST /v2/jobs', action: 'pull-request' }],
+      readings: { first: { supports: 'other', reason: 'v1 was removed' }, second: { real: true, supports: 'other', reason: 'r' }, agree: true },
+    },
+    {
+      id: 'f-undecided', kind: 'contradiction', topic: 'behaviour', priority: 'P2', status: 'new', dismissed: false,
+      sides: [side('target', 'pack', 'pack', 'pack:retention.md', 'never deleted'), side('other', 'confluence', 'confluence', 'confluence:1840603540', 'bypasses retention')],
+      supports: { side: 'undecided', reason: 'readings disagree', by: 'judge' },
+      proposal: [],
+      readings: { first: { supports: 'other', reason: 'x' }, second: { real: true, supports: 'target', reason: 'y' }, agree: false },
+    },
+    {
+      id: 'f-dismissed', kind: 'contradiction', topic: 'concept', priority: 'P3', status: 'new', dismissed: true,
+      sides: [side('target', 'pack', 'pack', 'pack:a.md', 'a')], supports: { side: 'undecided', reason: '', by: 'judge' }, proposal: [],
+      readings: { first: { supports: 'undecided', reason: '' }, second: { real: false, supports: 'undecided', reason: 'compatible' }, agree: false },
+    },
+  ],
+};
+
+describe('changesetFor', () => {
+  test('a finding with a proposal: one source edit, grouped by the source to change, evidence on both sides', () => {
+    const cs = changesetFor(DOC, DOC.findings[0]);
+    assert.equal(cs.kind, 'source-edit');
+    assert.equal(cs.groupId, 'align:run-1:pack');
+    assert.deepEqual(cs.sourceEdits.map((e) => [e.target.source, e.current, e.proposed, e.action]), [['pack', 'POST /v1/jobs', 'POST /v2/jobs', 'pull-request']]);
+    assert.deepEqual(cs.evidence.map((e) => e.ref), ['https://x/pack:jobs.md', 'https://x/confluence:1761176449']);
+    assert.match(cs.rationale, /^P1 outdated \(behaviour\) in "jobs.md": evidence supports confluence/);
+    assert.equal(cs.finding.readings.agree, true);
+  });
+
+  test('an undecided finding goes in with no edits, for an owner to choose', () => {
+    const cs = changesetFor(DOC, DOC.findings[1]);
+    assert.deepEqual(cs.sourceEdits, []);
+    assert.equal(cs.groupId, 'align:run-1:undecided');
+    assert.match(cs.rationale, /undecided — an owner has to choose/);
+  });
+});
+
+describe('against a km-core API with coding\'s policy', () => {
+  let tmp; let store; let gate; let server; let url;
+
+  before(async () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'align-kb-'));
+    store = new GraphKMStore({ dbPath: path.join(tmp, 'db'), exportDir: path.join(tmp, 'ex'), debounceMs: 0 });
+    await store.open();
+    const policy = validatePolicy(yaml.load(fs.readFileSync(path.join(REPO, 'config/curation-policy.yaml'), 'utf8')));
+    gate = new CurationGate(store, { policy, trust: false });
+    const app = express();
+    app.use(express.json({ limit: '5mb' }));
+    const r = express.Router();
+    createKmCoreRouter(store, r, { curation: gate });
+    app.use('/api/v1', r);
+    await new Promise((res) => { server = app.listen(0, '127.0.0.1', res); });
+    url = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  after(async () => {
+    await new Promise((res) => server.close(res));
+    await store.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  test('submit holds every live finding, skips dismissed; a second run adds nothing; export after accept', async () => {
+    const entitiesBefore = (await store.allEntities()).length;
+    const first = await submitRun(DOC, { kbUrl: url });
+    assert.deepEqual(first.map((r) => r.result), ['held', 'held', 'dismissed']);
+
+    const again = await submitRun({ ...DOC, run: { ...DOC.run, id: 'run-2' } }, { kbUrl: url });
+    assert.deepEqual(again.map((r) => r.result), ['exists (held)', 'exists (held)', 'dismissed']);
+
+    const [outdated, undecided] = first.map((r) => r.changeset);
+    assert.equal((await gate.accept(outdated, 'frank', 'agreed with the PO')).status, 'accepted');
+    await gate.reject(undecided, 'frank', 'not a contradiction');
+    assert.equal((await store.allEntities()).length, entitiesBefore); // nothing touched the graph
+
+    const after_ = await submitRun(DOC, { kbUrl: url });
+    assert.deepEqual(after_.map((r) => r.result), ['exists (accepted)', 'exists (rejected)', 'dismissed']);
+
+    const all = await existingChangesets(url);
+    const docs = changeRequests(all.filter((cs) => cs.status === 'accepted'));
+    assert.deepEqual(Object.keys(docs), ['pack']);
+    assert.match(docs.pack, /## jobs.md/);
+    assert.match(docs.pack, /Now:\n\n> POST \/v1\/jobs/);
+    assert.match(docs.pack, /Proposed:\n\n> POST \/v2\/jobs/);
+    assert.match(docs.pack, /Because confluence says \(https:\/\/x\/confluence:1761176449\)/);
+    assert.match(docs.pack, /Accepted by frank — agreed with the PO\./);
+  });
+
+  test('a KB without changesets is named as such', async () => {
+    const app = express();
+    const bare = await new Promise((res) => { const s = app.listen(0, '127.0.0.1', () => res(s)); });
+    await assert.rejects(existingChangesets(`http://127.0.0.1:${bare.address().port}`), /records no changesets/);
+    await new Promise((res) => bare.close(res));
+  });
+});

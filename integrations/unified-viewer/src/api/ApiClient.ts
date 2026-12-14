@@ -286,6 +286,41 @@ export interface ChangeSet {
   undo?: unknown
   /** Each revert: who, when, and whether it went back to review (`hold`). */
   reverts?: Array<{ by: string; at: string; note?: string; hold: boolean }>
+  /** Kind `source-edit` (km-core ≥ 0.2.3): edits to Confluence, a pack or code. */
+  sourceEdits?: SourceEdit[]
+  /** The alignment finding a source-edit changeset came from. */
+  finding?: AlignFinding
+}
+
+/** An edit to a source outside the graph (km-core SourceEdit). */
+export interface SourceEdit {
+  target: { kind: string; source: string; itemId: string; title?: string; url?: string; locator?: Record<string, unknown> }
+  current: string
+  proposed: string
+  action: string
+}
+
+/** One side of an alignment finding (coding lib/align). */
+export interface AlignSide {
+  role: 'target' | 'other'
+  source: string
+  sourceKind: string
+  itemId: string
+  title?: string
+  url?: string
+  locator?: { lines?: [number, number]; pageId?: string; version?: string; path?: string; commit?: string; [k: string]: unknown }
+  quote: string
+  quoteVerified: boolean
+}
+
+export interface AlignFinding {
+  id: string
+  kind: string
+  topic: string
+  priority: string
+  sides: AlignSide[]
+  supports: { side: string; reason: string; by: 'judge' | 'precedence' | 'one-reading' }
+  readings: { agree: boolean | null; first?: { supports: string; reason: string }; second?: { real: boolean; supports: string; reason: string } | 'pending' | null }
 }
 
 export type ChangeSetSummary = { kb: string; heldOldestAt: string | null } & Record<ChangeSetStatus, number>
@@ -524,9 +559,10 @@ export class ApiClient {
   }
 
   /** Newest first. `status` may be one status or several. */
-  async listChangesets(opts: { status?: ChangeSetStatus | ChangeSetStatus[]; limit?: number } = {}): Promise<ChangeSet[]> {
+  async listChangesets(opts: { status?: ChangeSetStatus | ChangeSetStatus[]; limit?: number; source?: string } = {}): Promise<ChangeSet[]> {
     const q = new URLSearchParams()
     if (opts.status) q.set('status', Array.isArray(opts.status) ? opts.status.join(',') : opts.status)
+    if (opts.source) q.set('source', opts.source)
     if (opts.limit) q.set('limit', String(opts.limit))
     const qs = q.toString()
     return this.changesetsGet<ChangeSet[]>(qs ? `?${qs}` : '')

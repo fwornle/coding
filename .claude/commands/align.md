@@ -19,9 +19,20 @@ move. Plan and decisions: `.planning/source-alignment.md`.
 | Fetch every source at a version (Confluence via `confcli`, git sources at a commit) | `align snapshot -c align.yaml` |
 | Judge (two readings per finding, sides swapped) | `align check -c align.yaml` |
 | Read the result, grouped by the source to change | `align report -c align.yaml [--json]` |
+| Put the findings up for review in a KB (held changesets, kind `source-edit`) | `align submit -c align.yaml [--dry-run]` |
+| Accepted findings → one change-request file per source | `align export -c align.yaml [--out <dir>]` |
 
 Results land in `<workdir>/runs/<run>/` (`findings.json`, `report.md`). A run compares itself
 with the previous one: findings are `new`, `still-open`, or listed as `resolved`.
+
+## Review (when a KB is there)
+
+With `kb.url` set (a km-core API ≥ 0.2.3 with a curation gate: obs-api `:12436`, OKM `:8090`),
+`align submit` turns each finding into one held changeset of kind `source-edit`. The viewer's
+**Changes** view shows them under **Sources**: both quotes with links and lines, the verdict,
+and each proposed edit as a diff with what accepting it will do. A finding is submitted once,
+so a rejected one is not raised again. Accepting changes nothing in the graph; `align export`
+writes the accepted ones as change requests per source (the appliers that carry them out are A3).
 
 ## The config (`align.yaml`)
 

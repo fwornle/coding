@@ -14,8 +14,10 @@ import {
   type ApiClient,
   type ChangeSet,
   type ChangeSetStatus,
+  type AlignSide,
   type Entity,
   type OntologyOp,
+  type SourceEdit,
 } from '@/api/ApiClient'
 import { useViewerStore } from '@/store/viewer-store'
 import { closestMatch, describeOps, diffWords, idsToFetch, shortId, show, summarize, type DiffPart, type FieldChange, type OpView } from './changeset-diff'
@@ -82,7 +84,16 @@ export type RevertRequest = { note?: string; hold: boolean; force: boolean }
 /** The server refuses a revert when something it touched changed since. */
 export const isRevertConflict = (error: string) => /changed since it was applied/.test(error)
 
-const opCount = (cs: ChangeSet) => cs.ops.length + (cs.ontologyOps?.length ?? 0)
+const opCount = (cs: ChangeSet) => cs.ops.length + (cs.ontologyOps?.length ?? 0) + (cs.sourceEdits?.length ?? 0)
+const opNoun = (cs: ChangeSet) => (cs.kind === 'source-edit' ? 'edit' : 'op')
+
+/** Which changesets the list shows: all, graph changes, or edits to sources (align). */
+type Scope = 'all' | 'graph' | 'sources'
+const SCOPES: Array<{ id: Scope; label: string }> = [
+  { id: 'all', label: 'Graph & sources' },
+  { id: 'graph', label: 'Graph' },
+  { id: 'sources', label: 'Sources' },
+]
 
 
 function OntologyOpLine({ op }: { op: OntologyOp }) {
@@ -266,7 +277,98 @@ function OpItem({ v }: { v: OpView }) {
 
 const PAGE = 25
 
+function lineRef(s: AlignSide): string {
+  const l = s.locator ?? {}
+  if (s.sourceKind === 'confluence') return `page ${l.pageId ?? ''}${l.version ? ` v${l.version}` : ''}`
+  const lines = l.lines ? `:${l.lines[0]}${l.lines[1] !== l.lines[0] ? `–${l.lines[1]}` : ''}` : ''
+  return `${l.path ?? s.itemId}${l.commit ? `@${String(l.commit).slice(0, 9)}` : ''}${lines}`
+}
+
+function SideQuote({ s }: { s: AlignSide }) {
+  return (
+    <div className="rounded-md border border-border px-2 py-1.5" data-testid="align-side">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline">{s.sourceKind}</Badge>
+        <span className="font-medium">{s.source}</span>
+        {s.url ? (
+          <a href={s.url} target="_blank" rel="noreferrer" className="text-primary hover:underline" data-testid="align-side-link">
+            {s.title || s.itemId}
+          </a>
+        ) : (
+          <span>{s.title || s.itemId}</span>
+        )}
+        <span className="font-mono text-[11px] text-muted-foreground">{lineRef(s)}</span>
+        {!s.quoteVerified && (
+          <span className="text-amber-700 dark:text-amber-400" data-testid="align-quote-unverified">
+            ⚠ quote not found verbatim — check it
+          </span>
+        )}
+      </div>
+      <blockquote className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap border-l-2 border-border pl-2 text-muted-foreground">
+        {s.quote || '(nothing on this)'}
+      </blockquote>
+    </div>
+  )
+}
+
+function EditBlock({ e }: { e: SourceEdit }) {
+  return (
+    <div className="rounded-md bg-muted/40 px-2 py-1.5" data-testid="source-edit">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-medium">Change {e.target.source}</span>
+        <span className="text-muted-foreground">{e.target.title || e.target.itemId}</span>
+        <Badge variant="secondary" data-testid="source-edit-action">on accept: {e.action}</Badge>
+      </div>
+      <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words" data-testid="source-edit-diff">
+        <DiffText parts={diffWords(e.current, e.proposed)} />
+      </div>
+    </div>
+  )
+}
+
+/** A source-edit changeset: the finding (both quotes, the verdict) and the proposed edits. */
+function SourceEditDetail({ cs }: { cs: ChangeSet }) {
+  const f = cs.finding
+  const edits = cs.sourceEdits ?? []
+  const verdict = !f
+    ? null
+    : f.supports.side === 'undecided'
+      ? 'The judge could not tell which side is right.'
+      : `The evidence supports ${f.supports.side}${f.supports.by === 'precedence' ? ' (direction from the precedence rules)' : f.supports.by === 'one-reading' ? ' (one reading only; the other could not tell)' : ''}.`
+  const second = f?.readings.second
+  return (
+    <div className="space-y-2" data-testid="source-edit-detail">
+      {f && (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{f.priority}</Badge>
+            <Badge variant="outline">{f.kind}</Badge>
+            <Badge variant="outline">{f.topic}</Badge>
+          </div>
+          {f.sides.map((s) => <SideQuote key={`${s.role}-${s.itemId}`} s={s} />)}
+          <div className="rounded-md bg-muted/40 px-2 py-1.5" data-testid="align-verdict">
+            <div className="font-medium">{verdict}</div>
+            <div className="text-muted-foreground">{f.supports.reason}</div>
+            {second && second !== 'pending' && (
+              <div className="mt-0.5 text-muted-foreground">
+                Second reading ({f.readings.agree ? 'agrees' : 'does not agree'}): {second.reason}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      {edits.map((e, i) => <EditBlock key={i} e={e} />)}
+      {edits.length === 0 && (
+        <p className="text-muted-foreground" data-testid="source-edit-none">
+          No edit proposed: an owner has to decide which side changes. Accept records that the finding is real.
+        </p>
+      )}
+    </div>
+  )
+}
+
 function ChangeDetail({ cs, live, loading }: { cs: ChangeSet; live: Map<string, Entity>; loading: boolean }) {
+  if (cs.kind === 'source-edit') return <SourceEditDetail cs={cs} />
   const [shown, setShown] = useState(PAGE)
   const views = describeOps(cs, live)
   const lines = summarize(views)
@@ -358,7 +460,7 @@ function ChangeSetCard({
             <Badge variant="outline">{cs.source}</Badge>
             <Badge variant="outline">{cs.kind}</Badge>
             <span className="text-muted-foreground">
-              {opCount(cs)} op{opCount(cs) === 1 ? '' : 's'} · {ago(cs.createdAt)}
+              {opCount(cs)} {opNoun(cs)}{opCount(cs) === 1 ? '' : 's'} · {ago(cs.createdAt)}
             </span>
             {cs.groupId && <span className="font-mono text-muted-foreground">{cs.groupId}</span>}
           </div>
@@ -520,6 +622,7 @@ function ChangeSetCard({
 export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; system: System }) {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState<Filter>('held')
+  const [scope, setScope] = useState<Scope>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [reviewer, setReviewer] = useState(loadReviewer)
   const [message, setMessage] = useState<string | null>(null)
@@ -533,8 +636,8 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
     retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
   })
   const listQ = useQuery({
-    queryKey: ['changesets', system, 'list', filter],
-    queryFn: () => apiClient.listChangesets({ status: statuses, limit: 200 }),
+    queryKey: ['changesets', system, 'list', filter, scope],
+    queryFn: () => apiClient.listChangesets({ status: statuses, limit: 200, ...(scope === 'sources' ? { source: 'source-alignment' } : {}) }),
     refetchInterval: 30_000,
     enabled: !(summaryQ.error instanceof ChangesetsUnavailableError),
     retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
@@ -604,7 +707,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   }
 
   const summary = summaryQ.data
-  const items = listQ.data ?? []
+  const items = (listQ.data ?? []).filter((c) => scope !== 'graph' || c.kind !== 'source-edit')
   const heldIds = items.filter((c) => c.status === 'held').map((c) => c.id)
   const busy = review.isPending || bulk.isPending || revert.isPending
 
@@ -648,6 +751,22 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
             >
               {f.label}
               {f.id === 'held' && summary ? ` (${summary.held})` : ''}
+            </Button>
+          ))}
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          {SCOPES.map((sc) => (
+            <Button
+              key={sc.id}
+              size="xs"
+              variant={scope === sc.id ? 'secondary' : 'ghost'}
+              onClick={() => {
+                setScope(sc.id)
+                setSelected(new Set())
+              }}
+              title={sc.id === 'sources' ? 'Edits to Confluence, knowledge packs and code found by source alignment' : sc.id === 'graph' ? 'Changes to this knowledge graph' : undefined}
+              data-testid={`changes-scope-${sc.id}`}
+            >
+              {sc.label}
             </Button>
           ))}
           {heldIds.length > 0 && (

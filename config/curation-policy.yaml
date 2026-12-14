@@ -7,8 +7,10 @@
 #
 # A rule matches when every field it names matches:
 #   source              observation | consolidation | wave-analysis | okb-ingest |
-#                       rca | verifier | gap-miner | agent | human | migration
-#   kind                add | update | merge | supersede | delete | reclassify | ontology
+#                       rca | verifier | gap-miner | agent | human | migration |
+#                       source-alignment
+#   kind                add | update | merge | supersede | delete | reclassify | ontology |
+#                       source-edit
 #   entityType          any put op's entityType
 #   layer               the changeset's layer (L0–L3 for this KB)
 #   nearDuplicateAbove  only when the writer supplies a similarity score;
@@ -19,6 +21,12 @@
 kb: coding
 default: hold
 rules:
+  # Edits to Confluence, a knowledge pack or code found by `align` change a
+  # source outside this graph: always a person's call, whoever proposes them.
+  - kind: source-edit
+    action: hold
+    reason: an edit to a source outside the KB (align) — a person decides
+
   # People and scripts acting on purpose (dashboard deletes, maintenance
   # endpoints, backfills). The changeset is the audit trail, not a gate.
   - source: [human, migration]

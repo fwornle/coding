@@ -248,6 +248,66 @@ describe('ChangesPanel', () => {
     expect(diff.querySelector('ins')?.textContent).toBe('R-DQ')
   })
 
+  describe('source edits (align)', () => {
+    const finding = {
+      id: 'f1', kind: 'outdated', topic: 'behaviour', priority: 'P1',
+      sides: [
+        { role: 'target' as const, source: 'pack-raas', sourceKind: 'pack', itemId: 'pack-raas:content/jobs.md', title: 'content/jobs.md', url: 'https://g/blob/abc/content/jobs.md#L2', locator: { path: 'content/jobs.md', commit: 'abc1234567', lines: [2, 2] as [number, number] }, quote: 'Submit jobs with POST /v1/jobs.', quoteVerified: true },
+        { role: 'other' as const, source: 'confluence-raas', sourceKind: 'confluence', itemId: 'confluence:1761176449', title: 'RaaS API - Job', url: 'https://c/1761176449', locator: { pageId: '1761176449', version: '7' }, quote: 'Jobs are submitted with POST /v2/jobs.', quoteVerified: false },
+      ],
+      supports: { side: 'confluence-raas', reason: 'v1 was removed', by: 'judge' as const },
+      readings: { agree: true, first: { supports: 'other', reason: 'v1 was removed' }, second: { real: true, supports: 'other', reason: 'v2 only' } },
+    }
+    const edit = {
+      target: { kind: 'pack', source: 'pack-raas', itemId: 'pack-raas:content/jobs.md', title: 'content/jobs.md' },
+      current: 'Submit jobs with POST /v1/jobs.', proposed: 'Submit jobs with POST /v2/jobs.', action: 'pull-request',
+    }
+
+    test('a source edit shows both quotes with links, the verdict and the proposed edit as a diff', async () => {
+      mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({ source: 'source-alignment', kind: 'source-edit', ops: [], sourceEdits: [edit], finding })] } }),
+      })
+      renderPanel()
+      expect((await screen.findByTestId('changeset-card')).textContent).toMatch(/1 edit ·/)
+      fireEvent.click(screen.getByTestId('changeset-toggle'))
+      const sides = screen.getAllByTestId('align-side')
+      expect(sides[0].textContent).toMatch(/pack\s*pack-raas\s*content\/jobs.md\s*content\/jobs.md@abc123456:2/)
+      expect(sides[1].textContent).toMatch(/page 1761176449 v7/)
+      expect(screen.getAllByTestId('align-side-link')[1].getAttribute('href')).toBe('https://c/1761176449')
+      expect(screen.getByTestId('align-quote-unverified')).toBeInTheDocument()
+      expect(screen.getByTestId('align-verdict').textContent).toMatch(/The evidence supports confluence-raas\.v1 was removed.*Second reading \(agrees\): v2 only/)
+      expect(screen.getByTestId('source-edit-action').textContent).toBe('on accept: pull-request')
+      const diff = screen.getByTestId('source-edit-diff')
+      expect(diff.querySelector('del')?.textContent).toBe('/v1/jobs.')
+      expect(diff.querySelector('ins')?.textContent).toBe('/v2/jobs.')
+    })
+
+    test('an undecided finding says an owner decides', async () => {
+      mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({ source: 'source-alignment', kind: 'source-edit', ops: [], sourceEdits: [], finding: { ...finding, supports: { side: 'undecided', reason: 'readings disagree', by: 'judge' as const } } })] } }),
+      })
+      renderPanel()
+      fireEvent.click(await screen.findByTestId('changeset-toggle'))
+      expect(screen.getByTestId('align-verdict').textContent).toMatch(/could not tell/)
+      expect(screen.getByTestId('source-edit-none')).toBeInTheDocument()
+    })
+
+    test('the Sources scope asks the server for alignment changesets; Graph hides them', async () => {
+      const calls = mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [cs({}), cs({ id: '0193-eeee', source: 'source-alignment', kind: 'source-edit', ops: [], sourceEdits: [edit], finding })] } }),
+      })
+      renderPanel()
+      expect(await screen.findAllByTestId('changeset-card')).toHaveLength(2)
+      fireEvent.click(screen.getByTestId('changes-scope-graph'))
+      await waitFor(() => expect(screen.getAllByTestId('changeset-card')).toHaveLength(1))
+      fireEvent.click(screen.getByTestId('changes-scope-sources'))
+      await waitFor(() => expect(calls.some((c) => c.url.includes('source=source-alignment'))).toBe(true))
+    })
+  })
+
   describe('revert', () => {
     const appliedCs = cs({ id: '0193-cccc', status: 'applied', source: 'online-learning', undo: { entities: [] } })
 

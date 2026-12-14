@@ -75,7 +75,7 @@ findings  id (stable hash of kind + both locators + normalised quotes)
 | Phase | What | Status |
 |---|---|---|
 | A1 | `lib/align/`: config + findings format, snapshots (Confluence via confcli with code blocks, git files at a commit), retrieval (TF-IDF, port), symmetric judge with two readings, quote verification with locators, `align snapshot / check / report`; re-run on the 2026-12-11 targets and compare | done 2026-12-14 (code-side checks still TF-IDF only; graphify retrieval is open) |
-| A2 | Findings → changesets (`source-edit`, km-core) reviewable in the Changes view; accept = export only | |
+| A2 | Findings → changesets (`source-edit`, km-core) reviewable in the Changes view; accept = export only | done 2026-12-14 in coding; OKB needs km-core 0.2.3 released + OKM pinned |
 | A3 | Appliers per target, chosen by `align.yaml` actions (Confluence edit/comment via confcli, pack PR, code issue/draft PR, owner change request); config button | |
 | A4 | Incremental re-checks (a finding records what it depends on), dashboard chip, precision from accept/reject | |
 | A5 | Standalone extraction (manifest, package, install check) | |
@@ -95,3 +95,10 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   reading is not a disagreement; (3) crosscheck.py's IDF log(N/(1+df)) is ≤ 0 for common words
   in a small corpus (smoothed to log(1+N/df)); (4) the 20 % common-word cut only from 20 items.
   Open for A1 follow-up: code retrieval via graphify instead of TF-IDF; a run over code.
+- 2026-12-14 — A2: km-core 0.2.3 (kind `source-edit`, source `source-alignment`, `sourceEdits` +
+  `finding`; accepting changes no graph), coding policy holds every `source-edit`;
+  `lib/align/changesets.mjs` + `align submit / export`; viewer Changes view: **Sources** scope,
+  finding card (both quotes, lines, links, verdict, second reading, edit diff + action).
+  First run against code: coding's Curation docs vs km-core's changeset code — 2 findings, both
+  real (the docs lack `source-edit` and the accept-bulk route), both readings agree; submitted
+  to the coding KB and left held for review.
