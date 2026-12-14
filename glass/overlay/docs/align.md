@@ -10,6 +10,21 @@ Confluence page, and a disagreement with the code can be a bug in the code. Each
 
 It is the same tool as the standalone `align` package; in glass it runs as `glass align …`.
 
+## Your agent's skill
+
+glass ships the `align` skill, which tells an agent how to run these steps for you. Link it once:
+
+```sh
+glass skills install   # ~/.agents/skills/align (copilot, opencode, pi) and ~/.claude/skills/align (claude)
+glass skills           # where each agent sees it
+glass skills remove    # take the links away again
+```
+
+The links point into the installed glass, so `glass update` brings the skill up to date too.
+An `align` skill that is already there (from rapid-toolkit, for instance) is left alone.
+Start a new agent session afterwards; then ask it, for example, to check a knowledge pack
+against its Confluence pages.
+
 ## Steps
 
 ```sh

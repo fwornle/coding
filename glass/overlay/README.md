@@ -75,6 +75,7 @@ unmeasured — it never blocks your agent.
 | `glass update [--check]` | install the latest release (needs `gh`); `--check` only reports |
 | `glass release-notes [-n N]` | what the last N releases changed (default 5; needs `gh`) |
 | `glass align …` | source alignment: compare Confluence, knowledge packs, MkDocs and code, review the findings (`glass align ui`) and carry out accepted fixes — see [Source Alignment](docs/align.md) |
+| `glass skills [install\|remove]` | the agent skills glass ships (`align`): `install` links them for claude, copilot, opencode and pi — see [Source Alignment](docs/align.md#your-agents-skill) |
 | `glass help` | all commands and options |
 
 **Status line.** With tmux installed, `glass <agent>` runs the agent in a tmux session

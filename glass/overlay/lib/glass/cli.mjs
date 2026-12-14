@@ -30,6 +30,7 @@ import { billingProblems } from '../cost/billing-rules.mjs';
 import { jobClassesCmd } from './job-classes-cli.mjs';
 import { abCmd } from './ab-cli.mjs';
 import { main as alignMain } from '../align/cli.mjs';
+import { skillsCmd, removeSkills } from './skills.mjs';
 
 const PI_RELAY_EXTENSION = path.join(PKG_ROOT, 'lib', 'glass', 'pi-relay-extension.mjs');
 
@@ -57,6 +58,8 @@ const HELP = `glass ${VERSION} — token measurement and context insight for cod
                      repeated, each trial checked by your --check command (glass ab help)
   glass align        compare Confluence, knowledge packs, MkDocs and code; review the
                      findings (glass align ui) and carry out accepted fixes (glass align help)
+  glass skills       the agent skills glass ships (align): list, install (links them for
+                     claude, copilot, opencode and pi), remove
 
 Data: GLASS_HOME (default ~/.glass). Port: GLASS_PORT (default 12445).
 --no-intercept: copilot/opencode/pi run without TLS interception (not measured by the proxy).
@@ -501,6 +504,8 @@ async function uninstall(argv) {
   }
   // Retries: on Windows an antivirus scan or a just-exited process can hold a file briefly.
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // The skill links point into the package, which `npm rm -g glass` removes next.
+  for (const r of removeSkills()) if (r.result === 'removed') out(`removed ${r.dest}`);
   out(`removed ${home} — remove the package with: npm rm -g glass`);
   return 0;
 }
@@ -538,6 +543,7 @@ export async function main(argv) {
     case 'status': return status();
     case 'job-classes': return jobClassesCmd(rest, { out, err });
     case 'align': return alignMain(rest, { out, err });
+    case 'skills': return skillsCmd(rest, { out });
     case 'ab': return abCmd(rest, { out, err, daemonFor, agentBin, whichBin, projectOf, piExtension: PI_RELAY_EXTENSION });
     case 'doctor': return doctor();
     case 'stop': {

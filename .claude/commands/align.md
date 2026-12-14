@@ -12,6 +12,8 @@ which side the evidence supports (or "undecided"), and proposes a change to the 
 move. Plan and decisions: `.planning/source-alignment.md` in the coding repo. Without coding,
 `align` is the standalone package (extracted from coding by `scripts/align/extract.mjs`; its
 README says how to install it and this skill).
+In glass, every `align …` command below is `glass align …`; `glass skills install` makes this
+skill visible to claude, copilot, opencode and pi.
 
 ## Commands
 
