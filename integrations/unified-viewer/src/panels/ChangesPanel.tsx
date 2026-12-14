@@ -3,8 +3,9 @@
 // Every write to the KB is a changeset that its curation policy applied,
 // held or discarded (km-core CurationGate, /api/v1/changesets). This panel
 // lists them by status; a held one can be opened (ops, rationale, evidence)
-// and accepted or rejected, singly or several at once. Same panel for both
-// KBs: it only talks to the shared /api/v1 contract.
+// and accepted or rejected, singly or several at once. An applied one can be
+// reverted: for good, or back into the review queue. Same panel for both KBs:
+// it only talks to the shared /api/v1 contract.
 
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,11 +23,12 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Logger } from '@/lib/logging'
 
-type Filter = 'held' | 'applied' | 'rejected' | 'discarded' | 'failed' | 'all'
+type Filter = 'held' | 'applied' | 'reverted' | 'rejected' | 'discarded' | 'failed' | 'all'
 
 const FILTERS: Array<{ id: Filter; label: string; statuses?: ChangeSetStatus[] }> = [
   { id: 'held', label: 'Held', statuses: ['held'] },
   { id: 'applied', label: 'Applied', statuses: ['applied', 'accepted'] },
+  { id: 'reverted', label: 'Reverted', statuses: ['reverted'] },
   { id: 'rejected', label: 'Rejected', statuses: ['rejected'] },
   { id: 'discarded', label: 'Discarded', statuses: ['discarded'] },
   { id: 'failed', label: 'Failed', statuses: ['failed'] },
@@ -72,6 +74,11 @@ function ago(iso: string | null | undefined): string {
   if (h < 48) return `${h} h ago`
   return `${Math.round(h / 24)} days ago`
 }
+
+export type RevertRequest = { note?: string; hold: boolean; force: boolean }
+
+/** The server refuses a revert when something it touched changed since. */
+export const isRevertConflict = (error: string) => /changed since it was applied/.test(error)
 
 const opCount = (cs: ChangeSet) => cs.ops.length + (cs.ontologyOps?.length ?? 0)
 
@@ -161,6 +168,8 @@ function ChangeSetCard({
   onSelect,
   onAccept,
   onReject,
+  onRevert,
+  revertError,
   busy,
 }: {
   cs: ChangeSet
@@ -168,13 +177,21 @@ function ChangeSetCard({
   onSelect: (on: boolean) => void
   onAccept: () => void
   onReject: (note: string) => void
+  onRevert: (req: RevertRequest) => void
+  /** The server's reason the last revert of this changeset was refused. */
+  revertError?: string
   busy: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [rejecting, setRejecting] = useState(false)
+  const [reverting, setReverting] = useState(false)
   const [note, setNote] = useState('')
+  const [backToReview, setBackToReview] = useState(false)
   const names = useMemo(() => namesOf(cs), [cs])
   const held = cs.status === 'held'
+  const applied = cs.status === 'applied' || cs.status === 'accepted'
+  const revertable = applied && cs.undo !== undefined && cs.undo !== null
+  const conflict = revertError !== undefined && isRevertConflict(revertError)
 
   return (
     <li data-testid="changeset-card" data-changeset-id={cs.id} className="rounded-md border border-border bg-card p-3">
@@ -201,7 +218,7 @@ function ChangeSetCard({
           {cs.decision && (
             <p className="mt-0.5 text-xs text-muted-foreground">
               Policy: {cs.decision.action} — {cs.decision.reason}
-              {cs.decision.similarity !== undefined && ` (similarity ${cs.decision.similarity.toFixed(2)})`}
+              {typeof cs.decision.similarity === 'number' && ` (similarity ${cs.decision.similarity.toFixed(2)})`}
             </p>
           )}
           {cs.review && (
@@ -210,7 +227,18 @@ function ChangeSetCard({
               {cs.review.note && ` — ${cs.review.note}`}
             </p>
           )}
+          {(cs.reverts ?? []).map((r, i) => (
+            <p key={`r${i}`} className="mt-0.5 text-xs text-muted-foreground" data-testid="changeset-revert-record">
+              Reverted by {r.by} {ago(r.at)}{r.hold ? ', back to review' : ''}
+              {r.note && ` — ${r.note}`}
+            </p>
+          ))}
           {cs.error && <p className="mt-0.5 text-xs text-rose-600 dark:text-rose-400">{cs.error}</p>}
+          {applied && !revertable && (
+            <p className="mt-0.5 text-xs text-muted-foreground" data-testid="changeset-no-undo">
+              Cannot be reverted: applied before undo was recorded.
+            </p>
+          )}
 
           <button
             type="button"
@@ -265,7 +293,70 @@ function ChangeSetCard({
             </Button>
           </div>
         )}
+        {revertable && !reverting && (
+          <div className="flex shrink-0 gap-2">
+            <Button size="xs" variant="outline" onClick={() => setReverting(true)} disabled={busy} data-testid="changeset-revert">
+              Revert
+            </Button>
+          </div>
+        )}
       </div>
+      {revertable && reverting && (
+        <div className="mt-2 space-y-2" data-testid="changeset-revert-form">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              autoFocus
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Why? (optional)"
+              className="h-7 min-w-40 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+              data-testid="changeset-revert-note"
+            />
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Checkbox
+                checked={backToReview}
+                onCheckedChange={(v) => setBackToReview(v === true)}
+                data-testid="changeset-revert-hold"
+              />
+              Back to review
+            </label>
+            <Button
+              size="xs"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => onRevert({ note: note.trim() || undefined, hold: backToReview, force: false })}
+              data-testid="changeset-revert-confirm"
+            >
+              Revert
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setReverting(false)}>Cancel</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {backToReview
+              ? 'Its changes are taken out of the graph and it waits in Held again.'
+              : 'Its changes are taken out of the graph for good.'}
+          </p>
+          {revertError && (
+            <div className="text-xs text-rose-600 dark:text-rose-400" data-testid="changeset-revert-error">
+              {revertError}
+              {conflict && (
+                <div className="mt-1 flex items-center gap-2 text-muted-foreground">
+                  A later change touched the same items; reverting anyway overwrites it.
+                  <Button
+                    size="xs"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => onRevert({ note: note.trim() || undefined, hold: backToReview, force: true })}
+                    data-testid="changeset-revert-force"
+                  >
+                    Revert anyway
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {held && rejecting && (
         <div className="mt-2 flex items-center gap-2">
           <input
@@ -292,6 +383,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [reviewer, setReviewer] = useState(loadReviewer)
   const [message, setMessage] = useState<string | null>(null)
+  const [revertErrors, setRevertErrors] = useState<Record<string, string>>({})
   const statuses = FILTERS.find((f) => f.id === filter)?.statuses
 
   const summaryQ = useQuery({
@@ -328,6 +420,18 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
     onError: (err: Error) => setMessage(err.message),
   })
 
+  const revert = useMutation({
+    mutationFn: (a: { id: string } & RevertRequest) =>
+      apiClient.revertChangeset(a.id, by, { note: a.note, hold: a.hold, force: a.force }),
+    onSuccess: (cs, a) => {
+      Logger.info(Logger.Categories.PANELS, `Changeset ${a.id} reverted → ${cs.status}`)
+      setRevertErrors(({ [a.id]: _gone, ...rest }) => rest)
+      setMessage(cs.status === 'held' ? `Reverted ${shortId(cs.id)}; it is back in Held` : `Reverted ${shortId(cs.id)}`)
+      refresh()
+    },
+    onError: (err: Error, a) => setRevertErrors((prev) => ({ ...prev, [a.id]: err.message })),
+  })
+
   const bulk = useMutation({
     mutationFn: (ids: string[]) => apiClient.acceptChangesets(ids, by),
     onSuccess: (results) => {
@@ -352,7 +456,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const summary = summaryQ.data
   const items = listQ.data ?? []
   const heldIds = items.filter((c) => c.status === 'held').map((c) => c.id)
-  const busy = review.isPending || bulk.isPending
+  const busy = review.isPending || bulk.isPending || revert.isPending
 
   return (
     <div className="flex h-full flex-col overflow-hidden" data-testid="changes-panel">
@@ -444,6 +548,8 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
               }}
               onAccept={() => review.mutate({ verb: 'accept', id: cs.id })}
               onReject={(note) => review.mutate({ verb: 'reject', id: cs.id, note: note || undefined })}
+              onRevert={(req) => revert.mutate({ id: cs.id, ...req })}
+              revertError={revertErrors[cs.id]}
             />
           ))}
         </ul>

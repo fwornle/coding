@@ -159,4 +159,81 @@ describe('ChangesPanel', () => {
     renderPanel()
     expect(await screen.findByTestId('changes-empty')).toHaveTextContent('Nothing is waiting for review.')
   })
+  test('a policy decision with similarity null renders (JSON has no undefined)', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({
+        body: { success: true, data: [cs({ status: 'applied', decision: { action: 'apply', rule: 2, reason: 'trusted source', similarity: null, at: '2026-12-12T10:00:00Z' } })] },
+      }),
+    })
+    renderPanel()
+    expect(await screen.findByText('Policy: apply — trusted source')).toBeInTheDocument()
+  })
+
+  describe('revert', () => {
+    const appliedCs = cs({ id: '0193-cccc', status: 'applied', source: 'online-learning', undo: { entities: [] } })
+
+    test('only applied changesets with an undo record offer Revert', async () => {
+      mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({
+          body: { success: true, data: [appliedCs, cs({ id: '0193-dddd', status: 'applied' }), cs({})] },
+        }),
+      })
+      renderPanel()
+      await screen.findAllByTestId('changeset-card')
+      expect(screen.getAllByTestId('changeset-revert')).toHaveLength(1)
+      expect(screen.getByTestId('changeset-no-undo')).toHaveTextContent(/applied before undo was recorded/)
+    })
+
+    test('revert posts note, reviewer and hold, then refreshes', async () => {
+      const calls = mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [appliedCs] } }),
+        '/api/v1/changesets/0193-cccc/revert': () => ({ body: { success: true, data: { ...appliedCs, status: 'held', undo: undefined } } }),
+      })
+      renderPanel()
+      fireEvent.change(await screen.findByTestId('changes-reviewer'), { target: { value: 'frank' } })
+      fireEvent.click(await screen.findByTestId('changeset-revert'))
+      fireEvent.change(screen.getByTestId('changeset-revert-note'), { target: { value: 'wrong project' } })
+      fireEvent.click(screen.getByTestId('changeset-revert-hold'))
+      fireEvent.click(screen.getByTestId('changeset-revert-confirm'))
+      await waitFor(() => expect(calls.some((c) => c.url.endsWith('/revert'))).toBe(true))
+      const post = calls.find((c) => c.url.endsWith('/revert'))!
+      expect(JSON.parse(String(post.init?.body))).toEqual({ by: 'frank', note: 'wrong project', hold: true })
+      expect(await screen.findByTestId('changes-message')).toHaveTextContent(/back in Held/)
+      await waitFor(() => expect(calls.filter((c) => c.url.includes('/changesets?')).length).toBeGreaterThan(1))
+    })
+
+    test('a conflict is shown on the card and can be forced', async () => {
+      let n = 0
+      const calls = mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [appliedCs] } }),
+        '/api/v1/changesets/0193-cccc/revert': () => (++n === 1
+          ? { status: 409, body: { success: false, error: 'changeset 0193-cccc: 1 item has changed since it was applied (e1); revert the later change first, or force' } }
+          : { body: { success: true, data: { ...appliedCs, status: 'reverted', undo: undefined } } }),
+      })
+      renderPanel()
+      fireEvent.click(await screen.findByTestId('changeset-revert'))
+      fireEvent.click(screen.getByTestId('changeset-revert-confirm'))
+      expect(await screen.findByTestId('changeset-revert-error')).toHaveTextContent(/changed since it was applied/)
+      fireEvent.click(screen.getByTestId('changeset-revert-force'))
+      await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/revert'))).toHaveLength(2))
+      expect(JSON.parse(String(calls.filter((c) => c.url.endsWith('/revert'))[1].init?.body))).toEqual({ by: expect.any(String), force: true })
+      expect(await screen.findByTestId('changes-message')).toHaveTextContent(/^Reverted 0193-ccc/)
+    })
+
+    test('a reverted changeset shows who reverted it', async () => {
+      mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets?': () => ({
+          body: { success: true, data: [cs({ status: 'reverted', reverts: [{ by: 'eval-gate', at: new Date().toISOString(), hold: false, note: 'score dropped 4 points' }] })] },
+        }),
+      })
+      renderPanel()
+      expect(await screen.findByTestId('changeset-revert-record')).toHaveTextContent(/Reverted by eval-gate 0 min ago — score dropped 4 points/)
+      expect(screen.queryByTestId('changeset-revert')).toBeNull()
+    })
+  })
 })

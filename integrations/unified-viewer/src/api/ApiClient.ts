@@ -277,10 +277,15 @@ export interface ChangeSet {
   layer?: string
   createdAt: string
   status: ChangeSetStatus
-  decision?: { action: 'apply' | 'hold' | 'discard'; rule: number; reason: string; similarity?: number; at: string }
+  decision?: { action: 'apply' | 'hold' | 'discard'; rule: number; reason: string; similarity?: number | null; at: string }
   review?: { by: string; at: string; note?: string }
   appliedAt?: string
   error?: string
+  /** What revert puts back. Present on an applied/accepted changeset that can
+   *  be undone; absent once reverted, and on changesets from before undo existed. */
+  undo?: unknown
+  /** Each revert: who, when, and whether it went back to review (`hold`). */
+  reverts?: Array<{ by: string; at: string; note?: string; hold: boolean }>
 }
 
 export type ChangeSetSummary = { kb: string; heldOldestAt: string | null } & Record<ChangeSetStatus, number>
@@ -537,6 +542,24 @@ export class ApiClient {
 
   async rejectChangeset(id: string, by: string, note?: string): Promise<ChangeSet> {
     return this.changesetsPost<ChangeSet>(`/${encodeURIComponent(id)}/reject`, { by, ...(note ? { note } : {}) })
+  }
+
+  /**
+   * Undo an applied or accepted changeset. `hold` puts it back in the review
+   * queue instead of marking it reverted; `force` reverts even though an item
+   * it touched has changed since (the server refuses otherwise, with a 409).
+   */
+  async revertChangeset(
+    id: string,
+    by: string,
+    opts: { note?: string; hold?: boolean; force?: boolean } = {},
+  ): Promise<ChangeSet> {
+    return this.changesetsPost<ChangeSet>(`/${encodeURIComponent(id)}/revert`, {
+      by,
+      ...(opts.note ? { note: opts.note } : {}),
+      ...(opts.hold ? { hold: true } : {}),
+      ...(opts.force ? { force: true } : {}),
+    })
   }
 
   async acceptChangesets(ids: string[], by: string): Promise<Array<{ id: string; status: string; error?: string }>> {
