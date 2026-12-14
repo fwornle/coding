@@ -54,6 +54,7 @@ export function loadManifest(file = DEFAULT_MANIFEST) {
     forbidden: { packages: m.forbidden?.packages || [], spawn: m.forbidden?.spawn || [] },
     overlay: m.overlay || null,
     build: m.build || [],
+    copy: m.copy || [],
     sources: Object.keys(m.sources || {}),
     targets: m.targets || {},
   };
@@ -188,6 +189,15 @@ function select(manifest, roots, out) {
       placed.add(rel);
       copyInto(out, rel, src);
     }
+  }
+  // copy: a coding file placed under another name (the align skill → skills/align/SKILL.md).
+  for (const c of manifest.copy) {
+    const src = path.join(roots.coding, c.from);
+    const rel = posix(c.to);
+    if (!fs.existsSync(src)) { errors.push(`copy: coding:${c.from} does not exist`); continue; }
+    if (placed.has(rel)) { errors.push(`copy: ${rel} listed twice`); continue; }
+    placed.add(rel);
+    copyInto(out, rel, src);
   }
   if (errors.length) throw new ExtractError(errors);
 }
@@ -627,6 +637,7 @@ export function compareVersions(a, b) {
 export function codingPaths(manifest) {
   const paths = new Set(['glass', 'scripts/glass']);
   for (const s of manifest.select) if (s.source === 'coding') for (const f of s.files || []) paths.add(f);
+  for (const c of manifest.copy) paths.add(c.from);
   for (const b of manifest.build) {
     if (b.source === 'coding') paths.add(posix(path.join(b.dir, path.dirname(b.config || '.'))));
   }

@@ -188,6 +188,12 @@ forbidden:
   # it is on PATH and never needs it; nothing installs it.
   spawn: [bash, sh, zsh, python, python3]
 
+# Coding files placed under another name. The agent skills glass ships: `glass
+# skills install` links skills/<name> for claude, copilot, opencode and pi.
+copy:
+  - from: .claude/commands/align.md
+    to: skills/align/SKILL.md
+
 overlay: glass/overlay
 
 # Browser bundles, built with the source checkout's own node_modules (install the
