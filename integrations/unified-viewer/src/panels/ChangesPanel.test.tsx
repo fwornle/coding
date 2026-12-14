@@ -294,6 +294,54 @@ describe('ChangesPanel', () => {
       expect(screen.getByTestId('source-edit-none')).toBeInTheDocument()
     })
 
+    test('the KB\'s actions decide "on accept"; an accepted edit shows its outcome or that it waits for align apply', async () => {
+      const accepted = (over: Record<string, unknown>) => cs({ source: 'source-alignment', kind: 'source-edit', ops: [], sourceEdits: [edit], finding, status: 'accepted', ...over })
+      mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets/settings/source-alignment': () => ({ body: { success: true, data: { by: 'frank', at: '2026-12-14T10:00:00Z', settings: { actions: { pack: { default: 'draft-pr' } } } } } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [
+          accepted({ id: '0193-aaaa' }),
+          accepted({ id: '0193-bbbb', outcomes: [{ edit: 0, action: 'draft-pr', status: 'done', ref: 'https://g/pull/7', by: 'align', at: '2026-12-14T11:00:00Z' }] }),
+          accepted({ id: '0193-cccc', outcomes: [{ edit: 0, action: 'pull-request', status: 'failed', error: 'the quote is not in the file', by: 'align', at: '2026-12-14T11:00:00Z' }] }),
+        ] } }),
+      })
+      renderPanel()
+      fireEvent.click(screen.getByTestId('changes-scope-sources'))
+      await waitFor(() => expect(screen.getAllByTestId('changeset-toggle')).toHaveLength(3))
+      for (const t of screen.getAllByTestId('changeset-toggle')) fireEvent.click(t)
+      await waitFor(() => expect(screen.getAllByTestId('source-edit-action')[0].textContent).toBe('on accept: draft-pr'))
+      const outcomes = screen.getAllByTestId('source-edit-outcome')
+      expect(outcomes.map((o) => o.getAttribute('data-status'))).toEqual(['pending', 'done', 'failed'])
+      expect(outcomes[0].textContent).toMatch(/align apply/)
+      expect(outcomes[1].querySelector('a')?.getAttribute('href')).toBe('https://g/pull/7')
+      expect(outcomes[2].textContent).toMatch(/Failed \(pull-request.*the quote is not in the file/)
+    })
+
+    test('the config button saves the actions to the KB', async () => {
+      const calls = mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets/settings/source-alignment': (init) => (init?.method === 'PUT'
+          ? { body: { success: true, data: { by: 'frank', at: '2026-12-14T12:00:00Z', settings: JSON.parse(String(init.body)).settings } } }
+          : { body: { success: true, data: null } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [] } }),
+      })
+      renderPanel()
+      fireEvent.click(screen.getByTestId('changes-scope-sources'))
+      fireEvent.click(await screen.findByTestId('align-actions-button'))
+      const config = await screen.findByTestId('align-actions-config')
+      expect(config.textContent).toMatch(/not set in this KB yet/)
+      expect((screen.getByTestId('align-action-confluence-default') as HTMLSelectElement).value).toBe('comment')
+      fireEvent.change(screen.getByTestId('align-action-confluence-contradiction'), { target: { value: 'edit' } })
+      fireEvent.change(screen.getByTestId('align-action-code-default'), { target: { value: 'draft-pr' } })
+      fireEvent.click(screen.getByTestId('align-actions-save'))
+      await waitFor(() => expect(calls.some((c) => c.init?.method === 'PUT')).toBe(true))
+      const put = calls.find((c) => c.init?.method === 'PUT')!
+      const body = JSON.parse(String(put.init!.body))
+      expect(body.settings.actions.confluence).toEqual({ default: 'comment', contradiction: 'edit' })
+      expect(body.settings.actions.code).toEqual({ default: 'draft-pr' })
+      await waitFor(() => expect(screen.getByTestId('changes-message').textContent).toMatch(/Saved/))
+    })
+
     test('the Sources scope asks the server for alignment changesets; Graph hides them', async () => {
       const calls = mockFetch({
         '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),

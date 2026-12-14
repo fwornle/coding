@@ -20,6 +20,8 @@ move. Plan and decisions: `.planning/source-alignment.md`.
 | Judge (two readings per finding, sides swapped) | `align check -c align.yaml` |
 | Read the result, grouped by the source to change | `align report -c align.yaml [--json]` |
 | Put the findings up for review in a KB (held changesets, kind `source-edit`) | `align submit -c align.yaml [--dry-run]` |
+| Carry out accepted findings as configured (PR, issue, Confluence comment/edit, change request) | `align apply -c align.yaml [--dry-run] [--source <id>] [--retry]` |
+| The actions in force; sync them with the KB's config button | `align config -c align.yaml [--pull \| --push]` |
 | Accepted findings → one change-request file per source | `align export -c align.yaml [--out <dir>]` |
 
 Results land in `<workdir>/runs/<run>/` (`findings.json`, `report.md`). A run compares itself
@@ -31,8 +33,38 @@ With `kb.url` set (a km-core API ≥ 0.2.3 with a curation gate: obs-api `:12436
 `align submit` turns each finding into one held changeset of kind `source-edit`. The viewer's
 **Changes** view shows them under **Sources**: both quotes with links and lines, the verdict,
 and each proposed edit as a diff with what accepting it will do. A finding is submitted once,
-so a rejected one is not raised again. Accepting changes nothing in the graph; `align export`
-writes the accepted ones as change requests per source (the appliers that carry them out are A3).
+so a rejected one is not raised again. Accepting changes nothing in the graph.
+
+## Carrying out accepted findings (`align apply`)
+
+`align apply` runs where the credentials are (confcli's token, git push rights, `gh` login),
+never in the KB. Per accepted edit it runs the action configured **now**:
+
+| Action | What happens |
+|---|---|
+| `comment` | footer comment on the Confluence page with both quotes (`confcli comment`) |
+| `edit` | the text replaced in the page's storage XHTML (`confcli update`); fails if formatting runs through the text |
+| `pull-request` / `draft-pr` | one branch per source from `base` (default origin's HEAD), the edits applied, one PR |
+| `issue` | one issue per finding in the source's repo (`gh issue create`) |
+| `change-request` | appended to `<workdir>/exports/<date>/<source>.md` for the owner |
+| `none` | recorded as skipped |
+
+An edit that cannot be placed (the quote is no longer in the file or page) is recorded as
+**failed** with the reason, and listed in the PR body for doing by hand. The applier never
+switches to another action on its own. Each outcome is recorded on the changeset (km-core
+≥ 0.2.4), so the viewer shows the link or the error, and in `<workdir>/applied.json`. Done and
+skipped edits never run again; failed ones only with `--retry`.
+
+**Always run `align apply --dry-run` first and show the user the list.** Opening PRs, issues and
+Confluence comments is visible to other people: run it for real only when the user says so.
+
+## Which action (the config button)
+
+`actions` in align.yaml is the default. The viewer's Changes view → Sources → **⚙ On accept…**
+saves the same map in the KB, and the KB's copy wins while it exists (km-core ≥ 0.2.4).
+`align config` shows which is in force; `--pull` writes the KB's into align.yaml (only the
+`actions:` block changes), `--push` sends align.yaml's to the KB. `align export` still writes
+every accepted finding as change requests, whatever its action.
 
 ## The config (`align.yaml`)
 

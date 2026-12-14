@@ -7,7 +7,7 @@
 // reverted: for good, or back into the review queue. Same panel for both KBs:
 // it only talks to the shared /api/v1 contract.
 
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChangesetsUnavailableError,
@@ -17,8 +17,12 @@ import {
   type AlignSide,
   type Entity,
   type OntologyOp,
+  type AlignActions,
+  type AlignSettings,
   type SourceEdit,
+  type SourceEditOutcome,
 } from '@/api/ApiClient'
+import { ACTION_HELP, FINDING_KINDS, SOURCE_KINDS, actionNow, actionsFor, outcomeOf, withDefaults } from './align-actions'
 import { useViewerStore } from '@/store/viewer-store'
 import { closestMatch, describeOps, diffWords, idsToFetch, shortId, show, summarize, type DiffPart, type FieldChange, type OpView } from './changeset-diff'
 import type { System } from '@/config/system-endpoints'
@@ -311,16 +315,120 @@ function SideQuote({ s }: { s: AlignSide }) {
   )
 }
 
-function EditBlock({ e }: { e: SourceEdit }) {
+/** The KB's source-alignment actions (null: none saved; each edit keeps the action it was submitted with). */
+const AlignActionsContext = createContext<AlignActions | null>(null)
+
+function OutcomeLine({ o, accepted }: { o: SourceEditOutcome | null; accepted: boolean }) {
+  if (!o) {
+    return accepted ? (
+      <div className="mt-1 text-muted-foreground" data-testid="source-edit-outcome" data-status="pending">
+        Accepted — not carried out yet. <code>align apply</code> does it on a machine with the credentials.
+      </div>
+    ) : null
+  }
+  const link = o.ref ? (
+    /^https?:/.test(o.ref)
+      ? <a href={o.ref} target="_blank" rel="noreferrer" className="text-primary hover:underline">{o.ref}</a>
+      : <span className="font-mono">{o.ref}</span>
+  ) : null
+  const style = o.status === 'done' ? 'text-emerald-700 dark:text-emerald-400' : o.status === 'failed' ? 'text-rose-700 dark:text-rose-400' : 'text-muted-foreground'
+  return (
+    <div className={`mt-1 ${style}`} data-testid="source-edit-outcome" data-status={o.status}>
+      {o.status === 'done' ? '✓ Done' : o.status === 'failed' ? '✗ Failed' : 'Skipped'} ({o.action}, {ago(o.at)})
+      {o.error && <span>: {o.error}</span>}
+      {link && <span> — {link}</span>}
+    </div>
+  )
+}
+
+function EditBlock({ cs, e, i }: { cs: ChangeSet; e: SourceEdit; i: number }) {
+  const actions = useContext(AlignActionsContext)
+  const now = actionNow(cs, i, actions)
+  const done = outcomeOf(cs, i)
   return (
     <div className="rounded-md bg-muted/40 px-2 py-1.5" data-testid="source-edit">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-medium">Change {e.target.source}</span>
         <span className="text-muted-foreground">{e.target.title || e.target.itemId}</span>
-        <Badge variant="secondary" data-testid="source-edit-action">on accept: {e.action}</Badge>
+        <Badge
+          variant="secondary"
+          title={`${ACTION_HELP[now] ?? now}${now !== e.action ? ` (submitted as ${e.action}; the actions set here apply)` : ''}`}
+          data-testid="source-edit-action"
+        >
+          {done ? `on accept: ${done.action}` : `on accept: ${now}`}
+        </Badge>
       </div>
       <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words" data-testid="source-edit-diff">
         <DiffText parts={diffWords(e.current, e.proposed)} />
+      </div>
+      <OutcomeLine o={done} accepted={cs.status === 'accepted'} />
+    </div>
+  )
+}
+
+/** The config button's panel: what accepting a finding does, per source kind and finding kind. */
+function AlignActionsConfig({ settings, onSave, saving, error, onClose }: {
+  settings: AlignSettings | null
+  onSave: (actions: AlignActions) => void
+  saving: boolean
+  error: string | null
+  onClose: () => void
+}) {
+  const [draft, setDraft] = useState<AlignActions>(() => withDefaults(settings?.settings.actions))
+  const set = (kind: string, fk: string, value: string) =>
+    setDraft((d) => {
+      const row = { ...(d[kind] ?? {}) }
+      if (value === '') delete row[fk]
+      else row[fk] = value
+      return { ...d, [kind]: row }
+    })
+  const select = (kind: string, fk: string) => (
+    <select
+      value={draft[kind]?.[fk] ?? ''}
+      onChange={(ev) => set(kind, fk, ev.target.value)}
+      className="h-7 rounded-md border border-input bg-background px-1 text-xs"
+      data-testid={`align-action-${kind}-${fk}`}
+    >
+      {fk !== 'default' && <option value="">(default)</option>}
+      {actionsFor(kind).map((a) => <option key={a} value={a} title={ACTION_HELP[a]}>{a}</option>)}
+    </select>
+  )
+  return (
+    <div className="mt-3 rounded-md border border-border bg-background p-3 text-xs" data-testid="align-actions-config">
+      <div className="mb-2 flex flex-wrap items-baseline gap-2">
+        <span className="font-medium">What accepting a source-alignment finding does</span>
+        <span className="text-muted-foreground">
+          {settings ? `set by ${settings.by}, ${ago(settings.at)}` : 'not set in this KB yet: each finding keeps the action from its align.yaml'}
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="border-separate border-spacing-x-2 border-spacing-y-1">
+          <thead>
+            <tr className="text-left text-muted-foreground">
+              <th className="font-normal">source</th>
+              <th className="font-normal">default</th>
+              {FINDING_KINDS.map((fk) => <th key={fk} className="font-normal">{fk}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {SOURCE_KINDS.map((k) => (
+              <tr key={k}>
+                <td className="font-medium">{k}</td>
+                <td>{select(k, 'default')}</td>
+                {FINDING_KINDS.map((fk) => <td key={fk}>{select(k, fk)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-muted-foreground">
+        Applies when <code>align apply</code> next runs, to accepted findings not carried out yet.{' '}
+        <code>align config --pull</code> writes these into align.yaml.
+      </p>
+      {error && <p className="mt-1 text-rose-600 dark:text-rose-400" data-testid="align-actions-error">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <Button size="xs" disabled={saving} onClick={() => onSave(draft)} data-testid="align-actions-save">Save</Button>
+        <Button size="xs" variant="ghost" onClick={onClose}>Close</Button>
       </div>
     </div>
   )
@@ -357,12 +465,13 @@ function SourceEditDetail({ cs }: { cs: ChangeSet }) {
           </div>
         </>
       )}
-      {edits.map((e, i) => <EditBlock key={i} e={e} />)}
+      {edits.map((e, i) => <EditBlock key={i} cs={cs} e={e} i={i} />)}
       {edits.length === 0 && (
         <p className="text-muted-foreground" data-testid="source-edit-none">
           No edit proposed: an owner has to decide which side changes. Accept records that the finding is real.
         </p>
       )}
+      {edits.length === 0 && outcomeOf(cs, -1) && <OutcomeLine o={outcomeOf(cs, -1)} accepted />}
     </div>
   )
 }
@@ -627,6 +736,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const [reviewer, setReviewer] = useState(loadReviewer)
   const [message, setMessage] = useState<string | null>(null)
   const [revertErrors, setRevertErrors] = useState<Record<string, string>>({})
+  const [configOpen, setConfigOpen] = useState(false)
   const statuses = FILTERS.find((f) => f.id === filter)?.statuses
 
   const summaryQ = useQuery({
@@ -641,6 +751,13 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
     refetchInterval: 30_000,
     enabled: !(summaryQ.error instanceof ChangesetsUnavailableError),
     retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
+  })
+
+  const alignQ = useQuery({
+    queryKey: ['changesets', system, 'align-settings'],
+    queryFn: () => apiClient.getAlignSettings(),
+    enabled: scope !== 'graph' && !(summaryQ.error instanceof ChangesetsUnavailableError),
+    retry: false,
   })
 
   const by = reviewer.trim() || 'viewer'
@@ -685,6 +802,15 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
     onError: (err: Error, a) => setRevertErrors((prev) => ({ ...prev, [a.id]: err.message })),
   })
 
+  const saveActions = useMutation({
+    mutationFn: (actions: AlignActions) => apiClient.putAlignSettings({ actions }, by),
+    onSuccess: () => {
+      setMessage('Saved what accepting a finding does; align apply uses it from its next run')
+      setConfigOpen(false)
+      void queryClient.invalidateQueries({ queryKey: ['changesets', system, 'align-settings'] })
+    },
+  })
+
   const bulk = useMutation({
     mutationFn: (ids: string[]) => apiClient.acceptChangesets(ids, by),
     onSuccess: (results) => {
@@ -711,7 +837,10 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const heldIds = items.filter((c) => c.status === 'held').map((c) => c.id)
   const busy = review.isPending || bulk.isPending || revert.isPending
 
+  const alignActions = alignQ.data?.settings.actions ? withDefaults(alignQ.data.settings.actions) : null
+
   return (
+    <AlignActionsContext.Provider value={alignActions}>
     <div className="flex h-full flex-col overflow-hidden" data-testid="changes-panel">
       <div className="border-b border-border bg-card px-6 py-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -769,6 +898,17 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
               {sc.label}
             </Button>
           ))}
+          {scope === 'sources' && (
+            <Button
+              size="xs"
+              variant={configOpen ? 'secondary' : 'ghost'}
+              onClick={() => { setConfigOpen((o) => !o); saveActions.reset() }}
+              title="What accepting a finding does: comment, edit, pull request, issue, change request"
+              data-testid="align-actions-button"
+            >
+              ⚙ On accept…
+            </Button>
+          )}
           {heldIds.length > 0 && (
             <div className="ml-auto flex items-center gap-2">
               <Button
@@ -790,6 +930,15 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
           )}
         </div>
         {message && <p className="mt-2 text-xs text-muted-foreground" data-testid="changes-message">{message}</p>}
+        {configOpen && scope === 'sources' && !alignQ.isLoading && (
+          <AlignActionsConfig
+            settings={alignQ.data ?? null}
+            onSave={(a) => saveActions.mutate(a)}
+            saving={saveActions.isPending}
+            error={saveActions.error ? (saveActions.error as Error).message : null}
+            onClose={() => setConfigOpen(false)}
+          />
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -825,6 +974,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
         </ul>
       </div>
     </div>
+    </AlignActionsContext.Provider>
   )
 }
 
