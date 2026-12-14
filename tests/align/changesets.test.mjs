@@ -11,6 +11,7 @@ import express from 'express';
 import { GraphKMStore, CurationGate, validatePolicy } from '../../lib/km-core/dist/index.js';
 import { createKmCoreRouter } from '../../lib/km-core/dist/api/index.js';
 import { changeRequests, changesetFor, existingChangesets, submitRun } from '../../lib/align/changesets.mjs';
+import { alignmentStats } from '../../lib/align/precision.mjs';
 
 const require = createRequire(import.meta.url);
 const yaml = require('../../lib/features/vendor/js-yaml.cjs');
@@ -112,6 +113,12 @@ describe('against a km-core API with coding\'s policy', () => {
     assert.match(docs.pack, /Proposed:\n\n> POST \/v2\/jobs/);
     assert.match(docs.pack, /Because confluence says \(https:\/\/x\/confluence:1761176449\)/);
     assert.match(docs.pack, /Accepted by frank — agreed with the PO\./);
+
+    // precision from those two decisions (A4)
+    const stats = alignmentStats(all);
+    assert.deepEqual([stats.total, stats.accepted, stats.rejected, stats.held, stats.precision], [2, 1, 1, 0, 0.5]);
+    assert.equal(stats.outcomes.waiting, 1); // the accepted edit, not yet carried out
+    assert.ok(stats.lastDecidedAt);
   });
 
   test('a KB without changesets is named as such', async () => {

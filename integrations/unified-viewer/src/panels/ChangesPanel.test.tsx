@@ -283,6 +283,22 @@ describe('ChangesPanel', () => {
       expect(diff.querySelector('ins')?.textContent).toBe('/v2/jobs.')
     })
 
+    test('?scope=sources opens on the alignment findings (the dashboard chip links there)', async () => {
+      const calls = mockFetch({
+        '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+        '/api/v1/changesets/settings/source-alignment': () => ({ body: { success: true, data: null } }),
+        '/api/v1/changesets?': () => ({ body: { success: true, data: [] } }),
+      })
+      window.history.pushState({}, '', '/viewer/coding?mode=changes&scope=sources')
+      try {
+        renderPanel()
+        await screen.findByTestId('align-actions-button')
+        expect(calls.some((c) => c.url.includes('source=source-alignment'))).toBe(true)
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
+    })
+
     test('an undecided finding says an owner decides', async () => {
       mockFetch({
         '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),

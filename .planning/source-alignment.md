@@ -85,7 +85,7 @@ findings  id (stable hash of kind + both locators + normalised quotes)
 | A1 | `lib/align/`: config + findings format, snapshots (Confluence via confcli with code blocks, git files at a commit), retrieval (TF-IDF, port), symmetric judge with two readings, quote verification with locators, `align snapshot / check / report`; re-run on the 2026-12-11 targets and compare | done 2026-12-14 (code-side checks still TF-IDF only; graphify retrieval is open) |
 | A2 | Findings → changesets (`source-edit`, km-core) reviewable in the Changes view; accept = export only | done 2026-12-14 in coding; OKB needs km-core 0.2.3 released + OKM pinned |
 | A3 | Appliers per target, chosen by `align.yaml` actions (Confluence edit/comment via confcli, pack PR, code issue/draft PR, owner change request); config button | done 2026-12-14 in coding (km-core 0.2.4 local; OKB needs 0.2.4 released + OKM pinned; confcli `comment` needs rapid-toolkit merged) |
-| A4 | Incremental re-checks (a finding records what it depends on), dashboard chip, precision from accept/reject | |
+| A4 | Incremental re-checks (a finding records what it depends on), dashboard chip, precision from accept/reject | done 2026-12-14 in coding |
 | A5 | Standalone extraction (manifest, package, install check) | |
 
 ## Session log
@@ -119,3 +119,14 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   finding kind, saved to the KB), each edit shows the action in force and its outcome (link,
   error, or "waiting for align apply"). Tests: `tests/align/apply.test.mjs` (real git + bare
   origin, faked gh/confcli, in-process km-core API).
+- 2026-12-14 — A4: `align check` is incremental. A unit (target + retrieved context) has a key
+  over both content hashes, the context picked, the judge settings and the prompt code (hash of
+  `extractMessages`/`rereadMessages`, so a prompt edit re-judges without a version bump). It
+  stores the raw answers. Same key and no failed call → reused, re-parsed and rebuilt (so
+  precedence/actions changes apply). `--full` asks everything. Findings carry `dependsOn`
+  (unit key, hashes of both sides); `run.units` counts judged/reused. `lib/align/precision.mjs`:
+  `align stats` gives precision = accepted/(accepted+rejected), by kind, readings agreement,
+  verdict basis and verbatim quotes, plus edit outcomes. Dashboard: **Align N** chip (held
+  count, precision tooltip, amber on a failed edit) via `/api/align/summary` on the dashboard
+  server. Viewer: `?scope=sources` opens the Changes view on Sources. Not done: a chip for the
+  OKB (the dashboard reads only the coding KB); precision does not yet feed back into the judge.

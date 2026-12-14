@@ -46,6 +46,7 @@ or when an item below goes missing.
 - the repo → project mapping (lib/teams/config.cjs projectIdFor, attribution, the kb layout)
 - machine status and housekeeping: bin/status, bin/mcp-status, bin/cleanup-orphans
 - agent plumbing every agent needs: bin/claude-mcp, bin/gsd-browser (browser automation), bin/llm (Docker Model Runner, deliberately not the proxy)
+- source alignment: bin/align (compares Confluence, packs and code; standalone by design, it uses a KB or the LLM proxy only when given one)
 
 Commands that belong to a feature but do not refuse while it is off say why in the
 registry: `bin/init-history.sh` (lsl — run by install.sh only with lsl on),
