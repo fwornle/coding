@@ -49,6 +49,14 @@ markdown instead of reviewable changesets, and nothing applies a fix.
    judging (`align check --emit-prompts` / `align ingest-judgments`). With coding or glass
    present, findings become changesets in the KB (km-core `source-edit`) and show in their
    viewers' Changes view.
+6. **Appliers run where the credentials are, not in the KB** (A3). Accepting only records the
+   decision; `align apply` carries out accepted findings with the action configured at that
+   moment and records each outcome on the changeset (km-core 0.2.4 `outcomes`). An edit that
+   cannot be placed fails with the reason and is listed for doing by hand — never a silent
+   switch to another action. Decision 3's "the button writes the same file" became: the button
+   writes the KB's settings (km-core 0.2.4 producer settings), which win over align.yaml while
+   they exist, and `align config --pull` writes them into align.yaml. A viewer in a container
+   cannot write a file on the machine that runs `align`.
 
 ## Findings format (A1)
 
@@ -76,7 +84,7 @@ findings  id (stable hash of kind + both locators + normalised quotes)
 |---|---|---|
 | A1 | `lib/align/`: config + findings format, snapshots (Confluence via confcli with code blocks, git files at a commit), retrieval (TF-IDF, port), symmetric judge with two readings, quote verification with locators, `align snapshot / check / report`; re-run on the 2026-12-11 targets and compare | done 2026-12-14 (code-side checks still TF-IDF only; graphify retrieval is open) |
 | A2 | Findings → changesets (`source-edit`, km-core) reviewable in the Changes view; accept = export only | done 2026-12-14 in coding; OKB needs km-core 0.2.3 released + OKM pinned |
-| A3 | Appliers per target, chosen by `align.yaml` actions (Confluence edit/comment via confcli, pack PR, code issue/draft PR, owner change request); config button | |
+| A3 | Appliers per target, chosen by `align.yaml` actions (Confluence edit/comment via confcli, pack PR, code issue/draft PR, owner change request); config button | done 2026-12-14 in coding (km-core 0.2.4 local; OKB needs 0.2.4 released + OKM pinned; confcli `comment` needs rapid-toolkit merged) |
 | A4 | Incremental re-checks (a finding records what it depends on), dashboard chip, precision from accept/reject | |
 | A5 | Standalone extraction (manifest, package, install check) | |
 
@@ -102,3 +110,12 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   First run against code: coding's Curation docs vs km-core's changeset code — 2 findings, both
   real (the docs lack `source-edit` and the accept-bulk route), both readings agree; submitted
   to the coding KB and left held for review.
+- 2026-12-14 — A3: `lib/align/apply.mjs` (`align apply`, `align config`): comment / edit
+  (confcli; `confcli comment` added to rapid-toolkit), pull-request / draft-pr (git worktree from
+  the source's base, one PR per source, edits placed by verbatim quote or by the quoted lines),
+  issue (gh), change-request (file), none; ledger `<workdir>/applied.json`. km-core 0.2.4:
+  `outcomes` + `POST /changesets/:id/outcome`, producer settings `GET|PUT
+  /changesets/settings/:source`. Viewer: **⚙ On accept…** in Sources (actions per source kind ×
+  finding kind, saved to the KB), each edit shows the action in force and its outcome (link,
+  error, or "waiting for align apply"). Tests: `tests/align/apply.test.mjs` (real git + bare
+  origin, faked gh/confcli, in-process km-core API).

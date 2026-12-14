@@ -290,6 +290,29 @@ export interface ChangeSet {
   sourceEdits?: SourceEdit[]
   /** The alignment finding a source-edit changeset came from. */
   finding?: AlignFinding
+  /** What carrying out an accepted source-edit did (km-core ≥ 0.2.4; `align apply`). */
+  outcomes?: SourceEditOutcome[]
+}
+
+/** One attempt at carrying out an accepted source edit. `edit` -1 = the changeset as a whole. */
+export interface SourceEditOutcome {
+  edit: number
+  action: string
+  status: 'done' | 'failed' | 'skipped'
+  ref?: string
+  error?: string
+  by: string
+  at: string
+}
+
+/** What accepting a source-alignment finding does, per source kind and finding kind. */
+export type AlignActions = Record<string, Record<string, string>>
+
+/** The KB's source-alignment settings (written by the config button). */
+export interface AlignSettings {
+  settings: { actions?: AlignActions }
+  by: string
+  at: string
 }
 
 /** An edit to a source outside the graph (km-core SourceEdit). */
@@ -607,6 +630,33 @@ export class ApiClient {
       ...(opts.hold ? { hold: true } : {}),
       ...(opts.force ? { force: true } : {}),
     })
+  }
+
+  /**
+   * Source alignment's settings in this KB, or null: none saved yet, or a
+   * km-core older than 0.2.4 (which reads `settings` as a changeset id).
+   */
+  async getAlignSettings(): Promise<AlignSettings | null> {
+    const url = `${this.baseUrl}/api/v1/changesets/settings/source-alignment`
+    const res = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (res.status === 404) return null
+    if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`)
+    const body = (await res.json()) as ApiSuccess<AlignSettings | null> | ApiError
+    if (!body.success) throw new Error(body.error)
+    return body.data ?? null
+  }
+
+  async putAlignSettings(settings: { actions: AlignActions }, by: string): Promise<AlignSettings> {
+    const url = `${this.baseUrl}/api/v1/changesets/settings/source-alignment`
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-reviewer': by },
+      body: JSON.stringify({ settings, by }),
+    })
+    const body = (await res.json().catch(() => null)) as (ApiSuccess<AlignSettings> | ApiError) | null
+    if (!body) throw new Error(res.status === 404 ? 'This KB cannot store settings yet (its km-core is older than 0.2.4).' : `${url} → HTTP ${res.status}`)
+    if (!body.success) throw new Error(body.error)
+    return body.data
   }
 
   async acceptChangesets(ids: string[], by: string): Promise<Array<{ id: string; status: string; error?: string }>> {
