@@ -939,9 +939,12 @@ export class ObservationConsolidator {
       // findByLegacyId race lookup needed. The Phase 59 root-cause closure for ORPHAN-INS-01.
       const result = await writer.writeInsight(row, { mentionsTargetIds });
       mintedId = result.mintedId;
-      // Held by the curation policy (near-duplicate): it is not in the graph
-      // until someone accepts it, so there is nothing to anchor yet.
-      if (result.held) return;
+      // Held by the curation policy (near-duplicate): the insight is not in
+      // the graph until someone accepts it. Its has_insight edge is still
+      // written below: the gate (km-core >= 0.2.2) folds a write that names a
+      // held entity into that entity's changeset, so the edge lands with the
+      // insight on accept. Returning here instead left every accepted insight
+      // without a Project anchor (23 after one bulk accept, 2026-12-13).
     } catch (err) {
       process.stderr.write(`[Consolidator→KG] writeInsight failed for ${entry.topic}: ${err.message}\n`);
       return;
