@@ -200,6 +200,34 @@ PIAPPEND
   return 0
 }
 
+# Make coding's skills real pi skills in wrapper scope.
+#
+# pi loads <agentDir>/skills/<name>/SKILL.md. In wrapper scope the agent dir is
+# our per-launch scratch dir, so linking the generated Agent Skills tree
+# (scripts/generate-agent-instructions.sh, ~/.coding/agent-skills) there gives
+# this session the skills and nothing outside it. In global scope the generator
+# has already linked them into ~/.agents/skills, which pi reads too.
+# Only links into the tree are ever replaced or removed.
+_pi_link_skills() {
+  local cfg_dir="$1"
+  local scope="$2"
+  [ "$scope" = "global" ] && return 0
+  local tree="${CODING_AGENT_SKILLS_DIR:-$HOME/.coding/agent-skills}"
+  [ -d "$tree" ] || return 0
+  local dir="$cfg_dir/skills" name dest n=0
+  mkdir -p "$dir"
+  for dest in "$dir"/*; do
+    [ -L "$dest" ] && case "$(readlink "$dest")" in "$tree"/*) rm -f "$dest" ;; esac
+  done
+  for src in "$tree"/*/; do
+    [ -f "$src/SKILL.md" ] || continue
+    name="$(basename "$src")"; dest="$dir/$name"
+    [ -e "$dest" ] || [ -L "$dest" ] && continue
+    ln -s "$tree/$name" "$dest" && n=$((n + 1))
+  done
+  _agent_log "pi: $n coding skill(s) linked into $dir"
+}
+
 # Configure pi and validate environment.
 # Note: agent_pre_launch runs AFTER detect_network_and_configure_proxy,
 # so INSIDE_CN and PROXY_WORKING are already set.
@@ -217,6 +245,7 @@ agent_pre_launch() {
   _pi_install_extensions "$_pi_cfg_dir"
   _pi_install_session_log_prompt "$_pi_cfg_dir" "$_pi_scope"
   _pi_write_append_system "$_pi_cfg_dir" "$_pi_scope"
+  _pi_link_skills "$_pi_cfg_dir" "$_pi_scope"
 
   validate_agent_connectivity "$AGENT_NAME" || true
 }
