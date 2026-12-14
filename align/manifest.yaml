@@ -22,7 +22,9 @@ files:
   - lib/align/quotes.mjs
   - lib/align/report.mjs
   - lib/align/retrieve.mjs
+  - lib/align/review-store.mjs
   - lib/align/snapshot.mjs
+  - lib/align/ui-server.mjs
   # model calls through rapid-llm-proxy, when one answers
   - lib/llm/proxy-complete.mjs
   # align.yaml parsing, vendored (no npm dependency)
@@ -37,6 +39,7 @@ tests:
   - tests/align/apply.test.mjs
   - tests/align/doctor.test.mjs
   - tests/align/precision.test.mjs
+  - tests/align/review-ui.test.mjs
 
 # Copied to another path in the package.
 copy:
@@ -51,3 +54,12 @@ computed:
 
 # package.json, README.md: the package's own files (must not shadow a copied one).
 overlay: align/overlay
+
+# Browser bundles, built with the coding checkout's own node_modules (install the
+# viewer's dependencies first). `align ui` serves <package>/ui. Not scanned for
+# imports: browser code, its bare imports bundled.
+build:
+  - dir: integrations/unified-viewer
+    script: build:align
+    from: dist-align
+    to: ui

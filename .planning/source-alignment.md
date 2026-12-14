@@ -156,3 +156,13 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   PR #10. Not submitted yet (OKM needs 0.2.5).
   A3 follow-up: apply opened pack PR #11; a missing-here addition with no anchor lands at the
   end of the file (after the footnotes).
+- 2026-12-14 — Deployments step 2, `align ui`. `lib/align/review-store.mjs`: the changesets API
+  (source-edit subset, km-core envelope) over `<workdir>/review.json`. `file:` KB URLs go there,
+  and it is the CLI's default without `kb.url`. `lib/align/ui-server.mjs`: node:http with the
+  page plus `/api/v1/*` (local store, or passed through to kb.url), one server per workdir
+  (`ui.json`), opens the browser. The page is `integrations/unified-viewer/align-ui/` (the
+  Changes view, opened on Sources, theme hook), built by `npm run build:align` → `dist-align/`.
+  Manifest `build:` ships it as `ui/` (the extractor runs the script and does not scan browser
+  code). Package: 30 files, 48 shipped tests. Verified: local review (9 findings, accept in the
+  page → `stats` / `apply --dry-run` see it), and the installed package's `align ui` against the
+  OKB.

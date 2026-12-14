@@ -22,7 +22,8 @@ README says how to install it and this skill).
 | Fetch every source at a version (Confluence via `confcli`, git sources at a commit) | `align snapshot -c align.yaml` |
 | Judge (two readings per finding, sides swapped); only what changed since the last run | `align check -c align.yaml [--full]` |
 | Read the result, grouped by the source to change | `align report -c align.yaml [--json]` |
-| Put the findings up for review in a KB (held changesets, kind `source-edit`) | `align submit -c align.yaml [--dry-run]` |
+| Put the findings up for review (held changesets, kind `source-edit`): in the KB, or in the local review store without one | `align submit -c align.yaml [--dry-run]` |
+| Review in the browser: the Changes view, opened on Sources | `align ui -c align.yaml [--local] [--no-open]` |
 | Carry out accepted findings as configured (PR, issue, Confluence comment/edit, change request) | `align apply -c align.yaml [--dry-run] [--source <id>] [--retry]` |
 | The actions in force; sync them with the KB's config button | `align config -c align.yaml [--pull \| --push]` |
 | Precision from the reviewers' accept/reject | `align stats -c align.yaml [--json]` |
@@ -49,6 +50,17 @@ sent to the model again: the stored answers are parsed anew, so `precedence` and
 changes still apply. Targets with a failed call are always asked again. Each finding records
 what it depends on in `dependsOn`: the unit key and the hashes of both sides. `--full`
 re-judges everything, for example to sample the judge's stability again.
+
+## Review without a KB (`align ui`)
+
+Without `kb.url`, `submit`, `apply`, `stats` and `config` use a local review store,
+`<workdir>/review.json`. It has the same changesets API as a KB, and every finding is held.
+`align ui` serves the viewer's Changes view on this machine and opens it in the browser:
+- with `kb.url`, against that KB, so you see the same queue as its viewer;
+- otherwise, or with `--local`, against the local store.
+
+A second `align ui` for the same workdir finds the running page (`<workdir>/ui.json`) and only
+opens the browser.
 
 ## Review (when a KB is there)
 

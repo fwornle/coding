@@ -7,7 +7,7 @@
 //   --pack           also build the npm tarball into the tree's parent dir (--out only)
 //   --no-smoke       skip the install check (tests, npm pack, global install, align doctor)
 //
-// Pipeline: select (files, tests, copy) → overlay (must not shadow) → provenance
+// Pipeline: select (files, tests, copy) → overlay → build (the review page → ui/) (must not shadow) → provenance
 // (EXTRACTED.json: coding commit + a hash per file, no timestamps, so two
 // extractions of one commit are identical) → verify (closed imports, no packages,
 // computed sites accounted for, no unreached code) → smoke (the shipped tests,
@@ -46,6 +46,7 @@ export function loadManifest(file = DEFAULT_MANIFEST) {
     copy: m.copy || [],
     computed: m.computed || [],
     overlay: m.overlay ? path.resolve(path.dirname(file), '..', m.overlay) : null,
+    build: m.build || [],
   };
 }
 
@@ -94,6 +95,18 @@ export function select(manifest, out, { repo = REPO } = {}) {
       if (placed.has(rel)) { errors.push(`overlay ${rel} would shadow ${placed.get(rel)}`); continue; }
       copyFile(path.join(manifest.overlay, rel), path.join(out, rel));
       placed.set(rel, `overlay:${rel}`);
+    }
+  }
+  for (const b of manifest.build ?? []) {
+    const dir = path.join(repo, b.dir);
+    const r = spawnSync('npm', ['run', '--silent', b.script], { cwd: dir, encoding: 'utf8' });
+    if (r.status !== 0) { errors.push(`build ${b.dir} ${b.script}: ${(r.stderr || r.stdout).trim().split('\n').slice(-5).join(' / ')}`); continue; }
+    const from = path.join(dir, b.from);
+    for (const rel of walk(from)) {
+      const to = `${b.to}/${rel}`;
+      if (placed.has(to)) { errors.push(`build output ${to} would shadow ${placed.get(to)}`); continue; }
+      copyFile(path.join(from, rel), path.join(out, to));
+      placed.set(to, `build:${b.dir}/${b.from}/${rel}`);
     }
   }
   if (errors.length) throw new ExtractError(errors);
@@ -152,7 +165,9 @@ export function verify(manifest, out) {
     computedAt.delete(c.file);
   }
   for (const [file, n] of computedAt) errors.push(`computed import: ${file} has ${n} site(s) the manifest does not account for`);
-  for (const rel of inTree) if (isCode(rel) && !seen.has(rel)) errors.push(`${rel} is in the package but nothing imports it`);
+  const built = (rel) => (manifest.build ?? []).some((b) => rel.startsWith(`${b.to}/`));
+  for (const b of manifest.build ?? []) if (!inTree.has(`${b.to}/index.html`)) errors.push(`build ${b.dir}: ${b.to}/index.html is missing`);
+  for (const rel of inTree) if (isCode(rel) && !built(rel) && !seen.has(rel)) errors.push(`${rel} is in the package but nothing imports it`);
   if (errors.length) throw new ExtractError(errors);
   return { reached: [...seen].sort() };
 }

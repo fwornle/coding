@@ -33,7 +33,7 @@ What else is needed depends on the config. `align doctor -c align.yaml` checks i
 | Pack, MkDocs and code sources | `git`, and a checkout of each repo |
 | The `pull-request`, `draft-pr` and `issue` actions | `gh`, logged in to the repo's host (`gh auth login --hostname <host>`) |
 | `align check` with a model | rapid-llm-proxy (`RAPID_LLM_PROXY_URL`, default `http://localhost:12435`). Without it, the agent running the skill does the judging (`--emit-prompts` / `--answers`) |
-| Review in a viewer (`submit`, `apply`, `stats`, `config`) | a knowledge base on km-core 0.2.3 or newer (0.2.4 for outcomes and the config button), as `kb.url` |
+| Reviewing in a shared KB instead of the local store | a knowledge base on km-core 0.2.3 or newer (0.2.4 for outcomes and the config button, 0.2.5 for withdrawing resolved findings), as `kb.url` |
 
 ## The skill
 
@@ -54,7 +54,9 @@ align check -c align.yaml         # judge; only what changed since the last run
 align report -c align.yaml        # findings grouped by the source to change
 ```
 
-If you have a KB:
+To review, run `align submit` and then `align ui`. The page opens in your browser.
+
+Without a KB, the review is stored in `<workdir>/review.json`. If you have a KB:
 
 1. `align submit` sends the findings to the KB.
 2. Review them in its viewer (Changes → Sources).
