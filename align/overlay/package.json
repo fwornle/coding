@@ -1,6 +1,6 @@
 {
   "name": "align",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Compare Confluence pages, knowledge packs, MkDocs pages and source code; report where they disagree, with verbatim quotes on both sides, and carry out accepted fixes.",
   "type": "module",
   "bin": { "align": "bin/align" },
