@@ -1,4 +1,5 @@
-// lib/align A3: accepted findings carried out — PR, issue, Confluence comment/edit,
+// lib/align A3: accepted findings carried out (no KB here: the KB side is in
+// changesets.test.mjs, so this file runs in the standalone package too) — PR, issue, Confluence comment/edit,
 // change request — with the outcome recorded on the changeset and in the ledger.
 
 import { test, describe, before, after } from 'node:test';
@@ -7,17 +8,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import express from 'express';
-import { GraphKMStore, CurationGate, validatePolicy } from '../../lib/km-core/dist/index.js';
-import { createKmCoreRouter } from '../../lib/km-core/dist/api/index.js';
 import { placeEdit, planApply, readLedger, runApply, editStorage } from '../../lib/align/apply.mjs';
-import { existingChangesets, getSettings, putSettings, recordOutcome, submitRun } from '../../lib/align/changesets.mjs';
 import { effectiveActions, parseConfig, replaceActionsBlock } from '../../lib/align/config.mjs';
 
-const require = createRequire(import.meta.url);
-const yaml = require('../../lib/features/vendor/js-yaml.cjs');
-const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' } });
 
@@ -191,63 +184,5 @@ describe('runApply', () => {
   test('editStorage escapes what it quotes', () => {
     const cs = changeset('x', { edits: [confEdit('a < b & "c"', 'd')] });
     assert.match(editStorage(cs, cs.sourceEdits[0]), /a &lt; b &amp; &quot;c&quot;/);
-  });
-});
-
-describe('against a km-core API (≥ 0.2.4): outcomes and settings', () => {
-  let tmp; let store; let gate; let server; let url;
-
-  before(async () => {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'align-apply-kb-'));
-    store = new GraphKMStore({ dbPath: path.join(tmp, 'db'), exportDir: path.join(tmp, 'ex'), debounceMs: 0 });
-    await store.open();
-    const policy = validatePolicy(yaml.load(fs.readFileSync(path.join(REPO, 'config/curation-policy.yaml'), 'utf8')));
-    gate = new CurationGate(store, { policy, trust: false });
-    const app = express();
-    app.use(express.json({ limit: '5mb' }));
-    const r = express.Router();
-    createKmCoreRouter(store, r, { curation: gate });
-    app.use('/api/v1', r);
-    await new Promise((res) => { server = app.listen(0, '127.0.0.1', res); });
-    url = `http://127.0.0.1:${server.address().port}`;
-  });
-
-  after(async () => {
-    await new Promise((res) => server.close(res));
-    await store.close();
-    fs.rmSync(tmp, { recursive: true, force: true });
-  });
-
-  test('the config button\'s settings round-trip; an outcome lands on the changeset and settles the plan', async () => {
-    assert.equal(await getSettings(url), null);
-    await putSettings(url, { actions: { pack: { default: 'draft-pr' } } }, 'frank');
-    assert.equal((await getSettings(url)).settings.actions.pack.default, 'draft-pr');
-
-    const doc = { run: { id: 'r1', startedAt: '2026-12-14T10:00:00Z', judge: {} }, findings: [{
-      id: 'f1', kind: 'outdated', topic: 'behaviour', priority: 'P1', status: 'new', dismissed: false,
-      sides: [side('target', 'pack', 'pack', 'pack:jobs.md', 'POST /v1/jobs'), side('other', 'conf', 'confluence', 'conf:1', 'POST /v2/jobs')],
-      supports: { side: 'conf', reason: 'r', by: 'judge' },
-      proposal: [{ source: 'pack', sourceKind: 'pack', itemId: 'pack:jobs.md', current: 'POST /v1/jobs', proposed: 'POST /v2/jobs', action: 'pull-request' }],
-      readings: { first: {}, second: {}, agree: true },
-    }] };
-    const [{ changeset: id }] = await submitRun(doc, { kbUrl: url });
-    await gate.accept(id, 'frank');
-    await recordOutcome(url, id, { edit: 0, action: 'draft-pr', status: 'done', ref: 'https://g/pull/1', by: 'align' });
-    const [cs] = await existingChangesets(url);
-    assert.deepEqual(cs.outcomes.map((o) => [o.status, o.ref, o.by]), [['done', 'https://g/pull/1', 'align']]);
-    const cfg = parseConfig('sources: [{ id: pack, kind: pack, repo: . }]\nchecks: [{ target: pack, against: [pack] }]\n');
-    assert.equal(planApply(cfg, [cs]).tasks.length, 0);
-  });
-
-  test('a KB on km-core 0.2.3 has no settings (null) and says so for outcomes', async () => {
-    const app = express();
-    app.use(express.json());
-    // 0.2.3: /changesets/:id answers, `settings` read as an id.
-    app.get('/api/v1/changesets/:id', (req, res) => res.status(404).json({ success: false, error: `changeset ${req.params.id} not found` }));
-    const old = await new Promise((res) => { const s = app.listen(0, '127.0.0.1', () => res(s)); });
-    const u = `http://127.0.0.1:${old.address().port}`;
-    assert.equal(await getSettings(u), null);
-    await assert.rejects(recordOutcome(u, 'x', { edit: 0, action: 'issue', status: 'done' }), /older than 0\.2\.4/);
-    await new Promise((res) => old.close(res));
   });
 });

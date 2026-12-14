@@ -86,7 +86,7 @@ findings  id (stable hash of kind + both locators + normalised quotes)
 | A2 | Findings → changesets (`source-edit`, km-core) reviewable in the Changes view; accept = export only | done 2026-12-14 in coding; OKB needs km-core 0.2.3 released + OKM pinned |
 | A3 | Appliers per target, chosen by `align.yaml` actions (Confluence edit/comment via confcli, pack PR, code issue/draft PR, owner change request); config button | done 2026-12-14 in coding (km-core 0.2.4 local; OKB needs 0.2.4 released + OKM pinned; confcli `comment` needs rapid-toolkit merged) |
 | A4 | Incremental re-checks (a finding records what it depends on), dashboard chip, precision from accept/reject | done 2026-12-14 in coding |
-| A5 | Standalone extraction (manifest, package, install check) | |
+| A5 | Standalone extraction (manifest, package, install check) | done 2026-12-14 in coding (package built and checked; where it is published is open) |
 
 ## Session log
 
@@ -130,3 +130,17 @@ findings  id (stable hash of kind + both locators + normalised quotes)
   count, precision tooltip, amber on a failed edit) via `/api/align/summary` on the dashboard
   server. Viewer: `?scope=sources` opens the Changes view on Sources. Not done: a chip for the
   OKB (the dashboard reads only the coding KB); precision does not yet feed back into the judge.
+- 2026-12-14 — A5: `align/manifest.yaml` (every file listed, coding's layout kept so nothing
+  is rewritten; overlay `align/overlay`: package.json, README) + `scripts/align/extract.mjs`
+  (`--out [--pack]`, `--check`). It reuses glass's import scanner, not its extractor: glass's
+  carries a token-DB smoke, a UI build, release notes and two targets. Verify: closed imports, no
+  packages (align has none), computed sites as declared, no unreached code. Smoke = the install
+  check: the shipped tests, `npm pack`, `npm install -g` into a temp prefix, `align help` +
+  `align doctor` from the installed binary. Provenance `EXTRACTED.json` (coding commit + a hash
+  per file, no timestamps; two extractions are identical; `--check` ignores it and compares the
+  files). `align doctor [-c]`: node, git, confcli (+ `comment`, CONFLUENCE_URL), gh login per
+  source host, each git source's ref (and whether it is behind origin), proxy, KB version. The
+  doctor found the OKB config's pack checkout 2 commits behind origin/main: the 12:08 run judged
+  b7040ac, before pack PR #10. The KB-side tests moved from apply.test.mjs into
+  changesets.test.mjs, so apply.test.mjs ships. Package: 24 files, 42 shipped tests. Open: where
+  to publish it (a repo, or a release asset of coding).

@@ -10,7 +10,9 @@ import { createRequire } from 'node:module';
 import express from 'express';
 import { GraphKMStore, CurationGate, validatePolicy } from '../../lib/km-core/dist/index.js';
 import { createKmCoreRouter } from '../../lib/km-core/dist/api/index.js';
-import { changeRequests, changesetFor, existingChangesets, submitRun } from '../../lib/align/changesets.mjs';
+import { changeRequests, changesetFor, existingChangesets, getSettings, putSettings, recordOutcome, submitRun } from '../../lib/align/changesets.mjs';
+import { planApply } from '../../lib/align/apply.mjs';
+import { parseConfig } from '../../lib/align/config.mjs';
 import { alignmentStats } from '../../lib/align/precision.mjs';
 
 const require = createRequire(import.meta.url);
@@ -126,5 +128,66 @@ describe('against a km-core API with coding\'s policy', () => {
     const bare = await new Promise((res) => { const s = app.listen(0, '127.0.0.1', () => res(s)); });
     await assert.rejects(existingChangesets(`http://127.0.0.1:${bare.address().port}`), /records no changesets/);
     await new Promise((res) => bare.close(res));
+  });
+});
+
+// A3/A4: outcomes and producer settings (km-core ≥ 0.2.4), moved from apply.test.mjs
+const kbSide = (role, source, sourceKind, itemId, quote) => ({ role, source, sourceKind, itemId, title: itemId.split(':').pop(), url: `https://x/${itemId}`, locator: {}, quote, quoteVerified: true });
+
+describe('against a km-core API (≥ 0.2.4): outcomes and settings', () => {
+  let tmp; let store; let gate; let server; let url;
+
+  before(async () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'align-apply-kb-'));
+    store = new GraphKMStore({ dbPath: path.join(tmp, 'db'), exportDir: path.join(tmp, 'ex'), debounceMs: 0 });
+    await store.open();
+    const policy = validatePolicy(yaml.load(fs.readFileSync(path.join(REPO, 'config/curation-policy.yaml'), 'utf8')));
+    gate = new CurationGate(store, { policy, trust: false });
+    const app = express();
+    app.use(express.json({ limit: '5mb' }));
+    const r = express.Router();
+    createKmCoreRouter(store, r, { curation: gate });
+    app.use('/api/v1', r);
+    await new Promise((res) => { server = app.listen(0, '127.0.0.1', res); });
+    url = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  after(async () => {
+    await new Promise((res) => server.close(res));
+    await store.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  test('the config button\'s settings round-trip; an outcome lands on the changeset and settles the plan', async () => {
+    assert.equal(await getSettings(url), null);
+    await putSettings(url, { actions: { pack: { default: 'draft-pr' } } }, 'frank');
+    assert.equal((await getSettings(url)).settings.actions.pack.default, 'draft-pr');
+
+    const doc = { run: { id: 'r1', startedAt: '2026-12-14T10:00:00Z', judge: {} }, findings: [{
+      id: 'f1', kind: 'outdated', topic: 'behaviour', priority: 'P1', status: 'new', dismissed: false,
+      sides: [kbSide('target', 'pack', 'pack', 'pack:jobs.md', 'POST /v1/jobs'), kbSide('other', 'conf', 'confluence', 'conf:1', 'POST /v2/jobs')],
+      supports: { side: 'conf', reason: 'r', by: 'judge' },
+      proposal: [{ source: 'pack', sourceKind: 'pack', itemId: 'pack:jobs.md', current: 'POST /v1/jobs', proposed: 'POST /v2/jobs', action: 'pull-request' }],
+      readings: { first: {}, second: {}, agree: true },
+    }] };
+    const [{ changeset: id }] = await submitRun(doc, { kbUrl: url });
+    await gate.accept(id, 'frank');
+    await recordOutcome(url, id, { edit: 0, action: 'draft-pr', status: 'done', ref: 'https://g/pull/1', by: 'align' });
+    const [cs] = await existingChangesets(url);
+    assert.deepEqual(cs.outcomes.map((o) => [o.status, o.ref, o.by]), [['done', 'https://g/pull/1', 'align']]);
+    const cfg = parseConfig('sources: [{ id: pack, kind: pack, repo: . }]\nchecks: [{ target: pack, against: [pack] }]\n');
+    assert.equal(planApply(cfg, [cs]).tasks.length, 0);
+  });
+
+  test('a KB on km-core 0.2.3 has no settings (null) and says so for outcomes', async () => {
+    const app = express();
+    app.use(express.json());
+    // 0.2.3: /changesets/:id answers, `settings` read as an id.
+    app.get('/api/v1/changesets/:id', (req, res) => res.status(404).json({ success: false, error: `changeset ${req.params.id} not found` }));
+    const old = await new Promise((res) => { const s = app.listen(0, '127.0.0.1', () => res(s)); });
+    const u = `http://127.0.0.1:${old.address().port}`;
+    assert.equal(await getSettings(u), null);
+    await assert.rejects(recordOutcome(u, 'x', { edit: 0, action: 'issue', status: 'done' }), /older than 0\.2\.4/);
+    await new Promise((res) => old.close(res));
   });
 });

@@ -1,0 +1,53 @@
+# align/manifest.yaml — what scripts/align/extract.mjs copies out of coding into the
+# standalone align package (source alignment A5, .planning/source-alignment.md).
+#
+# Every file is listed. verify fails when the import closure of `roots` and `tests`
+# needs a file that is not listed, when a listed code file is reached by neither,
+# when anything imports a package (align has no dependencies), or when a computed
+# import is not accounted for below. Paths keep coding's layout, so nothing is
+# rewritten.
+
+roots: [bin/align]
+
+files:
+  - bin/align
+  - lib/align/apply.mjs
+  - lib/align/changesets.mjs
+  - lib/align/check.mjs
+  - lib/align/cli.mjs
+  - lib/align/config.mjs
+  - lib/align/doctor.mjs
+  - lib/align/judge.mjs
+  - lib/align/precision.mjs
+  - lib/align/quotes.mjs
+  - lib/align/report.mjs
+  - lib/align/retrieve.mjs
+  - lib/align/snapshot.mjs
+  # model calls through rapid-llm-proxy, when one answers
+  - lib/llm/proxy-complete.mjs
+  # align.yaml parsing, vendored (no npm dependency)
+  - lib/features/vendor/js-yaml.cjs
+  - lib/features/vendor/js-yaml.LICENSE
+  - config/align.example.yaml
+
+# Shipped and run by the install check. The KB-side tests (changesets.test.mjs)
+# need km-core and stay in coding.
+tests:
+  - tests/align/align.test.mjs
+  - tests/align/apply.test.mjs
+  - tests/align/doctor.test.mjs
+  - tests/align/precision.test.mjs
+
+# Copied to another path in the package.
+copy:
+  - from: .claude/commands/align.md
+    to: skills/align/SKILL.md
+
+# Non-literal import() sites, per file, by count.
+computed:
+  - file: bin/align
+    sites: 1
+    targets: [lib/align/cli.mjs]
+
+# package.json, README.md: the package's own files (must not shadow a copied one).
+overlay: align/overlay
