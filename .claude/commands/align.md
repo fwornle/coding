@@ -84,7 +84,7 @@ example findings whose readings differ, that is the group to read more sceptical
 
 ## Which action (the config button)
 
-`actions` in align.yaml is the default. The viewer's Changes view → Sources → **⚙ On accept…**
+`actions` in align.yaml is the default. The cogwheel (⚙) in the viewer's Changes view, at the right of the toolbar beside Select all,
 saves the same map in the KB, and the KB's copy wins while it exists (km-core ≥ 0.2.4).
 `align config` shows which is in force; `--pull` writes the KB's into align.yaml (only the
 `actions:` block changes), `--push` sends align.yaml's to the KB. `align export` still writes

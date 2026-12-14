@@ -7,6 +7,7 @@
 // reverted: for good, or back into the review queue. Same panel for both KBs:
 // it only talks to the shared /api/v1 contract.
 
+import { Settings } from 'lucide-react'
 import { createContext, useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -766,7 +767,7 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const alignQ = useQuery({
     queryKey: ['changesets', system, 'align-settings'],
     queryFn: () => apiClient.getAlignSettings(),
-    enabled: scope !== 'graph' && !(summaryQ.error instanceof ChangesetsUnavailableError),
+    enabled: !(summaryQ.error instanceof ChangesetsUnavailableError),
     retry: false,
   })
 
@@ -908,39 +909,41 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
               {sc.label}
             </Button>
           ))}
-          {scope === 'sources' && (
+          <div className="ml-auto flex items-center gap-2">
             <Button
               size="xs"
               variant={configOpen ? 'secondary' : 'ghost'}
               onClick={() => { setConfigOpen((o) => !o); saveActions.reset() }}
-              title="What accepting a finding does: comment, edit, pull request, issue, change request"
+              title="Settings: what accepting a source-alignment finding does (comment, edit, pull request, issue, change request)"
+              aria-label="Settings: what accepting a source-alignment finding does"
+              aria-pressed={configOpen}
               data-testid="align-actions-button"
             >
-              ⚙ On accept…
+              <Settings className="h-4 w-4" aria-hidden />
             </Button>
-          )}
-          {heldIds.length > 0 && (
-            <div className="ml-auto flex items-center gap-2">
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setSelected(selected.size === heldIds.length ? new Set() : new Set(heldIds))}
-              >
-                {selected.size === heldIds.length ? 'Select none' : 'Select all'}
-              </Button>
-              <Button
-                size="xs"
-                disabled={selected.size === 0 || busy}
-                onClick={() => bulk.mutate([...selected])}
-                data-testid="changes-accept-selected"
-              >
-                Accept selected ({selected.size})
-              </Button>
-            </div>
-          )}
+            {heldIds.length > 0 && (
+              <>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setSelected(selected.size === heldIds.length ? new Set() : new Set(heldIds))}
+                >
+                  {selected.size === heldIds.length ? 'Select none' : 'Select all'}
+                </Button>
+                <Button
+                  size="xs"
+                  disabled={selected.size === 0 || busy}
+                  onClick={() => bulk.mutate([...selected])}
+                  data-testid="changes-accept-selected"
+                >
+                  Accept selected ({selected.size})
+                </Button>
+              </>
+            )}
+          </div>
         </div>
         {message && <p className="mt-2 text-xs text-muted-foreground" data-testid="changes-message">{message}</p>}
-        {configOpen && scope === 'sources' && !alignQ.isLoading && (
+        {configOpen && !alignQ.isLoading && (
           <AlignActionsConfig
             settings={alignQ.data ?? null}
             onSave={(a) => saveActions.mutate(a)}

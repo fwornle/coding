@@ -292,8 +292,8 @@ describe('ChangesPanel', () => {
       window.history.pushState({}, '', '/viewer/coding?mode=changes&scope=sources')
       try {
         renderPanel()
-        await screen.findByTestId('align-actions-button')
-        expect(calls.some((c) => c.url.includes('source=source-alignment'))).toBe(true)
+        await waitFor(() => expect(calls.some((c) => c.url.includes('source=source-alignment'))).toBe(true))
+        expect(screen.getByTestId('changes-scope-sources').className).toMatch(/secondary/)
       } finally {
         window.history.pushState({}, '', '/')
       }
@@ -342,7 +342,7 @@ describe('ChangesPanel', () => {
         '/api/v1/changesets?': () => ({ body: { success: true, data: [] } }),
       })
       renderPanel()
-      fireEvent.click(screen.getByTestId('changes-scope-sources'))
+      // the cogwheel sits left of Select all, in every scope: no need to pick Sources first
       fireEvent.click(await screen.findByTestId('align-actions-button'))
       const config = await screen.findByTestId('align-actions-config')
       expect(config.textContent).toMatch(/not set in this KB yet/)
