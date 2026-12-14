@@ -77,6 +77,13 @@ describe('align ui server', () => {
       assert.match(await (await fetch(`${lu}/some/route`)).text(), /id="root"/); // SPA fallback
       assert.equal((await fetch(`${lu}/..%2f..%2fetc/passwd`)).status !== 500, true);
       assert.equal((await (await fetch(`${lu}/api/v1/changesets/summary`)).json()).data.kb, 'local');
+      // another host name (DNS rebinding) or a foreign Origin is refused
+      const asked = (headers) => new Promise((resolve) => {
+        http.get(`${lu}/api/v1/changesets/summary`, { headers }, (r) => { r.resume(); resolve(r.statusCode); });
+      });
+      assert.equal(await asked({ host: 'evil.example:80' }), 403);
+      assert.equal(await asked({ origin: 'https://evil.example' }), 403);
+      assert.equal(await asked({ origin: lu }), 200);
       const put = await fetch(`${lu}/api/v1/changesets/settings/source-alignment`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-reviewer': 'ann' }, body: JSON.stringify({ settings: { actions: {} } }) });
       assert.equal((await put.json()).data.by, 'ann');
       const via = (await (await fetch(`${pu}/api/v1/changesets?source=source-alignment`, { headers: { 'x-reviewer': 'ann' } })).json()).data;

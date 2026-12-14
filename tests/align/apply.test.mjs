@@ -92,6 +92,12 @@ describe('planApply', () => {
     assert.deepEqual(planApply(cfg, list, { actions: { ...cfg.actions, pack: { default: 'none' } } }).tasks.map((t) => t.action).slice(0, 3), ['none', 'comment', 'none']);
     assert.deepEqual(planApply(cfg, list, { only: 'conf' }).tasks.map((t) => `${t.cs.id}${t.i}`), ['a1', 'd-1']);
   });
+  test('an outcome for the whole changeset (edit -1) settles each of its edits', () => {
+    const whole = changeset('g', { edits: [packEdit('x', 'y'), confEdit('p', 'q')], outcomes: [{ edit: -1, status: 'skipped', at: '1' }] });
+    assert.deepEqual(planApply(cfg, [whole]).tasks, []);
+    const viaLedger = changeset('h', { edits: [packEdit('x', 'y')] });
+    assert.deepEqual(planApply(cfg, [viaLedger], { ledger: { h: { '-1': { status: 'done', at: '1' } } } }).tasks, []);
+  });
 });
 
 describe('runApply', () => {
@@ -137,10 +143,11 @@ describe('runApply', () => {
     const results = await runApply(cfg, tasks, { run, record: async (cs, o) => recorded.push([cs.id, o]), now: new Date('2026-12-14T15:00:00Z') });
     assert.deepEqual(results.map((r) => [r.t.cs.id, r.status, r.ref]), [['a', 'done', 'https://g/pack/pull/7'], ['b', 'failed', 'https://g/pack/pull/7']]);
     assert.match(results[1].error, /not in the file.*listed in the PR/);
-    const branch = 'align/pack-202612141500';
-    assert.match(git(origin, 'show', `${branch}:content/jobs.md`), /They run for two hours\./);
     const pr = calls.find((c) => c.cmd === 'gh' && c.args[0] === 'pr');
-    assert.deepEqual(pr.args.slice(0, 6), ['pr', 'create', '--base', 'main', '--head', branch]);
+    const branch = pr.args[5];
+    assert.match(branch, /^align\/pack-202612141500-[0-9a-f]{8}$/); // a random suffix: same-minute runs do not collide
+    assert.match(git(origin, 'show', `${branch}:content/jobs.md`), /They run for two hours\./);
+    assert.deepEqual(pr.args.slice(0, 5), ['pr', 'create', '--base', 'main', '--head']);
     assert.ok(!pr.args.includes('--draft'));
     assert.match(pr.input, /### content\/jobs.md — replaced the quote/);
     assert.match(pr.input, /Not applied automatically[\s\S]*Jobs never expire/);
