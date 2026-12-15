@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# coding-proxy-exec — start an agent harness routed through the coding LLM proxy,
+# for launchers other than `coding` (e.g. a Gas City provider `command`).
+#
+#   coding-proxy-exec [harness args...]
+#
+# The harness is $CODING_PROXY_AGENT, else $GC_PROVIDER (set by Gas City for
+# every agent session): claude, copilot, opencode or pi. The wrapper runs the
+# same two phases a `coding` launch runs (lib/agents/proxy-routing.mjs
+# pre-launch + route), then execs the harness with the arguments it was given,
+# so the launcher still sees the harness process itself.
+#
+# Environment:
+#   CODING_PROXY_AGENT    harness to start (overrides GC_PROVIDER)
+#   CODING_PROXY_HARNESS  executable to exec (default: the agent name)
+#   CODING_PROJECT_ID     project the proxy attributes usage to
+#                         (default: basename of $GC_CITY, else of $PWD)
+#   CODING_PROXY_ROUTE=0  launch direct, unrouted (explicit opt-out)
+#   TASK_ID, LLM_PROXY_PORT, CODING_COPILOT_BAND, ...  as for `coding`
+#
+# Fail-closed like `coding`: when the proxy does not answer, the launch exits 1
+# with the restart command instead of falling back to a direct connection.
+# Log lines go to stderr, prefixed with [coding-proxy-exec].
+
+set -u
+
+agent="${CODING_PROXY_AGENT:-${GC_PROVIDER:-}}"
+case "$agent" in
+  claude|copilot|opencode|pi) ;;
+  "")
+    echo "[coding-proxy-exec] no harness: set CODING_PROXY_AGENT or GC_PROVIDER (claude|copilot|opencode|pi)" >&2
+    exit 2 ;;
+  *)
+    echo "[coding-proxy-exec] unknown harness '$agent' (expected claude|copilot|opencode|pi)" >&2
+    exit 2 ;;
+esac
+
+CODING_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TARGET_PROJECT_DIR="${TARGET_PROJECT_DIR:-$PWD}"
+CODING_PROJECT_ID="${CODING_PROJECT_ID:-$(basename "${GC_CITY:-$PWD}")}"
+export CODING_REPO TARGET_PROJECT_DIR CODING_PROJECT_ID
+
+_agent_log() { printf '[coding-proxy-exec] %s\n' "$1" >&2; }
+
+wiring_js="$CODING_REPO/lib/agents/proxy-routing.mjs"
+for phase in pre-launch route; do
+  if ! wiring="$(node "$wiring_js" "$phase" "$agent")"; then
+    _agent_log "🚫 agent → proxy wiring failed ($phase $agent) — launch aborted"
+    exit 1
+  fi
+  eval "$wiring"
+done
+
+exec "${CODING_PROXY_HARNESS:-$agent}" "$@"
