@@ -636,9 +636,9 @@ export function compareVersions(a, b) {
  */
 export function codingPaths(manifest) {
   const paths = new Set(['glass', 'scripts/glass']);
-  for (const s of manifest.select) if (s.source === 'coding') for (const f of s.files || []) paths.add(f);
-  for (const c of manifest.copy) paths.add(c.from);
-  for (const b of manifest.build) {
+  for (const s of manifest.select || []) if (s.source === 'coding') for (const f of s.files || []) paths.add(f);
+  for (const c of manifest.copy || []) paths.add(c.from);
+  for (const b of manifest.build || []) {
     if (b.source === 'coding') paths.add(posix(path.join(b.dir, path.dirname(b.config || '.'))));
   }
   return [...paths];
