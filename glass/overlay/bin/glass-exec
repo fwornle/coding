@@ -1,0 +1,34 @@
+#!/bin/sh
+# bin/glass-exec — run an agent measured by glass in this process's place, for
+# launchers that start the agent themselves and watch its process (Gas City's
+# provider `command`). Unlike `glass <agent>` there is no tmux and no status line:
+# the launcher owns the terminal, and the agent replaces this script (exec).
+#   glass-exec [agent args…]
+# Agent: GLASS_AGENT, else GC_PROVIDER (claude|copilot|opencode|pi); binary:
+# GLASS_<AGENT>_BIN, else the agent's name. Project: GLASS_PROJECT, else the Gas
+# City name (GC_CITY), else the git checkout. GLASS_NO_INTERCEPT=1 as --no-intercept.
+# No daemon → the agent runs unmeasured, with one warning.
+agent="${GLASS_AGENT:-${GC_PROVIDER:-}}"
+case "$agent" in
+  claude|copilot|opencode|pi) ;;
+  "") echo "glass-exec: no agent — set GLASS_AGENT or GC_PROVIDER (claude|copilot|opencode|pi)" >&2; exit 2 ;;
+  *) echo "glass-exec: unknown agent '$agent' (claude|copilot|opencode|pi)" >&2; exit 2 ;;
+esac
+
+# This script's real location (npm links it into a bin directory).
+self="$0"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
+done
+glass="$(cd "$(dirname "$self")" && pwd)/glass.mjs"
+
+if [ -z "${GLASS_PROJECT:-}" ] && [ -n "${GC_CITY:-}" ]; then GLASS_PROJECT="$(basename "$GC_CITY")"; export GLASS_PROJECT; fi
+intercept=""
+[ "${GLASS_NO_INTERCEPT:-}" = "1" ] && intercept="--no-intercept"
+wiring="$(node "$glass" env "$agent" $intercept --pid $$)" || exit 1
+eval "$wiring"
+
+bin_var="GLASS_$(printf '%s' "$agent" | tr '[:lower:]' '[:upper:]')_BIN"
+eval "bin=\${$bin_var:-$agent}"
+exec "$bin" "$@"

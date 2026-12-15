@@ -3,6 +3,8 @@
 | Command | Description |
 |---|---|
 | `glass <agent> [--no-intercept] [--no-tmux] [args…]` | Run `claude`, `copilot`, `opencode` or `pi`, measured. All other arguments go to the agent unchanged. Returns the agent's exit code. |
+| `glass-exec [args…]` | For launchers that start the agent themselves and watch its process, such as a [Gas City](https://docs.gascity.com/) provider `command`: runs the agent named by `GLASS_AGENT` (else `GC_PROVIDER`) measured, in the script's own place (exec, so the launcher sees the agent's process). No tmux and no status line; all arguments go to the agent unchanged. The project is `GLASS_PROJECT`, else the Gas City name from `GC_CITY`, else the git checkout. No daemon: the agent runs unmeasured, with one warning. macOS and Linux |
+| `glass env <agent> [--no-intercept] [--pid <n>]` | What `glass-exec` evals: opens a session bound to process `n` (default: the calling shell), prints its wiring as `export` lines, and the daemon ends the session when that process exits |
 | `glass ui` | Open the UI (Token Usage, Sessions) in the browser |
 | `glass browser [edge\|chrome\|default]` | The browser glass opens pages in; no argument shows it ([status line](status-line.md)) |
 | `glass status` | Daemon state, live sessions, the latest recorded calls |
@@ -35,6 +37,9 @@
 | `GLASS_NO_TMUX` | — | `1`: same as `--no-tmux` |
 | `GLASS_NO_STATUSLINE` | — | `1`: Claude Code does not get glass's status line |
 | `GLASS_<AGENT>_BIN` | the agent name on `PATH` | Path of an agent binary, e.g. `GLASS_COPILOT_BIN=/opt/homebrew/bin/copilot` |
+| `GLASS_AGENT` | `GC_PROVIDER` | `glass-exec`: the agent to run (`claude`, `copilot`, `opencode`, `pi`) |
+| `GLASS_PROJECT` | Gas City name, else the git checkout | `glass-exec`, `glass env`: the project the session is filed under |
+| `GLASS_NO_INTERCEPT` | — | `1`: `glass-exec` runs as with `--no-intercept` |
 | `GLASS_VERBOSE` | — | `1`: print the session id and wiring at start |
 | `BROWSER` | Chrome on macOS, the system default elsewhere | `edge` or `chrome`: the browser status-line clicks and `glass ui` open, unless `glass browser` set one. On macOS tabs are re-used in it ([status line](status-line.md)); on WSL a path to a browser `.exe` also works |
 | `HTTPS_PROXY`, `NO_PROXY` | your environment | The daemon's route to the model hosts (corporate proxy) |

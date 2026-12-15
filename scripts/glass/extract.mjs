@@ -496,6 +496,14 @@ export function smoke(out, { node = process.execPath, skip = [] } = {}) {
     try { result = JSON.parse(last); } catch { /* not JSON */ }
     let ok = r.status === 0 && result?.ok === true;
     for (const bin of Object.values(manifest.bin || {})) {
+      // A shell bin (bin/glass-exec) passes its arguments to the agent, so --version
+      // is not glass's to answer: its syntax is what is checked (POSIX only).
+      if (!JS_FILE.test(bin)) {
+        if (process.platform === 'win32') continue;
+        const s = spawnSync('sh', ['-n', path.join(pkg, bin)], { encoding: 'utf8', timeout: 30_000 });
+        if (s.status !== 0) { ok = false; output += `\n${bin} is not valid sh:\n${s.stderr || ''}`; }
+        continue;
+      }
       const b = spawnSync(node, [path.join(pkg, bin), '--version'], { cwd: tmp, encoding: 'utf8', timeout: 30_000, env });
       if (b.status !== 0) { ok = false; output += `\n${bin} --version failed:\n${b.stdout || ''}${b.stderr || ''}`; }
       else if (result) (result.bins ||= {})[bin] = b.stdout.trim();
