@@ -355,3 +355,41 @@ Data repair (all as changesets, revertible): 96 failed relations re-applied (`mi
 | P4 Evaluation gate | done (sets, baselines, gate + undo, coordinator, Performance card); OKB units gated since P6; open: gate on two real wave-analysis runs; pack-text finding fixed (2026-12-13) |
 | P5 Trust | done (km-core trust, both KBs rank by it and store it, cited injection, viewer); OKB verifier deferred (nothing local to verify) |
 | P6 Consolidation | done (km-core 0.2.1 released and pinned, now 0.2.2, one upper ontology + ontology changesets, pack adapter with review dates, dead paths, weekly snapshots, OKB gate); legacy SQLite classes left for a separate cleanup |
+
+## Remaining gaps (re-comparison, 2026-12-15)
+
+P1–P6 cover the AWS Context patterns that the first comparison found missing: curation gate, review queue with provenance, feedback and proposals, gap mining, a baselined evaluation gate, cited and trust-ranked retrieval, one upper ontology. What AWS Context still does that we don't, highest value first:
+
+| # | AWS Context | Here today | Proposal | Size |
+| --- | --- | --- | --- | --- |
+| G1 | **Learnings are evaluated before they are proposed.** Trace analysis re-runs retrieval on the questions from the traces with the learning applied: passed → `VERIFIED`, couldn't evaluate → `UNVERIFIED`, failed → not proposed. | The gap miner drafts with an LLM and holds everything, untested. P3 exit metric (> 50 % accepted) still unmeasured. | Before submitting, replay the triggering question(s) through `/api/retrieve` with the draft added (kb-eval graders), and stamp `verification: verified \| unverified` on the changeset; drop failures. Show the stamp in the Changes view. | S |
+| G2 | **Evaluation before a change is applied**: the same scenario set runs before and after; regressions are caught before agents see them. | The P4 gate runs after apply and sends the unit back to held on a > 3-point drop. | With Dolt (`dolt-persistence-plan.md`, follow-up 3 "changeset review on Dolt branches"): apply a held changeset on a branch, run kb-eval there, attach the score delta to the proposal, merge on accept. Makes the eval gate the reason for that follow-up. | M, after Dolt |
+| G3 | **Governed definitions**: business glossary, how each number is calculated, rules, data dictionaries, gold queries, instruction files. BBVA: 54 % → 89 % accuracy from definitions alone. | `Metric`/`KPI` are classes whose instances come from LLM extraction; no glossary or formula store. No clarification behaviour. | A `Definition` class (term, meaning, formula/query, owner, scope) in the upper ontology, curated as changesets, always injected when its term appears; undefined terms in an OKB question make the agent ask rather than guess. Start with RaaS/KPI-FW terms and Athena gold queries — needs those owners. | M |
+| G4 | **Sub-graphs linked into one graph** through shared ontology types; entity resolution across sources; contradiction detection. | `lib/kb/access.mjs` merges coding-KB and OKB *results* by normalised score; graphify, the experiment KB and LSL are outside. No judge-based contradiction detector. | A linker that proposes cross-store edges as changesets (OKB component ↔ coding `Component` ↔ graphify file node), so `kb_traverse` crosses systems. Contradiction detector over linked pairs reuses align's swapped-sides judge. | M |
+| G5 | **One-call answer with sources** (`AgenticRetrieve`): the service plans the retrieval and returns a synthesized answer plus citations. | `kb_retrieve` returns evidence only; the agent assembles the answer. | Measure first: a `kb_answer` arm in kgbench / kb-eval against `kb_retrieve`. Build only if it wins on accuracy per token. | S to measure |
+| G6 | **Answer-level provenance**: agent traces and retrieval traces join on `sessionId`; auditors replay every step. | `.data/retrieval-captures/` records what was injected per turn; nothing records which cites the final answer used. | Record cites referenced in the assistant's answer per turn (LSL already has the text), joined to the capture. Also gives the gap miner a better correction signal than the user-turn regex. | S |
+| G7 | **Review-queue lifecycle**: decisions carry a `revisionId` (stale decisions refused); auto-reject after a set time; superseded / archived states; "edit proposal" drops single relations before approve; reviewers are authenticated identities. | Free-text `by` / `X-Reviewer`; no expiry; no partial accept. Queue-age exit metric (< 3 days) open. | `revisionId` = Dolt commit hash of the held changeset once Dolt lands; per-policy `expireAfter`; partial accept in the Changes view. | S each |
+| G8 | **Agent access on by default**, with plugins for Claude Code and Cursor. | MCP opt-in (`CODING_KB_MCP=1`), Claude only; OKB never injected; no repo in the `raas`/`kpifw` teams. | Register the `knowledge` MCP for all four agents by default once kgbench shows no token regression; put the OKB-consuming repos into their teams. | S |
+
+**Not worth taking now:** promotion across dev/test/prod Agent Contexts (our policies, ontology and mappings already live in git); per-caller spend limits on retrieval. **Still out of scope:** identity-scoped access (until the APIs leave localhost) and `ExecuteSql` against business data — the `s3-session-search` / `raas-api` skills cover Athena and RaaS outside the KB. The AWS Context pilot on the RaaS Glue/Athena catalogs stays an open question (eu-west-1 approval).
+
+**Where we are ahead** (worth keeping in mind for an AWS Context pilot or when "Context for code" ships):
+
+- **Code knowledge**: graphify code graph, wave-analysis over code and git, and the claim verifier that re-checks what insights say about the code.
+- **Align**: drift between Confluence, packs, MkDocs and code, judged twice with sides swapped, fixed *in the sources* (PRs, issues, Confluence comments). AWS detects contradictions inside its graph only.
+- **Push, not only pull**: hook injection on every prompt for all four agents, with a token budget and a trust floor.
+- **Revert after publish**: single changesets with a conflict check, and automatic revert-to-held on an eval regression. The AWS docs describe approve/reject only.
+- **Self-checking pipeline**: gap-miner detectors switch off below 50 % acceptance; kb-eval keeps only scenarios that discriminate under ablation and grades deterministically (AWS uses LLM evaluators).
+- **History and local control**: per-entity history and live restore with Dolt (planned); local-only, the sealed agent box with signed grants, PII filtering.
+
+**Order:** G1 and G6 now (small, independent of Dolt); G7 and G2 after the Dolt cut-over; G3 when the RaaS/KPI-FW owners can supply definitions; G5 as a measurement before any build; G4 and G8 after that.
+
+Sources for this section (in addition to the list above):
+
+- https://docs.aws.amazon.com/context/latest/userguide/building-and-curating-context.html
+- https://docs.aws.amazon.com/context/latest/userguide/feedback-loop.html
+- https://docs.aws.amazon.com/context/latest/userguide/feedback-how-it-works.html
+- https://docs.aws.amazon.com/context/latest/userguide/review-proposals.html
+- https://docs.aws.amazon.com/context/latest/userguide/review-confidence-provenance.html
+- https://docs.aws.amazon.com/context/latest/userguide/promote-environments.html
+- https://dev.to/hss_dev/aws-context-explained-giving-your-ai-agents-a-map-of-your-business-reinvent-2026-472c
