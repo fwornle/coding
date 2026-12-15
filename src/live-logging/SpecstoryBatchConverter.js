@@ -40,7 +40,7 @@ export class SpecstoryBatchConverter {
   /**
    * Initialize the converter: load manifest and create the writer.
    * Post-Plan-44-13 default: ObservationApiClient → obs-api → single-owner km-core writer.
-   * Set `useApiClient: false` + supply `writerOptions.kmStore` or `writerOptions.kmStoreDbPath`
+   * Set `useApiClient: false` + supply `writerOptions.kmStore` or `writerOptions.kmStoreDolt`
    * for tests/standalone scenarios.
    */
   async init() {

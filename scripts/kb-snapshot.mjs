@@ -11,6 +11,11 @@
 // commits can hold transcripts that only a confirmed `coding sync --push` may
 // send. Tags held back here go out with that push.
 //
+// It also tags the live Dolt `knowledge` database with the same label
+// (snapshotDolt), through a read-only store: a tag changes no data. A Dolt
+// failure is reported, never fails the git snapshots, which stay the sync
+// path between machines.
+//
 // The health coordinator runs `--if-older-than-days 7` hourly: one weekly
 // snapshot, dated in <data home>/var/kb-snapshots/state.json.
 //
@@ -20,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { SnapshotManager } from '@fwornle/km-core';
+import { GraphKMStore, SnapshotManager, defaultOntologyDir } from '@fwornle/km-core';
 import { projectKbDirs, GRAPH_SUBDIR } from '../lib/kb/layout.mjs';
 import { isMainModule } from '../lib/utils/esm-cli.js';
 import { pushSnapshotTags } from '../lib/history/sync.mjs';
@@ -64,6 +69,35 @@ export async function snapshotAll({ label = 'weekly', dryRun = false, push = tru
   return results;
 }
 
+/**
+ * Tag the Dolt `database` (default `knowledge`) `snapshot/<label>-<ts>`.
+ * Never throws: `{ id, commit }` on success, `{ error }` otherwise.
+ */
+export async function snapshotDolt({ label = 'weekly', dryRun = false, database = 'knowledge', env = process.env } = {}) {
+  let conn;
+  try {
+    conn = dataHome.doltConnection(database, env);
+  } catch (err) {
+    return { database, error: err.message };
+  }
+  const where = `${conn.host}:${conn.port}/${conn.database}`;
+  if (dryRun) return { database: where, dryRun: true };
+  const dolt = { ...conn, readOnly: true, connectTimeoutMs: 5000 };
+  const exportDir = dataHome.graphExportsDir({ env });
+  const ontologyDir = defaultOntologyDir();
+  let store;
+  try {
+    store = new GraphKMStore({ dolt, exportDir, ontologyDir });
+    await store.open();
+    const entry = await new SnapshotManager({ store }).createSnapshot(label);
+    return { database: where, id: entry.id, commit: entry.commit_sha.slice(0, 9) };
+  } catch (err) {
+    return { database: where, error: String(err?.message ?? err).split('\n')[0] };
+  } finally {
+    try { await store?.close(); } catch { /* read-only: nothing to flush */ }
+  }
+}
+
 function describe(r) {
   if (r.error) return `FAILED ${r.error}`;
   if (r.dryRun) return `would tag ${r.exportDir}`;
@@ -90,9 +124,11 @@ async function main(argv) {
   const results = await snapshotAll({ label, dryRun, push: !argv.includes('--no-push') });
   for (const r of results) process.stdout.write(`${r.project}: ${describe(r)}\n`);
   if (!results.length) process.stdout.write('no learning checkout with a graph export\n');
+  const dolt = await snapshotDolt({ label, dryRun });
+  process.stdout.write(`dolt ${dolt.database}: ${dolt.error ? `FAILED ${dolt.error}` : dolt.dryRun ? 'would tag' : `${dolt.id} @ ${dolt.commit}`}\n`);
   if (!dryRun) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ lastRunAt: new Date().toISOString(), label, results }, null, 2) + '\n');
+    fs.writeFileSync(file, JSON.stringify({ lastRunAt: new Date().toISOString(), label, results, dolt }, null, 2) + '\n');
   }
   return results.some((r) => r.error) ? 1 : 0;
 }

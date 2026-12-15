@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { jest } from '@jest/globals';
+import { openTestKmStore, closeTestKmStores } from './_fixtures/km-store.js';
 
 let tmpDir;
 let ObservationWriter;
@@ -54,7 +55,8 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeTestKmStores();
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   delete global.fetch;
 });
@@ -75,9 +77,8 @@ function writeConfig(name) {
 async function newInitializedWriter(name) {
   const configPath = writeConfig(`${name}-config.json`);
   const dbPath = path.join(tmpDir, `${name}.db`);
-  const kmStoreDbPath = path.join(tmpDir, `${name}-km`, 'leveldb');
-  const kmStoreExportDir = path.join(tmpDir, `${name}-km`, 'exports');
-  const writer = new ObservationWriter({ configPath, dbPath, kmStoreDbPath, kmStoreExportDir });
+  const kmStore = await openTestKmStore(path.join(tmpDir, `${name}-km`));
+  const writer = new ObservationWriter({ configPath, dbPath, kmStore });
   await writer.init();
   return writer;
 }

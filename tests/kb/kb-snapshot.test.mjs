@@ -85,3 +85,33 @@ test('pushSnapshotTags does nothing without an origin', () => {
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('snapshotDolt tags the Dolt database through a read-only store, and reports a failure instead of throwing', async () => {
+  const { ensureDoltForTests, testDatabaseName } = await import('../helpers/dolt-test-server.mjs');
+  await ensureDoltForTests();
+  const { snapshotDolt } = await import('../../scripts/kb-snapshot.mjs');
+  const { GraphKMStore, defaultOntologyDir, dropDoltDatabase } = await import('@fwornle/km-core');
+  const { doltConnection } = await import('../../lib/paths/index.mjs');
+  const database = testDatabaseName('snap');
+  const conn = doltConnection(database);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-snapshot-dolt-'));
+  try {
+    const dolt = { ...conn, createDatabase: true, commitDebounceMs: 0 };
+    const exportDir = path.join(tmp, 'exports');
+    const ontologyDir = defaultOntologyDir();
+    const writer = new GraphKMStore({ dolt, exportDir, ontologyDir });
+    await writer.open();
+    await writer.close();
+
+    const r = await snapshotDolt({ label: 'weekly', database });
+    assert.equal(r.error, undefined, r.error);
+    assert.match(r.id, /^snapshot\/weekly-/);
+    assert.match(r.database, new RegExp(`/${database}$`));
+
+    const bad = await snapshotDolt({ label: 'weekly', database: 'not a name' });
+    assert.match(bad.error, /invalid database name/);
+  } finally {
+    await dropDoltDatabase(conn).catch(() => {});
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

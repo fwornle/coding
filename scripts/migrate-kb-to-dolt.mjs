@@ -47,7 +47,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
 import { ClassicLevel } from 'classic-level';
 import {
   GraphKMStore,
@@ -62,6 +61,7 @@ import {
 import { doltConnection, graphDbDir, graphExportsDir } from '../lib/paths/index.mjs';
 import { kbLayout } from '../lib/kb/layout.mjs';
 import { experimentDatabaseName } from '../lib/experiments/store.mjs';
+import { isMainModule } from '../lib/utils/esm-cli.js';
 
 const DEFAULT_REPO = path.resolve(import.meta.dirname, '..');
 const AUTHOR = 'migrate-kb-to-dolt';
@@ -466,6 +466,6 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   return mismatched ? 1 : 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (isMainModule(import.meta.url)) {
   main().then((code) => { process.exitCode = code; });
 }

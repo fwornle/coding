@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { jest } from '@jest/globals';
+import { openTestKmStore, closeTestKmStores } from './_fixtures/km-store.js';
 
 let tmpDir;
 let ObservationWriter;
@@ -66,7 +67,8 @@ beforeEach(() => {
   mockSummary('No actionable content.');
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeTestKmStores();
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   delete global.fetch;
 });
@@ -83,8 +85,7 @@ async function newInitializedWriter(name) {
   const writer = new ObservationWriter({
     configPath,
     dbPath: path.join(tmpDir, `${name}.db`),
-    kmStoreDbPath: path.join(tmpDir, `${name}-km`, 'leveldb'),
-    kmStoreExportDir: path.join(tmpDir, `${name}-km`, 'exports'),
+    kmStore: await openTestKmStore(path.join(tmpDir, `${name}-km`)),
   });
   await writer.init();
   return writer;

@@ -13,8 +13,9 @@
  *      mutating anything outside `/tmp/km-core-reproject-<runId>/`.
  *   3. `--resolve` to reproject AND apply merges.
  *
- * A's data is read-only throughout. The script writes ONLY to the
- * tmpdir-scoped GraphKMStore at `KM_GRAPH_DIR` (default
+ * A's data is read-only throughout. The script writes ONLY to a throwaway
+ * Dolt database `reproject_<pid>_<ts>` (dropped when the script ends) and
+ * its exports under `KM_GRAPH_DIR` (default
  * `/tmp/km-core-reproject-<runId>`); `.data/observation-export/` is
  * never modified (SC#2 met by construction — `reprojectFromOnlineStore`
  * supports only the `jsonExports` source path; SQLite is rejected).
@@ -27,7 +28,8 @@
  *
  * Env:
  *   OBSERVATION_EXPORT_DIR  default ./.data/observation-export
- *   KM_GRAPH_DIR            default /tmp/km-core-reproject-<runId>
+ *   KM_GRAPH_DIR            default /tmp/km-core-reproject-<runId> (exports, checkpoint)
+ *   KM_DOLT_URL             Dolt server (lib/paths doltConnection)
  *   KM_ONTOLOGY_DIR         default <km-core-pkg-root>/ontology (auto-resolved
  *                           via import.meta.resolve('@fwornle/km-core'))
  *   LLM_PROXY_URL           default http://localhost:12435/api/complete
@@ -48,8 +50,10 @@
 import path from 'node:path';
 import process from 'node:process';
 import { randomUUID } from 'node:crypto';
+import { doltConnection } from '../lib/paths/index.mjs';
 import {
   GraphKMStore,
+  dropDoltDatabase,
   reprojectFromOnlineStore,
   resolveEntities,
   LLMSemanticMatcher,
@@ -177,15 +181,18 @@ async function main() {
       '\n',
   );
 
+  const conn = doltConnection(`reproject_${process.pid}_${Date.now()}`);
+  const dolt = { ...conn, createDatabase: true };
+  process.stderr.write(`[reproject-online] throwaway database ${conn.host}:${conn.port}/${conn.database}\n`);
   const store = new GraphKMStore({
-    dbPath: path.join(kmGraphDir, 'leveldb'),
+    dolt,
     exportDir: path.join(kmGraphDir, 'exports'),
     ontologyDir,
     debounceMs: 100,
   });
-  await store.open();
 
   try {
+    await store.open();
     // ── Reproject A's JSON exports into the tmpdir store ────────────
     const reprojectResult = await reprojectFromOnlineStore(store, {
       sources: { jsonExports: obsExportDir },
@@ -218,7 +225,12 @@ async function main() {
     };
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } finally {
-    await store.close();
+    try { await store.close(); } catch { /* the drop below still runs */ }
+    try {
+      await dropDoltDatabase(conn);
+    } catch (err) {
+      process.stderr.write(`[reproject-online] could not drop ${conn.database}: ${err.message}\n`);
+    }
     process.stderr.write(
       '[reproject-online] done; kmGraphDir=' + kmGraphDir + '\n',
     );

@@ -16,6 +16,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { seedIsolatedStore } from './_fixtures/seed-experiment-store.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 /** Read back the frozen snapshot for a report_id (the materialized row array). */
 async function readSnapshot(store, reportId) {

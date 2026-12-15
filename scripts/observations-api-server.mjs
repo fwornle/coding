@@ -49,7 +49,7 @@ import { _computeRetentionBoundary, _mergeObservations, _mergeDigests } from './
 // config/teams/ read at runtime — the predefined team/project registry the
 // unified viewer's Teams / Views rail groups by. Served at GET /api/teams.
 import { loadRegistry } from '../lib/teams/registry.mjs';
-import { kbLayout, repoKbDir } from '../lib/kb/layout.mjs';
+import { kbLayout } from '../lib/kb/layout.mjs';
 import { createIndexScheduler } from '../lib/kb/embed-index.mjs';
 import { recordEndpoint } from '../lib/kb/obs-api-endpoint.mjs';
 import { parseTeams, projectsOfTeams, teamPredicate, projectOf, retrievalScope } from '../lib/teams/scope.mjs';
@@ -83,7 +83,7 @@ import { patchArtifactsInPlace, setArtifactsInPlace } from './lib/artifacts-patc
 import { relabelColdStore, pruneColdStore, validRelabelProject } from './lib/observation-relabel.mjs';
 // Experiment API (27 endpoints) — re-homed here from vkb-server so retiring
 // VKB does not take the Experiments feature with it. These handlers use the
-// DEDICATED experiment LevelDB via openExperimentStore(), not the knowledge
+// DEDICATED experiment database via openExperimentStore(), not the knowledge
 // graph this process owns, so the two stores stay independent.
 import { ExperimentApi } from '../lib/experiments/experiment-api.mjs';
 import { writeProjectUsage } from '../lib/usage/project-usage.mjs';
@@ -100,7 +100,7 @@ import {
   mergeEnrichment,
 } from './enrich-entity-sources.mjs';
 import {
-  graphDbDir, graphExportsDir, observationExportDir, ensureDataHome, tokenUsageDb,
+  doltConnection, graphExportsDir, observationExportDir, ensureDataHome, tokenUsageDb,
 } from '../lib/paths/index.mjs';
 import { resolveScope, isPlaceholderScope } from '../lib/scope/index.mjs';
 
@@ -140,8 +140,8 @@ let _pruner = null;
 let _pruneInterval = null;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;  // 1 hour
 // LSL observation resolver — runs IN-PROCESS on the single-owner km-core store
-// (the standalone launchd job was retired: km-core's LevelDB is single-owner,
-// so a separate resolver process can't open it). Cadence matches the old
+// (the standalone launchd job was retired: obs-api is the knowledge graph's
+// single writer, so a separate resolver process must not write it). Cadence matches the old
 // com.coding.lsl-resolver StartInterval (30 min).
 let _lslResolver = null;
 let _lslResolverInterval = null;
@@ -173,8 +173,8 @@ async function ensureWriter() {
   _writerInit = (async () => {
     // Phase 44 Plan 12: share the km-core store between the writer and the
     // typed-view handlers. obs-api opens the store FIRST so the writer
-    // doesn't lazy-init a second one (which would compete for the LevelDB
-    // LOCK and silently lose writes). Single source of truth — both
+    // doesn't lazy-init a second one (a second writer with its own cached
+    // graph). Single source of truth — both
     // /api/coding/* reads and the live writer share one GraphKMStore
     // instance.
     const kmStore = await ensureKMStore();
@@ -423,7 +423,7 @@ function readConsolidationHeartbeat() {
 // better-sqlite3 connection. The single-owner pattern survives the cutover:
 // km-core's GraphKMStore is shared between writer + consolidator + retrieval
 // via `ensureKMStore()` so all three see the same in-memory graph and
-// LevelDB-backed persistence.
+// Dolt-backed persistence.
 
 let _consolidationPromise = null;
 let _consolidationStartedAt = null;
@@ -628,8 +628,8 @@ function runConsolidation(options = {}) {
 // ── Insight compaction runner ──────────────────────────────────────────────
 // Periodic corpus-wide compaction (cluster → MERGE / FACET / SEPARATE).
 // Runs IN-PROCESS for the same reason the consolidator and the LSL resolver
-// do: km-core's LevelDB is SINGLE-OWNER, so a standalone CLI cannot open the
-// store while obs-api holds it. scripts/compact-insights.mjs used to build
+// do: obs-api is the knowledge graph's SINGLE writer, so a standalone CLI must
+// not write the store while obs-api runs. scripts/compact-insights.mjs used to build
 // its own ObservationConsolidator with no kmStore and threw on every
 // invocation ("km-core not configured"), which is why the corpus has never
 // once been compacted. That script is now a thin client of this route.
@@ -682,8 +682,8 @@ function runCompaction(options = {}) {
 // ── Parent-description synthesis runner (stage 5) ──────────────────────────
 // Gives every hierarchy parent a description synthesised FROM ITS CHILDREN,
 // replacing wave-controller's `observations[0]` verbatim copy. In-process for
-// the same reason as the consolidator and compaction: km-core's LevelDB is
-// single-owner and obs-api holds it.
+// the same reason as the consolidator and compaction: obs-api is the
+// knowledge graph's single writer.
 let _parentSynthPromise = null;
 let _parentSynthStartedAt = null;
 let _parentSynthJobCounter = 0;
@@ -735,8 +735,8 @@ function runParentSynthesis(options = {}) {
 // (0 of 2795 rows on 2026-09-27). See scripts/enrich-entity-sources.mjs for
 // where the values come from and why each derivation is deterministic.
 //
-// IN-PROCESS, not a spawned child: km-core's LevelDB is single-owner and this
-// process holds it. A child would fail to open the store at all. Same reason
+// IN-PROCESS, not a spawned child: this process is the knowledge graph's
+// single writer. A child would be a second writer. Same reason
 // the consolidator, compaction, roll-up and parent-synthesis runners all live
 // here.
 //
@@ -2007,7 +2007,7 @@ app.get('/api/projects/:project/coverage', async (req, res) => {
  *
  * Regenerates an insight's summary from its source digests, grounded in
  * the current codebase. Mirrors the new content into the VKB graph so the
- * LevelDB-backed knowledge store stays in sync with SQLite. Called by the
+ * km-core knowledge store stays in sync with SQLite. Called by the
  * Insights page's per-card Update button when the verifier has flagged
  * stale claims.
  *
@@ -2928,16 +2928,17 @@ app.get('/api/consolidation/status', async (_req, res) => {
 // opens asynchronously; requests that arrive before hydration completes
 // get a 503.
 
-// The graph store lives under the DATA root, not the repo. obs-api and the
-// container's sse-server open the same LevelDB (hence the documented LOCK
-// contention), so both must derive it from lib/paths — a disagreement here is
-// two processes silently holding two different graphs.
+// The graph store is the `knowledge` database of the coding-services
+// container's dolt sql-server. obs-api and the container's sse-server share
+// it; each reloads its in-memory graph when the other writes. Both resolve
+// the connection through lib/paths, the one place that reads KM_DOLT_URL.
 //
 // ensureDataHome() runs first because obs-api is usually the earliest writer on
-// a fresh install; ClassicLevel will create its own directory but the sibling
-// exports dir and the var/ .gitignore have to exist before anything writes.
+// a fresh install: the exports dir and the var/ .gitignore have to exist
+// before anything writes.
 ensureDataHome();
-const KG_DB_PATH = graphDbDir();
+const KG_DOLT = doltConnection('knowledge');
+const KG_DOLT_WHERE = `${KG_DOLT.host}:${KG_DOLT.port}/${KG_DOLT.database}`;
 const KG_EXPORT_DIR = graphExportsDir();
 // T4: one JSON file per project, in the project's own learning checkout when
 // it has one (lib/kb/layout.mjs). obs-api is the 'owner': the only process
@@ -2972,6 +2973,12 @@ let _kmStoreReady = false;
 // never ran and /api/v1/* came back 404 (Plan 44-11 verification finding).
 let _kmStoreInit = null;
 
+/** An error text with any `mysql://user:password@` credential masked. */
+function redactUrlPassword(text) {
+  const masked = String(text).replace(/(mysql:\/\/[^:/@\s]*:)[^@\s]*@/g, '$1***@');
+  return KG_DOLT.password ? masked.split(KG_DOLT.password).join('***') : masked;
+}
+
 async function ensureKMStore() {
   if (_kmStore && _kmStoreReady) return _kmStore;
   if (_kmStoreInit) return _kmStoreInit;
@@ -2983,7 +2990,7 @@ async function ensureKMStore() {
       // store has no ontology registry`. `defaultOntologyDir()` walks up from
       // the @fwornle/km-core package to find the bundled ontology directory.
       _kmStore = new GraphKMStore({
-        dbPath: KG_DB_PATH,
+        dolt: KG_DOLT,
         exportDir: KG_EXPORT_DIR,
         ontologyDir: KG_ONTOLOGY_DIR,
         layout: KG_LAYOUT,
@@ -2999,7 +3006,9 @@ async function ensureKMStore() {
       process.stderr.write(`[obs-api] km-core GraphKMStore ready\n`);
       return _kmStore;
     } catch (err) {
-      process.stderr.write(`[obs-api] km-core store init failed: ${err.message}\n`);
+      // Dolt runs in the container and may come up after obs-api (launchd).
+      // `_kmStoreInit` is cleared below, so the next request retries.
+      process.stderr.write(`[obs-api] km-core store init failed (${KG_DOLT_WHERE}): ${redactUrlPassword(err.message)}; retrying on the next request\n`);
       _kmStore = null;
       _kmStoreReady = false;
       return null;
@@ -3134,19 +3143,12 @@ app.use('/api/v1', (req, res) => {
 
 // After the store opens, attach the canonical 15-endpoint surface. The
 // factory takes a Router-like instance + opts; opts.ontologyRegistry feeds
-// /ontology/*, opts.snapshotDir wires the SnapshotManager for /snapshots/*,
-// opts.restartCommand is surfaced in the restore handler's restartRequired
-// signal (S-2 revised — operator triggers `launchctl kickstart` to restart
-// the obs-api launchd job).
+// /ontology/*. The store is versioned (Dolt), so /snapshots/* are Dolt tags
+// and a restore moves the running store back in place, with no restart.
+// The git tags of the JSON exports come from scripts/kb-snapshot.mjs.
 function mountKMRoutes(store) {
   createKmCoreRouter(store, kmRouter, {
     ontologyRegistry: store.ontology,
-    // Snapshots are git tags, so they live where the export is in git: the
-    // coding repo's own learning checkout (KG_EXPORT_DIR is the data-home
-    // copy, no repository — /snapshots answered "No .git found"). The weekly
-    // tags of every checkout come from scripts/kb-snapshot.mjs (P6).
-    snapshotDir: path.join(repoKbDir(REPO_ROOT), 'knowledge-graph'),
-    restartCommand: 'launchctl kickstart -k gui/$(id -u) com.coding.obs-api',
     // Phase 45 Plan 04 follow-up — wire the display-overlay loader. The
     // overlay file lives at `.data/ontologies/{system}.display.json`,
     // NOT at km-core's default `lib/km-core/ontology` dir — point the
@@ -3179,9 +3181,8 @@ function mountKMRoutes(store) {
 // (graph.degree(node)) for orphans.  Wire-shape mirrors `OkbStats` from
 // `_work/.../viewer/src/api/okbClient.ts:35-45` (Phase 55 PATTERNS lock).
 //
-// Active snapshot: walks `git tag -l 'snapshot/*' --sort=-creatordate` via
-// the SnapshotManager.listSnapshots() helper — newest is the active head;
-// null when no snapshot tags exist (fresh repo / first launch).
+// Active snapshot: the newest Dolt snapshot tag of the store
+// (SnapshotManager.listSnapshots(), newest first); null when there is none.
 //
 // Registered on kmRouter so the existing hydration gate (line ~1236)
 // applies — 503 until the GraphKMStore has finished opening.
@@ -3379,13 +3380,13 @@ async function composeViewerStats(store) {
   }
   if (lastUpdated === null) lastUpdated = new Date().toISOString();
 
-  // Active snapshot: newest entry from SnapshotManager.listSnapshots().
-  // Returns null when no snapshot tags are present OR when the listing
-  // throws (no git repo, etc.) — the unified-viewer StatsBar renders
-  // "no snapshot" affordances in that case rather than a hard error.
+  // Active snapshot: newest Dolt snapshot tag. null when there is none, the
+  // store is not versioned, or the listing throws — the unified-viewer
+  // StatsBar renders "no snapshot" in that case rather than a hard error.
   let activeSnapshot = null;
   try {
-    const sm = new SnapshotManager({ exportDir: KG_EXPORT_DIR });
+    if (!store.versioned) throw new Error('not versioned');
+    const sm = new SnapshotManager({ store });
     const snapshots = await sm.listSnapshots();
     if (Array.isArray(snapshots) && snapshots.length > 0) {
       const head = snapshots[0];
@@ -4353,15 +4354,10 @@ app.get('/api/coding/lsl/sessions', async (req, res) => {
 // ---------------------------------------------------------------------------
 // UKB workflows — run IN-PROCESS on the single-owner km-core store.
 //
-// Same reasoning as the LSL resolver above. km-core's LevelDB is
-// single-owner-rw and this process holds the lock, so the workflow runner
-// spawned by tools.ts could not open it: every wave-analysis run after the
-// Plan 44-12 cutover (2026-06-04) died one second in with "Database failed to
-// open" — 2026-07-01, twice on 2026-08-27, 2026-09-07. Rather than stopping
-// obs-api to free the lock (it is the designated owner, has KeepAlive=true and
-// a coordinator auto-heal), the run comes here and borrows the open store.
-// batch-, incremental- and complete-analysis followed once CoordinatorAgent
-// was pointed at the canonical store and hit the same wall.
+// Same reasoning as the LSL resolver above. This process is the knowledge
+// graph's single writer (it has KeepAlive=true and a coordinator auto-heal),
+// so a workflow run — wave-, batch-, incremental- and complete-analysis —
+// comes here and borrows the open store rather than opening its own.
 //
 // ONE LOCK ACROSS ALL OF THEM. The workflow state machine is module-level
 // singleton state and .data/workflow-progress.json has a single writer, so two
@@ -4595,7 +4591,7 @@ const server = _autostart
   // queries never completed and it sat on "Loading coding graph… · Showing 0
   // of 0 nodes" forever, with no console error and no failed request to see.
   ? listenLocal(app, PORT, (addrs) => {
-      process.stderr.write(`[obs-api] listening on ${addrs.join(', ')} port ${PORT} (km-core data root: ${path.dirname(KG_DB_PATH)})\n`);
+      process.stderr.write(`[obs-api] listening on ${addrs.join(', ')} port ${PORT} (km-core Dolt: ${KG_DOLT_WHERE})\n`);
       // So `coding sync` reloads THIS data home's obs-api, not whatever owns the port.
       recordEndpoint({ port: PORT });
       // Warm the writer first (opens DB rw + FTS triggers + WAL), then warm
@@ -4696,10 +4692,9 @@ export const _testHooks = {
 };
 
 // Bounded km-core flush for shutdown. GraphKMStore.close() drains the debounced
-// JSON export AND writes the graph to LevelDB — the only path that does the
-// latter (persistGraph fires on close, nowhere else). Measured at ~0.3s on the
-// full coding graph (3176 nodes), so the bound is for a wedged disk, not for
-// normal operation.
+// JSON export and commits the pending Dolt writes (every write is already a
+// durable row; the close turns the debounced batch into a Dolt commit). The
+// bound is for a wedged server or disk, not for normal operation.
 const SHUTDOWN_STORE_CLOSE_MS = 6_000;
 async function closeKmStoreForShutdown() {
   if (!_kmStore) return;
@@ -4768,10 +4763,8 @@ async function shutdown(signal) {
   // It fires only once every connection has ended, and an SSE client (the
   // viewer's /api/v1/stream) never ends one — so the teardown that used to live
   // in that callback was never reached while a viewer was open, the hard kill
-  // below fired, and the km-core store was never closed. It was never closed on
-  // ANY path, in fact: the writer leaves an injected store to its owner, which
-  // is this process, and nothing here closed it. LevelDB therefore only ever
-  // held what the last clean close wrote — which was none.
+  // below fired, and the km-core store was never closed. The writer leaves an
+  // injected store to its owner, which is this process, so it is closed here.
   server.close();
 
   await closeKmStoreForShutdown();

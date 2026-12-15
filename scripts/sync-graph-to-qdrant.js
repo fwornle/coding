@@ -8,10 +8,9 @@
  * km-core `GraphKMStore` and upserts them into the configured Qdrant
  * collection.
  *
- * Post-42.2-Plan-05 only — assumes `.data/knowledge-graph/` is the km-core
- * canonical store (Wave 2 Plan 05 dir-swap consolidated the legacy
- * GraphDatabaseService store and the migrated km-core store into this
- * single path).
+ * Reads the Dolt `knowledge` database through a read-only store
+ * (`--database` picks another; KM_DOLT_URL picks the server): it never writes
+ * the graph, so it is safe to run while obs-api is up.
  *
  * Per CLAUDE.md "km-core scripts" mandate: GraphKMStore is constructed with
  * `ontologyDir` so default-class resolution does not blow up on
@@ -25,8 +24,8 @@
  *   --collection <name>     Qdrant collection name (default: knowledge_patterns_small)
  *   --batch-size <n>        Number of entities to upsert per batch (default: 100)
  *   --dry-run               Show what would be synced without writing
- *   --db-path <path>        km-core LevelDB dataDir (default: .data/knowledge-graph)
- *   --export-dir <path>     km-core JSON export dir (default: .data/knowledge-graph/exports)
+ *   --database <name>       Dolt database to read (default: knowledge)
+ *   --export-dir <path>     km-core JSON export dir (default: lib/paths graphExportsDir())
  *   --ontology-dir <path>   Ontology dir (default: .data/ontologies)
  *   --teams <team1,team2>   DEPRECATED — km-core is team-agnostic; ignored. Kept
  *                           for operator CLI signature compatibility.
@@ -45,10 +44,10 @@
 
 import { fileURLToPath } from 'url';
 import { dirname, join, resolve } from 'path';
-import { existsSync } from 'fs';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import { GraphKMStore } from '@fwornle/km-core';
 import { syncQdrantFromStore } from '@fwornle/km-core/maintenance';
+import { doltConnection, graphExportsDir } from '../lib/paths/index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -63,8 +62,8 @@ function parseArgs(argv) {
     collection: process.env.COLLECTION_NAME || 'knowledge_patterns_small',
     batchSize: 100,
     dryRun: false,
-    dbPath: join(projectRoot, '.data/knowledge-graph'),
-    exportDir: join(projectRoot, '.data/knowledge-graph/exports'),
+    database: 'knowledge',
+    exportDir: graphExportsDir(),
     ontologyDir: join(projectRoot, '.data/ontologies'),
     teams: null, // deprecated; honored as no-op
   };
@@ -77,8 +76,8 @@ function parseArgs(argv) {
       if (Number.isFinite(n) && n > 0) options.batchSize = n;
     } else if (a === '--dry-run') {
       options.dryRun = true;
-    } else if (a === '--db-path' && argv[i + 1]) {
-      options.dbPath = resolve(argv[++i]);
+    } else if (a === '--database' && argv[i + 1]) {
+      options.database = argv[++i];
     } else if (a === '--export-dir' && argv[i + 1]) {
       options.exportDir = resolve(argv[++i]);
     } else if (a === '--ontology-dir' && argv[i + 1]) {
@@ -119,7 +118,7 @@ async function main() {
   process.stderr.write(`  collection:  ${options.collection}\n`);
   process.stderr.write(`  batchSize:   ${options.batchSize}\n`);
   process.stderr.write(`  dryRun:      ${options.dryRun ? 'yes' : 'no'}\n`);
-  process.stderr.write(`  dbPath:      ${options.dbPath}\n`);
+  process.stderr.write(`  database:    ${options.database}\n`);
   process.stderr.write(`  exportDir:   ${options.exportDir}\n`);
   process.stderr.write(`  ontologyDir: ${options.ontologyDir}\n`);
   if (options.teams) {
@@ -127,10 +126,12 @@ async function main() {
   }
   process.stderr.write('\n');
 
-  // Sanity-check the km-core dataDir before opening (fail-loud).
-  if (!existsSync(options.dbPath)) {
-    process.stderr.write(`[sync] ERR: km-core dataDir not found: ${options.dbPath}\n`);
-    process.stderr.write(`[sync] HINT: this script assumes the Phase 42.2 Plan 05 dir-swap is complete.\n`);
+  // Resolve the connection before anything else (fail-loud on a bad name/URL).
+  let conn;
+  try {
+    conn = doltConnection(options.database);
+  } catch (err) {
+    process.stderr.write(`[sync] ERR: ${err.message}\n`);
     process.exit(2);
   }
 
@@ -145,7 +146,7 @@ async function main() {
     checkCompatibility: false,
   });
 
-  // Verify Qdrant connectivity before opening the LevelDB store.
+  // Verify Qdrant connectivity before opening the store.
   try {
     await realQdrant.getCollections();
     process.stderr.write('[sync] Qdrant connectivity OK\n');
@@ -159,8 +160,9 @@ async function main() {
   // Construct km-core GraphKMStore. ontologyDir is MANDATORY per CLAUDE.md
   // "km-core scripts" — without it default-class resolution throws
   // `opts.classes omitted but store has no ontology registry`.
+  const dolt = { ...conn, readOnly: true };
   const store = new GraphKMStore({
-    dbPath: options.dbPath,
+    dolt,
     exportDir: options.exportDir,
     ontologyDir: options.ontologyDir,
     ontologyStrict: false,

@@ -25,6 +25,10 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 
 import { seedIsolatedStore } from './_fixtures/seed-experiment-store.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 /** Minimal Express res double: captures statusCode + json body, chainable. */
 function mockRes() {

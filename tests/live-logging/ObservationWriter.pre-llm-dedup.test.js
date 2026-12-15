@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { jest } from '@jest/globals';
+import { openTestKmStore, closeTestKmStores } from './_fixtures/km-store.js';
 
 // Phase 44 Plan 13 removed the better-sqlite3 import — the patch path now
 // reads back via km-core (`writer._kmStore.findByOntologyClass('Observation')`)
@@ -60,7 +61,8 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeTestKmStores();
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   delete global.fetch;
 });
@@ -81,18 +83,12 @@ function writeConfig(name) {
 async function newInitializedWriter(name) {
   const configPath = writeConfig(`${name}-config.json`);
   const dbPath = path.join(tmpDir, `${name}.db`);
-  // Phase 44 Plan 12: ObservationWriter now requires a km-core store for
-  // writes (post-SQLite cutover). Use a tmpdir-backed LevelDB so this unit
-  // test doesn't contend with the production .data/knowledge-graph/leveldb
-  // LOCK (T-44-12-04 mitigation). Each test gets its own tmpDir; the
-  // afterEach hook recursively removes it.
-  const kmStoreDbPath = path.join(tmpDir, `${name}-km`, 'leveldb');
-  const kmStoreExportDir = path.join(tmpDir, `${name}-km`, 'exports');
+  // The writer needs a km-core store for writes; each test gets its own.
+  const kmStore = await openTestKmStore(path.join(tmpDir, `${name}-km`));
   const writer = new ObservationWriter({
     configPath,
     dbPath,
-    kmStoreDbPath,
-    kmStoreExportDir,
+    kmStore,
   });
   await writer.init();
   return writer;
@@ -208,8 +204,8 @@ describe('ObservationWriter — pre-LLM dedup', () => {
     expect(result.observations).toBe(1);
 
     // Phase 44 Plan 13: inspect the persisted entity via km-core (not the
-    // legacy SQLite row). The writer owns the tmpdir-backed store via
-    // kmStoreDbPath lazy-init; grab the handle BEFORE close().
+    // legacy SQLite row). The test owns the injected store (closed in
+    // afterEach); grab the handle via the writer.
     const km = writer._kmStore;
     expect(km).toBeDefined();
     const matches = await km.findByOntologyClass('Observation');

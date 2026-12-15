@@ -22,6 +22,7 @@ import path from 'node:path';
 import {
   nodeTestFilesRelative, EXCLUDED, REPO_ROOT, CI_SKIPPED, isCI,
 } from './lib/test-inventory.mjs';
+import { HAS_DOLT, ensureDoltForTests } from '../tests/helpers/dolt-test-server.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
@@ -60,6 +61,15 @@ for (const [f, why] of EXCLUDED) console.log(`  (excluded: ${f} — ${why})`);
 // a test that does not exist.
 if (isCI()) {
   for (const [f, why] of CI_SKIPPED) console.log(`  (CI-skipped: ${f} — ${why})`);
+}
+
+// One dolt sql-server for every suite (tests/helpers/dolt-test-server.mjs):
+// started here, its KM_DOLT_URL inherited by each suite process, killed when
+// this runner exits. Without dolt installed the suites that need it fail with
+// the helper's install message.
+if (!process.env.KM_DOLT_URL && HAS_DOLT) {
+  const { url } = await ensureDoltForTests();
+  console.log(`  (dolt sql-server for tests: ${url})`);
 }
 
 const child = spawn(

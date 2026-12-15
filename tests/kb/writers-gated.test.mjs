@@ -55,3 +55,14 @@ test('every file that opens the KB store and writes to it goes through the curat
 test('every exemption still exists (a stale entry would hide a new writer of the same name)', () => {
   for (const f of EXEMPT.keys()) assert.ok(fs.existsSync(path.join(REPO, f)), `${f} is exempt but gone`);
 });
+
+test('the ontologyDir constraint flags a Dolt store without ontologyDir, and not one with it', () => {
+  const yaml = fs.readFileSync(path.join(REPO, 'config', 'constraints', 'constraint-monitor.yaml'), 'utf8');
+  const block = yaml.split('\n- id: ').find((b) => b.startsWith('km-core-graphkmstore-needs-ontology-dir'));
+  assert.ok(block, 'rule km-core-graphkmstore-needs-ontology-dir is gone');
+  const pattern = block.match(/^\s*pattern: (.+)$/m)[1].trim();
+  const rule = new RegExp(pattern);
+  assert.ok(rule.test('new GraphKMStore({ dolt, exportDir: x })'), 'a store without ontologyDir must match');
+  assert.ok(!rule.test('new GraphKMStore({ dolt, exportDir: x, ontologyDir })'), 'a store with ontologyDir must not match');
+  assert.match(block, /new GraphKMStore\(\{ dolt, exportDir, ontologyDir \}\)/, 'the suggestion shows the Dolt form');
+});

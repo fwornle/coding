@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { jest } from '@jest/globals';
+import { openTestKmStore, closeTestKmStores } from './_fixtures/km-store.js';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -72,7 +73,8 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeTestKmStores();
   if (tmpDir) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -92,21 +94,12 @@ function writeConfig(name) {
   return p;
 }
 
-function newWriter(name) {
+function newWriter(name, { kmStore } = {}) {
   const configPath = writeConfig(`${name}-config.json`);
   const dbPath = path.join(tmpDir, `${name}.db`);
-  // Phase 44 Plan 12: ObservationWriter now requires a km-core store for
-  // writes (post-SQLite cutover). Use a tmpdir-backed LevelDB so this unit
-  // test doesn't contend with the production .data/knowledge-graph/leveldb
-  // LOCK (T-44-12-04 mitigation). Each test gets its own tmpDir.
-  const kmStoreDbPath = path.join(tmpDir, `${name}-km`, 'leveldb');
-  const kmStoreExportDir = path.join(tmpDir, `${name}-km`, 'exports');
-  return new ObservationWriter({
-    configPath,
-    dbPath,
-    kmStoreDbPath,
-    kmStoreExportDir,
-  });
+  // Tests that write pass a km-core store (openTestKmStore); the pure-method
+  // tests need none.
+  return new ObservationWriter({ configPath, dbPath, ...(kmStore ? { kmStore } : {}) });
 }
 
 describe('ObservationWriter._hasUnresolvedPronoun', () => {
@@ -220,7 +213,7 @@ describe('ObservationWriter.processMessages — km-core persistence of needs_lsl
 
   test('Test 7: stamp persists into km-core entity metadata', async () => {
     lslWindowMockReturn = { exchanges: [], sourceFile: null, byteCount: 0, windowSpanMs: 0 };
-    const writer = newWriter('persist-stamp');
+    const writer = newWriter('persist-stamp', { kmStore: await openTestKmStore(path.join(tmpDir, 'persist-stamp-km')) });
     await writer.init();
 
     const messages = [
@@ -235,8 +228,8 @@ describe('ObservationWriter.processMessages — km-core persistence of needs_lsl
     });
 
     // Inspect the persisted row via the km-core store the writer just wrote
-    // to. The writer owns the tmpdir-backed store (lazy-init via
-    // kmStoreDbPath); we grab the handle BEFORE close().
+    // to. The test owns the injected store (closed in afterEach); we grab
+    // the handle via the writer.
     const km = writer._kmStore;
     expect(km).toBeDefined();
     const matches = await km.findByOntologyClass('Observation');
@@ -256,7 +249,7 @@ describe('ObservationWriter.processMessages — km-core persistence of needs_lsl
 
   test('Test 8: no stamp when pronoun absent + prior context empty', async () => {
     lslWindowMockReturn = { exchanges: [], sourceFile: null, byteCount: 0, windowSpanMs: 0 };
-    const writer = newWriter('persist-no-stamp');
+    const writer = newWriter('persist-no-stamp', { kmStore: await openTestKmStore(path.join(tmpDir, 'persist-no-stamp-km')) });
     await writer.init();
 
     const messages = [

@@ -7,6 +7,11 @@
  * `classifyL2` mapper from the submodule's built dist, so there is exactly
  * one mapping implementation and zero copy-paste drift.
  *
+ * STORE: the Dolt `knowledge` database (`--database=<name>` picks another;
+ * KM_DOLT_URL picks the server). A writer: run it only while obs-api is
+ * stopped, or route the change through obs-api, which is the graph's single
+ * writer.
+ *
  * # What this does
  *
  * Reads `.data/knowledge-graph/exports/general.json`. For every node whose
@@ -76,6 +81,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore, isHierarchyRoot } from '@fwornle/km-core';
+import { doltConnection } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 // SHARED mapper — the one implementation also wired into the writer agent
 // (Task 2). Imported from the submodule's built dist so there is no copy of
@@ -91,6 +97,7 @@ const REFINABLE_L1 = new Set(['Component', 'SubComponent', 'Detail']);
 function parseArgs(argv) {
   const args = {
     source: path.resolve(process.cwd(), '.data/knowledge-graph/exports/general.json'),
+    database: 'knowledge',
     logDir: path.resolve(process.cwd(), '.data'),
     dryRun: false,
     help: false,
@@ -98,6 +105,7 @@ function parseArgs(argv) {
   for (const a of argv) {
     if (a === '--help' || a === '-h') args.help = true;
     else if (a === '--dry-run') args.dryRun = true;
+    else if (a.startsWith('--database=')) args.database = a.slice('--database='.length);
     else if (a.startsWith('--source=')) args.source = path.resolve(a.slice('--source='.length));
     else if (a.startsWith('--log-dir=')) args.logDir = path.resolve(a.slice('--log-dir='.length));
   }
@@ -116,6 +124,7 @@ function printUsage() {
       '',
       'Flags:',
       '  --source=<path>    JSON export to read (default .data/knowledge-graph/exports/general.json)',
+      '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
       '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
       '  --dry-run          Scan + per-L2 distribution only, NO putEntity writes',
       '  --help, -h         Show this usage and exit 0',
@@ -305,14 +314,13 @@ async function main() {
 
   // ── Live write path ──
   const exportDir = path.dirname(args.source);   // .data/knowledge-graph/exports
-  const dataDir = path.dirname(exportDir);        // .data/knowledge-graph
-  const dbPath = path.join(dataDir, 'leveldb');
-  process.stderr.write(`[backfill-l2] opening km-core store dbPath=${dbPath} (${mutations.length} writes)\n`);
+  const dolt = doltConnection(args.database ?? 'knowledge');
+  process.stderr.write(`[backfill-l2] opening km-core store ${dolt.host}:${dolt.port}/${dolt.database} (${mutations.length} writes)\n`);
 
   let store;
   try {
     store = new GraphKMStore({
-      dbPath,
+      dolt,
       exportDir,
       ontologyDir,
       ontologyStrict: false,

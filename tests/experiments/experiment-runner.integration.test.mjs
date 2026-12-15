@@ -28,6 +28,10 @@ import { runMatrix } from '../../lib/experiments/experiment-runner.mjs';
 import { openExperimentStore } from '../../lib/experiments/store.mjs';
 import { writeRun } from '../../lib/experiments/run-write.mjs';
 import { readRuns } from '../../lib/experiments/query.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');

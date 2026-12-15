@@ -18,7 +18,9 @@
  * Identifies parents by `metadata.rollUpOf` (the child id list) — never by
  * name — and touches nothing else.
  *
- * REQUIRES obs-api STOPPED: km-core's LevelDB is single-owner.
+ * STORE: the Dolt `knowledge` database (`--database=<name>` picks another;
+ * KM_DOLT_URL picks the server). REQUIRES obs-api STOPPED: obs-api is the
+ * graph's single writer.
  *   launchctl bootout gui/$(id -u)/com.coding.obs-api
  *   node scripts/repair-rollup-parent-class.mjs --apply
  *   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.coding.obs-api.plist
@@ -32,8 +34,10 @@ import fsp from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore } from '@fwornle/km-core';
 import { migrationStore } from '../lib/kb/curation.mjs';
+import { doltConnection } from '../lib/paths/index.mjs';
 
 const APPLY = process.argv.includes('--apply');
+const DATABASE = process.argv.find((a) => a.startsWith('--database='))?.slice('--database='.length) || 'knowledge';
 const err = (m) => process.stderr.write(`${m}\n`);
 
 async function resolveOntologyDir() {
@@ -49,8 +53,9 @@ async function resolveOntologyDir() {
 }
 
 const dataDir = path.resolve(process.cwd(), '.data/knowledge-graph');
+const dolt = doltConnection(DATABASE);
 const store = new GraphKMStore({
-  dbPath: path.join(dataDir, 'leveldb'),
+  dolt,
   exportDir: path.join(dataDir, 'exports'),
   ontologyDir: await resolveOntologyDir(),
   ontologyStrict: false,
