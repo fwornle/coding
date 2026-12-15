@@ -290,6 +290,7 @@ for programs whose feature is off.
 
 | program | command | feature |
 |---------|---------|---------|
+| `dolt` | `/usr/local/bin/dolt-serve.sh` | `knowledge` |
 | `semantic-analysis` | `integrations/semantic-analysis/dist/sse-server.js` | `knowledge` |
 | `embedding-listener` | `dist/embedding/listener.js` | `knowledge` |
 | `graphify` | `/usr/local/bin/graphify-serve.sh` | `codegraph` |

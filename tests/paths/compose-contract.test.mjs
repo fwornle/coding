@@ -114,3 +114,16 @@ describe('docker-compose mounts the running code at /workspace/coding', () => {
     assert.ok(root !== -1 && index !== -1, 'both binds must be present');
   });
 });
+
+describe('the knowledge store port is loopback-only', () => {
+  test('dolt sql-server is published on 127.0.0.1:3850 only', () => {
+    assert.match(compose, /"127\.0\.0\.1:3850:3850"/);
+    assert.doesNotMatch(compose, /0\.0\.0\.0:3850/);
+    assert.doesNotMatch(compose, /^\s*-\s*"?3850:3850"?\s*(#.*)?$/m, 'a bare 3850:3850 listens on every host interface');
+  });
+
+  test('the container is told where its Dolt server is', () => {
+    assert.match(compose, /KM_DOLT_URL=mysql:\/\/root@127\.0\.0\.1:3850/);
+    assert.match(compose, /DOLT_PORT=3850/);
+  });
+});

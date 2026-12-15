@@ -244,6 +244,29 @@ RUN chmod +x /usr/local/bin/graphify-serve.sh && \
     printf '#!/bin/sh\nexec /coding/integrations/graphify/.venv/bin/graphify "$@"\n' > /usr/local/bin/graphify && \
     chmod +x /usr/local/bin/graphify
 
+# Dolt — the knowledge store's SQL server (supervisord program `dolt`, MySQL
+# protocol on :3850). Pinned version and per-architecture sha256 of the GitHub
+# release tarball; curl honours the build proxy (HTTP(S)_PROXY build args).
+ARG DOLT_VERSION=2.8.3
+ARG DOLT_SHA256_AMD64=48841c8c8f84de37703ebf42225a7d2d0bd44a5b837339e63d9d11eb794c4d65
+ARG DOLT_SHA256_ARM64=4f2ac2eaea8337b49c93a973f520aea7fd2702a92e2a55903ef0cea33cdcf1b1
+ARG TARGETARCH
+RUN set -e; \
+    arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in \
+      amd64) sum="${DOLT_SHA256_AMD64}" ;; \
+      arm64) sum="${DOLT_SHA256_ARM64}" ;; \
+      *) echo "unsupported architecture for dolt: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/dolt.tar.gz "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/dolt-linux-${arch}.tar.gz"; \
+    echo "${sum}  /tmp/dolt.tar.gz" | sha256sum -c -; \
+    tar xzf /tmp/dolt.tar.gz -C /tmp; \
+    install -m 0755 "/tmp/dolt-linux-${arch}/bin/dolt" /usr/local/bin/dolt; \
+    rm -rf /tmp/dolt.tar.gz "/tmp/dolt-linux-${arch}"; \
+    dolt version
+COPY docker/dolt-serve.sh /usr/local/bin/dolt-serve.sh
+RUN chmod +x /usr/local/bin/dolt-serve.sh
+
 # CodeGraph — alternative code-graph backend (Node + SQLite/FTS5, stdio MCP).
 # Pinned: the registry in config/code-graph.json records the same version, and an
 # index built by one version must not be served by another.
@@ -287,10 +310,11 @@ ENV SEMANTIC_ANALYSIS_PORT=3848 \
     DO_NOT_TRACK=1 \
     VKB_PORT=8080 \
     HEALTH_DASHBOARD_PORT=3032 \
-    HEALTH_DASHBOARD_WS_PORT=3033
+    HEALTH_DASHBOARD_WS_PORT=3033 \
+    DOLT_PORT=3850
 
 # Expose all service ports
-EXPOSE 3030 3031 3032 3033 3847 3848 3849 3851 8080
+EXPOSE 3030 3031 3032 3033 3847 3848 3849 3850 3851 8080
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

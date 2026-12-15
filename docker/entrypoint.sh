@@ -175,6 +175,7 @@ mkdir -p "$FEATURES_DIR"
 rm -f "$FEATURES_DIR"/*.conf
 
 PROGRAM_FEATURES="\
+dolt:knowledge \
 semantic-analysis:knowledge \
 embedding-listener:knowledge \
 graphify:codegraph \

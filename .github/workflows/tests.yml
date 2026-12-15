@@ -89,6 +89,21 @@ jobs:
       - name: Install root dependencies
         run: node scripts/ci/npm-ci-skip.mjs --skip sharp -- --no-audit --no-fund
 
+      # The knowledge store is a dolt sql-server; suites that open a store start
+      # a throwaway one (tests/helpers/dolt-test-server.mjs). Same pinned
+      # release and sha256 as km-core's CI and the coding-services image.
+      - name: Install Dolt (pinned)
+        env:
+          DOLT_VERSION: '2.8.3'
+          DOLT_SHA256: '48841c8c8f84de37703ebf42225a7d2d0bd44a5b837339e63d9d11eb794c4d65'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/dolt.tar.gz "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/dolt-linux-amd64.tar.gz"
+          echo "${DOLT_SHA256}  /tmp/dolt.tar.gz" | sha256sum -c -
+          tar xzf /tmp/dolt.tar.gz -C /tmp
+          sudo install -m 0755 /tmp/dolt-linux-amd64/bin/dolt /usr/local/bin/dolt
+          dolt version
+
       # Recreate the hand-made link `npm ci` knows nothing about. Without it every
       # km-core import fails, which is also how this breaks on a dev machine when
       # node_modules is wiped (see CLAUDE.md).

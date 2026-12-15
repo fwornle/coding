@@ -45,6 +45,7 @@ const REPO = process.env.CODING_REPO || join(dirname(fileURLToPath(import.meta.u
  * config changes. tests/features/daemon-gating.test.mjs asserts the two agree.
  */
 const CONTAINER_PROGRAMS = {
+  dolt: 'knowledge',
   'semantic-analysis': 'knowledge',
   'embedding-listener': 'knowledge',
   graphify: 'codegraph',
