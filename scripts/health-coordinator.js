@@ -4169,7 +4169,14 @@ async function runAllChecks() {
       const dbStatus = await psm.checkDatabaseHealth();
       // PSM returns { levelDB: { available, locked, lockedBy }, qdrant: { available } }
       // Aggregate to a single status: healthy iff levelDB available + not locked + qdrant available.
-      const levelDbOk = dbStatus?.levelDB?.available !== false && dbStatus?.levelDB?.locked !== true;
+      // The levelDB half counts only while one of its rules is enabled: coding
+      // keeps the knowledge store in Dolt (dolt_availability), so both rules
+      // are disabled and their sub-checks are not published.
+      const dbRules = RULES?.rules?.databases || {};
+      const lockRuleOn = dbRules.leveldb_lock_check?.enabled !== false;
+      const accessRuleOn = dbRules.leveldb_accessibility?.enabled !== false;
+      const levelDbOk = !(lockRuleOn || accessRuleOn) ||
+        (dbStatus?.levelDB?.available !== false && dbStatus?.levelDB?.locked !== true);
       const qdrantOk = dbStatus?.qdrant?.available === true;
 
       // ── Debounced, like proxy_functional above and for the same reason ──────
@@ -4199,8 +4206,9 @@ async function runAllChecks() {
       if (!dbProbeOk && !db.confirmed) {
         log(`db probe failed (${dbFails}/3) — levelDB=${levelDbOk} qdrant=${qdrantOk}; not calling it degraded yet`, 'DEBUG');
       }
+      const { leveldb_lock_check: _lock, leveldb_accessibility: _access, ...keptDb } = currentState.databases || {};
       currentState.databases = {
-        ...(currentState.databases || {}),
+        ...keptDb,
         status: aggregate,
         consecutive_probe_failures: dbFails,
         levelDB: dbStatus?.levelDB,
@@ -4208,8 +4216,8 @@ async function runAllChecks() {
         // Map PSM probe results to the rule-keyed sub-checks that the
         // dashboard reads (leveldb_lock_check, qdrant_availability, etc.).
         // Without this, sub-checks stay at their 'unknown' default forever.
-        leveldb_lock_check: levelDbOk ? 'passed' : (dbStatus?.levelDB?.locked ? 'failed' : 'unknown'),
-        leveldb_accessibility: dbStatus?.levelDB?.available !== false ? 'passed' : 'failed',
+        ...(lockRuleOn ? { leveldb_lock_check: levelDbOk ? 'passed' : (dbStatus?.levelDB?.locked ? 'failed' : 'unknown') } : {}),
+        ...(accessRuleOn ? { leveldb_accessibility: dbStatus?.levelDB?.available !== false ? 'passed' : 'failed' } : {}),
         qdrant_availability: qdrantOk ? 'passed' : 'failed',
       };
     }

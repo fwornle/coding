@@ -9,7 +9,8 @@
   "rules": {
     "databases": {
       "leveldb_lock_check": {
-        "enabled": true,
+        "enabled": false,
+        "note": "Disabled at the Dolt cut-over: coding no longer opens LevelDB (dolt_availability checks the knowledge store). Kept, not deleted, because OKM tooling shares the rule names.",
         "feature": "knowledge",
         "severity": "critical",
         "check_type": "lock_status",
@@ -20,7 +21,8 @@
         "heal_backoff_seconds": 10
       },
       "leveldb_accessibility": {
-        "enabled": true,
+        "enabled": false,
+        "note": "Disabled at the Dolt cut-over: coding no longer opens LevelDB (dolt_availability checks the knowledge store). Kept, not deleted, because OKM tooling shares the rule names.",
         "feature": "knowledge",
         "severity": "critical",
         "check_type": "database_open",
