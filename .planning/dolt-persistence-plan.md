@@ -470,18 +470,86 @@ The existing git `snapshot-roundtrip` and `api-router` tests are unchanged and g
    - **Targets:** 0 mismatches, hydrate ≤ 150 ms, write ≤ 20 ms, ≤ 30 MB.
    - **Nothing in the live data home is written.**
 
+**Result (2026-12-15, commit 61b775ff4):** 0 mismatches, write 11.0 ms. Two targets were missed, and the operator **accepted both**:
+- **Size 109 MB (target 30 MB).** The space is changeset history: 19,765 records holding 226 MB of JSON, which the spike didn't store. The LevelDB for the same data is 128 MB. Pruning changesets is follow-up 4.
+- **Hydrate 174 ms (target 150 ms).** The SQL takes 72–112 ms, the same as the spike. The rest is km-core's fresh-open work, paid once per process start.
+
 ### Step 11 — Live cut-over (the operator runs this; the implementing agent prepares it and stops)
 
-1. Rebuild and restart the container. `docker exec coding-services supervisorctl status dolt` shows `RUNNING`, and `$CODING_DATA_HOME/var/dolt` contains `knowledge` and `experiments`.
-2. Stop the writers: `launchctl kill TERM gui/$(id -u)/com.coding.obs-api` and `docker exec coding-services supervisorctl stop semantic-analysis`.
-3. Run `node scripts/migrate-kb-to-dolt.mjs --store=all` (with `--exports-only` if LevelDB won't open). Expect exit 0, 0 mismatches, counts equal to the rehearsal, and the kept LevelDB paths printed. Then `--verify` → exit 0.
-4. Start the writers. obs-api logs one `[km-core/dolt] hydrate:` line with the migrated counts, and `curl -s localhost:12436/api/v1/stats` matches the report.
-5. Live snapshot: `POST /api/v1/snapshots {"label":"cutover"}` → 201, then restore with `{"confirmDestructive":true}` → 200 with no `restartRequired`. obs-api did not restart.
-6. Health dashboard (http://localhost:3032): `dolt_availability` is green.
-7. The VKB viewer renders the expected node count. Check with `gsd-browser`, per the browser rule.
-8. The old LevelDB directory is still there (D-03).
+**Changed from the first draft after checking the live setup on 2026-12-15:**
+- **The migration runs before the new container starts**, on a host `dolt sql-server` (dolt 2.8.3 is on the host) over the same data directory. On an empty `knowledge` database, the container's semantic-analysis opens a writable store at startup, which imports the JSON exports (`hydrate()` → `syncGraph` → commit "km-core: import JSON exports"). Both programs belong to the `knowledge` feature, so semantic-analysis can't be held back on its own. The migration would then run against a database that isn't empty. `restore()` merges into what is already there, so the run would differ from the rehearsal, and an entity that only LevelDB had deleted could come back. Migrating first keeps the live run the same as the rehearsal.
+- **obs-api has `KeepAlive: true`**, so `launchctl kill TERM` just restarts it, on the new code. Stop it with `bootout`.
+- **Supervisord programs are in groups**: `backend-services:dolt` and `backend-services:semantic-analysis`. A bare `dolt` gives "no such process". The hints in semantic-analysis and in the health rule are fixed to match.
+- **The health coordinator** (launchd, running since 2026-12-13) must restart to pick up step 10's change to which rules are reported.
 
-**Rollback:** stop the writers, check out the pre-change commit, and restart. The JSON exports are still current, and the LevelDB directories are still in place.
+All commands run from the coding repo on `feat/dolt-persistence`. Run `export CODING_DATA_HOME="$(bin/coding-data-home)"` first; it should print `~/.coding/data/coding`.
+
+**0. Preflight (live services untouched)**
+```sh
+bin/coding-compose build coding-services          # ~10 min; rewrites the loopback proxy itself
+docker image inspect docker-coding-services --format '{{.Created}}'   # must be today; a failed build keeps the old image
+lsof -nP -iTCP:3850 -sTCP:LISTEN                  # must print nothing
+ls "$CODING_DATA_HOME/var/dolt" 2>&1              # must be "No such file" (no earlier attempt)
+```
+
+**1. Stop the writers**
+```sh
+launchctl bootout gui/$(id -u)/com.coding.obs-api
+docker exec coding-services supervisorctl stop backend-services:semantic-analysis
+lsof +D "$CODING_DATA_HOME/var/knowledge-graph/leveldb" | grep node   # must print nothing
+lsof +D .data/experiments/leveldb | grep node                          # must print nothing
+```
+The ETMs keep running. They write through obs-api's HTTP API and don't open the store, so keep this window short.
+
+**2. Host Dolt server over the live data directory** (same layout and author config as `docker/dolt-serve.sh`, bound to loopback)
+```sh
+D="$CODING_DATA_HOME/var/dolt"; mkdir -p "$D/.doltroot"
+export DOLT_ROOT_PATH="$D/.doltroot"
+dolt config --global --get user.name  >/dev/null || dolt config --global --add user.name  km-core
+dolt config --global --get user.email >/dev/null || dolt config --global --add user.email km-core@km-core
+dolt sql-server --host 127.0.0.1 --port 3850 --data-dir "$D" > /tmp/dolt-cutover.log 2>&1 &
+echo $! > /tmp/dolt-cutover.pid
+```
+
+**3. Migrate and verify** (the rehearsal took about 75 s for knowledge)
+```sh
+node scripts/migrate-kb-to-dolt.mjs --store=all   > /tmp/dolt-cutover-report.json; echo "exit=$?"
+node scripts/migrate-kb-to-dolt.mjs --store=all --verify; echo "exit=$?"
+```
+Expect `exit=0` both times, 0 mismatches, and the kept LevelDB paths printed. Counts should be **equal to or slightly above** the rehearsal (knowledge 4,105 entities / 25,493 relations / 5,472 tombstones / 19,765 changeset records; experiments 7,038 / 4,801). They can be higher because obs-api kept writing after the rehearsal copy was taken. Fewer means stop. If LevelDB won't open (exit 2), rerun with `--exports-only`.
+
+**4. Hand over to the container**
+```sh
+kill "$(cat /tmp/dolt-cutover.pid)"; sleep 3; lsof -nP -iTCP:3850 -sTCP:LISTEN   # must print nothing
+bin/coding-compose up -d coding-services
+docker exec coding-services supervisorctl status backend-services:dolt backend-services:semantic-analysis   # both RUNNING
+node scripts/migrate-kb-to-dolt.mjs --store=all --verify; echo "exit=$?"   # 0: the container's server sees the migrated data
+```
+
+**5. Start obs-api and the health coordinator**
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.coding.obs-api.plist
+launchctl kickstart -k gui/$(id -u)/com.coding.health-coordinator
+grep '\[km-core/dolt\] hydrate:' /tmp/obs-api.log | tail -1
+curl -s localhost:12436/api/v1/stats
+```
+The hydrate line and `/stats` should match the counts in the report. A short "import JSON exports" diff at hydrate is expected: that is the T4 union merge picking up exports newer than the migration.
+
+**6. Live snapshot with no restart**
+```sh
+PID0=$(launchctl print gui/$(id -u)/com.coding.obs-api | awk '/^\tpid/{print $3}')
+ID=$(curl -s -XPOST localhost:12436/api/v1/snapshots -H 'content-type: application/json' -d '{"label":"cutover"}' \
+     | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.id')
+curl -s -XPOST "localhost:12436/api/v1/snapshots/$(node -pe 'encodeURIComponent(process.argv[1])' "$ID")/restore" \
+     -H 'content-type: application/json' -d '{"confirmDestructive":true}'
+```
+Expect 201 on create and 200 on restore, with no `restartRequired`, and the obs-api pid still equal to `$PID0`.
+
+**7. Dashboard and viewer:** http://localhost:3032 shows `dolt_availability` green and no LevelDB checks. The VKB viewer renders the entity count from step 3. Check both with `gsd-browser`, per the browser rule.
+
+**8. D-03:** `ls "$CODING_DATA_HOME/var/knowledge-graph/leveldb" .data/experiments/leveldb` both still exist.
+
+**Rollback:** `launchctl bootout` obs-api, check out `main` (with `git submodule update`), rebuild and `up` the container through `bin/coding-compose`, then `launchctl bootstrap` obs-api. The JSON exports and the LevelDB directories are untouched, so nothing else is needed. `var/dolt` can stay where it is; nothing on `main` reads it.
 
 ## 5. Risks and how the plan handles them
 
@@ -500,3 +568,4 @@ The existing git `snapshot-roundtrip` and `api-router` tests are unchanged and g
 1. `dolt push/pull` to a remote. Then retire `merge.ts`, the tombstones-in-JSON and the JSON-in-git exchange, and add a review queue for conflicts and constraint violations.
 2. OKM onto Dolt. Then delete km-core's LevelDB backend and bump km-core's version together with OKM's pin.
 3. Changeset review on Dolt branches (`DOLT_PREVIEW_MERGE_CONFLICTS`).
+4. Prune or compact old changeset records (`records` rows with prefix `changeset`), which hold 226 MB of JSON and make up most of the 109 MB `knowledge` database after `DOLT_GC`. Step 10 accepted the size as it is.

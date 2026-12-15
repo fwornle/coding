@@ -55,7 +55,7 @@
         "timeout_ms": 2000,
         "description": "Check the knowledge store's dolt sql-server (MySQL handshake) - obs-api and semantic-analysis read and write the graph through it",
         "auto_heal": false,
-        "recommendation": "docker exec coding-services supervisorctl status dolt (restart: supervisorctl restart dolt)"
+        "recommendation": "docker exec coding-services supervisorctl status backend-services:dolt (restart: supervisorctl restart backend-services:dolt)"
       },
       "graph_integrity": {
         "enabled": true,
