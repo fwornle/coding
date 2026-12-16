@@ -86,9 +86,14 @@ function argumentList(code, open) {
 const files = sourceFiles();
 const code = new Map(files.map((f) => [f, stripComments(fs.readFileSync(path.join(REPO, f), 'utf8'))]));
 
-test('the scan covers coding and semantic-analysis', () => {
+test('the scan covers coding and semantic-analysis', (t) => {
   assert.ok(files.some((f) => f.startsWith('scripts/')), 'no coding scripts found');
-  assert.ok(files.some((f) => f.startsWith(`${B}/src/`)), `no ${B}/src files found — is the submodule checked out?`);
+  const hasSubmodule = files.some((f) => f.startsWith(`${B}/src/`));
+  // CI checks out with `submodules: false` — the integrations/* submodules are
+  // private (.github/workflows/tests.yml). Locally a missing submodule is a
+  // real gap in the scan, so it still fails there.
+  if (!hasSubmodule && process.env.CI) return t.skip(`${B} is a private submodule, not checked out in CI`);
+  assert.ok(hasSubmodule, `no ${B}/src files found — is the submodule checked out?`);
 });
 
 test('every new GraphKMStore( passes a Dolt connection and no dbPath', () => {

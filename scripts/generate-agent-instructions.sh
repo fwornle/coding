@@ -226,8 +226,15 @@ build_agent_skills_tree() {
         mkdir -p "$tmp/$name"
         sanitize_paths < "$cmd_file" > "$tmp/$name/SKILL.md"
     done
-    rm -rf "$AGENT_SKILLS_DIR"
-    mv "$tmp" "$AGENT_SKILLS_DIR"
+    # Concurrent runs (several agents launching at once) must not trip over each
+    # other: `rm -rf` of the live tree raced a peer's `mv` into it ("Directory
+    # not empty"), and an `mv` onto an existing dir nests the tree inside it.
+    # So: rename the live tree aside (atomic — each tree is claimed by exactly
+    # one run), move ours in, and if a peer got there first, ours landed nested
+    # inside its tree; drop it, the peer's is built from the same sources.
+    mv "$AGENT_SKILLS_DIR" "$tmp.old" 2>/dev/null || true
+    mv "$tmp" "$AGENT_SKILLS_DIR" 2>/dev/null || true
+    rm -rf "$AGENT_SKILLS_DIR/$(basename "$tmp")" "$tmp" "$tmp.old"
 }
 
 link_agent_skills_global() {
