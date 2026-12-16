@@ -1370,6 +1370,31 @@ test('CLI: daemon unreachable → one warning, the agent runs unwired', { skip: 
   fs.rmSync(cliHome, { recursive: true, force: true });
 });
 
+test('CLI: doctor marks an opencode below 1.17.0 and a copilot below 1.0.93 with ✗, and exits 1', { skip: process.platform === 'win32' && 'POSIX stand-in agent' }, async () => {
+  const cliHome = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-cli-'));
+  try {
+    const stub = (name, version) => {
+      const file = path.join(cliHome, name);
+      fs.writeFileSync(file, `#!/bin/sh\necho ${version}\n`);
+      fs.chmodSync(file, 0o755);
+      return file;
+    };
+    const env = {
+      PATH: '/usr/bin:/bin', GLASS_HOME: cliHome, GLASS_PORT: String(await freePort()),
+      GLASS_OPENCODE_BIN: stub('opencode', '1.15.13'), GLASS_COPILOT_BIN: stub('copilot', '1.0.81'),
+    };
+    const old = await runCli(['doctor'], env);
+    assert.equal(old.code, 1, old.stdout + old.stderr);
+    assert.match(old.stdout, /✗ opencode 1\.15\.13 \(.*\) is below 1\.17\.0: `opencode run` exits before printing the answer/);
+    assert.match(old.stdout, /✗ copilot 1\.0\.81 \(.*\) is below 1\.0\.93/);
+    const current = await runCli(['doctor'], { ...env, GLASS_OPENCODE_BIN: stub('opencode-new', '1.19.6'), GLASS_COPILOT_BIN: stub('copilot-new', '1.0.93') });
+    assert.match(current.stdout, /✓ opencode: .*opencode-new \(1\.19\.6\)/);
+    assert.match(current.stdout, /✓ copilot: .*copilot-new \(1\.0\.93\)/);
+  } finally {
+    fs.rmSync(cliHome, { recursive: true, force: true });
+  }
+});
+
 const EXEC = path.join(ROOT, 'bin', 'glass-exec');
 function runExec(args, env) {
   return new Promise((resolve) => {

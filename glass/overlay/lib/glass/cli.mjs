@@ -32,13 +32,13 @@ import { jobClassesCmd } from './job-classes-cli.mjs';
 import { abCmd } from './ab-cli.mjs';
 import { main as alignMain } from '../align/cli.mjs';
 import { skillsCmd, removeSkills } from './skills.mjs';
+import { belowMinimum, shortfallLine } from '../agents/agent-versions.mjs';
 
 const PI_RELAY_EXTENSION = path.join(PKG_ROOT, 'lib', 'glass', 'pi-relay-extension.mjs');
 
 const out = (line = '') => process.stdout.write(`${line}\n`);
 const err = (line) => process.stderr.write(`${line}\n`);
 const VERSION = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'package.json'), 'utf8')).version;
-const MIN_COPILOT = [1, 0, 93]; // VS Code's bundled 1.0.81 asks the public host (glass G0/S7)
 
 const HELP = `glass ${VERSION} — token measurement and context insight for coding agents
 
@@ -498,8 +498,9 @@ async function doctor() {
     if (!bin) { out(`  - ${agent}: not found on PATH`); continue; }
     const v = versionOf(bin);
     let line = `  ✓ ${agent}: ${bin}${v ? ` (${v.join('.')})` : ''}`;
-    if (agent === 'copilot' && v && older(v, MIN_COPILOT) < 0) {
-      line = `  ✗ copilot: ${bin} (${v.join('.')}) — below ${MIN_COPILOT.join('.')}: it calls the public Copilot host; put the npm @github/copilot CLI first on PATH`;
+    const short = belowMinimum(agent, v);
+    if (short) {
+      line = `  ✗ ${shortfallLine(short, bin)}`;
       problems++;
     }
     out(line);

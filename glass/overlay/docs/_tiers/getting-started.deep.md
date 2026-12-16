@@ -7,7 +7,8 @@
     - `copilot` — the npm `@github/copilot` CLI, **version 1.0.93 or newer**. VS Code's
       bundled copilot is older and calls the public Copilot host; put the npm CLI first
       on your `PATH`;
-    - `opencode`;
+    - `opencode`, **version 1.17.0 or newer**: below it `opencode run` exits before
+      printing the answer;
     - `pi`.
 - Optional: `tmux` (macOS, Linux, WSL) for the clickable [status line](status-line.md).
 

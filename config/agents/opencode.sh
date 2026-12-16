@@ -15,7 +15,7 @@ AGENT_TRANSCRIPT_FMT="opencode"
 AGENT_ENABLE_PIPE_CAPTURE=true
 AGENT_PROMPT_REGEX='>\s+([^\n\r]+)[\n\r]'
 AGENT_REQUIRES_COMMANDS="opencode"
-AGENT_INSTALL_COMMAND="go install github.com/opencode-ai/opencode@latest"
+AGENT_INSTALL_COMMAND="curl -fsSL https://opencode.ai/install | bash"
 
 # Verify opencode CLI is available
 agent_check_requirements() {
@@ -24,6 +24,8 @@ agent_check_requirements() {
     return 1
   fi
   _agent_log "✅ opencode CLI detected ($(opencode --version 2>/dev/null || echo 'unknown'))"
+  # Below the minimum `opencode run` prints no answer (lib/agents/agent-versions.mjs).
+  node "$CODING_REPO/lib/agents/agent-versions.mjs" check opencode 2>&1 | while IFS= read -r l; do _agent_log "$l"; done
 }
 
 # Per-launch OpenCode config (OPENCODE_CONFIG_CONTENT): the rapid-proxy band
