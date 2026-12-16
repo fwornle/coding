@@ -10,7 +10,8 @@
   "license": "UNLICENSED",
   "homepage": "https://aimaad-glass.pages.bmw.ghe.com/",
   "bin": {
-    "glass": "bin/glass.mjs"
+    "glass": "bin/glass.mjs",
+    "glass-exec": "bin/glass-exec"
   },
   "files": [
     "bin",

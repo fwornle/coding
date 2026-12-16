@@ -1,6 +1,7 @@
 // lib/glass/cli.mjs — the `glass` command.
 //
 //   glass <claude|copilot|opencode|pi> [--no-intercept] [--no-tmux] [agent args…]
+//   glass env <agent> [--no-intercept] [--pid <n>]   wiring for bin/glass-exec
 //   glass ui | status | doctor | stop | uninstall [--yes] | daemon | --version | help
 //   glass ab run|list|report             A/B experiments (ab-cli.mjs)
 //   glass statusline | watch | click <tag> | report <ctx|net>   the status line
@@ -42,6 +43,9 @@ const MIN_COPILOT = [1, 0, 93]; // VS Code's bundled 1.0.81 asks the public host
 const HELP = `glass ${VERSION} — token measurement and context insight for coding agents
 
   glass claude|copilot|opencode|pi [--no-intercept] [--no-tmux] [args…]   run an agent, measured
+  glass-exec [args…] run an agent measured in glass's place, for launchers that start the
+                     agent themselves (Gas City): agent from GLASS_AGENT, else GC_PROVIDER
+  glass env <agent>  the wiring glass-exec evals: a session bound to the calling shell
   glass ui           open the UI (Token Usage, Sessions + context) in the browser
   glass browser      the browser glass opens: edge, chrome or default (no argument: show it)
   glass status       daemon, live sessions, latest rows
@@ -242,6 +246,57 @@ async function runMeasured(agent, argv) {
     try { fs.writeFileSync(process.env.GLASS_TMUX_EXIT_FILE, String(code)); } catch { /* outer gone */ }
   }
   return code;
+}
+
+/** A value quoted for a POSIX shell. */
+export function shQuote(v) {
+  return `'${String(v).replace(/'/g, `'\\''`)}'`;
+}
+
+/** Shell lines that turn `base` into `env`: export what is new or changed, unset what is gone. */
+export function shellExports(base, env) {
+  const lines = [];
+  for (const [k, v] of Object.entries(env)) if (base[k] !== v) lines.push(`export ${k}=${shQuote(v)}`);
+  for (const k of Object.keys(base)) if (!(k in env)) lines.push(`unset ${k}`);
+  return lines;
+}
+
+/**
+ * `glass env <agent> [--no-intercept] [--pid <n>]`: open a measured session for a
+ * process glass does not start, and print its wiring as shell lines to eval
+ * (bin/glass-exec does, then execs the agent in its own place). The session is
+ * bound to `--pid` (default: the calling shell) and ends when that process does.
+ * No daemon → nothing printed: the agent runs unmeasured, as with `glass <agent>`.
+ */
+async function envCmd(argv) {
+  const [agent, ...rest] = argv;
+  if (!AGENTS.includes(agent)) {
+    err(`usage: glass env <${AGENTS.join('|')}> [--no-intercept] [--pid <n>]`);
+    return 2;
+  }
+  const intercept = !rest.includes('--no-intercept');
+  const pid = Number(opt(rest, '--pid')) || process.ppid;
+  const home = glassHome();
+  const port = glassPort();
+  const baseEnv = { ...process.env };
+  const relays = sessionRelays(agent, { env: baseEnv, cwd: process.cwd(), port, intercept });
+  const up = await daemonFor({ home, port, env: baseEnv });
+  const project = baseEnv.GLASS_PROJECT || projectOf(process.cwd());
+  const session = up ? await openSession(port, {
+    agent, intercept, cwd: process.cwd(), project, pid, relays, proxyEnv: proxyEnvOf(baseEnv),
+  }) : null;
+  if (!session) {
+    err(`glass: daemon not reachable on 127.0.0.1:${port} — running ${agent} unmeasured (log: ${path.join(glassPaths(home).logs, 'daemon.log')})`);
+    return 0;
+  }
+  const { env, note } = sessionEnv(agent, baseEnv, {
+    port, taskId: session.taskId, token: session.token, caPath: session.caPath, project, intercept, relays,
+  });
+  if (process.env.GLASS_VERBOSE) err(`glass: ${session.taskId} — ${note}`);
+  for (const l of shellExports(baseEnv, env)) out(l);
+  // pi takes its relays from glass's extension (wiring.mjs GLASS_PI_RELAYS).
+  if (env.GLASS_PI_RELAYS) out(`set -- -e ${shQuote(PI_RELAY_EXTENSION)} "$@"`);
+  return 0;
 }
 
 // ── status line ──
@@ -534,6 +589,7 @@ export async function main(argv) {
     return 0;
   }
   switch (cmd) {
+    case 'env': return envCmd(rest);
     case 'ui': return ui();
     case 'browser': return browserCmd(rest);
     case 'statusline': return statuslineCmd(rest);

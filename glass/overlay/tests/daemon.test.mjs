@@ -1307,7 +1307,7 @@ if (base && process.argv.includes('--call')) {
   const r = await fetch(base + '/v1/messages', { method: 'POST', headers, body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }) });
   await r.text();
 }
-process.stdout.write(JSON.stringify({ base: base || null, task: process.env.GLASS_TASK_ID || null, args: process.argv.slice(2) }) + '\\n');
+process.stdout.write(JSON.stringify({ base: base || null, task: process.env.GLASS_TASK_ID || null, args: process.argv.slice(2), pid: process.pid }) + '\\n');
 `);
   fs.chmodSync(file, 0o755);
   return file;
@@ -1368,6 +1368,75 @@ test('CLI: daemon unreachable → one warning, the agent runs unwired', { skip: 
   assert.match(lines[0], /daemon not reachable .* running claude unmeasured/);
   assert.equal(JSON.parse(run.stdout.trim()).base, null);
   fs.rmSync(cliHome, { recursive: true, force: true });
+});
+
+const EXEC = path.join(ROOT, 'bin', 'glass-exec');
+function runExec(args, env) {
+  return new Promise((resolve) => {
+    const child = spawn(EXEC, args, { env: { PATH: process.env.PATH, HOME: home, HEALTH_COORDINATOR_URL: 'http://127.0.0.1:9', ...env } });
+    let stdout = ''; let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('exit', (code) => resolve({ code, stdout, stderr, pid: child.pid }));
+  });
+}
+
+test('glass-exec: the agent from GC_PROVIDER replaces the script, measured, in a session bound to its pid', { skip: process.platform === 'win32' && 'POSIX script' }, async () => {
+  const cliHome = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-cli-'));
+  const port = await freePort();
+  const env = { GLASS_HOME: cliHome, GLASS_PORT: String(port), GLASS_CLAUDE_BIN: fakeAgent(cliHome), GC_PROVIDER: 'claude', GC_CITY: '/x/my-city', ANTHROPIC_BASE_URL: `http://127.0.0.1:${upPort}` };
+  try {
+    const run = await runExec(['--call', "it's two words"], env);
+    assert.equal(run.code, 0, run.stderr);
+    const seen = JSON.parse(run.stdout.trim().split('\n').pop());
+    assert.equal(seen.base, `http://127.0.0.1:${port}`);
+    assert.match(seen.task, /^glass-claude-/);
+    // No status line of glass's: the launcher's own arguments, untouched.
+    assert.deepEqual(seen.args, ['--call', "it's two words"]);
+    // exec, not a child: the agent is the process the launcher started.
+    assert.equal(seen.pid, run.pid);
+    const { recentRows } = await import('../lib/glass/client.mjs');
+    const rows = await recentRows(port, 5);
+    assert.ok(rows.some((r) => r.task_id === seen.task && r.project === 'my-city'), JSON.stringify(rows));
+  } finally {
+    await runCli(['stop'], env);
+    fs.rmSync(cliHome, { recursive: true, force: true });
+  }
+});
+
+test('glass env: shell lines that wire the session, bound to the --pid process (the daemon reaps it when that exits)', { skip: process.platform === 'win32' && 'POSIX stand-in agent' }, async () => {
+  const cliHome = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-cli-'));
+  const port = await freePort();
+  const env = { GLASS_HOME: cliHome, GLASS_PORT: String(port), GLASS_PROJECT: 'gc-town' };
+  const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']);
+  try {
+    const run = await runCli(['env', 'claude', '--pid', String(holder.pid)], env);
+    assert.equal(run.code, 0, run.stderr);
+    assert.match(run.stdout, new RegExp(`^export ANTHROPIC_BASE_URL='http://127\\.0\\.0\\.1:${port}'$`, 'm'));
+    assert.match(run.stdout, /^export ANTHROPIC_CUSTOM_HEADERS='[^']*x-project: gc-town'$/m);
+    const task = /^export GLASS_TASK_ID='([^']+)'$/m.exec(run.stdout)[1];
+    const { listSessions } = await import('../lib/glass/client.mjs');
+    const live = await listSessions(port);
+    assert.ok(live.some((x) => x.taskId === task && x.project === 'gc-town' && x.pid === holder.pid), JSON.stringify(live));
+    assert.equal((await runCli(['env', 'nope'], env)).code, 2);
+  } finally {
+    holder.kill();
+    await runCli(['stop'], env);
+    fs.rmSync(cliHome, { recursive: true, force: true });
+  }
+});
+
+test('glass-exec: no agent or an unknown one → exit 2, nothing started', { skip: process.platform === 'win32' && 'POSIX script' }, async () => {
+  assert.equal((await runExec([], {})).code, 2);
+  const bad = await runExec([], { GLASS_AGENT: 'gemini' });
+  assert.equal(bad.code, 2);
+  assert.match(bad.stderr, /unknown agent 'gemini'/);
+});
+
+test('shellExports: changed and new exported, removed unset, values quoted for sh', async () => {
+  const { shellExports, shQuote } = await import('../lib/glass/cli.mjs');
+  assert.equal(shQuote("a'b c"), `'a'\\''b c'`);
+  assert.deepEqual(shellExports({ A: '1', B: '2', C: '3' }, { A: '1', B: "x'y", D: '4' }), [`export B='x'\\''y'`, "export D='4'", 'unset C']);
 });
 
 test("job classes: off by default, no model call of glass's own; switched on from the UI, a turn is labelled (by the teacher model) on the user's Copilot account", async () => {
