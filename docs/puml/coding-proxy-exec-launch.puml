@@ -1,0 +1,25 @@
+@startuml coding-proxy-exec-launch
+!include _standard-style.puml
+title An agent started by Gas City, routed by coding
+
+participant "Gas City\n(tmux session per agent)" as gc
+participant "coding-proxy-exec\n(pid 4711)" as wx
+participant "LLM proxy\n127.0.0.1:12435" as llm
+participant "agent\n(pid 4711)" as agent
+participant "provider\n(subscription first)" as prov
+
+gc -> wx : provider command\nGC_PROVIDER=claude · GC_CITY=my-city
+wx -> wx : proxy-routing.mjs pre-launch\n(agent config: opencode, pi, copilot)
+wx -> llm : proxy-routing.mjs route: GET /health\n(5 tries, 2 s apart)
+alt proxy answers
+  llm --> wx : 200
+  wx -> agent : exec with routing env — same pid, arguments unchanged
+  note over gc, agent : Gas City watches pid 4711: it is the agent now
+  agent -> llm : model call (project my-city)
+  llm -> prov : route · count tokens
+  prov --> llm : response
+  llm --> agent : response
+else no answer
+  wx --> gc : exit 1, with the command that restarts the proxy
+end
+@enduml

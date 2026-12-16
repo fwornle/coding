@@ -81,7 +81,38 @@ Measured on the way through, never routed.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-3" aria-labelledby="connectivity-needs" markdown="1">
+<section class="overview-slide" id="slide-3" aria-labelledby="connectivity-launchers" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Started by a launcher</p>
+
+## Same ways in, when a launcher starts the agent {#connectivity-launchers}
+
+When Gas City (or another launcher) starts the agent, `glass-exec` runs in the
+provider's place. It asks the daemon for a session bound to its own process
+(`glass env`), applies the same wiring `glass <agent>` would, and execs the
+agent.
+
+The agent then talks to glass exactly as on the previous slide: claude by base
+URL, the others through glass as `HTTPS_PROXY`.
+
+The agent inherits the launcher's environment, so its proxy settings decide
+the route on VPN: start Gas City from a shell that has them.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![Gas City starts glass-exec; glass-exec opens a glass session bound to its own process, then replaces itself with the agent, whose model calls pass through the glass daemon.](images/glass-exec-launch.png)](images/glass-exec-launch.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+
+<figcaption>The session lives exactly as long as the agent's process.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+No daemon: the agent starts unmeasured, with one warning.
+[Gas City & Other Launchers](gas-city.md)
+</p>
+</section>
+
+<section class="overview-slide" id="slide-4" aria-labelledby="connectivity-needs" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">What must be up</p>
@@ -112,7 +143,7 @@ Read the bar before reading the logs.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-4" aria-labelledby="connectivity-recover" markdown="1">
+<section class="overview-slide" id="slide-5" aria-labelledby="connectivity-recover" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Recovery</p>
@@ -144,7 +175,7 @@ Fail clearly, recover on its own where it safely can.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-5" aria-labelledby="connectivity-ticket" markdown="1">
+<section class="overview-slide" id="slide-6" aria-labelledby="connectivity-ticket" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">The common one</p>
@@ -174,7 +205,7 @@ If a login dialog appears, that is macOS asking for your password, not glass.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-6" aria-labelledby="connectivity-yours" markdown="1">
+<section class="overview-slide" id="slide-7" aria-labelledby="connectivity-yours" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">What glass leaves to you</p>

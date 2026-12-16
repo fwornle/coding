@@ -97,6 +97,7 @@ nav:
     - Comparing Runs (A/B): comparing-runs.md
     - Source Alignment: align.md
     - Status Line: status-line.md
+    - Gas City & Other Launchers: gas-city.md
   - How It Works:
     - Architecture: architecture.md
     - Privacy & Data: privacy.md

@@ -726,3 +726,5 @@ its recorded identity stayed the same. Reproducibility wins over config unificat
 - [Token Usage](./token-usage.md) — how per-call rows are captured and attributed
 - **LLM Architecture** (`architecture/llm-architecture.md`, docs site) — provider
   implementations, the Claude worker pool, and the per-agent transports each provider uses
+- [Gas City & Other Launchers](../guides/gas-city.md) — the same routing for agents a
+  launcher such as Gas City starts (`bin/coding-proxy-exec`)

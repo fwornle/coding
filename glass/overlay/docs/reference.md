@@ -9,7 +9,7 @@ Every command, environment variable and setting.
     | Command | |
     |---|---|
     | `glass claude\|copilot\|opencode\|pi [args…]` | run the agent, measured |
-    | `glass-exec [args…]` | for launchers such as Gas City: the agent from `GLASS_AGENT` / `GC_PROVIDER`, measured, in glass's place |
+    | `glass-exec [args…]` | for launchers such as Gas City: the agent from `GLASS_AGENT` / `GC_PROVIDER`, measured, in glass's place ([Gas City](gas-city.md)) |
     | `glass ui` | open the dashboards |
     | `glass status` | daemon, live sessions, latest calls |
     | `glass doctor` | check the setup |

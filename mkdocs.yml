@@ -160,6 +160,7 @@ nav:
     - Composing What Runs: guides/features.md
     - Teams & Shared Learning: guides/teams.md
     - Agent Integration: guides/agent-integration.md
+    - Gas City & Other Launchers: guides/gas-city.md
     - Network Configuration: guides/network-configuration.md
     - Status Line: guides/status-line.md
     - Health Dashboard: guides/health-dashboard.md

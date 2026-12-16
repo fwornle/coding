@@ -411,7 +411,42 @@ Move between networks. The agent keeps working.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-13" aria-labelledby="overview-compose" markdown="1">
+<section class="overview-slide" id="slide-13" aria-labelledby="overview-launchers" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Agents someone else starts</p>
+
+## Gas City agents, routed too {#overview-launchers}
+
+[Gas City](https://docs.gascity.com/) starts each agent of a city itself and
+watches its process. Point the provider's command at `coding-proxy-exec`:
+
+```toml
+[providers.claude]
+base = "builtin:claude"
+command = "/path/to/coding/bin/coding-proxy-exec"
+```
+
+The wrapper applies the routing a `coding` launch applies, checks the proxy
+answers, then **becomes the agent**. Every call goes through the LLM proxy, on
+your subscriptions, filed under the city's name.
+
+Proxy down: the agent does not start, exactly as with `coding`.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![Gas City starts coding-proxy-exec; it wires the agent for the LLM proxy, checks the proxy answers, then replaces itself with the agent; without a proxy the launch stops.](images/coding-proxy-exec-launch.png)](images/coding-proxy-exec-launch.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+
+<figcaption>Same process, same arguments: Gas City sees the agent it expects.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+Routing without the launcher; no tmux bar, no session logging.
+[Gas City & Other Launchers](guides/gas-city.md)
+</p>
+</section>
+
+<section class="overview-slide" id="slide-14" aria-labelledby="overview-compose" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Compose</p>

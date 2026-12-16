@@ -123,7 +123,43 @@ No Docker or build tools. [Installation and platform details](getting-started.md
 </p>
 </section>
 
-<section class="overview-slide" id="slide-4" aria-labelledby="overview-tokens" markdown="1">
+<section class="overview-slide" id="slide-4" aria-labelledby="overview-gascity" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Agents someone else starts</p>
+
+## Gas City agents, measured too {#overview-gascity}
+
+[Gas City](https://docs.gascity.com/) starts each agent of a city itself and
+watches its process. Point the provider's command at `glass-exec`:
+
+```toml
+[providers.claude]
+base = "builtin:claude"
+command = "glass-exec"
+```
+
+`glass-exec` opens a glass session for its own process, then **becomes the
+agent**. Gas City sees the agent it expects; glass measures every call and
+ends the session when the agent exits. Sessions are filed under the city's name.
+
+No glass status bar here (Gas City owns the terminal): use `glass watch` or
+`glass ui`.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![Gas City starts glass-exec; glass-exec opens a glass session bound to its own process, then replaces itself with the agent, whose model calls pass through the glass daemon.](images/glass-exec-launch.png)](images/glass-exec-launch.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+
+<figcaption>Same process, same arguments: the launcher cannot tell glass is there.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+Daemon down? The agent still starts, unmeasured.
+[Gas City & Other Launchers](gas-city.md)
+</p>
+</section>
+
+<section class="overview-slide" id="slide-5" aria-labelledby="overview-tokens" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 1 / Where did the tokens go?</p>
@@ -156,7 +192,7 @@ Find the biggest token consumer before changing your setup. Token totals are not
 </p>
 </section>
 
-<section class="overview-slide" id="slide-5" aria-labelledby="overview-evolution" markdown="1">
+<section class="overview-slide" id="slide-6" aria-labelledby="overview-evolution" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 1 / When did the tokens go?</p>
@@ -187,7 +223,7 @@ Spot the spike, then open the session behind it in **Sessions**.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-6" aria-labelledby="overview-cost" markdown="1">
+<section class="overview-slide" id="slide-7" aria-labelledby="overview-cost" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 1 / What did it cost?</p>
@@ -215,7 +251,7 @@ See the month's Copilot spend while it is still going on.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-7" aria-labelledby="overview-coverage" markdown="1">
+<section class="overview-slide" id="slide-8" aria-labelledby="overview-coverage" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 1 / What does the figure cover?</p>
@@ -245,7 +281,7 @@ Your measured spend next to GitHub's — no billing export needed.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-8" aria-labelledby="overview-context" markdown="1">
+<section class="overview-slide" id="slide-9" aria-labelledby="overview-context" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 2 / Why is the context so large?</p>
@@ -276,7 +312,7 @@ Don't assume your last prompt filled the window. Look at the whole context.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-9" aria-labelledby="overview-models" markdown="1">
+<section class="overview-slide" id="slide-10" aria-labelledby="overview-models" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 3 / Which models did the work?</p>
@@ -307,7 +343,7 @@ Know which model you are paying for before you switch one.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-10" aria-labelledby="overview-offload" markdown="1">
+<section class="overview-slide" id="slide-11" aria-labelledby="overview-offload" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Opt-in, off by default</p>
@@ -343,7 +379,7 @@ Off, glass is exactly what the previous slides show.
 [Offload Easy Calls](offload.md)
 </p>
 </section>
-<section class="overview-slide" id="slide-11" aria-labelledby="overview-cluster" markdown="1">
+<section class="overview-slide" id="slide-12" aria-labelledby="overview-cluster" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Opt-in / Is the GPU cluster ready for the work?</p>
@@ -374,7 +410,7 @@ See which node is free before you send it work.
 </section>
 
 
-<section class="overview-slide" id="slide-12" aria-labelledby="overview-classes" markdown="1">
+<section class="overview-slide" id="slide-13" aria-labelledby="overview-classes" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Opt-in, off by default / What kind of work was it?</p>
@@ -409,7 +445,7 @@ Know which jobs are routine before you try a cheaper model on them.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-13" aria-labelledby="overview-trials" markdown="1">
+<section class="overview-slide" id="slide-14" aria-labelledby="overview-trials" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Where coding runs too / Can a cheaper model do it?</p>
@@ -438,7 +474,7 @@ No model gets cheaper without evidence from your own calls.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-14" aria-labelledby="overview-compare" markdown="1">
+<section class="overview-slide" id="slide-15" aria-labelledby="overview-compare" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 4 / Which model does my task better?</p>
@@ -475,7 +511,7 @@ Find out on your own task whether a fine-tuned model is worth serving.
 </section>
 
 
-<section class="overview-slide" id="slide-15" aria-labelledby="overview-sealed" markdown="1">
+<section class="overview-slide" id="slide-16" aria-labelledby="overview-sealed" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Question 4 / Can I trust the pass rate?</p>
@@ -510,7 +546,7 @@ A pass is the model's, not the answer key's.
 </section>
 
 
-<section class="overview-slide" id="slide-16" aria-labelledby="overview-built" markdown="1">
+<section class="overview-slide" id="slide-17" aria-labelledby="overview-built" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Behind the scenes / How glass is made</p>
