@@ -2573,7 +2573,19 @@ detect_agents() {
         warning "GitHub Copilot CLI not found"
         info "  Install with: npm install -g @github/copilot"
     fi
-    
+
+    # OpenCode: optional. Below the minimum in lib/agents/agent-versions.mjs it
+    # still starts, but `opencode run` exits before printing the answer, so the
+    # version is checked here rather than left for a silent headless failure.
+    if command -v opencode >/dev/null 2>&1; then
+        local opencode_version opencode_short
+        opencode_version=$(run_with_timeout 10 opencode --version 2>/dev/null | head -1 || true)
+        agents_found+=("opencode")
+        success "✓ OpenCode detected (${opencode_version:-unknown version})"
+        opencode_short=$(node "$CODING_REPO/lib/agents/agent-versions.mjs" check opencode 2>&1 || true)
+        [[ -n "$opencode_short" ]] && warning "$opencode_short"
+    fi
+
     if [ ${#agents_found[@]} -eq 0 ]; then
         if [[ "$CI_LITE" == "true" ]]; then
             warning "No coding agent CLI (Claude Code / GitHub Copilot) found — continuing (CI-lite portability run)"

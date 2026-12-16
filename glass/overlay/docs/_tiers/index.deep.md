@@ -55,7 +55,7 @@ uninstall check; macOS is tested locally.
 |---|---|
 | Claude Code | `ANTHROPIC_BASE_URL` points it at the daemon |
 | GitHub Copilot CLI (≥ 1.0.93) | Local TLS interception of the Copilot model host |
-| OpenCode | Local TLS interception of its model hosts |
+| OpenCode (≥ 1.17.0) | Local TLS interception of its model hosts |
 | pi | Local TLS interception of its model hosts |
 
 [How It Works](architecture.md) explains both paths; [Privacy & Data](privacy.md) lists

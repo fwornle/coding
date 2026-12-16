@@ -54,6 +54,8 @@ select:
       - lib/measurement/context-turns-retention.mjs
       # run-as-script check the two above use
       - lib/utils/esm-cli.js
+      # agent CLI minimum versions (glass doctor; coding's launcher and install.sh)
+      - lib/agents/agent-versions.mjs
       # release notes on the command line (glass release-notes, coding release-notes)
       - lib/release/release-notes.mjs
       # glass ab --box: the sealed box (shared with kgbench and experiment-run). stage.mjs

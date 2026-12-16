@@ -10,6 +10,15 @@ glass: daemon not reachable on 127.0.0.1:12445 — running claude unmeasured (lo
 - Another program on port 12445 → pick another: `GLASS_PORT=12460 glass claude`.
 - Node older than 22.13 → `glass doctor` shows ✗; update Node.
 
+## opencode run prints no answer
+
+- `glass doctor` must show opencode ≥ 1.17.0. Older versions exit `opencode run` before
+  the answer is printed — the model answered and glass recorded the call, but the
+  output is empty and the exit code 0, so `glass ab` trials and launchers such as Gas
+  City get nothing back. Update with
+  `curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path` (when
+  `opencode upgrade` fails).
+
 ## copilot runs but nothing is recorded
 
 - `glass doctor` must show copilot ≥ 1.0.93. VS Code ships its own older copilot, which
