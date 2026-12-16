@@ -226,8 +226,20 @@ build_agent_skills_tree() {
         mkdir -p "$tmp/$name"
         sanitize_paths < "$cmd_file" > "$tmp/$name/SKILL.md"
     done
+    # The swap (remove the old tree, move the new one in) is two steps, so
+    # concurrent syncs (several agents starting at once) take turns: otherwise
+    # one removes a tree another is moving in ("Directory not empty"), or moves
+    # its tree INTO the other's instead of replacing it. mkdir is the lock
+    # (atomic, and portable where flock is not); a lock older than the wait is
+    # from a killed sync and is taken over.
+    local lock="${AGENT_SKILLS_DIR%/}.lock" waited=0
+    until mkdir "$lock" 2>/dev/null; do
+        if (( waited >= 100 )); then rm -rf "$lock"; waited=0; continue; fi
+        sleep 0.1; waited=$((waited + 1))
+    done
     rm -rf "$AGENT_SKILLS_DIR"
     mv "$tmp" "$AGENT_SKILLS_DIR"
+    rmdir "$lock"
 }
 
 link_agent_skills_global() {

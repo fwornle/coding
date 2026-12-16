@@ -63,6 +63,12 @@ jobs:
           # cloned explicitly below.
           submodules: false
 
+      # integrations/semantic-analysis is public, and the Dolt cut-over guard
+      # (tests/kb/dolt-cutover.test.mjs) scans its source for LevelDB openers.
+      # Source only: nothing here installs or builds it.
+      - name: Check out integrations/semantic-analysis (source scan only)
+        run: git submodule update --init --depth 1 integrations/semantic-analysis
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'          # package.json engines: >=22
