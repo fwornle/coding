@@ -45,7 +45,7 @@ or when an item below goes missing.
 - how the Docker stack is composed: bin/coding-compose (GPU passthrough on Linux, the torch build)
 - the repo → project mapping (lib/teams/config.cjs projectIdFor, attribution, the kb layout)
 - machine status and housekeeping: bin/status, bin/mcp-status, bin/cleanup-orphans
-- agent plumbing every agent needs: bin/claude-mcp, bin/gsd-browser (browser automation), bin/llm (Docker Model Runner, deliberately not the proxy)
+- agent plumbing every agent needs: bin/claude-mcp, bin/gsd-browser (browser automation), bin/llm (Docker Model Runner, deliberately not the proxy), bin/coding-proxy-exec (the launcher's proxy routing, for agents another launcher such as Gas City starts)
 - source alignment: bin/align (compares Confluence, packs and code; standalone by design, it uses a KB or the LLM proxy only when given one)
 
 Commands that belong to a feature but do not refuse while it is off say why in the
