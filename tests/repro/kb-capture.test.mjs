@@ -129,3 +129,52 @@ describe('captureKb', () => {
     }
   });
 });
+
+describe('hydrateSandbox (Dolt)', () => {
+  test('imports the export into the sandbox database sbx_<hash>, never knowledge, and a repeat starts fresh', async () => {
+    const { ensureDoltForTests } = await import('../helpers/dolt-test-server.mjs');
+    await ensureDoltForTests();
+    const { hydrateSandbox, sandboxDatabaseName, SANDBOX_DATABASE_MARKER } = await import('../../lib/repro/kb-capture.mjs');
+    const { GraphKMStore, defaultOntologyDir, dropDoltDatabase } = await import('@fwornle/km-core');
+    const { doltConnection } = await import('../../lib/paths/index.mjs');
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-hydrate-sandbox-'));
+    const sandbox = path.join(tmp, 'sandbox', '.data');
+    const database = sandboxDatabaseName(sandbox);
+    try {
+      // A real export: written by a throwaway LevelDB store with one entity.
+      const srcDir = path.join(tmp, 'src');
+      const dbPath = path.join(srcDir, 'leveldb');
+      const exportDir = path.join(srcDir, 'exports');
+      const ontologyDir = defaultOntologyDir();
+      const src = new GraphKMStore({ dbPath, exportDir, ontologyDir, debounceMs: 0 });
+      await src.open();
+      await src.putEntity({ name: 'captured', entityType: 'Insight', ontologyClass: 'Insight', description: 'd', metadata: {} }, { skipOntologyCheck: true });
+      await src.exportJson();
+      await src.close();
+      const exportPath = path.join(exportDir, 'general.json');
+      assert.ok(fs.existsSync(exportPath));
+
+      assert.match(database, /^sbx_[0-9a-f]{16}$/);
+      for (let i = 0; i < 2; i++) {
+        const r = await hydrateSandbox(exportPath, sandbox, { ontologyDir });
+        assert.equal(r.hydrated, true);
+        assert.equal(r.database, database);
+      }
+      assert.equal(fs.readFileSync(path.join(sandbox, 'knowledge-graph', SANDBOX_DATABASE_MARKER), 'utf8').trim(), database);
+      assert.ok(!fs.existsSync(path.join(sandbox, 'knowledge-graph', 'leveldb')), 'no LevelDB in the sandbox');
+
+      const dolt = { ...doltConnection(database), readOnly: true };
+      const ro = new GraphKMStore({ dolt, exportDir: path.join(tmp, 'ro-exports'), ontologyDir });
+      await ro.open();
+      try {
+        const names = [];
+        for await (const e of ro.iterate()) names.push(e.name);
+        assert.deepEqual(names, ['captured'], 'exactly the captured entity, once');
+      } finally { await ro.close(); }
+    } finally {
+      await dropDoltDatabase(doltConnection(database)).catch(() => {});
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

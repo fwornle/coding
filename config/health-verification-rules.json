@@ -9,7 +9,8 @@
   "rules": {
     "databases": {
       "leveldb_lock_check": {
-        "enabled": true,
+        "enabled": false,
+        "note": "Disabled at the Dolt cut-over: coding no longer opens LevelDB (dolt_availability checks the knowledge store). Kept, not deleted, because OKM tooling shares the rule names.",
         "feature": "knowledge",
         "severity": "critical",
         "check_type": "lock_status",
@@ -20,7 +21,8 @@
         "heal_backoff_seconds": 10
       },
       "leveldb_accessibility": {
-        "enabled": true,
+        "enabled": false,
+        "note": "Disabled at the Dolt cut-over: coding no longer opens LevelDB (dolt_availability checks the knowledge store). Kept, not deleted, because OKM tooling shares the rule names.",
         "feature": "knowledge",
         "severity": "critical",
         "check_type": "database_open",
@@ -43,6 +45,17 @@
         "auto_heal": true,
         "auto_heal_action": "start_qdrant",
         "recommendation": "Start Qdrant: docker-compose up -d qdrant"
+      },
+      "dolt_availability": {
+        "enabled": true,
+        "feature": "knowledge",
+        "severity": "error",
+        "check_type": "mysql_handshake",
+        "endpoint": "127.0.0.1:3850",
+        "timeout_ms": 2000,
+        "description": "Check the knowledge store's dolt sql-server (MySQL handshake) - obs-api and semantic-analysis read and write the graph through it",
+        "auto_heal": false,
+        "recommendation": "docker exec coding-services supervisorctl status backend-services:dolt (restart: supervisorctl restart backend-services:dolt)"
       },
       "graph_integrity": {
         "enabled": true,

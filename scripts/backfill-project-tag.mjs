@@ -2,6 +2,11 @@
 /**
  * Phase 57 Plan 05 — One-shot `metadata.project` backfill (D-05).
  *
+ * STORE: the Dolt `knowledge` database (`--database=<name>` picks another;
+ * KM_DOLT_URL picks the server). A writer: run it only while obs-api is
+ * stopped, or route the change through obs-api, which is the graph's single
+ * writer.
+ *
  * Reads `.data/knowledge-graph/exports/general.json`, derives
  * `metadata.project` per a 4-step precedence chain, and writes each entity
  * back through km-core's trusted path (`putEntity(entity, { skipOntologyCheck:
@@ -53,6 +58,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore, isProject } from '@fwornle/km-core';
+import { doltConnection } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -64,6 +70,7 @@ import { migrationStore } from '../lib/kb/curation.mjs';
 function parseArgs(argv) {
   const args = {
     source: path.resolve(process.cwd(), '.data/knowledge-graph/exports/general.json'),
+    database: 'knowledge',
     logDir: path.resolve(process.cwd(), '.data'),
     limit: null,
     dryRun: false,
@@ -72,6 +79,7 @@ function parseArgs(argv) {
   for (const a of argv) {
     if (a === '--help' || a === '-h') args.help = true;
     else if (a === '--dry-run') args.dryRun = true;
+    else if (a.startsWith('--database=')) args.database = a.slice('--database='.length);
     else if (a.startsWith('--source=')) args.source = path.resolve(a.slice('--source='.length));
     else if (a === '--source') {
       // Support space-separated form too: `--source PATH`. Defer to next arg.
@@ -95,6 +103,7 @@ function printUsage() {
       '',
       'Flags:',
       '  --source=<path>    JSON export to read (default .data/knowledge-graph/exports/general.json)',
+      '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
       '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
       '  --limit=<N>        Process at most N entities (testing)',
       '  --dry-run          Scan + summary only, NO putEntity writes',
@@ -233,7 +242,7 @@ async function main() {
   process.stderr.write(`[backfill-57] ontologyDir=${ontologyDir}\n`);
 
   // Load nodes from the JSON export. The export is the authoritative read
-  // surface — we do NOT open the live LevelDB store in --dry-run because
+  // surface — we do NOT open the live store in --dry-run because
   // that could contend with the running obs-api / coding-services daemons.
   let nodes;
   try {
@@ -249,19 +258,17 @@ async function main() {
   const workingNodes = nodes.slice(0, sliceEnd);
 
   // Open the km-core store only when not dry-run. Dry-run does pure
-  // derivation + summary — no LevelDB / no writes — so the script is safe to
-  // run against a live system without --dry-run worries about LOCK contention.
-  // The store opens against the live `.data/knowledge-graph/` dir by walking
-  // up from the export path: <sourceParent>/../ = .data/knowledge-graph/.
+  // derivation + summary — no store, no writes — so the script is safe to
+  // run against a live system. The store writes the Dolt database
+  // `--database` (default knowledge) and exports next to `--source`.
   let store = null;
   if (!args.dryRun) {
     const exportDir = path.dirname(args.source);                 // .data/knowledge-graph/exports
-    const dataDir = path.dirname(exportDir);                     // .data/knowledge-graph
-    const dbPath = path.join(dataDir, 'leveldb');
-    process.stderr.write(`[backfill-57] opening km-core store dbPath=${dbPath}\n`);
+    const dolt = doltConnection(args.database ?? 'knowledge');
+    process.stderr.write(`[backfill-57] opening km-core store ${dolt.host}:${dolt.port}/${dolt.database}\n`);
     try {
       store = new GraphKMStore({
-        dbPath,
+        dolt,
         exportDir,
         ontologyDir,
         ontologyStrict: false,

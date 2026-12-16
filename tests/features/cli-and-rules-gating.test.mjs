@@ -167,6 +167,25 @@ describe('coordinator health rules', () => {
     assert.deepEqual([...feature].sort(), ['constraints', 'knowledge']);
   });
 
+  test('dolt_availability is gated on knowledge and published by the coordinator', () => {
+    assert.equal(rules.rules.databases.dolt_availability.feature, 'knowledge');
+    const src = readFileSync(join(REPO, 'scripts/health-coordinator.js'), 'utf8');
+    // The PSM probe's answer must reach the rule-keyed sub-check the dashboard
+    // reads; before the fix it was dropped and the check sat at 'unknown'.
+    assert.match(src, /dolt_availability: doltOk \? 'passed' : 'failed'/);
+    // A down Dolt server must count against the aggregate database status…
+    assert.match(src, /const dbProbeOk = levelDbOk && qdrantOk && doltOk;/);
+    // …but only while its rule and feature are on, and only on a real answer.
+    assert.match(src, /ruleFeatureActive\(doltRule\.feature, currentFeatures\(\)\)/);
+    assert.match(src, /const doltOk = !doltRuleOn \|\| dbStatus\?\.dolt\?\.available === true;/);
+    // Both dashboard layers whitelist database sub-checks; each must name it,
+    // or the check is published and then silently dropped on the way to the card.
+    const server = readFileSync(join(REPO, 'integrations/system-health-dashboard/server.js'), 'utf8');
+    assert.match(server, /for \(const subKey of \[[^\]]*'dolt_availability'/);
+    const card = readFileSync(join(REPO, 'integrations/system-health-dashboard/src/components/system-health-dashboard.tsx'), 'utf8');
+    assert.match(card, /c\.check === 'dolt_availability'/);
+  });
+
   test('the coordinator applies the gate, and fails open when it cannot', () => {
     const src = readFileSync(join(REPO, 'scripts/health-coordinator.js'), 'utf8');
     assert.match(src, /if \(rule\.feature && !ruleFeatureActive\(rule\.feature, features\)\) continue;/);

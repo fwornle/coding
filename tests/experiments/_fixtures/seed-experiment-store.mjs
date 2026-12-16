@@ -23,6 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { ensureDoltForTests } from '../../helpers/dolt-test-server.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -53,6 +54,7 @@ export async function seedIsolatedStore(taskId = 't1', overrides = {}) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));
   }
 
+  await ensureDoltForTests();
   const { openExperimentStore } = await import('../../../lib/experiments/store.mjs');
   const { writeRun } = await import('../../../lib/experiments/run-write.mjs');
   const { writeScore } = await import('../../../lib/experiments/score-write.mjs');

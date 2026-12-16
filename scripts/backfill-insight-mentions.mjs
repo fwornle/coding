@@ -2,6 +2,11 @@
 /**
  * Phase 58 Plan 03 — One-shot `mentions`-edges backfill (D-05).
  *
+ * STORE: the Dolt `knowledge` database (`--database=<name>` picks another;
+ * KM_DOLT_URL picks the server). A writer: run it only while obs-api is
+ * stopped, or route the change through obs-api, which is the graph's single
+ * writer.
+ *
  * Reads `.data/knowledge-graph/exports/general.json`, identifies every
  * `entityType === 'Insight'` node, runs the same LLM classifier
  * (`MentionsClassifier.classifyMentions` from Plan 58-01) against each, and
@@ -54,6 +59,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore } from '@fwornle/km-core';
+import { doltConnection } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 import { loadMentionCandidates, classifyMentions } from '../src/live-logging/MentionsClassifier.js';
 
@@ -95,7 +101,7 @@ const EDGE_SOURCE = 'backfill-insight-mentions';
  * unit tests can exercise it directly.
  *
  * Supported flags:
- *   --dry-run               scan + summary, NO kmStore writes (NO LevelDB open)
+ *   --dry-run               scan + summary, NO kmStore writes (no store open)
  *   --limit=N               process at most N un-mentioned Insights
  *   --source=PATH           override default JSON export path
  *   --log-dir=DIR           override default summary destination
@@ -107,6 +113,7 @@ const EDGE_SOURCE = 'backfill-insight-mentions';
 export function parseArgs(argv) {
   const args = {
     source: path.resolve(process.cwd(), '.data/knowledge-graph/exports/general.json'),
+    database: 'knowledge',
     logDir: path.resolve(process.cwd(), '.data'),
     limit: null,
     dryRun: false,
@@ -120,6 +127,7 @@ export function parseArgs(argv) {
     // changed rather than the Insights — a new Component makes previous "no
     // match" answers stale in a way no per-Insight fingerprint can detect.
     else if (a === '--force') args.force = true;
+    else if (a.startsWith('--database=')) args.database = a.slice('--database='.length);
     else if (a.startsWith('--source=')) args.source = path.resolve(a.slice('--source='.length));
     else if (a.startsWith('--log-dir=')) args.logDir = path.resolve(a.slice('--log-dir='.length));
     else if (a.startsWith('--limit=')) {
@@ -139,6 +147,7 @@ function printUsage() {
       '',
       'Flags:',
       '  --source=<path>    JSON export to read (default .data/knowledge-graph/exports/general.json)',
+      '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
       '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
       '  --limit=<N>        Process at most N un-mentioned Insights',
       '  --dry-run          Scan + classify + summary only, NO kmStore writes',
@@ -253,7 +262,7 @@ async function readExport(sourcePath) {
  * Insight itself, and materialising it as a node attribute or a marker edge
  * would put bookkeeping into the knowledge graph and into every export that
  * reads it. It also keeps this script's write surface exactly as it was
- * (addRelation only), which matters because km-core's LevelDB is single-owner.
+ * (addRelation only), which matters because obs-api is the graph's single writer.
  *
  * The ledger is a cache, not a system of record: deleting it costs one
  * re-classification pass and nothing else.
@@ -588,12 +597,11 @@ async function main() {
   let candidates = [];
   if (!args.dryRun) {
     const exportDir = path.dirname(args.source);
-    const dataDir = path.dirname(exportDir);
-    const dbPath = path.join(dataDir, 'leveldb');
-    process.stderr.write(`[backfill-58-03] opening km-core store dbPath=${dbPath}\n`);
+    const dolt = doltConnection(args.database ?? 'knowledge');
+    process.stderr.write(`[backfill-58-03] opening km-core store ${dolt.host}:${dolt.port}/${dolt.database}\n`);
     try {
       store = new GraphKMStore({
-        dbPath,
+        dolt,
         exportDir,
         ontologyDir,
         ontologyStrict: false,

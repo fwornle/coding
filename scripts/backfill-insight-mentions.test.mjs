@@ -34,6 +34,9 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createDoltDatabase } from '@fwornle/km-core';
+import { ensureDoltForTests, testDatabaseName } from '../tests/helpers/dolt-test-server.mjs';
+import { doltConnection } from '../lib/paths/index.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT_PATH = path.join(__dirname, 'backfill-insight-mentions.mjs');
@@ -102,12 +105,20 @@ function buildFixtureExport({ nodes = [], edges = [] }) {
  *   <tmp>/source.json   (km-core export to backfill)
  *   <tmp>/logs/         (summary destination)
  */
+/** sourcePath → the throwaway Dolt database a live run of that fixture writes. */
+const fixtureDatabases = new Map();
+
 async function setupFixtureDir(fixture) {
   const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'backfill-58-03-'));
   const sourcePath = path.join(tmpRoot, 'source.json');
   const logDir = path.join(tmpRoot, 'logs');
   await fsp.mkdir(logDir, { recursive: true });
   await fsp.writeFile(sourcePath, JSON.stringify(buildFixtureExport(fixture), null, 2));
+  // A live run writes Dolt: its own database on the test server, never `knowledge`.
+  await ensureDoltForTests();
+  const database = testDatabaseName('bfm');
+  await createDoltDatabase(doltConnection(database));
+  fixtureDatabases.set(sourcePath, database);
   return { tmpRoot, sourcePath, logDir };
 }
 
@@ -126,7 +137,7 @@ function runBackfill(sourcePath, logDir, extraArgs = [], classifierStub = null, 
     SCRIPT_PATH,
     `--source=${sourcePath}`,
     `--log-dir=${logDir}`,
-    '--dry-run', // The integration tests run dry-run only — no LevelDB needed.
+    '--dry-run', // The integration tests run dry-run only — no store is opened.
     ...extraArgs,
   ];
   const env = { ...process.env };
@@ -375,13 +386,15 @@ describe('backfill-insight-mentions — failure budget', () => {
 // ────────────────────────────────────────────────────────────────────────────
 
 /**
- * Run the script for REAL (no --dry-run) against a throwaway LevelDB under the
- * fixture dir. The ledger is only written on a real run — a dry run must stay a
+ * Run the script for REAL (no --dry-run) against the fixture's throwaway Dolt
+ * database on the test server. The ledger is only written on a real run — a dry run must stay a
  * pure read — so the behaviour these tests exist for is invisible to the
  * dry-run helper above.
  */
 function runBackfillLive(sourcePath, logDir, extraArgs = [], classifierStub = null, classifierThrow = null) {
-  const args = [SCRIPT_PATH, `--source=${sourcePath}`, `--log-dir=${logDir}`, ...extraArgs];
+  const database = fixtureDatabases.get(sourcePath);
+  assert.ok(database, 'setupFixtureDir creates the database a live run writes');
+  const args = [SCRIPT_PATH, `--source=${sourcePath}`, `--log-dir=${logDir}`, `--database=${database}`, ...extraArgs];
   const env = { ...process.env };
   env.BACKFILL_TEST_CLASSIFIER_STUB = JSON.stringify(classifierStub || {});
   if (classifierThrow) env.BACKFILL_TEST_CLASSIFIER_THROW = JSON.stringify(classifierThrow);

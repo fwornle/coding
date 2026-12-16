@@ -31,6 +31,10 @@ import yaml from 'js-yaml';
 import { synthesizeAvenueSpec } from '../../lib/experiments/avenue-spec.mjs';
 import { resolveExperimentSpec } from '../../lib/experiments/experiment-spec.mjs';
 import { buildVariantMeta } from '../../scripts/measurement-start.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');

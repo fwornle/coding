@@ -13,6 +13,10 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 function mockRes() {
   const res = { statusCode: null, body: null };

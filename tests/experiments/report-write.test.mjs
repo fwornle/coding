@@ -15,6 +15,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { seedIsolatedStore } from './_fixtures/seed-experiment-store.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 /** Count Report nodes carrying a given report_id and return [count, firstId]. */
 async function reportNodes(store, reportId) {

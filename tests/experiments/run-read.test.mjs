@@ -16,6 +16,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { seedIsolatedStore } from './_fixtures/seed-experiment-store.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 test('DASH-01: readRuns joins Run -> Score + Outcome by run_task_id', async () => {
   const { repoRoot, cleanup } = await seedIsolatedStore('run-read-t1');

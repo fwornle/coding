@@ -29,6 +29,7 @@
 
 import crypto from 'node:crypto';
 import { createCurationGate, labelledStore } from '../../lib/kb/curation.mjs';
+import { graphExportsDir } from '../../lib/paths/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -237,10 +238,10 @@ export class ObservationWriter {
    *   path — obs-api passes its own so writes + typed-view reads share one
    *   store), the writer uses it as-is; when absent, the writer lazy-constructs
    *   one in `init()` with `ontologyDir` resolved via the km-core helper.
-   * @param {string} [options.kmStoreDbPath] - LevelDB path when lazy-constructing
-   *   the kmStore (default: .data/knowledge-graph/leveldb — matches obs-api).
+   * @param {object} [options.kmStoreDolt] - Dolt connection (lib/paths
+   *   `doltConnection(<database>)`) when lazy-constructing the kmStore.
    * @param {string} [options.kmStoreExportDir] - JSON export dir when lazy-
-   *   constructing the kmStore (default: .data/knowledge-graph/exports).
+   *   constructing the kmStore (default: lib/paths `graphExportsDir()`).
    */
   constructor(options = {}) {
     const configPath = options.configPath || path.resolve('.observations/config.json');
@@ -282,22 +283,21 @@ export class ObservationWriter {
     //
     // kmStore can be supplied externally (preferred — obs-api passes its own
     // so the writer + typed-view reads share one canonical store) OR lazy-
-    // constructed against an EXPLICIT `kmStoreDbPath` (T-44-12-04 mitigation:
-    // tests pass a tmpdir path to avoid contention with the live production
-    // store at .data/knowledge-graph/leveldb). The lazy-construction path
+    // constructed against an EXPLICIT `kmStoreDolt` connection (tests pass a
+    // throwaway database, never the live `knowledge` one). The lazy-construction path
     // requires `ontologyDir` per the CLAUDE.md mandatory rule (Phase 41
     // lesson, commits 87bc2f567 / fd35c5350); resolved via km-core's
     // `defaultOntologyDir()` helper, with import.meta.resolve walk-up as
     // backup (mirrors scripts/backfill-raw-observations.mjs:40,95).
     //
-    // When NEITHER `kmStore` NOR `kmStoreDbPath` is supplied, lazy-init is
+    // When NEITHER `kmStore` NOR `kmStoreDolt` is supplied, lazy-init is
     // SKIPPED and the writer surfaces this as a clear error on the first
     // write attempt. This preserves backward compat with legacy unit tests
     // (tests/live-logging/ObservationWriter.*.test.js) that exercise the
     // SQLite-only paths (dedup, retention floor) without a km-core
     // dependency.
     this._kmStore = options.kmStore || null;
-    this._kmStoreDbPath = options.kmStoreDbPath || null;
+    this._kmStoreDolt = options.kmStoreDolt || null;
     this._kmStoreExportDir = options.kmStoreExportDir || null;
     /** True when this instance constructed the kmStore (and must close it) */
     this._ownsKmStore = false;
@@ -358,10 +358,10 @@ export class ObservationWriter {
 
     // Phase 44 Plan 13: km-core is the canonical write+read target. When the
     // caller supplied either `kmStore` directly OR an explicit
-    // `kmStoreDbPath`, eagerly open the store so the first write doesn't pay
+    // `kmStoreDolt`, eagerly open the store so the first write doesn't pay
     // a cold-start. When NEITHER is supplied, the first write throws — there
     // is no SQLite-only fallback after Plan 13.
-    if (this._kmStore || this._kmStoreDbPath) {
+    if (this._kmStore || this._kmStoreDolt) {
       try {
         await this._ensureKmStore();
       } catch (err) {
@@ -392,10 +392,10 @@ export class ObservationWriter {
       this._ownsKmStore = false;
       return this._kmStore;
     }
-    if (!this._kmStoreDbPath) {
+    if (!this._kmStoreDolt) {
       throw new Error(
         '[ObservationWriter] km-core write path not configured — pass ' +
-        '`options.kmStore` (preferred) or `options.kmStoreDbPath` to the ' +
+        '`options.kmStore` (preferred) or `options.kmStoreDolt` to the ' +
         'constructor. Phase 44 Plan 12 cut the SQLite write path; calling ' +
         'writeObservation/writeDigest/writeInsight without km-core wiring ' +
         'is unsupported.'
@@ -409,13 +409,9 @@ export class ObservationWriter {
         'commits 87bc2f567 / fd35c5350).'
       );
     }
-    const exportDir = this._kmStoreExportDir
-      || path.join(path.dirname(this._kmStoreDbPath), 'exports');
-    this._kmStore = new GraphKMStore({
-      dbPath: this._kmStoreDbPath,
-      exportDir,
-      ontologyDir,
-    });
+    const exportDir = this._kmStoreExportDir || graphExportsDir();
+    const dolt = this._kmStoreDolt;
+    this._kmStore = new GraphKMStore({ dolt, exportDir, ontologyDir });
     await this._kmStore.open();
     // KM roadmap P1: a store this writer opened itself (no host handed one
     // in) records its writes as observation changesets, like obs-api's.
@@ -427,7 +423,7 @@ export class ObservationWriter {
     );
     this._ownsKmStore = true;
     process.stderr.write(
-      `[ObservationWriter] kmStore initialized: ${this._kmStoreDbPath} (ontologyDir=${ontologyDir})\n`
+      `[ObservationWriter] kmStore initialized: ${dolt.host}:${dolt.port}/${dolt.database} (ontologyDir=${ontologyDir})\n`
     );
     return this._kmStore;
   }

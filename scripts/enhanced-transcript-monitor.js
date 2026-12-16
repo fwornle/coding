@@ -1721,8 +1721,8 @@ class EnhancedTranscriptMonitor {
     try {
       // Plan 44-13 cut the writer to km-core for all dedup/patch paths. The
       // "Direct writer" fallback that used to work standalone is no longer
-      // viable without explicit km-core wiring (kmStoreDbPath), and even then
-      // it would race obs-api on the shared LevelDB. Always route through
+      // viable without explicit km-core wiring (kmStoreDolt), and even then
+      // it would be a second writer next to obs-api. Always route through
       // ObservationApiClient → obs-api → single-owner writer.
       //
       // OBS_API_URL env var still overrides the default base URL if obs-api

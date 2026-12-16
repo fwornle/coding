@@ -13,6 +13,10 @@ import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import { ExperimentApi } from '../../lib/experiments/experiment-api.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 // Minimal Express-style res double: captures the status code + JSON body.
 function makeRes() {

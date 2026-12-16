@@ -644,7 +644,8 @@ class ProcessStateManager {
   async checkDatabaseHealth() {
     const health = {
       levelDB: { available: true, locked: false, lockedBy: null },
-      qdrant: { available: false }
+      qdrant: { available: false },
+      dolt: { available: false }
     };
 
     // Check Level DB lock
@@ -715,6 +716,18 @@ class ProcessStateManager {
       health.qdrant.available = response.ok;
     } catch {
       health.qdrant.available = false;
+    }
+
+    // Check the knowledge store's dolt sql-server (MySQL handshake, no login).
+    // lib/paths doltConnection() resolves KM_DOLT_URL (default 127.0.0.1:3850).
+    try {
+      const { probeDolt } = await import('../lib/kb/dolt-probe.mjs');
+      const { doltConnection } = await import('../lib/paths/index.mjs');
+      const { host, port } = doltConnection('knowledge');
+      const r = await probeDolt({ host, port, timeoutMs: 2000 });
+      health.dolt = { available: r.available, endpoint: `${host}:${port}`, ...(r.version ? { version: r.version } : {}), ...(r.error ? { error: r.error } : {}) };
+    } catch (err) {
+      health.dolt = { available: false, error: err?.message || String(err) };
     }
 
     return health;

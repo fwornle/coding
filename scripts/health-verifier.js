@@ -235,6 +235,26 @@ class HealthVerifier extends EventEmitter {
       }
     }
 
+    if (dbRules.dolt_availability && dbRules.dolt_availability.enabled) {
+      const dl = dbHealth.dolt || {};
+      if (dl.available) {
+        checks.push({
+          category: 'databases', check: 'dolt_availability', check_id: 'dolt_availability',
+          status: 'passed', severity: 'info',
+          message: `Dolt available${dl.version ? ` (${dl.version})` : ''}`,
+          timestamp: new Date().toISOString()
+        });
+      } else {
+        checks.push({
+          category: 'databases', check: 'dolt_availability', check_id: 'dolt_availability',
+          status: 'warning', severity: dbRules.dolt_availability.severity || 'warning',
+          message: 'Dolt unavailable',
+          details: { endpoint: dl.endpoint || dbRules.dolt_availability.endpoint, error: dl.error },
+          timestamp: new Date().toISOString()
+        });
+      }
+    }
+
     return checks;
   }
 

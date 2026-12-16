@@ -32,6 +32,10 @@ import { fileURLToPath } from 'node:url';
 import { ExperimentApi } from '../../lib/experiments/experiment-api.mjs';
 import { buildComparison } from '../../lib/experiments/compare.mjs';
 import { writeReportJson } from '../../scripts/experiments-compare.mjs';
+import { ensureDoltForTests } from '../helpers/dolt-test-server.mjs';
+
+// The experiment store is a Dolt database: a real server, never a mock.
+await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');

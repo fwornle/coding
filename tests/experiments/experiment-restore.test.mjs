@@ -199,23 +199,19 @@ test('digestRestoredState changes when a single KB byte changes', () => {
   assert.notEqual(d0, d1);
 });
 
-test('CR-01: digestRestoredState IGNORES the non-deterministic leveldb/ subtree', () => {
-  // Reproduces the real-rig failure mode: hydrateSandbox regenerates knowledge-graph/leveldb/
-  // (GraphKMStore.close()) with wall-clock-stamped, sequence-numbered bytes that differ across
-  // two identical restores. The proof MUST digest only the canonical exports/, so leveldb churn
-  // (different bytes, added/removed files) must NOT flip the digest — else a correct restore aborts.
+test('CR-01: digestRestoredState IGNORES the per-sandbox dolt-database marker', () => {
+  // hydrateSandbox writes knowledge-graph/dolt-database naming the sandbox's Dolt database,
+  // derived from the sandbox PATH, so two identical restores into two sandboxes carry
+  // different names. The proof MUST digest only the canonical exports/, so the marker must
+  // NOT flip the digest — else a correct restore aborts.
   const s = makeSandbox({ kbFiles: { 'exports/general.json': '{"nodes":1}' } });
-  fs.mkdirSync(path.join(s.kbDir, 'leveldb'), { recursive: true });
-  fs.writeFileSync(path.join(s.kbDir, 'leveldb', 'LOG'), 'ts=1000 seq=1\n');
-  fs.writeFileSync(path.join(s.kbDir, 'leveldb', '000005.ldb'), 'AAAA');
+  fs.writeFileSync(path.join(s.kbDir, 'dolt-database'), 'sbx_0000000000000001\n');
   const d0 = digestRestoredState({ gitSha: 'abc', kbDir: s.kbDir, settingsPath: s.settingsPath });
 
-  // Simulate a second restore's leveldb regeneration: different bytes + different file set.
-  fs.writeFileSync(path.join(s.kbDir, 'leveldb', 'LOG'), 'ts=2000 seq=42\n');
-  fs.writeFileSync(path.join(s.kbDir, 'leveldb', '000007.ldb'), 'BBBBBB');
-  fs.rmSync(path.join(s.kbDir, 'leveldb', '000005.ldb'));
+  // A second restore into another sandbox: a different database name.
+  fs.writeFileSync(path.join(s.kbDir, 'dolt-database'), 'sbx_00000000000000ff\n');
   const d1 = digestRestoredState({ gitSha: 'abc', kbDir: s.kbDir, settingsPath: s.settingsPath });
-  assert.equal(d1, d0, 'leveldb churn must not change the digest (CR-01)');
+  assert.equal(d1, d0, 'the dolt-database marker must not change the digest (CR-01)');
 
   // But the canonical export IS still part of the proof — a one-byte change there flips it.
   fs.writeFileSync(path.join(s.kbDir, 'exports', 'general.json'), '{"nodes":2}');
