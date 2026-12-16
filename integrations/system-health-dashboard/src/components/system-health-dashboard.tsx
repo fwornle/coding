@@ -162,6 +162,19 @@ export default function SystemHealthDashboard() {
       })
     }
 
+    // Dolt check — the knowledge store's sql-server (obs-api and
+    // semantic-analysis read and write the graph through it). Only present
+    // while the knowledge feature is on.
+    const doltCheck = checks.find((c: any) => c.check === 'dolt_availability')
+    if (doltCheck) {
+      items.push({
+        name: 'Dolt',
+        status: mapCheckStatus(doltCheck),
+        description: 'Knowledge store',
+        tooltip: doltCheck.message + (doltCheck.recommendation ? ` - ${doltCheck.recommendation}` : '')
+      })
+    }
+
     return items
   }
 

@@ -1097,7 +1097,7 @@ class SystemHealthAPIServer {
                 const ui = toUiStatus(raw);
                 checks.push({ check: 'databases', name: 'databases', category: 'databases', status: ui, raw_status: raw, timestamp: stamp, message: `databases ${raw}` });
                 // Sub-checks: coordinator emits these alongside .status
-                for (const subKey of ['leveldb_lock_check', 'leveldb_accessibility', 'qdrant_availability', 'graph_integrity']) {
+                for (const subKey of ['leveldb_lock_check', 'leveldb_accessibility', 'qdrant_availability', 'dolt_availability', 'graph_integrity']) {
                     const sub = state.databases[subKey];
                     if (sub != null && typeof sub === 'string') {
                         checks.push({ check: subKey, name: `databases.${subKey}`, category: 'databases', status: toUiStatus(sub), raw_status: sub, timestamp: stamp, message: `${subKey} ${sub}` });

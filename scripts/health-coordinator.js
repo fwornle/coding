@@ -4167,17 +4167,32 @@ async function runAllChecks() {
       currentState.databases = { status: 'unknown' };
     } else if (psmReady && typeof psm.checkDatabaseHealth === 'function') {
       const dbStatus = await psm.checkDatabaseHealth();
-      // PSM returns { levelDB: { available, locked, lockedBy }, qdrant: { available } }
-      // Aggregate to a single status: healthy iff levelDB available + not locked + qdrant available.
+      // PSM returns { levelDB: { available, locked, lockedBy }, qdrant: { available },
+      //               dolt: { available, endpoint, version?, error? } }
+      // Aggregate to a single status: healthy iff levelDB available + not locked
+      // + qdrant available + dolt available.
       // The levelDB half counts only while one of its rules is enabled: coding
       // keeps the knowledge store in Dolt (dolt_availability), so both rules
       // are disabled and their sub-checks are not published.
+      // The dolt half counts only while dolt_availability is enabled AND its
+      // feature (knowledge) is on — the same gate forEachEnabledRule applies,
+      // so a harness install without the knowledge store never goes red for a
+      // Dolt server it deliberately does not run. Without this mapping the
+      // PSM probe ran every tick and its answer was dropped: the dashboard
+      // showed dolt_availability 'unknown' forever and stayed green with the
+      // knowledge store's server down.
       const dbRules = RULES?.rules?.databases || {};
       const lockRuleOn = dbRules.leveldb_lock_check?.enabled !== false;
       const accessRuleOn = dbRules.leveldb_accessibility?.enabled !== false;
+      const doltRule = dbRules.dolt_availability;
+      const doltRuleOn = !!doltRule && doltRule.enabled !== false &&
+        (!doltRule.feature || ruleFeatureActive(doltRule.feature, currentFeatures()));
       const levelDbOk = !(lockRuleOn || accessRuleOn) ||
         (dbStatus?.levelDB?.available !== false && dbStatus?.levelDB?.locked !== true);
       const qdrantOk = dbStatus?.qdrant?.available === true;
+      // `=== true` for the same reason as qdrant: a network probe that gave no
+      // answer means nothing, and checkDatabaseHealth initialises it false.
+      const doltOk = !doltRuleOn || dbStatus?.dolt?.available === true;
 
       // ── Debounced, like proxy_functional above and for the same reason ──────
       //
@@ -4199,14 +4214,17 @@ async function runAllChecks() {
       // Deliberately NOT applied to the levelDB lock half: a held lock is a
       // filesystem fact read locally, not a network sample, so it is reported
       // immediately as it always was.
-      const dbProbeOk = levelDbOk && qdrantOk;
+      const dbProbeOk = levelDbOk && qdrantOk && doltOk;
       const prevDb = currentState.databases || {};
       const db = debounceDbStatus(dbProbeOk, prevDb.consecutive_probe_failures);
       const { status: aggregate, failures: dbFails } = db;
       if (!dbProbeOk && !db.confirmed) {
-        log(`db probe failed (${dbFails}/3) — levelDB=${levelDbOk} qdrant=${qdrantOk}; not calling it degraded yet`, 'DEBUG');
+        log(`db probe failed (${dbFails}/3) — levelDB=${levelDbOk} qdrant=${qdrantOk} dolt=${doltOk}; not calling it degraded yet`, 'DEBUG');
       }
-      const { leveldb_lock_check: _lock, leveldb_accessibility: _access, ...keptDb } = currentState.databases || {};
+      const {
+        leveldb_lock_check: _lock, leveldb_accessibility: _access,
+        dolt_availability: _dolt, dolt: _doltProbe, ...keptDb
+      } = currentState.databases || {};
       currentState.databases = {
         ...keptDb,
         status: aggregate,
@@ -4219,6 +4237,7 @@ async function runAllChecks() {
         ...(lockRuleOn ? { leveldb_lock_check: levelDbOk ? 'passed' : (dbStatus?.levelDB?.locked ? 'failed' : 'unknown') } : {}),
         ...(accessRuleOn ? { leveldb_accessibility: dbStatus?.levelDB?.available !== false ? 'passed' : 'failed' } : {}),
         qdrant_availability: qdrantOk ? 'passed' : 'failed',
+        ...(doltRuleOn ? { dolt: dbStatus?.dolt, dolt_availability: doltOk ? 'passed' : 'failed' } : {}),
       };
     }
   } catch (err) {
