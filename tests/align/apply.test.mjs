@@ -12,7 +12,9 @@ import { placeEdit, planApply, readLedger, runApply, editStorage } from '../../l
 import { effectiveActions, parseConfig, replaceActionsBlock } from '../../lib/align/config.mjs';
 
 
-const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' } });
+// A commit identity: CI runners have no git user configured.
+const GIT_ID = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' };
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, ...GIT_ID } });
 
 describe('placeEdit', () => {
   const text = '# Jobs\n\nSubmit jobs with `POST /v1/jobs`.\nThey run for an hour.\n';
@@ -126,7 +128,7 @@ describe('runApply', () => {
         calls.at(-1).body = fs.readFileSync(args[args.indexOf('--file') + 1], 'utf8');
         return { code: 0, stdout: JSON.stringify({ _links: { base: 'https://c', webui: '/p' }, version: { number: 5 } }), stderr: '' };
       }
-      const r = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8' });
+      const r = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8', env: { ...process.env, ...GIT_ID } });
       return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
     };
   });
