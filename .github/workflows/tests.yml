@@ -156,6 +156,19 @@ jobs:
         id: setup
         run: node -e "import('@fwornle/km-core').then(m=>console.log('km-core OK:', typeof m.GraphKMStore))"
 
+      # The unified-viewer's own install (the reasons it is separate are at its test
+      # step below). Before node:test, which builds the viewer's align bundle in the
+      # align extractor's tests (tests/align/extract.test.mjs: `vite: not found`
+      # when this ran after it). After km-core's verify step, so a failure here
+      # never turns `setup` into skipped and takes node:test down with it.
+      - name: Install unified-viewer dependencies
+        id: viewer-setup
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cd integrations/unified-viewer
+          npm ci --no-audit --no-fund
+
       # Run the halves separately so the summary says WHICH one failed, and always
       # run node:test even when jest is red — chaining them would hide the second
       # result for as long as the first is broken.
@@ -240,14 +253,6 @@ jobs:
       # `viewer-setup` rather than `setup` — the viewer needs neither km-core nor
       # the root dist/, and skipping it because an unrelated build failed would
       # lose a result that was still meaningful.
-      - name: Install unified-viewer dependencies
-        id: viewer-setup
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          cd integrations/unified-viewer
-          npm ci --no-audit --no-fund
-
       # tsc is a GATE here, unlike the root `Build dist/` step above which tolerates
       # pre-existing type debt. This package is clean, and its predicate contract
       # relies on that: VisibilityFilters fields are deliberately REQUIRED so a
