@@ -27,6 +27,19 @@ glass: daemon not reachable on 127.0.0.1:12445 — running claude unmeasured (lo
   `GLASS_COPILOT_BIN`.
 - copilot must be logged in (`copilot`, then `/login`).
 
+## An agent under Gas City is not recorded
+
+- The provider in `city.toml` must have `command = "glass-exec"` (or its full path, when
+  Gas City's tmux server does not have the npm bin directory on its `PATH`).
+- `glass-exec` takes the agent from `GLASS_AGENT`, else `GC_PROVIDER`. A provider named
+  otherwise (`claude-fast`) needs `env = { GLASS_AGENT = "claude" }`; without it the
+  agent does not start and its pane shows `glass-exec: unknown agent`.
+- With the daemon down when the agent started, the agent runs unmeasured and its stderr
+  shows `daemon not reachable … running <agent> unmeasured`. The next agent Gas City
+  starts is measured again; glass does not take over one already running.
+- The sessions are filed under the city's name, not the checkout's: pick that project
+  in `glass ui`. See [Gas City & Other Launchers](gas-city.md).
+
 ## An agent reports a certificate error
 
 - Run the same command with `--no-intercept`. If that works, the interception is the

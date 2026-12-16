@@ -1,0 +1,22 @@
+@startuml glass-exec-launch
+!include _standard-style.puml
+title An agent started by Gas City, measured by glass
+
+participant "Gas City\n(tmux session per agent)" as gc
+participant "glass-exec\n(pid 4711)" as gx
+participant "glass daemon\n127.0.0.1:12445" as d
+participant "agent\n(pid 4711)" as agent
+participant "model host" as host
+
+gc -> gx : provider command\nGC_PROVIDER=claude · GC_CITY=my-city
+gx -> d : glass env claude --pid 4711\n(starts the daemon if needed)
+d --> gx : session bound to pid 4711, project my-city\nexport lines: proxy / base URL, CA, task id
+gx -> agent : exec — same pid, arguments unchanged
+note over gc, agent : Gas City watches pid 4711: it is the agent now
+agent -> d : model call
+d -> host : forward, measure
+host --> d : response
+d --> agent : response
+... agent exits ...
+d -> d : pid 4711 gone → session ends (≤ 1 min)
+@enduml

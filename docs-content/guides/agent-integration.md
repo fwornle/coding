@@ -41,6 +41,12 @@ buys you.
     The proof that one file is really enough: the OpenCode integration is about 20 lines of
     shell, plus comments.
 
+    ## Started by another launcher
+
+    When a tool such as Gas City starts the agent itself, `bin/coding-proxy-exec` gives it
+    the same proxy routing without the `coding` launcher:
+    [Gas City & Other Launchers](gas-city.md).
+
 === "📚 Full"
 
     --8<-- "_tiers/guides/agent-integration.deep.md"

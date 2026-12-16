@@ -22,7 +22,8 @@ there a call goes:
 ### Agent → LLM proxy
 
 The launcher (`scripts/launch-agent-common.sh`, rules in `lib/agents/proxy-routing.mjs`)
-wires each agent before it starts:
+wires each agent before it starts; `bin/coding-proxy-exec` applies the same rules for
+launchers such as Gas City:
 
 | Agent | Seam | Proxy route | Answered by |
 |---|---|---|---|
@@ -39,7 +40,8 @@ Bypassing the proxy:
 - `CODING_PROXY_ROUTE=off` (direct and unmeasured);
 - `COPILOT_AMBIENT_ROUTE=0` (copilot talks to GitHub directly);
 - pi's `qwen-laptop` provider (a local model server on `127.0.0.1:8081`);
-- an agent started outside `coding`.
+- an agent started outside `coding` and `coding-proxy-exec`
+  ([Gas City & Other Launchers](../guides/gas-city.md)).
 
 The agent's own non-LLM traffic (sign-in, GitHub API) uses the session's
 `HTTPS_PROXY=http://127.0.0.1:3128`, with `NO_PROXY` for loopback and corporate hosts.
