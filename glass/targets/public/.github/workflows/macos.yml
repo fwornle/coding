@@ -1,15 +1,15 @@
 # Generated repository — this workflow comes from coding/glass/targets/public.
-# The glass tests on macOS, kept out of "glass tests" so they never block it.
-# Hosted macOS runners are scarce: a job can wait in the queue until GitHub
-# cancels it without ever starting. That, or a red run here, is a signal to
-# look at, not a gate — "glass tests" (Linux, Windows) is the gate.
+# The glass tests on macOS, weekly and on demand (Actions → glass tests (macOS)
+# → Run workflow), never on a PR or push. Hosted macOS runners are scarce: a job
+# can wait in the queue until GitHub cancels it without ever starting, which
+# would put a red check on PRs whose tests all passed. A red run here is a
+# signal to look at, not a gate — "glass tests" (Linux, Windows) is the gate.
 name: glass tests (macOS)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
 
 jobs:
   test:

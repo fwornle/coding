@@ -284,11 +284,11 @@ targets:
         find: "(the repository is private to the enterprise host, so an\n * anonymous download is refused)"
         replace: "(it reads the\n * release list from the GitHub API)"
         count: 1
-      # macOS runs in its own workflow (glass/targets/public/.github/workflows/macos.yml)
-      # that never blocks: hosted macOS runners can starve a job until GitHub cancels it.
+      # macOS runs weekly and on dispatch in its own workflow (glass/targets/public/.github/workflows/macos.yml),
+      # never on a PR: hosted macOS runners can starve a job until GitHub cancels it.
       - file: .github/workflows/ci.yml
         find: "(AIMAAD has no macOS runners; macOS is checked locally)"
-        replace: "(macOS in macos.yml, which never blocks this one)"
+        replace: "(macOS weekly and on demand in macos.yml)"
         count: 1
       - file: .github/workflows/docs.yml
         find: "(https://aimaad-glass.pages.bmw.ghe.com/, visible to the organization)."
