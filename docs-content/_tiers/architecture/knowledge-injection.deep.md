@@ -185,6 +185,34 @@ Retention is 30 days (`RETRIEVAL_CAPTURES_RETENTION_DAYS`; the context turns the
 14) via the existing `com.coding.context-turns-sweeper` job. The gap miner reads these captures
 ([Building the Knowledge](../guides/knowledge-workflows.md#gap-mining-what-the-kb-was-missing)).
 
+### Which injected items the answer used
+
+A capture says what was injected; the **answer usage** says which of it the agent's answer relied
+on (`lib/kb-gaps/usage.mjs`). Each captured turn is joined to the same turn in the agent's own
+transcript: for Claude the capture's `task_id` is the transcript id
+(`~/.claude/projects/<dir>/<session>.jsonl`), and the turn is the one whose prompt is the
+capture's query, nearest in time. The LSL is not used for this: for an agentic turn it keeps the
+tool calls but not the assistant's text.
+
+An injected item counts as used when, in that turn, the agent
+
+| How | Means |
+|---|---|
+| `cited` | wrote its cite (`kb://coding/Insight/<id>`) or its id |
+| `read` | read it through `kb` or the knowledge MCP |
+| `echoed` | repeated its specific terms: code-like backticked tokens, paths, identifiers (camelCase, snake_case, CONSTANTS, kebab-case names with two hyphens or a digit). It needs two such terms, or one path to a file, and none of them may come from the prompt |
+
+No LLM is involved, so the result is a lower bound: an item whose idea the agent used in its own
+words is not counted, and words the user supplied never credit an item.
+
+Records go to `<data home>/var/kb-usage/<session>.jsonl`, one line per captured turn:
+`{session, turn, capturedAt, at, agent, answered, injected[], used[{cite, how, terms?}],
+readOnly[]}`. `session` and `turn` are the capture's own keys, and `readOnly` lists cites the agent
+read that injection did not offer. Prompts and answers stay in the transcript and the capture.
+The gap miner refreshes the records on every run; `node scripts/kb-usage.mjs` refreshes them on
+demand and prints the share of injected items used, per agent, and the items injected most often
+without ever being used. Only Claude transcripts are read so far.
+
 ## Trust and citations
 
 Since December 2026 both knowledge bases store a **trust score** on every entity, and every

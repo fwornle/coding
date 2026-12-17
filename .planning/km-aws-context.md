@@ -367,7 +367,7 @@ P1–P6 cover the AWS Context patterns that the first comparison found missing: 
 | G3 | **Governed definitions**: business glossary, how each number is calculated, rules, data dictionaries, gold queries, instruction files. BBVA: 54 % → 89 % accuracy from definitions alone. | `Metric`/`KPI` are classes whose instances come from LLM extraction; no glossary or formula store. No clarification behaviour. | A `Definition` class (term, meaning, formula/query, owner, scope) in the upper ontology, curated as changesets, always injected when its term appears; undefined terms in an OKB question make the agent ask rather than guess. Start with RaaS/KPI-FW terms and Athena gold queries — needs those owners. | M |
 | G4 | **Sub-graphs linked into one graph** through shared ontology types; entity resolution across sources; contradiction detection. | `lib/kb/access.mjs` merges coding-KB and OKB *results* by normalised score; graphify, the experiment KB and LSL are outside. No judge-based contradiction detector. | A linker that proposes cross-store edges as changesets (OKB component ↔ coding `Component` ↔ graphify file node), so `kb_traverse` crosses systems. Contradiction detector over linked pairs reuses align's swapped-sides judge. | M |
 | G5 | **One-call answer with sources** (`AgenticRetrieve`): the service plans the retrieval and returns a synthesized answer plus citations. | `kb_retrieve` returns evidence only; the agent assembles the answer. | Measure first: a `kb_answer` arm in kgbench / kb-eval against `kb_retrieve`. Build only if it wins on accuracy per token. | S to measure |
-| G6 | **Answer-level provenance**: agent traces and retrieval traces join on `sessionId`; auditors replay every step. | `.data/retrieval-captures/` records what was injected per turn; nothing records which cites the final answer used. | Record cites referenced in the assistant's answer per turn (LSL already has the text), joined to the capture. Also gives the gap miner a better correction signal than the user-turn regex. | S |
+| G6 ✅ | **Answer-level provenance**: agent traces and retrieval traces join on `sessionId`; auditors replay every step. | `.data/retrieval-captures/` records what was injected per turn; nothing records which cites the final answer used. | Record cites referenced in the assistant's answer per turn (LSL already has the text), joined to the capture. Also gives the gap miner a better correction signal than the user-turn regex. | S |
 | G7 | **Review-queue lifecycle**: decisions carry a `revisionId` (stale decisions refused); auto-reject after a set time; superseded / archived states; "edit proposal" drops single relations before approve; reviewers are authenticated identities. | Free-text `by` / `X-Reviewer`; no expiry; no partial accept. Queue-age exit metric (< 3 days) open. | `revisionId` = Dolt commit hash of the held changeset once Dolt lands; per-policy `expireAfter`; partial accept in the Changes view. | S each |
 | G8 | **Agent access on by default**, with plugins for Claude Code and Cursor. | MCP opt-in (`CODING_KB_MCP=1`), Claude only; OKB never injected; no repo in the `raas`/`kpifw` teams. | Register the `knowledge` MCP for all four agents by default once kgbench shows no token regression; put the OKB-consuming repos into their teams. | S |
 
@@ -382,7 +382,7 @@ P1–P6 cover the AWS Context patterns that the first comparison found missing: 
 - **Self-checking pipeline**: gap-miner detectors switch off below 50 % acceptance; kb-eval keeps only scenarios that discriminate under ablation and grades deterministically (AWS uses LLM evaluators).
 - **History and local control**: per-entity history and live restore with Dolt (planned); local-only, the sealed agent box with signed grants, PII filtering.
 
-**Order:** G1 done (2026-12-17, below); G6 now (small, independent of Dolt); G7 and G2 after the Dolt cut-over; G3 when the RaaS/KPI-FW owners can supply definitions; G5 as a measurement before any build; G4 and G8 after that.
+**Order:** G1 and G6 done (2026-12-17, below); G7 and G2 after the Dolt cut-over; G3 when the RaaS/KPI-FW owners can supply definitions; G5 as a measurement before any build; G4 and G8 after that.
 
 ### G1 as built (2026-12-17)
 
@@ -401,6 +401,24 @@ Live check (real Qdrant + fastembed, worktree code, question "which port does th
 Fixed on the way: `replayRetrieval` sent questions up to 2,000 characters, `/api/retrieve` refuses more than 500 (HTTP 400), so the detectors silently skipped every long question; now sliced to 500.
 
 Open: the running obs-api needs a restart on this code before the miner can replay (until then every draft is `unverified`, reason "obs-api without candidate support"). Exit metric still the P3 one: > 50 % of reviewed proposals accepted, now also per verdict.
+
+### G6 as built (2026-12-17)
+
+- `lib/kb-gaps/usage.mjs`: each retrieval capture line joined to the agent's own transcript turn — Claude's transcript id is the capture's `task_id`; the turn is the one whose prompt is the capture's query, nearest in time (≤ 10 min). Per injected item: `cited` (cite or id in the turn's text), `read` (fetched through `kb` / knowledge MCP), `echoed` (≥ 2 specific terms — code-like backticked tokens, paths, camel/snake/CONSTANT identifiers, kebab names with 2+ hyphens or a digit — or one file path, none from the prompt). Records `<data home>/var/kb-usage/<session>.jsonl`, keyed by the capture's `(task_id, turn)`; cite lists only.
+- Gap miner: refreshes the records each run; `user-correction` only matches a correction against items the answer used (or read) when usage is known; `weak-retrieval` also fires when items were injected but the answer used none (`unusedIsWeak`). `scripts/kb-usage.mjs` (`--since`, `--no-save`, `--json`, `--captures`) reports.
+- First numbers (2026-12-01 → 12-17, this machine): 41 captured sessions, 40 with a Claude transcript, 121 turns joined, 115 with an answer; 347 items injected, **11 used (3.2 %)**, all `echoed`, none `cited` or `read`; 7 of 115 turns used anything. The most-injected item (14×) was never used.
+
+Deviations from the plan, and why:
+
+- **Agent transcripts, not the LSL.** The plan said "LSL already has the text". It does not for agentic turns: in three sampled tranches, 0 assistant text blocks against 20–57 tool calls (only a tool-less answer keeps its text). The LSL also never records the agent's session id, so it cannot be joined to a capture by session. Claude transcripts have both. Other agents' transcripts are not read yet.
+- **No judge.** A deterministic lower bound, like P4: an item used in the agent's own words is missed. The thresholds were tuned on the live data: generic hyphenated words (`re-run`, `single-owner`), short home paths, `git` commands and remote refs (`origin/main`) produced 19 of the first 30 "uses".
+
+Found on the way: the gap miner's `captureLookup` keyed captures by the LSL session id, which never equals the hook's `task_id`, so no interactive turn ever found its capture — every turn was replayed and `user-correction` never saw an injected item. It now finds a capture by query and time (G6 needs the same join).
+
+Open, worth deciding:
+
+- **3 % used** is either low injection precision or a too-strict attribution. Sample the 108 unused turns by hand before acting; if precision is the problem, the never-used list is the place to start (demote, or feed "injected, unused" into trust as a weak negative).
+- **The LSL drops assistant text** for agentic turns. That also starves the gap miner: `weak-retrieval` hands the drafting LLM `answer: ''`. Fixing the LSL writer is a separate change in the live-logging system.
 
 Sources for this section (in addition to the list above):
 

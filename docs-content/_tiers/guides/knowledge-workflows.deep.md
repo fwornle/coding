@@ -235,14 +235,16 @@ vector index (Qdrant) is part of that retrieval side, not of the analysis pass.
 The two paths above write what sessions and the code *showed*. The gap miner looks for what the
 KB *lacked or got wrong* when an agent needed it, and proposes fixes. It runs
 `scripts/mine-kb-gaps.mjs` over the session transcripts (LSL), the retrieval captures (what
-injection offered each turn — or, for a turn without a capture, a replay of `/api/retrieve`
-with the hook's parameters), `kb feedback` lines and the verifier's findings.
+injection offered each turn, found by the prompt and its time — or, for a turn without a capture,
+a replay of `/api/retrieve` with the hook's parameters), which injected items each answer used
+([answer usage](../architecture/knowledge-injection.md#which-injected-items-the-answer-used)),
+`kb feedback` lines and the verifier's findings.
 
 | Detector | Fires when | Proposes |
 |---|---|---|
-| `weak-retrieval` | retrieval offered nothing useful (no item, or best score below 0.3), then the agent searched the repo itself at least 5 times | a new insight from what the session found |
+| `weak-retrieval` | retrieval offered nothing useful (no item, best score below 0.3, or items the answer did not use), then the agent searched the repo itself at least 5 times | a new insight from what the session found |
 | `contradicted` | an agent marked an item `kb feedback … wrong` or `stale` | an update of the item |
-| `user-correction` | the user corrected the agent right after it used a KB item | an update of the item |
+| `user-correction` | the user corrected the agent right after it used a KB item (read through `kb`, or injected and used by the answer) | an update of the item |
 | `stale-pointer` | the verifier found an insight naming a file, route or symbol that is gone, and the repo shows where it went | a path repair |
 | `repeated-question` | the same question in at least 3 sessions within the window, with nothing retrieved for it | a new insight |
 

@@ -198,7 +198,7 @@ test('runMiner: compose, submit, record; declined recorded; no LLM → pending a
   ];
   const submitted = [];
   const deps = {
-    sets, entities: [], feedback: [], changesets: [],
+    sets, entities: [], feedback: [], changesets: [], usage: new Map(),
     retrieval: async () => ({ items: [], replayed: true }),
     compose: async (f) => (f.key.includes(':b:') ? { skip: 'one-off' } : { name: 'Review queue wiring', description: 'ChangesPanel.tsx', model: 'm' }),
     redact: (s) => s,
@@ -236,7 +236,7 @@ test('runMiner: a draft that fails its check is not proposed and not retried; th
   const submitted = [];
   const checked = [];
   const deps = {
-    sets, entities: [], feedback: [], changesets: [],
+    sets, entities: [], feedback: [], changesets: [], usage: new Map(),
     retrieval: async () => ({ items: [], replayed: true }),
     compose: async (f) => ({ name: `Draft ${f.key}`, description: 'text', model: 'm' }),
     redact: (s) => s,

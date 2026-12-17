@@ -44,6 +44,7 @@ detectors:
     minScore: 0.3
     minPromptChars: 25
     replay: true           # no capture for that turn → ask /api/retrieve now
+    unusedIsWeak: true     # also weak: items were injected but the answer used none (answer usage)
     maxPerRun: 8
   contradicted:
     enabled: true
