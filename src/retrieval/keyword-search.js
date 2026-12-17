@@ -56,6 +56,56 @@ function projectOf(attrs) {
   return m.project || m.team || null;
 }
 
+/**
+ * The searchable form of one entity — text, title, tier, and the payload the
+ * backfill gives its Qdrant point — or null when it has no text.
+ */
+export function docOf(key, attrs) {
+  const m = attrs.metadata || {};
+  const name = attrs.name || key;
+  let doc = null;
+  if (attrs.entityType === 'Insight') {
+    const topic = m.topic || name;
+    const summary = m.summary || attrs.description || '';
+    if (summary) {
+      doc = {
+        tier: 'insights',
+        id: key,
+        title: topic.toLowerCase(),
+        text: `${topic}\n${summary}`.toLowerCase(),
+        payload: () => ({
+          topic,
+          confidence: typeof m.confidence === 'number' ? m.confidence : null,
+          project: projectOf(attrs),
+          summary_preview: makePreview(summary),
+          preview_version: previewVersion(),
+        }),
+      };
+    }
+  } else {
+    const description = typeof attrs.description === 'string' ? attrs.description : '';
+    const body = description || (Array.isArray(attrs.observations) ? attrs.observations.join('\n') : '');
+    if (body.trim()) {
+      const text = `${name}\n${body}`;
+      doc = {
+        tier: 'kg_entities',
+        id: keyToUuid(key),
+        title: String(name).toLowerCase(),
+        text: text.toLowerCase(),
+        payload: () => ({
+          entityType: attrs.entityType ?? attrs.type ?? 'Unknown',
+          hierarchyLevel: attrs.hierarchyLevel ?? null,
+          parentId: attrs.parentEntityName ?? null,
+          project: projectOf(attrs),
+          summary_preview: makePreview(text),
+          preview_version: previewVersion(),
+        }),
+      };
+    }
+  }
+  return doc;
+}
+
 export class KeywordSearch {
   /**
    * @param {object} [options]
@@ -71,7 +121,10 @@ export class KeywordSearch {
   /**
    * @param {{graph: {nodes(): string[], getNodeAttributes(id: string): object}}|null} store
    * @param {string} query
-   * @param {{projects?: string[]|null}} [opts] - keep only these projects (before the limit)
+   * @param {{projects?: string[]|null, extra?: object[]}} [opts] - keep only these projects
+   *   (before the limit); `extra`: unsaved entities scanned as if the store held them
+   *   (one with a stored entity's id replaces it) — the gap miner's "would this draft
+   *   be found" replay
    * @returns {Array<{id: string, tier: string, score: number, payload: object}>}
    */
   search(store, query, opts = {}) {
@@ -80,21 +133,30 @@ export class KeywordSearch {
     const terms = [...queryTerms(query)];
     if (!terms.length) return [];
     const want = opts.projects ? new Set(opts.projects.map((p) => String(p).toLowerCase())) : null;
+    const extra = new Map((opts.extra ?? []).filter((e) => e?.id).map((e) => [String(e.id), e]));
+    const keep = (attrs) => {
+      if (!attrs || attrs.isScaffoldNode || EPISODIC.has(attrs.entityType)) return false;
+      if (!want) return true;
+      const p = projectOf(attrs);
+      return Boolean(p) && want.has(String(p).toLowerCase());
+    };
 
     const docs = [];
     const seen = new Set();
     for (const key of graph.nodes()) {
       seen.add(key);
+      if (extra.has(key)) continue;
       const attrs = graph.getNodeAttributes(key);
-      if (!attrs || attrs.isScaffoldNode || EPISODIC.has(attrs.entityType)) continue;
-      if (want) {
-        const p = projectOf(attrs);
-        if (!p || !want.has(String(p).toLowerCase())) continue;
-      }
+      if (!keep(attrs)) continue;
       const doc = this._doc(key, attrs);
       if (doc) docs.push(doc);
     }
     for (const key of this._docs.keys()) if (!seen.has(key)) this._docs.delete(key);
+    for (const [key, attrs] of extra) {
+      if (!keep(attrs)) continue;
+      const doc = docOf(key, attrs);
+      if (doc) docs.push(doc);
+    }
 
     // IDF over the scanned documents: a term most entities contain ranks low.
     // Floored like _applyTopicRelevance's, or a term in EVERY document scores
@@ -134,49 +196,7 @@ export class KeywordSearch {
     const stamp = attrs.updatedAt || attrs.createdAt || '';
     const hit = this._docs.get(key);
     if (hit && hit.stamp === stamp) return hit.doc;
-
-    const m = attrs.metadata || {};
-    const name = attrs.name || key;
-    let doc = null;
-    if (attrs.entityType === 'Insight') {
-      const topic = m.topic || name;
-      const summary = m.summary || attrs.description || '';
-      if (summary) {
-        doc = {
-          tier: 'insights',
-          id: key,
-          title: topic.toLowerCase(),
-          text: `${topic}\n${summary}`.toLowerCase(),
-          payload: () => ({
-            topic,
-            confidence: typeof m.confidence === 'number' ? m.confidence : null,
-            project: projectOf(attrs),
-            summary_preview: makePreview(summary),
-            preview_version: previewVersion(),
-          }),
-        };
-      }
-    } else {
-      const description = typeof attrs.description === 'string' ? attrs.description : '';
-      const body = description || (Array.isArray(attrs.observations) ? attrs.observations.join('\n') : '');
-      if (body.trim()) {
-        const text = `${name}\n${body}`;
-        doc = {
-          tier: 'kg_entities',
-          id: keyToUuid(key),
-          title: String(name).toLowerCase(),
-          text: text.toLowerCase(),
-          payload: () => ({
-            entityType: attrs.entityType ?? attrs.type ?? 'Unknown',
-            hierarchyLevel: attrs.hierarchyLevel ?? null,
-            parentId: attrs.parentEntityName ?? null,
-            project: projectOf(attrs),
-            summary_preview: makePreview(text),
-            preview_version: previewVersion(),
-          }),
-        };
-      }
-    }
+    const doc = docOf(key, attrs);
     this._docs.set(key, { stamp, doc });
     return doc;
   }

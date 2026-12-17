@@ -15,6 +15,7 @@ import {
   type ApiClient,
   type ChangeSet,
   type ChangeSetStatus,
+  type ChangeSetVerification,
   type AlignSide,
   type Entity,
   type OntologyOp,
@@ -54,6 +55,12 @@ const STATUS_STYLE: Record<ChangeSetStatus, string> = {
   failed: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
   proposed: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
   reverted: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
+}
+
+const VERIFICATION_STYLE: Record<ChangeSetVerification['status'], string> = {
+  verified: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  unverified: 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300',
+  failed: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
 }
 
 const REVIEWER_KEY = 'unified-viewer:reviewer'
@@ -478,6 +485,39 @@ function SourceEditDetail({ cs }: { cs: ChangeSet }) {
   )
 }
 
+/** The gap miner's pre-proposal check: why it says verified/unverified, question by question. */
+function VerificationDetail({ v }: { v: ChangeSetVerification }) {
+  return (
+    <div data-testid="changeset-verification-detail">
+      <div className="font-medium">Checked before proposing: {v.status}</div>
+      <div className="text-muted-foreground">{v.reason}</div>
+      {v.questions.length > 0 && (
+        <ul className="list-disc pl-5">
+          {v.questions.map((q, i) => (
+            <li key={i}>
+              <span className="text-muted-foreground">
+                {q.error
+                  ? `not checked (${q.error})`
+                  : q.injected
+                    ? `retrieved at #${q.rank} (similarity ${q.similarity?.toFixed(2)})`
+                    : `not retrieved — ${q.droppedAt ?? 'not injected'}`}
+                :
+              </span>{' '}
+              {q.question}
+            </li>
+          ))}
+        </ul>
+      )}
+      {v.claims && v.claims.total > 0 && (
+        <div className="text-muted-foreground">
+          Code claims: {v.claims.verified}/{v.claims.total} hold
+          {v.claims.failing.length > 0 && ` — missing: ${v.claims.failing.join(', ')}`}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ChangeDetail({ cs, live, loading }: { cs: ChangeSet; live: Map<string, Entity>; loading: boolean }) {
   if (cs.kind === 'source-edit') return <SourceEditDetail cs={cs} />
   const [shown, setShown] = useState(PAGE)
@@ -634,6 +674,15 @@ function ChangeSetCard({
               {opCount(cs)} {opNoun(cs)}{opCount(cs) === 1 ? '' : 's'} · {ago(cs.createdAt)}
             </span>
             {cs.groupId && <span className="font-mono text-muted-foreground">{cs.groupId}</span>}
+            {cs.verification && (
+              <span
+                className={`rounded-full px-2 py-0.5 font-medium ${VERIFICATION_STYLE[cs.verification.status]}`}
+                title={cs.verification.reason}
+                data-testid="changeset-verification"
+              >
+                {cs.verification.status}
+              </span>
+            )}
             {bulkState && bulkState !== 'queued' && <BulkMarker state={bulkState} />}
           </div>
           <p className="mt-1 text-sm">{cs.rationale}</p>
@@ -673,6 +722,7 @@ function ChangeSetCard({
           {open && (
             <div className="mt-2 space-y-2 text-xs" data-testid="changeset-detail">
               <ChangeDetail cs={cs} live={entitiesQ.data ?? new Map()} loading={entitiesQ.isLoading} />
+              {cs.verification && <VerificationDetail v={cs.verification} />}
               {cs.evidence.length > 0 && (
                 <div>
                   <div className="font-medium">Evidence</div>

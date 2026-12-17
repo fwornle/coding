@@ -51,8 +51,10 @@ the online learning that runs in every session, plus the daily gap miner and wee
     - A run's writes apply as it goes, grouped per run; the [evaluation gate](../measurement/kb-eval.md)
       puts a run that made the KB worse back up for review ([Curation & Review](../knowledge-bases/curation.md)).
     - The **gap miner** (`scripts/mine-kb-gaps.mjs`) runs once a day while you are active and
-      proposes fixes for what sessions searched for and the KB lacked; every proposal is held
-      for review.
+      proposes fixes for what sessions searched for and the KB lacked. Each draft is first
+      replayed through retrieval for the question that triggered it and its code claims are
+      checked; drafts that fail are dropped, the rest are held for review marked verified or
+      unverified.
     - Once a week every learning checkout gets a `snapshot/weekly-*` tag
       (`scripts/kb-snapshot.mjs`).
 
