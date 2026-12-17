@@ -35,6 +35,23 @@ export interface RoutingRow {
   skipped: { provider: string; reason: string; kind: string }[]
   latencyMs: number | null
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  /** Telemetry (absent when the serving side has no routing vocabulary). */
+  target?: 'local' | 'cloud' | 'none'
+  fallbackReason?: string
+  unserved?: boolean
+  cacheReported?: boolean | null
+}
+
+/** /api/routing/stats — totals over the window (lib/glass/routing.mjs routingStats). */
+export interface RoutingStats {
+  available: boolean
+  truncated?: boolean
+  recorded?: number
+  derived?: number
+  requests?: { local: number; cloud: number; none: number }
+  fallback?: { events: number; candidates: number; pctOfCandidates: number | null; pctOfRequests: number | null }
+  reasons?: Record<string, number>
+  cache?: Record<'local' | 'cloud', { calls: number; reportedCalls: number; notReportedCalls: number; unknownCalls: number; hitRatio: number | null }>
 }
 
 export interface RoutingView {
@@ -70,6 +87,68 @@ export function useRouting(hours: number, enabled = true): { view: RoutingView |
     return () => { alive = false; clearInterval(t) }
   }, [hours, enabled])
   return { view, error }
+}
+
+/** The window's totals; polled like the list. null until the first answer, or when unavailable. */
+export function useRoutingStats(hours: number, enabled = true): RoutingStats | null {
+  const [stats, setStats] = useState<RoutingStats | null>(null)
+  useEffect(() => {
+    if (!enabled) return undefined
+    let alive = true
+    const load = () => fetch(`/api/routing/stats?hours=${hours}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: RoutingStats | null) => { if (alive) setStats(d?.available ? d : null) })
+      .catch(() => { if (alive) setStats(null) })
+    setStats(null)
+    load()
+    const t = setInterval(load, POLL_MS)
+    return () => { alive = false; clearInterval(t) }
+  }, [hours, enabled])
+  return stats
+}
+
+const pctText = (x: number | null | undefined) => (x == null ? '—' : `${x}%`)
+
+/**
+ * Who served the window's calls, how often the provider meant to serve one did not (and
+ * why — the chain's failure classes), and how much of the prompt came from cache where
+ * the backend says so. Backends that send no cached count are counted apart, never as 0.
+ */
+export function RoutingTotals({ stats }: { stats: RoutingStats }) {
+  const req = stats.requests ?? { local: 0, cloud: 0, none: 0 }
+  const reasons = Object.entries(stats.reasons ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+  const cacheLine = (t: 'local' | 'cloud') => {
+    const c = stats.cache?.[t]
+    if (!c || !c.calls) return null
+    const unreported = c.notReportedCalls + c.unknownCalls
+    return (
+      <div key={t}>
+        {t}: <span className="tabular-nums text-foreground">{c.hitRatio == null ? '—' : `${Math.round(c.hitRatio * 100)}%`}</span>
+        {unreported > 0 && <span> ({c.reportedCalls} of {c.calls} reported)</span>}
+      </div>
+    )
+  }
+  return (
+    <div className="grid grid-cols-3 gap-2 text-[11px]" data-testid="routing-totals">
+      <div className="rounded-md border bg-muted/20 px-2 py-1.5">
+        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Served by</div>
+        <div className="tabular-nums">local {req.local} · cloud {req.cloud}{req.none > 0 && <span className="text-destructive"> · nothing {req.none}</span>}</div>
+      </div>
+      <div className="rounded-md border bg-muted/20 px-2 py-1.5" title="Calls meant for a local endpoint (or the route's first provider) that it did not serve — tried and failed, or kept back because it was down or busy — of all calls local served or was meant to serve">
+        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Not served as intended</div>
+        <div className="tabular-nums">{stats.fallback?.events ?? 0} · {pctText(stats.fallback?.pctOfCandidates)} of local candidates</div>
+        {reasons.length > 0 && (
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {reasons.map(([k, n]) => <span key={k} className="rounded border px-1 font-mono text-[10px]" data-testid="routing-reason">{k} {n}</span>)}
+          </div>
+        )}
+      </div>
+      <div className="rounded-md border bg-muted/20 px-2 py-1.5 text-muted-foreground" title="Share of prompt tokens served from cache, over calls whose response reported a cached count">
+        <div className="text-[10px] uppercase tracking-wide">Cache hit</div>
+        {cacheLine('local')}{cacheLine('cloud')}
+      </div>
+    </div>
+  )
 }
 
 /** Routing is worth a tab once offload has an endpoint (it runs then), or a cluster is configured. */
@@ -159,6 +238,8 @@ function Trail({ r }: { r: RoutingRow }) {
       {r.routeKey && <div>route {r.routeKey}</div>}
       {r.upstream && <div>sent to {r.upstream}</div>}
       {r.classifier && <div className={/error|unreachable|timed? out/i.test(r.classifier) ? 'text-destructive' : ''}>judge: {r.classifier}</div>}
+      {r.target && <div>served by {r.target === 'none' ? <span className="text-destructive">nothing — no provider answered</span> : r.target}{r.fallbackReason ? ` · fell back: ${r.fallbackReason}` : ''}</div>}
+      {r.cacheReported === false && <div>cache: not reported by the backend</div>}
       {r.attempts.map((a, i) => <div key={i} className="text-status-warning">tried {a.provider}/{a.model} → {a.error}{a.ms != null ? ` (${a.ms} ms)` : ''}</div>)}
       {r.skipped.map((s, i) => <div key={`s${i}`}>skipped {s.provider}: {s.reason}</div>)}
     </div>
@@ -223,6 +304,7 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
     return list.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
   }, [rows, jobs, filter, hostFilter])
   const c = view?.counts
+  const stats = useRoutingStats(hours)
   const latency = useMemo(() => {
     const ms = (view?.rows ?? []).filter((r) => r.outcome === 'offloaded' && r.latencyMs != null).map((r) => r.latencyMs as number).sort((a, b) => a - b)
     return ms.length ? ms[Math.floor(ms.length / 2)] : null
@@ -263,6 +345,7 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
           ))}
         </div>
       )}
+      {stats && <RoutingTotals stats={stats} />}
       {compact && categoryOf && <CardLegend />}
       {latency != null && (
         <div className="text-[11px] text-muted-foreground">Median latency of offloaded calls: <span className="tabular-nums text-foreground">{fmtMs(latency)}</span></div>
@@ -416,7 +499,9 @@ export function RoutingPage() {
         <h1 className="text-2xl font-bold">Routing</h1>
         <p className="text-sm text-muted-foreground max-w-3xl">
           Every call the offload router looked at: whether your endpoint answered it, why it stayed with the
-          agent&apos;s own provider, or how the endpoint failed before the call fell back. Click a row for its trail.
+          agent&apos;s own provider, or how the endpoint failed before the call fell back. The totals say who served
+          the window&apos;s calls, how often a call fell back and why, and how much of the prompt came from cache.
+          Click a row for its trail.
         </p>
       </div>
       <RoutingHistory hours={hours} onHours={setHours} view={view} error={error} />

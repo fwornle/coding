@@ -103,9 +103,17 @@ Every call the offload router looks at is a row in the token database with its d
 | Decision | Recorded as | Shown |
 |---|---|---|
 | **offloaded** | `offloaded_from` = the agent's own provider; `upstream` = the endpoint | the model and host that answered, the provider it replaced |
-| **fell back** | `attempt_trail.attempts` — the endpoint, its error class, how long it took | the failure, and the provider that answered instead |
+| **fell back** | `attempt_trail.attempts` — the endpoint, its error class, how long it took; or, from coding's chain, `offloaded_from` naming the provider that answered (the offload target was dropped as unreachable before a try) | the failure, and the provider that answered instead |
 | **kept** | `attempt_trail.offloadSkipped` — the gate that kept it | the reason (band not ticked, too large, busy, tool results…) |
 | **routed** | another routing row (coding's proxy, where its figures are included) | the skipped candidates |
+
+Every row also carries its telemetry: `target` (who served it: `local`, `cloud` or `none`),
+`fallbackReason` (the failure class when the provider meant to serve it did not — the same
+classes coding's fallback chain uses), `cachedTokens` (null when the response carried no
+cached count) and `unserved: true` when nothing answered (the decision above then stays
+what it was). Rows from before these fields get them derived from what they recorded. The
+totals above the list add them up. Both are described in
+[Offload Easy Calls](offload.md#routing-telemetry).
 
 The band column says which band applied and who decided it (`caller`, `classifier`,
 `turn`, `session`). Click a row for its tokens, route key, the classifier's note and the
@@ -121,6 +129,7 @@ the backend behind it.
 |---|---|
 | `GET /api/cluster` | `{ configured: false }`, or every node with `up`, `gateway`, `models`, `status`, `lastSeen`, `history`, plus `summary` |
 | `GET /api/cluster?peek=1` | `{ configured }` |
-| `GET /api/routing?hours=N&limit=M` | `{ available, counts, truncated, rows }` — decisions of the last N hours (0 = all), newest first |
+| `GET /api/routing?hours=N&limit=M` | `{ available, counts, truncated, rows }` — decisions of the last N hours (0 = all), newest first. `counts` has one number per decision above plus `unserved`; each row has the telemetry fields |
+| `GET /api/routing/stats?hours=N` | totals over the same rows: calls per target, fallback share and reasons, cache figures ([Offload Easy Calls](offload.md#routing-telemetry)) |
 
 Both are read-only; there is nothing to write from the UI.

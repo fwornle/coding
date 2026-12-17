@@ -16,6 +16,10 @@ opt-in, off by default, switched in the UI at any time.
     call goes to the agent's own provider **exactly as before**, with the agent's own login.
     Your GitHub, OpenAI or Anthropic credentials never reach the endpoint.
 
+    The **Routing** tab says how that went: who served each call, how often a call fell back
+    and why (endpoint down, busy, too slow, or an error — named the way coding's fallback chain
+    names them), and how much of the prompt came from cache.
+
     ## Switch it on
 
     1. `glass ui` → the **Offload** pill top right (or Token Usage → **Settings**, or the dashed

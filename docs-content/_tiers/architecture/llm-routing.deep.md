@@ -663,6 +663,22 @@ carries the decision that produced it — `route_key`, `route_band`, `route_step
 fallback hops in) and `attempt_trail`, a JSON record of the candidates that failed or were
 never tried. The trail stores error *classes*, never messages.
 
+The classes are one vocabulary for every routed call — `FAILURE_CLASSES` and
+`classifyFailure()` in the proxy's `routing-trail.mjs`, re-exported by `routing-config.mjs`,
+whose `retry_on` is checked against them. glass's offload router names its endpoint's
+failures with the same classes. One class only that router produces, because it needs the
+HTTP answer itself: `overloaded` (a 429 from a self-hosted endpoint, a 503 with `Retry-After`
+or overload wording) — busy, not down.
+
+A row also carries routing telemetry in its trail when it says something: `target` (`local`
+when a self-hosted model served the call, `cloud` for a hosted provider) and `fallbackReason`
+(the class of the route's first provider's failure). An ordinary call a hosted provider
+answered at the first try keeps an empty trail and counts as `cloud`. A call **nothing
+answered** — every candidate failed — is written too: zero tokens, `target` `none`,
+`finalStatus` `chain_exhausted` and every attempt's class. The totals over all of it
+(calls per target, fallback share and classes, cache hit) are `GET /api/routing/stats` on
+obs-api and glass's daemon, shown above the Routing list on the Cluster page.
+
 ```bash
 curl -s 'localhost:12435/api/llm/routing/behaviour?hours=24' | jq
 ```

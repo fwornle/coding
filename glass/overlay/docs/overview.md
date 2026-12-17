@@ -362,6 +362,9 @@ needs tens of seconds for that, so it stays paid.
 **If the endpoint is busy, slow or down:** the original call goes to your own provider with
 your own login. Your credentials never reach the endpoint.
 
+**What happened, in numbers:** the Routing tab counts who served the calls, how often one
+fell back and why (down, busy, too slow, an error), and the share of the prompt from cache.
+
 </div>
 <figure class="overview-figure" markdown="1">
 
@@ -391,7 +394,8 @@ gateway's health, the models it serves (a fine-tuned adapter next to its base mo
 GPUs, CPU and RAM, and the jobs running on it.
 
 **Routing** beside it lists the calls the offload router sent to the cluster, kept back
-or let fall back, and the jobs the nodes reported.
+or let fall back, and the jobs the nodes reported — with totals on top: who served the
+window's calls, the fallback share and its reasons, and the cache hit.
 
 glass ships no node list and no keys: `~/.glass/cluster.json` names the nodes, and each
 key goes only to its own service. The nodes are polled only while the page is open.

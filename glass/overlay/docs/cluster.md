@@ -85,6 +85,12 @@ follow every call the offload router sent there, kept back, or let fall back.
     the band and who chose it, the model and host that answered, why, latency and tokens.
     Pick a window (1 h to 30 days) and filter to offloaded calls or the rest.
 
+    Above the list, three totals for the window: **Served by** (your endpoint, a hosted
+    provider, or nothing), **Not served as intended** (calls meant for a local endpoint that
+    it did not serve — tried and failed, or kept back while it was down or busy — and why:
+    `network_error`, `timeout`, `gateway_5xx`, `overloaded` …) and **Cache hit** (how much of
+    the prompt came from cache, counting only backends that report it).
+
     **Next:** what each node is asked, the key, and how a row becomes a decision — open the deep dive.
 
 === "📚 Deep Dive (full)"
