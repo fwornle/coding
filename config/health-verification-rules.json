@@ -15,10 +15,7 @@
         "severity": "critical",
         "check_type": "lock_status",
         "description": "Detect Level DB locks by unregistered processes",
-        "auto_heal": true,
-        "auto_heal_action": "kill_lock_holder",
-        "max_heal_attempts": 3,
-        "heal_backoff_seconds": 10
+        "auto_heal": false
       },
       "leveldb_accessibility": {
         "enabled": false,
@@ -28,8 +25,7 @@
         "check_type": "database_open",
         "timeout_seconds": 5,
         "description": "Verify Level DB can be opened",
-        "auto_heal": true,
-        "auto_heal_action": "restart_graph_database"
+        "auto_heal": false
       },
       "qdrant_availability": {
         "enabled": true,
@@ -56,6 +52,14 @@
         "description": "Check the knowledge store's dolt sql-server (MySQL handshake) - obs-api and semantic-analysis read and write the graph through it",
         "auto_heal": false,
         "recommendation": "docker exec coding-services supervisorctl status backend-services:dolt (restart: supervisorctl restart backend-services:dolt)"
+      },
+      "retired_leveldb_untouched": {
+        "enabled": true,
+        "severity": "error",
+        "check_type": "retired_dir_tripwire",
+        "description": "The pre-Dolt LevelDB directories stay read-only and unmodified - a change means something still opens them",
+        "auto_heal": false,
+        "recommendation": "node scripts/retire-leveldb.mjs status names the directory and file; find the opener, then re-arm with: node scripts/retire-leveldb.mjs arm"
       },
       "graph_integrity": {
         "enabled": true,

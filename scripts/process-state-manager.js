@@ -639,72 +639,13 @@ class ProcessStateManager {
   }
 
   /**
-   * Check database health and lock status
+   * Check database availability: Qdrant and the knowledge store's Dolt server.
    */
   async checkDatabaseHealth() {
     const health = {
-      levelDB: { available: true, locked: false, lockedBy: null },
       qdrant: { available: false },
       dolt: { available: false }
     };
-
-    // Check Level DB lock
-    const levelDBLockPath = path.join(this.codingRoot, '.data/knowledge-graph/LOCK');
-    try {
-      await fs.access(levelDBLockPath);
-      // Lock file exists - check who owns it
-      const { spawn } = await import('child_process');
-      // Use bare 'lsof' so PATH resolves it correctly. macOS ships it at
-      // /usr/sbin/lsof; Linux (the Docker image) at /usr/bin/lsof. The
-      // hardcoded macOS path was throwing ENOENT inside the container,
-      // crash-looping anything that called this (notably health-verifier).
-      const lsof = spawn('lsof', [levelDBLockPath]);
-
-      let output = '';
-      lsof.stdout.on('data', (data) => {
-        output += data.toString();
-      });
-
-      // Add timeout to prevent lsof from hanging indefinitely (5 second timeout)
-      const LSOF_TIMEOUT_MS = 5000;
-      await new Promise((resolve) => {
-        const timeout = setTimeout(() => {
-          lsof.kill('SIGKILL');
-          resolve();
-        }, LSOF_TIMEOUT_MS);
-
-        lsof.on('close', () => {
-          clearTimeout(timeout);
-          resolve();
-        });
-      });
-
-      if (output.trim()) {
-        const lines = output.split('\n').filter(line => line.trim());
-        if (lines.length > 1) {
-          // Parse lsof output: COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
-          const match = lines[1].match(/\s+(\d+)\s+/);
-          if (match) {
-            const holderPid = parseInt(match[1]);
-            // Locks held by macOS Docker Desktop's VirtualMachine helper
-            // surface as held by that single host PID via virtiofs — even
-            // though the real owner is a process inside a container. Treat
-            // these as healthy: the in-container service has the lock.
-            const holderCmd = (lines[1].split(/\s+/)[0] || '').toLowerCase();
-            const isDockerVm = holderCmd.startsWith('com.apple') ||
-              holderCmd.includes('virtualization') ||
-              holderCmd === 'qemu-system';
-            if (!isDockerVm) {
-              health.levelDB.locked = true;
-              health.levelDB.lockedBy = holderPid;
-            }
-          }
-        }
-      }
-    } catch {
-      // Lock file doesn't exist - database is available
-      health.levelDB.locked = false;
-    }
 
     // Check Qdrant availability (use QDRANT_URL env var for Docker networking)
     try {
@@ -813,65 +754,6 @@ class ProcessStateManager {
 
       // Validate database availability
       status.databaseIssues = [];
-
-      // Check if Level DB lock is held by unregistered process
-      if (status.databases.levelDB.locked && status.databases.levelDB.lockedBy) {
-        const lockHolderPid = status.databases.levelDB.lockedBy;
-        let isRegistered = false;
-
-        // Check if lock holder is a registered service
-        for (const service of Object.values(registry.services.global)) {
-          if (service.pid === lockHolderPid) {
-            isRegistered = true;
-            break;
-          }
-        }
-
-        if (!isRegistered) {
-          for (const services of Object.values(registry.services.projects)) {
-            for (const service of Object.values(services)) {
-              if (service.pid === lockHolderPid) {
-                isRegistered = true;
-                break;
-              }
-            }
-            if (isRegistered) break;
-          }
-        }
-
-        if (!isRegistered) {
-          for (const session of Object.values(registry.sessions)) {
-            for (const service of Object.values(session.services)) {
-              if (service.pid === lockHolderPid) {
-                isRegistered = true;
-                break;
-              }
-            }
-            if (isRegistered) break;
-          }
-        }
-
-        // Exclude macOS system processes (Docker Virtualization.framework, Spotlight, etc.)
-        // These hold read-only file handles but don't actually lock LevelDB for writes
-        if (!isRegistered) {
-          try {
-            const { execSync } = require('child_process');
-            const comm = execSync(`ps -p ${lockHolderPid} -o comm= 2>/dev/null`, { encoding: 'utf8' }).trim();
-            if (comm.includes('com.apple.') || comm.includes('Virtualization') || comm.includes('mds') || comm.includes('Spotlight')) {
-              isRegistered = true; // Treat system processes as benign
-            }
-          } catch { /* process may have exited */ }
-        }
-
-        if (!isRegistered) {
-          status.databaseIssues.push({
-            type: 'leveldb_lock',
-            severity: 'critical',
-            message: `Level DB locked by unregistered process (PID: ${lockHolderPid})`,
-            pid: lockHolderPid
-          });
-        }
-      }
 
       // Check Qdrant availability
       if (!status.databases.qdrant.available) {

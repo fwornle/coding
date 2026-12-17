@@ -59,7 +59,7 @@ const FALLBACK_AGENT_SUBSTEPS: AgentSubSteps = {
     { id: 'classify', name: 'Classify Entities', shortName: 'Classify', description: 'Map to ontology classes', llmUsage: 'standard' },
   ],
   persistence: [
-    { id: 'persist', name: 'Persist Entities', shortName: 'Persist', description: 'Write to LevelDB', llmUsage: 'none' },
+    { id: 'persist', name: 'Persist Entities', shortName: 'Persist', description: 'Write to the Dolt knowledge store', llmUsage: 'none' },
   ],
 }
 

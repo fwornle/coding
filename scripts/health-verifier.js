@@ -195,26 +195,6 @@ class HealthVerifier extends EventEmitter {
 
     const dbHealth = psmHealth.databases || {};
 
-    if (dbRules.leveldb_lock_check && dbRules.leveldb_lock_check.enabled) {
-      const lev = dbHealth.levelDB || {};
-      if (lev.locked && lev.lockedBy) {
-        checks.push({
-          category: 'databases', check: 'leveldb_lock_check', check_id: 'leveldb_lock_check',
-          status: 'warning', severity: dbRules.leveldb_lock_check.severity || 'warning',
-          message: `Level DB locked by PID ${lev.lockedBy}`,
-          details: { lock_holder_pid: lev.lockedBy },
-          timestamp: new Date().toISOString()
-        });
-      } else {
-        checks.push({
-          category: 'databases', check: 'leveldb_lock_check', check_id: 'leveldb_lock_check',
-          status: 'passed', severity: 'info',
-          message: 'Level DB not locked',
-          timestamp: new Date().toISOString()
-        });
-      }
-    }
-
     if (dbRules.qdrant_availability && dbRules.qdrant_availability.enabled) {
       const qd = dbHealth.qdrant || {};
       if (qd.available) {

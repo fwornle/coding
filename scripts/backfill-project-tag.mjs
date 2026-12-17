@@ -63,8 +63,7 @@ import { migrationStore } from '../lib/kb/curation.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
 // CLI flag parsing — pure process.argv walk, no new deps (matches the
-// in-repo convention from scripts/migrate-sqlite-to-kmcore.mjs +
-// integrations/.../augment-team-field-42.2.mjs).
+// in-repo convention from integrations/.../augment-team-field-42.2.mjs).
 // ────────────────────────────────────────────────────────────────────────────
 
 function parseArgs(argv) {
@@ -431,7 +430,7 @@ async function main() {
   // Final stderr summary line so operators see the result without opening the JSON.
   process.stderr.write(JSON.stringify(summary, null, 0) + '\n');
 
-  // Fail-loud on >5% error budget (mirrors migrate-sqlite-to-kmcore.mjs +
+  // Fail-loud on >5% error budget (mirrors
   // augment-team-field-42.2.mjs conventions).
   if (errorRatio > 0.05) {
     process.stderr.write(

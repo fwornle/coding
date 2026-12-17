@@ -18,7 +18,7 @@ Real-time monitoring dashboard for system-level health checks including database
 - **Fast Health Detection**: 15-second verification interval for quick issue detection (improved from 60s)
 - Real-time health monitoring (5s dashboard refresh)
 - **4-Card Monitoring System**:
-  - **Databases**: LevelDB, Qdrant
+  - **Databases**: Dolt (knowledge store), Qdrant, the retired-LevelDB tripwire
   - **Services**: VKB, Constraint Monitor, Dashboard, Health API
   - **Processes**: Stale PIDs, zombies, Process Registry (PSM)
   - **API Quota**: LLM provider usage (Groq, Google Gemini, Anthropic, OpenAI, X.AI)

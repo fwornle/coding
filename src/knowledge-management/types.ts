@@ -13,8 +13,8 @@ import type { ValidationMode } from '../ontology/types.js';
 export interface KnowledgeConfig {
   /** Database manager configuration */
   database?: {
-    /** Graph database type */
-    type?: 'graphology-level' | 'leveldb';
+    /** Graph database backend: the knowledge store lives in Dolt */
+    type?: 'dolt';
 
     /** Database path */
     path?: string;

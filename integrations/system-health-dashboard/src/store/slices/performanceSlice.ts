@@ -1036,7 +1036,7 @@ export const saveOverride = createAsyncThunk<
         return rejectWithValue({ status: response.status, message })
       }
     }
-    // The PATCH persisted to the experiment LevelDB. We deliberately do NOT
+    // The PATCH persisted to the experiment store (Dolt). We deliberately do NOT
     // re-dispatch fetchRuns here: the store's JSON export is debounced (~5s) and
     // km-core hydrate() prefers it, so an immediate re-read returns the
     // PRE-override snapshot and would clobber the corrected value back to judged.

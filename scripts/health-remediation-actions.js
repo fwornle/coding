@@ -128,9 +128,6 @@ export class HealthRemediationActions {
       // Route to specific action handler
       let result;
       switch (actionName) {
-        case 'kill_lock_holder':
-          result = await this.killLockHolder(issueDetails);
-          break;
         case 'cleanup_dead_processes':
           result = await this.cleanupDeadProcesses(issueDetails);
           break;
@@ -148,9 +145,6 @@ case 'restart_constraint_monitor':
           break;
         case 'start_qdrant':
           result = await this.startQdrant(issueDetails);
-          break;
-        case 'restart_graph_database':
-          result = await this.restartGraphDatabase(issueDetails);
           break;
         case 'cleanup_zombies':
           result = await this.cleanupZombies(issueDetails);
@@ -211,15 +205,6 @@ case 'restart_constraint_monitor':
         message: error.message
       };
     }
-  }
-
-  /**
-   * Kill process holding database lock
-   * VKB server legitimately holds the lock in Docker — skip killing.
-   */
-  async killLockHolder(details) {
-    this.log('VKB server owns LevelDB lock legitimately - skipping kill');
-    return { success: true, message: 'Lock holder is VKB server (expected)' };
   }
 
   /**
@@ -291,43 +276,6 @@ case 'restart_constraint_monitor':
   async startQdrant(details) {
     this.log('Qdrant runs as a separate container managed by docker-compose externally');
     return { success: false, message: 'Qdrant is managed by docker-compose externally' };
-  }
-
-  /**
-   * Restart graph database service
-   */
-  async restartGraphDatabase(details) {
-    try {
-      this.log('Restarting graph database...');
-
-      // The graph database is typically embedded, so restart means
-      // restarting the service that uses it (like VKB or UKB)
-
-      // For now, just clean up any locks
-      const lockPath = `${this.codingRoot}/.data/knowledge-graph/LOCK`;
-
-      try {
-        const { stdout } = await execAsync(`lsof ${lockPath}`);
-        const lines = stdout.split('\n').filter(l => l.trim());
-
-        if (lines.length > 1) {
-          const match = lines[1].match(/\s+(\d+)\s+/);
-          if (match) {
-            const pid = parseInt(match[1]);
-            this.log(`Killing process holding graph DB lock: ${pid}`);
-            process.kill(pid, 'SIGTERM');
-            await this.sleep(1000);
-          }
-        }
-      } catch (error) {
-        // No lock file or lsof failed - that's okay
-      }
-
-      return { success: true, message: 'Graph database lock cleared' };
-
-    } catch (error) {
-      return { success: false, message: error.message };
-    }
   }
 
   /**
