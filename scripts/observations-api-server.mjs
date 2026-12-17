@@ -75,6 +75,7 @@ import {
   mergeEntities,
 } from '@fwornle/km-core';
 import { changesetsEnabled, createCurationGate as createKbCurationGate, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
+import { changesetRetentionDays, pruneChangesets } from '../lib/kb/changeset-retention.mjs';
 import { Router } from 'express';
 // Phase 44 Plan 14 — shared Artifacts-patch mutator used by both
 // `/patch-artifacts/recent` and `/patch-artifacts/historical`. Single
@@ -917,6 +918,50 @@ function scheduleParentSynthesis() {
   );
 }
 
+// ── Changeset retention ────────────────────────────────────────────────────
+//
+// Finished changesets are pruned after KM_CHANGESET_RETENTION_DAYS (default 7;
+// 0/off disables the schedule, the route still works). First run 10 minutes
+// after the store opens, so startup's own writes settle; then every 6 hours.
+// Idempotent, so a restart only moves the next run.
+const CHANGESET_PRUNE_INTERVAL_MS = Number(process.env.CHANGESET_PRUNE_INTERVAL_MS || 6 * 60 * 60 * 1000);
+const CHANGESET_PRUNE_FIRST_MS = 10 * 60 * 1000;
+let _changesetPruneTimer = null;
+let _changesetPrunePromise = null;
+
+async function runChangesetPrune({ days, dryRun = false }) {
+  _changesetPrunePromise = pruneChangesets(_curationGate, { days, dryRun });
+  try {
+    const r = await _changesetPrunePromise;
+    if (r.removed || dryRun) {
+      process.stderr.write(`[obs-api] changeset prune${dryRun ? ' (dry run)' : ''}: ${r.removed} older than ${r.days}d (${r.statuses.join('/')}) in ${r.ms}ms\n`);
+    }
+    return r;
+  } finally {
+    _changesetPrunePromise = null;
+  }
+}
+
+function scheduleChangesetPrune() {
+  const days = changesetRetentionDays();
+  if (_changesetPruneTimer || !days || !_curationGate) return;
+  const tick = async () => {
+    if (_shuttingDown || _changesetPrunePromise || _compactionPromise) return;
+    try {
+      await runChangesetPrune({ days });
+    } catch (err) {
+      process.stderr.write(`[obs-api] scheduled changeset prune failed: ${err.message}\n`);
+    }
+  };
+  _changesetPruneTimer = setTimeout(() => {
+    tick().catch(() => {});
+    _changesetPruneTimer = setInterval(() => { tick().catch(() => {}); }, CHANGESET_PRUNE_INTERVAL_MS);
+    _changesetPruneTimer.unref?.();
+  }, CHANGESET_PRUNE_FIRST_MS);
+  _changesetPruneTimer.unref?.();
+  process.stderr.write(`[obs-api] changeset prune scheduled: keep ${days}d, every ${Math.round(CHANGESET_PRUNE_INTERVAL_MS / 3600000)}h\n`);
+}
+
 // ── Insight roll-up runner ─────────────────────────────────────────────────
 // Hierarchical abstraction: many granular Detail insights -> few
 // SubComponent-level insights, children archived (reversible), never deleted.
@@ -1327,6 +1372,28 @@ app.post('/api/kb/reload', async (_req, res) => {
   } catch (err) {
     process.stderr.write(`[obs-api] /kb/reload error: ${err.message}\n`);
     res.status(500).json({ error: err.message || 'reload failed' });
+  }
+});
+
+/**
+ * POST /api/kb/changesets/prune — drop finished changesets (applied,
+ * discarded, failed, reverted) older than `days` (default
+ * KM_CHANGESET_RETENTION_DAYS, 7). Body: { days?, dryRun? }. Held, proposed,
+ * accepted and rejected ones are kept — lib/kb/changeset-retention.mjs says why.
+ * obs-api also runs this itself every CHANGESET_PRUNE_INTERVAL_MS.
+ */
+app.post('/api/kb/changesets/prune', async (req, res) => {
+  try {
+    const store = await ensureKMStore();
+    if (!store || !_curationGate) return res.status(503).json({ error: 'curation gate not ready' });
+    const days = req.body?.days ?? changesetRetentionDays();
+    if (!(Number(days) > 0)) return res.status(400).json({ error: 'days must be > 0 (or set KM_CHANGESET_RETENTION_DAYS)' });
+    if (_changesetPrunePromise) return res.status(409).json({ error: 'a prune is already running' });
+    const r = await runChangesetPrune({ days, dryRun: req.body?.dryRun === true });
+    res.json(r);
+  } catch (err) {
+    process.stderr.write(`[obs-api] /kb/changesets/prune error: ${err.message}\n`);
+    res.status(500).json({ error: err.message || 'prune failed' });
   }
 });
 
@@ -2998,6 +3065,7 @@ async function ensureKMStore() {
       await _kmStore.open();
       _curationGate = createCurationGate(_kmStore);
       _kmStoreReady = true;
+      scheduleChangesetPrune();
       // Write the per-project files now rather than at the first mutation, so
       // a repo's file reflects the merged graph from the moment obs-api is up
       // (unchanged files are not rewritten).
