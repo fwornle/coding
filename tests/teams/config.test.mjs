@@ -126,6 +126,35 @@ describe('mapping', () => {
     assert.equal(teams.projectIdFor(dir, named.opts), 'proj');
   });
 
+  test('a linked git worktree is its main checkout: same project id, same teams', () => {
+    // Sessions run from coding-gascity-docs/ (a worktree of coding) stamped
+    // their observations `coding-gascity-docs` — a project with no entity, so
+    // the insights consolidated from them were orphans in the graph.
+    const { base, opts } = fixture({ json: { 'coding.json': { team: 'Coding' } } });
+    const main = repo(base, 'coding');
+    const wt = join(base, 'repos', 'coding-gascity-docs');
+    const meta = join(main, '.git', 'worktrees', 'coding-gascity-docs');
+    mkdirSync(meta, { recursive: true });
+    mkdirSync(wt, { recursive: true });
+    writeFileSync(join(wt, '.git'), `gitdir: ${meta}\n`);
+    writeFileSync(join(meta, 'commondir'), '../..\n');
+    assert.equal(teams.projectIdFor(wt, opts), 'coding');
+    assert.deepEqual(teams.teamsOf(wt, opts), ['coding']);
+    const named = fixture({ user: `teams:\n  t:\n    repos:\n      - { path: ${main}, id: proj }\n` });
+    assert.equal(teams.projectIdFor(wt, named.opts), 'proj', 'a repos entry for the main checkout names its worktrees too');
+  });
+
+  test('a submodule keeps its own id (its gitdir has no commondir)', () => {
+    const { base, opts } = fixture();
+    const outer = repo(base, 'outer');
+    const sub = join(outer, 'lib', 'km-core');
+    const meta = join(outer, '.git', 'modules', 'km-core');
+    mkdirSync(meta, { recursive: true });
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(sub, '.git'), 'gitdir: ../../.git/modules/km-core\n');
+    assert.equal(teams.projectIdFor(sub, opts), 'km-core');
+  });
+
   test('isActiveRepo: nothing selected passes everything', () => {
     const { base, opts } = fixture({ json: { 'a.json': { team: 'A' } } });
     assert.equal(teams.isActiveRepo(repo(base, 'zzz'), opts), true);
