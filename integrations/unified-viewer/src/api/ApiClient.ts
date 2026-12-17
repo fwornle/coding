@@ -292,6 +292,28 @@ export interface ChangeSet {
   finding?: AlignFinding
   /** What carrying out an accepted source-edit did (km-core ≥ 0.2.4; `align apply`). */
   outcomes?: SourceEditOutcome[]
+  /** The gap miner's check before proposing (lib/kb-gaps/verify.mjs). */
+  verification?: ChangeSetVerification
+}
+
+/**
+ * A draft checked before it was proposed: the questions that triggered it
+ * asked again with the draft as an unsaved candidate, and its code claims
+ * checked against the repo. `failed` drafts are normally not proposed.
+ */
+export interface ChangeSetVerification {
+  status: 'verified' | 'unverified' | 'failed'
+  reason: string
+  at: string
+  questions: Array<{
+    question: string
+    injected?: boolean
+    rank?: number | null
+    similarity?: number
+    droppedAt?: string | null
+    error?: string
+  }>
+  claims?: { total: number; verified: number; failing: string[] }
 }
 
 /** One attempt at carrying out an accepted source edit. `edit` -1 = the changeset as a whole. */

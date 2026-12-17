@@ -80,6 +80,44 @@ describe('ChangesPanel', () => {
     expect(detail.textContent).toMatch(/session:\s*lsl:2026-12-12#42/)
   })
 
+  test('a gap-miner draft shows its pre-proposal check: badge, questions, claims', async () => {
+    mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),
+      '/api/v1/changesets?': () => ({
+        body: {
+          success: true,
+          data: [
+            cs({
+              source: 'gap-miner',
+              verification: {
+                status: 'verified',
+                reason: 'retrieved for 1/2 question(s), 2/2 code claims hold',
+                at: '2026-12-17T10:00:00Z',
+                questions: [
+                  { question: 'where does the dolt server run?', injected: true, rank: 1, similarity: 0.83, droppedAt: null },
+                  { question: 'which port is the KB on?', injected: false, rank: null, similarity: 0.61, droppedAt: 'idf-floor' },
+                ],
+                claims: { total: 2, verified: 2, failing: [] },
+              },
+            }),
+            cs({ id: '0193-bbbb' }),
+          ],
+        },
+      }),
+    })
+    renderPanel()
+    const badges = await screen.findAllByTestId('changeset-verification')
+    expect(badges).toHaveLength(1)
+    expect(badges[0].textContent).toBe('verified')
+    expect(badges[0].getAttribute('title')).toMatch(/retrieved for 1\/2/)
+    fireEvent.click(screen.getAllByTestId('changeset-toggle')[0])
+    const detail = screen.getByTestId('changeset-verification-detail')
+    expect(detail.textContent).toMatch(/Checked before proposing: verified/)
+    expect(detail.textContent).toMatch(/retrieved at #1 \(similarity 0\.83\):\s*where does the dolt server run\?/)
+    expect(detail.textContent).toMatch(/not retrieved — idf-floor:\s*which port is the KB on\?/)
+    expect(detail.textContent).toMatch(/Code claims: 2\/2 hold/)
+  })
+
   test('an ontology changeset shows its class edits (P6)', async () => {
     mockFetch({
       '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),

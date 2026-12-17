@@ -362,7 +362,7 @@ P1–P6 cover the AWS Context patterns that the first comparison found missing: 
 
 | # | AWS Context | Here today | Proposal | Size |
 | --- | --- | --- | --- | --- |
-| G1 | **Learnings are evaluated before they are proposed.** Trace analysis re-runs retrieval on the questions from the traces with the learning applied: passed → `VERIFIED`, couldn't evaluate → `UNVERIFIED`, failed → not proposed. | The gap miner drafts with an LLM and holds everything, untested. P3 exit metric (> 50 % accepted) still unmeasured. | Before submitting, replay the triggering question(s) through `/api/retrieve` with the draft added (kb-eval graders), and stamp `verification: verified \| unverified` on the changeset; drop failures. Show the stamp in the Changes view. | S |
+| G1 ✅ | **Learnings are evaluated before they are proposed.** Trace analysis re-runs retrieval on the questions from the traces with the learning applied: passed → `VERIFIED`, couldn't evaluate → `UNVERIFIED`, failed → not proposed. | The gap miner drafts with an LLM and holds everything, untested. P3 exit metric (> 50 % accepted) still unmeasured. | Before submitting, replay the triggering question(s) through `/api/retrieve` with the draft added (kb-eval graders), and stamp `verification: verified \| unverified` on the changeset; drop failures. Show the stamp in the Changes view. | S |
 | G2 | **Evaluation before a change is applied**: the same scenario set runs before and after; regressions are caught before agents see them. | The P4 gate runs after apply and sends the unit back to held on a > 3-point drop. | With Dolt (`dolt-persistence-plan.md`, follow-up 3 "changeset review on Dolt branches"): apply a held changeset on a branch, run kb-eval there, attach the score delta to the proposal, merge on accept. Makes the eval gate the reason for that follow-up. | M, after Dolt |
 | G3 | **Governed definitions**: business glossary, how each number is calculated, rules, data dictionaries, gold queries, instruction files. BBVA: 54 % → 89 % accuracy from definitions alone. | `Metric`/`KPI` are classes whose instances come from LLM extraction; no glossary or formula store. No clarification behaviour. | A `Definition` class (term, meaning, formula/query, owner, scope) in the upper ontology, curated as changesets, always injected when its term appears; undefined terms in an OKB question make the agent ask rather than guess. Start with RaaS/KPI-FW terms and Athena gold queries — needs those owners. | M |
 | G4 | **Sub-graphs linked into one graph** through shared ontology types; entity resolution across sources; contradiction detection. | `lib/kb/access.mjs` merges coding-KB and OKB *results* by normalised score; graphify, the experiment KB and LSL are outside. No judge-based contradiction detector. | A linker that proposes cross-store edges as changesets (OKB component ↔ coding `Component` ↔ graphify file node), so `kb_traverse` crosses systems. Contradiction detector over linked pairs reuses align's swapped-sides judge. | M |
@@ -382,7 +382,25 @@ P1–P6 cover the AWS Context patterns that the first comparison found missing: 
 - **Self-checking pipeline**: gap-miner detectors switch off below 50 % acceptance; kb-eval keeps only scenarios that discriminate under ablation and grades deterministically (AWS uses LLM evaluators).
 - **History and local control**: per-entity history and live restore with Dolt (planned); local-only, the sealed agent box with signed grants, PII filtering.
 
-**Order:** G1 and G6 now (small, independent of Dolt); G7 and G2 after the Dolt cut-over; G3 when the RaaS/KPI-FW owners can supply definitions; G5 as a measurement before any build; G4 and G8 after that.
+**Order:** G1 done (2026-12-17, below); G6 now (small, independent of Dolt); G7 and G2 after the Dolt cut-over; G3 when the RaaS/KPI-FW owners can supply definitions; G5 as a measurement before any build; G4 and G8 after that.
+
+### G1 as built (2026-12-17)
+
+- `/api/retrieve` takes `candidates` (≤ 5 unsaved entities): embedded from the text the backfill would embed, cosine against the query vector, added to keyword search (`KeywordSearch.search({extra})`, an extra with a stored id replaces it), resolved to themselves in the trust rerank, never captured. `meta.candidates` per candidate: similarity, semantic/keyword hit, injected, rank, or the stage that dropped it (`search`, `idf-floor`, `trust-floor`, `assembly: budget` …).
+- `lib/kb-gaps/verify.mjs`: per draft, the triggering questions (≤ 3; weak-retrieval `question`, repeated-question `examples`, user-correction `usedFor`, contradicted feedback `query`) replayed with the draft as a candidate (judge off, Claude hook budget 3000, threshold 0.75), plus the claim verifier (`ObservationConsolidator.verifyInsight`, persist off). Verdict `verified` / `unverified` / `failed` as in the table in `docs-content/_tiers/guides/knowledge-workflows.deep.md`. Failed drafts are not submitted and are recorded `verify-failed` in the miner state (never retried); the rest carry `verification` on the changeset and `metadata.gapMiner.verification` on the entity. Viewer: badge + details on the Changes card. `--report` splits acceptance by verdict.
+- Config `verify:` in `config/kb-gap-miner.yaml` (`enabled`, `dropFailed`, `maxQuestions`, `budget`, `threshold`).
+
+Deviations from AWS, and why:
+
+- **Retrieval only for additions.** An update was already retrieved (that is how it was used), and a corrected item may rightly stop matching the question it was wrong about; for updates the claims decide and the replay is recorded.
+- **No answer grading.** No scenario checklist exists for a mined question, and an LLM grader would make the verdict differ between runs (the P4 finding). "Injected for its question" plus "names only what exists" is what can be decided twice the same way.
+- **Git-ignored paths don't fail a draft.** Checked on the six accepted stale-pointer changesets: one named `integrations/unified-viewer/dist/`, build output that exists only after a build; without this rule an accepted rewrite would have been dropped. Now 5 verified, 1 unverified.
+
+Live check (real Qdrant + fastembed, worktree code, question "which port does the dolt sql-server for the coding knowledge store listen on…"): an on-topic draft scored similarity 0.858 and was injected at rank 3 of 7 at budget 3000 (at the other adapters' 1000 it was cut at `assembly: budget`); an off-topic draft (0.568) was found by neither search.
+
+Fixed on the way: `replayRetrieval` sent questions up to 2,000 characters, `/api/retrieve` refuses more than 500 (HTTP 400), so the detectors silently skipped every long question; now sliced to 500.
+
+Open: the running obs-api needs a restart on this code before the miner can replay (until then every draft is `unverified`, reason "obs-api without candidate support"). Exit metric still the P3 one: > 50 % of reviewed proposals accepted, now also per verdict.
 
 Sources for this section (in addition to the list above):
 

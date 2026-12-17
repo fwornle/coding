@@ -15,7 +15,7 @@
 
 import { getEmbeddingService } from '../../dist/embedding/embedding-service.js';
 import { getQdrantClient } from '../../dist/embedding/qdrant-collections.js';
-import { KeywordSearch, queryTerms } from './keyword-search.js';
+import { KeywordSearch, queryTerms, docOf } from './keyword-search.js';
 import { rrfFuse, buildRecencyList, TIER_WEIGHTS, loadAgentProfiles } from './rrf-fusion.js';
 import { assembleBudgetedMarkdown } from './token-budget.js';
 import { buildWorkingMemory } from './working-memory.js';
@@ -176,6 +176,8 @@ export class RetrievalService {
    * @param {object} [options]
    * @param {number} [options.budget] - Token budget (default from constructor)
    * @param {number} [options.threshold] - Qdrant score threshold (default from constructor)
+   * @param {object[]} [options.candidates] - unsaved entities retrieved as if the KB held
+   *   them (see `_candidateHits`); `meta.candidates` reports which were injected
    * @returns {Promise<{ markdown: string, meta: { query: string, budget: number, results_count: number, latency_ms: number } }>}
    */
   async retrieve(query, options = {}) {
@@ -218,10 +220,14 @@ export class RetrievalService {
     // Step 1: Embed query
     const vector = await this.embeddingService.embedOne(query);
 
-    // Step 2: Parallel semantic + keyword search
+    // Step 2: Parallel semantic + keyword search. Candidates (unsaved entities) join both:
+    // scored against the query vector as their Qdrant point would be, and scanned by keyword
+    // search as if the store held them. A candidate with a stored entity's id replaces it.
+    const cand = await this._candidateHits(options.candidates, vector, threshold);
     const [semanticResults, keywordHits] = await Promise.all([
-      this._semanticSearch(vector, 20, threshold, projects),
-      this._keywordSearch(query, projects),
+      this._semanticSearch(vector, 20, threshold, projects)
+        .then((sem) => (cand.byPoint.size ? [...sem.filter((r) => !cand.byPoint.has(String(r.id))), ...cand.semantic] : sem)),
+      this._keywordSearch(query, projects, cand.entities),
     ]).then(([sem, kw]) => (projects ? [onlyProjects(sem, projects), onlyProjects(kw, projects)] : [sem, kw]));
 
     // Step 3: Build recency list from combined unique results
@@ -259,6 +265,7 @@ export class RetrievalService {
     const stage = (name, before, after, note) => {
       const kept = new Set(after.map((r) => String(r.id)));
       const dropped = before.filter((r) => !kept.has(String(r.id)));
+      for (const r of dropped) if (cand.byPoint.has(String(r.id))) cand.droppedAt.set(String(r.id), name);
       stages.push({
         name,
         in: before.length,
@@ -298,6 +305,12 @@ export class RetrievalService {
     // A candidate the store does not hold is a stale index point (its entity
     // was deleted or merged since it was embedded): dropped, so every
     // injected item carries a cite that resolves.
+    // A candidate is its own entity: the resolver skips results that already carry one, so
+    // it is ranked at the trust it would have and is not dropped as a stale index point.
+    for (const r of relevant) {
+      const e = cand.byPoint.get(String(r.id));
+      if (e) r._entity = e;
+    }
     await this._applyTrustRerank(relevant);
     {
       const inKb = relevant.filter((r) => !r._stale);
@@ -349,6 +362,7 @@ export class RetrievalService {
     // judged set so the Phase-B `items` capture also reflects only genuinely-useful items.
     const { markdown, tokensUsed, items, skipped } = assembleBudgetedMarkdown(relevant, effectiveSemanticBudget);
     // Assembly drops for three distinct reasons; keep them distinguishable in the funnel.
+    for (const r of skipped || []) if (cand.byPoint.has(String(r?.id))) cand.droppedAt.set(String(r.id), `assembly: ${r.reason}`);
     const assemblyDrops = [...(skipped || [])].sort((a, b) => (b?.rrfScore ?? -Infinity) - (a?.rrfScore ?? -Infinity));
     stages.push({
       name: 'assembly',
@@ -397,8 +411,37 @@ export class RetrievalService {
         latency_ms: 0,
         ...(options.teams ? { teams: options.teams } : {}),
         ...(projects ? { projects } : {}),
+        ...(cand.byPoint.size ? { candidates: candidateReport(cand, semanticResults, keywordHits, items) } : {}),
       },
     };
+  }
+
+  /**
+   * Unsaved entities as retrieval candidates (`options.candidates`). Each is
+   * embedded from the text the backfill would embed (an Insight's summary, any
+   * other entity's name and description) and scored against the query vector
+   * with Qdrant's metric (cosine); at or above `threshold` it is a semantic hit
+   * with its point's payload. Keyword search gets the entities themselves.
+   *
+   * @returns {Promise<{semantic: object[], entities: object[], byPoint: Map<string, object>}>}
+   */
+  async _candidateHits(candidates, vector, threshold) {
+    const out = { semantic: [], entities: [], byPoint: new Map(), scores: new Map(), droppedAt: new Map() };
+    if (!Array.isArray(candidates) || !candidates.length) return out;
+    for (const e of candidates.slice(0, MAX_CANDIDATES)) {
+      if (!e?.id || !e.entityType) continue;
+      const doc = docOf(String(e.id), e);
+      if (!doc) continue;
+      out.entities.push(e);
+      out.byPoint.set(String(doc.id), e);
+      const text = doc.tier === 'insights' ? (e.metadata?.summary || e.description) : `${e.name ?? e.id}\n${e.description ?? ''}`;
+      const score = cosine(vector, await this.embeddingService.embedOne(String(text)));
+      out.scores.set(String(doc.id), score);
+      if (score >= threshold) {
+        out.semantic.push({ id: doc.id, score, payload: doc.payload(), tier: doc.tier, tierWeight: TIER_WEIGHTS[doc.tier] });
+      }
+    }
+    return out;
   }
 
   /**
@@ -676,12 +719,12 @@ export class RetrievalService {
    * @param {string[]|null} [projects] - T6 team filter, applied before the per-tier limit
    * @returns {Array<object>} Ranked results with tier and tierWeight
    */
-  _keywordSearch(query, projects = null) {
+  _keywordSearch(query, projects = null, extra = []) {
     const store = this.kmStoreGetter ? this.kmStoreGetter() : null;
     if (!store) return [];
 
     try {
-      return this.keywordSearch.search(store, query, { projects }).map((item) => ({
+      return this.keywordSearch.search(store, query, { projects, extra }).map((item) => ({
         ...item,
         tierWeight: TIER_WEIGHTS[item.tier] ?? 1.0,
       }));
@@ -702,6 +745,44 @@ export function onlyProjects(candidates, projects) {
   return candidates.filter((c) => {
     const p = c?.payload?.project ?? c?.project ?? c?.payload?.team ?? null;
     return p !== null && p !== undefined && want.has(String(p).toLowerCase());
+  });
+}
+
+/** At most this many candidates per request (each costs an embedding). */
+export const MAX_CANDIDATES = 5;
+
+function cosine(a, b) {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+/**
+ * Per candidate: its similarity to the query, whether each search found it,
+ * the funnel stage that dropped it (if one did), and whether it was injected.
+ */
+function candidateReport(cand, semanticResults, keywordHits, items) {
+  const injected = new Set(items.map((i) => String(i.id)));
+  return [...cand.byPoint.entries()].map(([point, e]) => {
+    const found = semanticResults.some((r) => String(r.id) === point) || keywordHits.some((r) => String(r.id) === point);
+    const droppedAt = cand.droppedAt.get(point) ?? (found ? null : 'search: neither search found it');
+    const rank = items.findIndex((i) => String(i.id) === point);
+    return {
+      id: e.id,
+      point,
+      similarity: Number((cand.scores.get(point) ?? 0).toFixed(3)),
+      semantic: semanticResults.some((r) => String(r.id) === point),
+      keyword: keywordHits.some((r) => String(r.id) === point),
+      injected: injected.has(point),
+      rank: rank < 0 ? null : rank + 1,
+      droppedAt,
+    };
   });
 }
 
