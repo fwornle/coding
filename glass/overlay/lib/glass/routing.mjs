@@ -82,7 +82,7 @@ export function routingRowOf(r, vocab = null) {
   // proxy also stamps offloaded_from on a call whose offload target failed and that its own
   // provider then answered (offloaded_from = provider) — that call fell back.
   if (from && from !== String(r.provider || '')) outcome = 'offloaded';
-  else if (attempts.length) outcome = 'failed';
+  else if (attempts.length || from) outcome = 'failed';
   else if (reason) outcome = 'kept';
   const upstream = hostPortOf(r.upstream);
   const base = {
@@ -109,7 +109,7 @@ export function routingRowOf(r, vocab = null) {
 }
 
 /** The telemetry fields of one row (see the header): recorded, or derived from older fields. */
-function telemetryOf(r, trail, { outcome, attempts, reason }, vocab) {
+function telemetryOf(r, trail, { outcome, attempts, reason, from, provider, skipped }, vocab) {
   const { TARGETS, FALLBACK_REASONS } = vocab;
   const finalStatus = String(trail?.finalStatus || '');
   // Recorded by the router/chain, or derived from what an older row did record. A backfilled
@@ -120,7 +120,11 @@ function telemetryOf(r, trail, { outcome, attempts, reason }, vocab) {
   const target = !derived ? trail.target : finalStatus ? 'none' : outcome === 'offloaded' ? 'local' : 'cloud';
   const fallbackReason = trail?.fallbackReason && FALLBACK_REASONS.includes(trail.fallbackReason)
     ? trail.fallbackReason
-    : derived ? (attempts.length ? classOf(vocab, attempts[0].error) : keptFailureClass(reason)) : '';
+    : derived ? (attempts.length ? classOf(vocab, attempts[0].error)
+      // coding's chain: an offload that fell back to its own provider (offloaded_from = the
+      // provider that answered) because the target was dropped as unreachable before a try
+      : from && from === provider && skipped.some((x) => x.kind === 'runtime') ? 'network_error'
+        : keptFailureClass(reason)) : '';
   const cacheReported = r.cache_reported === 1 || r.cache_reported === true ? true
     : r.cache_reported === 0 || r.cache_reported === false ? false : null;
   return {

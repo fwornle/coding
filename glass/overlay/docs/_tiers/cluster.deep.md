@@ -103,7 +103,7 @@ Every call the offload router looks at is a row in the token database with its d
 | Decision | Recorded as | Shown |
 |---|---|---|
 | **offloaded** | `offloaded_from` = the agent's own provider; `upstream` = the endpoint | the model and host that answered, the provider it replaced |
-| **fell back** | `attempt_trail.attempts` — the endpoint, its error class, how long it took | the failure, and the provider that answered instead |
+| **fell back** | `attempt_trail.attempts` — the endpoint, its error class, how long it took; or, from coding's chain, `offloaded_from` naming the provider that answered (the offload target was dropped as unreachable before a try) | the failure, and the provider that answered instead |
 | **kept** | `attempt_trail.offloadSkipped` — the gate that kept it | the reason (band not ticked, too large, busy, tool results…) |
 | **routed** | another routing row (coding's proxy, where its figures are included) | the skipped candidates |
 

@@ -151,12 +151,17 @@ test('rows written before the telemetry: the same facts, derived from what they 
   assert.deepEqual([oldDown.target, oldDown.fallbackReason], ['cloud', 'network_error']);
   const oldPolicy = row({ attempt_trail: JSON.stringify({ offloadSkipped: 'band high not offloaded' }) });
   assert.equal(oldPolicy.fallback, false);
+  // coding's chain: offload to an unreachable target, fell back to its own provider before a try
+  const droppedTarget = row({ offloaded_from: 'github-copilot', attempt_trail: JSON.stringify({ skipped: [{ provider: 'qwen-local', reason: 'not reachable', kind: 'runtime' }] }) });
+  assert.deepEqual([droppedTarget.target, droppedTarget.fallbackReason], ['cloud', 'network_error']);
+  const configOnly = row({ attempt_trail: JSON.stringify({ skipped: [{ provider: 'claude-code-max', reason: 'guard network', kind: 'config' }] }) });
+  assert.equal(configOnly.fallback, false, 'a candidate skipped by config is not a fallback');
   // a backfilled row was reconstructed, not observed: left out of the totals
   const backfilled = row({ routing_source: 'backfill' });
   assert.equal(backfilled.recorded, false);
-  const s = routingStats({ available: true, rows: [chainFallback, offloaded, oldText, oldDown, oldPolicy, backfilled] }, trailMod);
-  assert.deepEqual([s.recorded, s.backfilled, s.derived], [5, 1, 5]);
-  assert.deepEqual(s.reasons, { ...ZERO, gateway_5xx: 2, network_error: 1 });
+  const s = routingStats({ available: true, rows: [chainFallback, offloaded, oldText, oldDown, oldPolicy, droppedTarget, configOnly, backfilled] }, trailMod);
+  assert.deepEqual([s.recorded, s.backfilled, s.derived], [7, 1, 7]);
+  assert.deepEqual(s.reasons, { ...ZERO, gateway_5xx: 2, network_error: 2 });
   for (const r of [chainFallback, offloaded, oldText, oldDown, oldPolicy]) assert.deepEqual(telemetryProblems(r, trailMod), []);
 });
 

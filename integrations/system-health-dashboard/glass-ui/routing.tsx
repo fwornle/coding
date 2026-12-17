@@ -134,8 +134,8 @@ export function RoutingTotals({ stats }: { stats: RoutingStats }) {
         <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Served by</div>
         <div className="tabular-nums">local {req.local} · cloud {req.cloud}{req.none > 0 && <span className="text-destructive"> · nothing {req.none}</span>}</div>
       </div>
-      <div className="rounded-md border bg-muted/20 px-2 py-1.5" title="Calls the intended provider did not serve, of the calls local served or was meant to serve">
-        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Fell back</div>
+      <div className="rounded-md border bg-muted/20 px-2 py-1.5" title="Calls meant for a local endpoint (or the route's first provider) that it did not serve — tried and failed, or kept back because it was down or busy — of all calls local served or was meant to serve">
+        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Not served as intended</div>
         <div className="tabular-nums">{stats.fallback?.events ?? 0} · {pctText(stats.fallback?.pctOfCandidates)} of local candidates</div>
         {reasons.length > 0 && (
           <div className="mt-0.5 flex flex-wrap gap-1">
