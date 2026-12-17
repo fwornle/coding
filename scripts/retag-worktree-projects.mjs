@@ -31,6 +31,7 @@
  * Usage:
  *   node scripts/retag-worktree-projects.mjs                 # dry run
  *   node scripts/retag-worktree-projects.mjs --exclude a,b   # veto candidates
+ *   node scripts/retag-worktree-projects.mjs --main integrations/semantic-analysis
  *   node scripts/retag-worktree-projects.mjs --apply
  *   then: node scripts/anchor-unstructured-entities.mjs --check
  */
@@ -54,7 +55,10 @@ const argList = (flag) => {
   return i < 0 ? [] : String(process.argv[i + 1] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 };
 const EXCLUDE = new Set(argList('--exclude'));
-const MAIN_DIR = mainCheckout(REPO_ROOT);
+// --main <dir>: fold another repo's worktrees (a submodule such as
+// integrations/semantic-analysis has worktrees of its own). Default: this one.
+const MAIN_ARG = argList('--main')[0];
+const MAIN_DIR = mainCheckout(MAIN_ARG ? path.resolve(MAIN_ARG) : REPO_ROOT);
 const MAIN = teamsConfig.projectIdFor(MAIN_DIR);
 
 const out = (m = '') => process.stdout.write(`${m}\n`);
