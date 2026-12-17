@@ -525,7 +525,16 @@ export async function startDaemon({
     costCfg: loadCostDefaults(home), update: updateCheck.available(),
   });
 
-  const server = http.createServer(async (req, res) => {
+  // The handler's own catch answers a failed request; this one is the floor
+  // under it: no request may end the daemon, whatever a route returns.
+  const server = http.createServer((req, res) => {
+    handleRequest(req, res).catch((err) => {
+      logErr(`${req.method} ${req.url}: ${err?.stack || err}`);
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+  });
+  async function handleRequest(req, res) {
     touch();
     try {
       const url = req.url || '';
@@ -594,7 +603,11 @@ export async function startDaemon({
         // indistinguishable on the wire). An LLM proxy in between names the
         // account itself (x-llm-provider), which takes precedence in the forward.
         const provider = req.headers['x-api-key'] ? 'anthropic-api' : 'anthropic';
-        return handleAnthropicMessages(req, res, {
+        // `return await`, not `return`: a promise returned from inside this try
+        // bypasses its catch. A client that hangs up mid-request rejects it
+        // ('aborted'), and unawaited that rejection went unhandled and ended the
+        // daemon — every glass session lost its API at once.
+        return await handleAnthropicMessages(req, res, {
           measurement, fetch: egress, upstreamBase, provider, subscription: '', logErr, onTurn,
         });
       }
@@ -675,7 +688,7 @@ export async function startDaemon({
         const trial = dir ? readTrial(dir, id) : null;
         return trial ? json(res, 200, view(trial)) : json(res, 404, { error: `no trial ${id}` });
       }
-      if (url.startsWith('/relay/')) return onRelay(req, res);
+      if (url.startsWith('/relay/')) return await onRelay(req, res);
       if (usageRead(req, res)) return undefined;
       if (await uiRead(req, res)) return undefined;
       return json(res, 404, { error: `no route for ${req.method} ${url.split('?')[0]}` });
@@ -685,7 +698,7 @@ export async function startDaemon({
       else res.end();
       return undefined;
     }
-  });
+  }
 
   const intercept = attachIntercept(server, {
     caDir: p.ca,
