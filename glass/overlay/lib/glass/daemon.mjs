@@ -527,6 +527,9 @@ export async function startDaemon({
 
   const server = http.createServer(async (req, res) => {
     touch();
+    // Every handler below is awaited, not returned: a rejection — a client hanging up
+    // while its body is still being read ("aborted", ECONNRESET) — must reach this
+    // catch. Returned bare it skipped it and ended the daemon with every session on it.
     try {
       const url = req.url || '';
       if (req.method === 'GET' && url === '/health') {
@@ -594,7 +597,7 @@ export async function startDaemon({
         // indistinguishable on the wire). An LLM proxy in between names the
         // account itself (x-llm-provider), which takes precedence in the forward.
         const provider = req.headers['x-api-key'] ? 'anthropic-api' : 'anthropic';
-        return handleAnthropicMessages(req, res, {
+        return await handleAnthropicMessages(req, res, {
           measurement, fetch: egress, upstreamBase, provider, subscription: '', logErr, onTurn,
         });
       }
@@ -675,7 +678,7 @@ export async function startDaemon({
         const trial = dir ? readTrial(dir, id) : null;
         return trial ? json(res, 200, view(trial)) : json(res, 404, { error: `no trial ${id}` });
       }
-      if (url.startsWith('/relay/')) return onRelay(req, res);
+      if (url.startsWith('/relay/')) return await onRelay(req, res);
       if (usageRead(req, res)) return undefined;
       if (await uiRead(req, res)) return undefined;
       return json(res, 404, { error: `no route for ${req.method} ${url.split('?')[0]}` });

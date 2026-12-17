@@ -9,6 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
@@ -314,6 +315,29 @@ test('pi relay: a plain-HTTP provider is measured as pi and named with the sessi
   assert.equal(rows.length, 1);
   assert.equal(rows[0].agent, 'pi');
   assert.equal(rows[0].provider, 'rapid-proxy-pi');
+});
+
+test('a client that hangs up mid-request does not take the daemon down (relay and /v1/messages)', async () => {
+  // A client closing its socket while the daemon still reads the body rejects that
+  // read with "aborted" (ECONNRESET). Returned un-awaited from the request handler,
+  // the rejection skipped its catch and ended the process — every session with it.
+  const s = await open('pi', { relays: { 'rapid-proxy-pi': `http://127.0.0.1:${upPort}/v1` } });
+  const { port } = new URL(daemon.url);
+  const hangUp = (route) => new Promise((resolve) => {
+    const sock = net.connect(Number(port), '127.0.0.1', () => {
+      sock.write(`POST ${route} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\ncontent-type: application/json\r\n`
+        + 'x-api-key: placeholder\r\ncontent-length: 100000\r\n\r\n{"model":"x","messages":[');
+      setTimeout(() => { sock.destroy(); resolve(); }, 100);
+    });
+    sock.on('error', () => {});
+  });
+  for (const route of [`/relay/${encodeURIComponent(s.token)}/rapid-proxy-pi/chat/completions`, '/v1/messages']) {
+    await hangUp(route);
+    await new Promise((r) => setTimeout(r, 200));
+    const health = await fetch(`${daemon.url}/health`);
+    assert.equal(health.status, 200, route);
+    assert.equal((await health.json()).ok, true, route);
+  }
 });
 
 test('copilot relay: a BYOK provider on plain HTTP is measured as copilot, named with the session', async () => {
