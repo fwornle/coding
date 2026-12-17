@@ -681,8 +681,13 @@ export class ApiClient {
     return body.data
   }
 
-  async acceptChangesets(ids: string[], by: string): Promise<Array<{ id: string; status: string; error?: string }>> {
-    return this.changesetsPost('/accept-bulk', { ids, by })
+  /**
+   * Accept held changesets in one bulk accept. `batch` names the bulk accept
+   * when one selection is sent in several requests (to show progress), so the
+   * server still records — and the evaluation gate judges — them as one.
+   */
+  async acceptChangesets(ids: string[], by: string, batch?: string): Promise<Array<{ id: string; status: string; error?: string }>> {
+    return this.changesetsPost('/accept-bulk', { ids, by, ...(batch ? { batch } : {}) })
   }
 
   async health(): Promise<boolean> {

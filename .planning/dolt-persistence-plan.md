@@ -568,4 +568,4 @@ Expect 201 on create and 200 on restore, with no `restartRequired`, and the obs-
 1. `dolt push/pull` to a remote. Then retire `merge.ts`, the tombstones-in-JSON and the JSON-in-git exchange, and add a review queue for conflicts and constraint violations.
 2. OKM onto Dolt. Then delete km-core's LevelDB backend and bump km-core's version together with OKM's pin.
 3. Changeset review on Dolt branches (`DOLT_PREVIEW_MERGE_CONFLICTS`).
-4. Prune or compact old changeset records (`records` rows with prefix `changeset`), which hold 226 MB of JSON and make up most of the 109 MB `knowledge` database after `DOLT_GC`. Step 10 accepted the size as it is.
+4. **Done:** prune old changeset records (`records` rows with prefix `changeset`). obs-api prunes finished ones after 7 days (`lib/kb/changeset-retention.mjs`, km-core `compact({ statuses, dryRun })`). Measured on a copy of the live database: deleting the rows frees no disk (131 MB before and after `DOLT_GC`), because history keeps them; pruning plus a history squash takes it to 26 MB. `scripts/kb-squash-history.mjs` is the operator command for the squash.

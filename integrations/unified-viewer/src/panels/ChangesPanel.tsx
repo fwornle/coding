@@ -7,8 +7,8 @@
 // reverted: for good, or back into the review queue. Same panel for both KBs:
 // it only talks to the shared /api/v1 contract.
 
-import { Settings } from 'lucide-react'
-import { createContext, useContext, useState } from 'react'
+import { Check, Loader2, Settings, X } from 'lucide-react'
+import { createContext, useContext, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChangesetsUnavailableError,
@@ -29,6 +29,7 @@ import { useViewerStore } from '@/store/viewer-store'
 import { closestMatch, describeOps, diffWords, idsToFetch, shortId, show, summarize, type DiffPart, type FieldChange, type OpView } from './changeset-diff'
 import type { System } from '@/config/system-endpoints'
 import { Badge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Logger } from '@/lib/logging'
@@ -554,6 +555,54 @@ function ChangeDetail({ cs, live, loading }: { cs: ChangeSet; live: Map<string, 
   )
 }
 
+/** A changeset's place in a running bulk accept. */
+type BulkState = 'queued' | 'working' | 'accepted' | 'failed'
+
+/** How many changesets one accept-bulk request carries: small enough to show progress often. */
+const BULK_CHUNK = 5
+
+const BULK_CARD_STYLE: Record<BulkState | 'idle', string> = {
+  idle: 'border-border',
+  queued: 'border-border',
+  working: 'border-primary/60 ring-1 ring-primary/30',
+  accepted: 'border-emerald-500/50 opacity-70',
+  failed: 'border-rose-500/60',
+}
+
+function BulkMarker({ state }: { state: BulkState }) {
+  if (state === 'working') {
+    return (
+      <span className="inline-flex items-center gap-1 text-primary" data-testid="changeset-bulk-working">
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> accepting…
+      </span>
+    )
+  }
+  if (state === 'accepted') {
+    return (
+      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400" data-testid="changeset-bulk-accepted">
+        <Check className="h-3 w-3" aria-hidden /> accepted
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400" data-testid="changeset-bulk-failed">
+      <X className="h-3 w-3" aria-hidden /> not accepted
+    </span>
+  )
+}
+
+/** `bulk-<time>-<rand>`: the shape the server generates, so it accepts it as the batch id. */
+function newBatchId(): string {
+  return `bulk-${new Date().toISOString().replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+interface BulkProgress {
+  total: number
+  done: number
+  failed: number
+  stopping: boolean
+}
+
 function ChangeSetCard({
   cs,
   selected,
@@ -564,6 +613,8 @@ function ChangeSetCard({
   revertError,
   loadEntities,
   busy,
+  working,
+  bulkState,
 }: {
   cs: ChangeSet
   selected: boolean
@@ -576,6 +627,10 @@ function ChangeSetCard({
   /** Fetch entities by id (names, and the "before" of a held changeset). */
   loadEntities: (ids: string[]) => Promise<Map<string, Entity>>
   busy: boolean
+  /** Which of this card's own actions is running, for a spinner on its button. */
+  working?: 'accept' | 'reject' | 'revert'
+  /** Where this changeset is in a running bulk accept. */
+  bulkState?: BulkState
 }) {
   const [open, setOpen] = useState(false)
   const [rejecting, setRejecting] = useState(false)
@@ -594,7 +649,13 @@ function ChangeSetCard({
   const conflict = revertError !== undefined && isRevertConflict(revertError)
 
   return (
-    <li data-testid="changeset-card" data-changeset-id={cs.id} className="rounded-md border border-border bg-card p-3">
+    <li
+      data-testid="changeset-card"
+      data-changeset-id={cs.id}
+      data-bulk-state={bulkState}
+      aria-busy={bulkState === 'working' || working !== undefined}
+      className={`rounded-md border bg-card p-3 transition-colors ${BULK_CARD_STYLE[bulkState ?? 'idle']}`}
+    >
       <div className="flex items-start gap-3">
         {held && (
           <Checkbox
@@ -622,6 +683,7 @@ function ChangeSetCard({
                 {cs.verification.status}
               </span>
             )}
+            {bulkState && bulkState !== 'queued' && <BulkMarker state={bulkState} />}
           </div>
           <p className="mt-1 text-sm">{cs.rationale}</p>
           {cs.decision && (
@@ -689,7 +751,10 @@ function ChangeSetCard({
         </div>
         {held && !rejecting && (
           <div className="flex shrink-0 gap-2">
-            <Button size="xs" onClick={onAccept} disabled={busy} data-testid="changeset-accept">Accept</Button>
+            <Button size="xs" onClick={onAccept} disabled={busy} data-testid="changeset-accept">
+              {working === 'accept' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
+              {working === 'accept' ? 'Accepting…' : 'Accept'}
+            </Button>
             <Button size="xs" variant="outline" onClick={() => setRejecting(true)} disabled={busy} data-testid="changeset-reject">
               Reject
             </Button>
@@ -698,7 +763,8 @@ function ChangeSetCard({
         {revertable && !reverting && (
           <div className="flex shrink-0 gap-2">
             <Button size="xs" variant="outline" onClick={() => setReverting(true)} disabled={busy} data-testid="changeset-revert">
-              Revert
+              {working === 'revert' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
+              {working === 'revert' ? 'Reverting…' : 'Revert'}
             </Button>
           </div>
         )}
@@ -770,7 +836,8 @@ function ChangeSetCard({
             data-testid="changeset-reject-note"
           />
           <Button size="xs" variant="destructive" disabled={busy} onClick={() => onReject(note.trim())} data-testid="changeset-reject-confirm">
-            Reject
+            {working === 'reject' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
+            {working === 'reject' ? 'Rejecting…' : 'Reject'}
           </Button>
           <Button size="xs" variant="ghost" onClick={() => setRejecting(false)}>Cancel</Button>
         </div>
@@ -798,6 +865,9 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const [message, setMessage] = useState<string | null>(null)
   const [revertErrors, setRevertErrors] = useState<Record<string, string>>({})
   const [configOpen, setConfigOpen] = useState(false)
+  const [progress, setProgress] = useState<BulkProgress | null>(null)
+  const [bulkStates, setBulkStates] = useState<Record<string, BulkState>>({})
+  const stopRef = useRef(false)
   const statuses = FILTERS.find((f) => f.id === filter)?.statuses
 
   const summaryQ = useQuery({
@@ -872,14 +942,47 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
     },
   })
 
+  // A bulk accept goes out BULK_CHUNK changesets per request so the panel can
+  // show how far it is; one batch id keeps the parts one bulk accept on the
+  // server (and for the evaluation gate, which judges and reverts it whole).
+  // Stop ends it after the request in flight; what was accepted stays.
   const bulk = useMutation({
-    mutationFn: (ids: string[]) => apiClient.acceptChangesets(ids, by),
-    onSuccess: (results) => {
+    mutationFn: async (ids: string[]) => {
+      const batch = ids.length > 1 ? newBatchId() : undefined
+      const results: Array<{ id: string; status: string; error?: string }> = []
+      stopRef.current = false
+      setMessage(null)
+      setBulkStates(Object.fromEntries(ids.map((id) => [id, 'queued' as BulkState])))
+      setProgress({ total: ids.length, done: 0, failed: 0, stopping: false })
+      for (let i = 0; i < ids.length && !stopRef.current; i += BULK_CHUNK) {
+        const part = ids.slice(i, i + BULK_CHUNK)
+        setBulkStates((prev) => ({ ...prev, ...Object.fromEntries(part.map((id) => [id, 'working' as BulkState])) }))
+        let got: typeof results
+        try {
+          got = await apiClient.acceptChangesets(part, by, batch)
+        } catch (err) {
+          got = part.map((id) => ({ id, status: 'error', error: (err as Error).message }))
+        }
+        results.push(...got)
+        const failed = got.filter((r) => r.status !== 'accepted').length
+        setBulkStates((prev) => ({ ...prev, ...Object.fromEntries(got.map((r) => [r.id, (r.status === 'accepted' ? 'accepted' : 'failed') as BulkState])) }))
+        setProgress((p) => (p ? { ...p, done: p.done + got.length, failed: p.failed + failed } : p))
+      }
+      return { results, total: ids.length, stopped: stopRef.current }
+    },
+    onSuccess: ({ results, total, stopped }) => {
       const bad = results.filter((r) => r.status !== 'accepted')
-      setMessage(bad.length ? `${results.length - bad.length} accepted, ${bad.length} not: ${bad.map((b) => b.error ?? b.status).join('; ')}` : `${results.length} accepted`)
-      refresh()
+      const head = `${results.length - bad.length} accepted${bad.length ? `, ${bad.length} not` : ''}`
+      const tail = stopped ? ` — stopped, ${total - results.length} left in Held` : ''
+      const why = bad.length ? `: ${[...new Set(bad.map((b) => b.error ?? b.status))].slice(0, 3).join('; ')}` : ''
+      setMessage(`${head}${tail}${why}`)
     },
     onError: (err: Error) => setMessage(err.message),
+    onSettled: () => {
+      setProgress(null)
+      setBulkStates({})
+      refresh()
+    },
   })
 
   if (summaryQ.error instanceof ChangesetsUnavailableError) {
@@ -897,6 +1000,10 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
   const items = (listQ.data ?? []).filter((c) => scope !== 'graph' || c.kind !== 'source-edit')
   const heldIds = items.filter((c) => c.status === 'held').map((c) => c.id)
   const busy = review.isPending || bulk.isPending || revert.isPending
+  const workingOn = (id: string): 'accept' | 'reject' | 'revert' | undefined =>
+    review.isPending && review.variables?.id === id ? review.variables.verb
+      : revert.isPending && revert.variables?.id === id ? 'revert'
+      : undefined
 
   const alignActions = alignQ.data?.settings.actions ? withDefaults(alignQ.data.settings.actions) : null
 
@@ -983,16 +1090,50 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
                 <Button
                   size="xs"
                   disabled={selected.size === 0 || busy}
-                  onClick={() => bulk.mutate([...selected])}
+                  onClick={() => bulk.mutate(heldIds.filter((id) => selected.has(id)))}
                   data-testid="changes-accept-selected"
                 >
-                  Accept selected ({selected.size})
+                  {progress && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
+                  {progress ? `Accepting ${progress.done}/${progress.total}…` : `Accept selected (${selected.size})`}
                 </Button>
               </>
             )}
           </div>
         </div>
-        {message && <p className="mt-2 text-xs text-muted-foreground" data-testid="changes-message">{message}</p>}
+        {progress && (
+          <div className="mt-2 flex items-center gap-3" role="status" aria-live="polite" data-testid="changes-bulk-progress">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium">
+                  {progress.stopping ? 'Stopping after the current part…' : 'Accepting changesets…'}
+                </span>
+                <span className="tabular-nums text-muted-foreground" data-testid="changes-bulk-count">
+                  {progress.done} of {progress.total}
+                  {progress.failed > 0 && <span className="text-rose-600 dark:text-rose-400"> · {progress.failed} not accepted</span>}
+                </span>
+              </div>
+              <Progress
+                value={progress.total ? Math.max(4, (progress.done / progress.total) * 100) : 0}
+                className="mt-1 h-1.5"
+                aria-label="Bulk accept progress"
+              />
+            </div>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={progress.stopping}
+              onClick={() => {
+                stopRef.current = true
+                setProgress((p) => (p ? { ...p, stopping: true } : p))
+              }}
+              data-testid="changes-bulk-stop"
+            >
+              Stop
+            </Button>
+          </div>
+        )}
+        {message && !progress && <p className="mt-2 text-xs text-muted-foreground" data-testid="changes-message">{message}</p>}
         {configOpen && !alignQ.isLoading && (
           <AlignActionsConfig
             settings={alignQ.data ?? null}
@@ -1020,6 +1161,8 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
               key={cs.id}
               cs={cs}
               busy={busy}
+              working={workingOn(cs.id)}
+              bulkState={bulkStates[cs.id]}
               selected={selected.has(cs.id)}
               onSelect={(on) => {
                 const next = new Set(selected)
