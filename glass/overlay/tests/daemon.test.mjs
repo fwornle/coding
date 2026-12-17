@@ -9,6 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
@@ -1499,3 +1500,33 @@ test("job classes: off by default, no model call of glass's own; switched on fro
   await uiWrite('PATCH', '/api/job-classes/settings', { enabled: false });
 });
 
+// A client that gives up mid-request (Claude Code cancels the call in flight when
+// the user sends a new message) used to take the whole daemon down: the route
+// returned the forwarder's promise from inside the handler's try without
+// awaiting it, so the 'aborted' rejection skipped the catch, went unhandled and
+// Node exited — every glass session then got ECONNREFUSED.
+test('a client that hangs up mid-request does not take the daemon down', async () => {
+  const s = await open('claude');
+  const body = JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 8, stream: true, messages: msgs });
+  const unhandled = [];
+  const onUnhandled = (err) => unhandled.push(err);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    for (const route of ['/v1/messages', `/relay/${encodeURIComponent(s.token)}/none/v1/messages`]) {
+      await new Promise((resolve) => {
+        const sock = net.connect(daemon.port, '127.0.0.1', () => {
+          sock.write(`POST ${route} HTTP/1.1\r\nhost: 127.0.0.1\r\ncontent-type: application/json\r\n`
+            + `content-length: ${Buffer.byteLength(body)}\r\nx-task-id: ${s.taskId}\r\n`
+            + `x-glass-upstream: http://127.0.0.1:${upPort}\r\n\r\n${body.slice(0, 20)}`);
+          setTimeout(() => { sock.destroy(); resolve(); }, 50);
+        });
+        sock.on('error', resolve);
+      });
+    }
+    await settle();
+    assert.deepEqual(unhandled.map(String), [], 'no request rejection escapes the handler');
+    assert.equal((await api('GET', '/health')).body.ok, true, 'the daemon still answers');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
