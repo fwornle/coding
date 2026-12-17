@@ -1,9 +1,9 @@
 // tests/repro/kb-capture.test.mjs
 //
 // Phase 67, Plan 67-04 (Wave 2) — REPRO-01 internal-state capture. Golden suite for
-// lib/repro/kb-capture.mjs (D-02 KB capture): filesystem-copy-only capture of the live
-// leveldb/ dir + atomic exports/general.json — NEVER a second GraphKMStore on the live
-// single-owner DB (Pitfall 5). Uses a SYNTHETIC temp dataDir (no real KB) so the suite
+// lib/repro/kb-capture.mjs (D-02 KB capture): filesystem-copy-only capture of the atomic
+// exports/general.json — NEVER a second GraphKMStore on the live store (Pitfall 5), and
+// never the retired pre-Dolt leveldb/ directory. Uses a SYNTHETIC temp dataDir (no real KB) so the suite
 // runs with km-core absent — which itself proves capture opens no store.
 //
 // Convention: node:test + node:assert/strict (established tests/repro/ pattern — NOT
@@ -21,7 +21,7 @@ import { captureKb } from '../../lib/repro/kb-capture.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const KB_CAPTURE_SRC = path.resolve(__dirname, '../../lib/repro/kb-capture.mjs');
 
-/** Build a synthetic <dataDir>/knowledge-graph/{leveldb,exports} with known bytes. */
+/** Build a synthetic <dataDir>/knowledge-graph/{leveldb,exports}; leveldb/ stands for the retired store. */
 function seedFakeKb(dataDir) {
   const kgDir = path.join(dataDir, 'knowledge-graph');
   const levelDir = path.join(kgDir, 'leveldb');
@@ -60,20 +60,16 @@ describe('captureKb', () => {
   test('returns the documented status shape with a caveat', () => {
     const res = captureKb(dataDir, destDir);
     assert.equal(typeof res, 'object');
-    assert.equal(res.levelDbCaptured, true);
+    assert.equal('levelDbCaptured' in res, false);
     assert.equal(res.exportCaptured, true);
     assert.equal(typeof res.caveat, 'string');
     assert.ok(res.caveat.length > 0, 'caveat must be a non-empty human-readable string');
   });
 
-  test('copies the leveldb dir byte-exact', () => {
+  test('does not copy the retired leveldb dir', () => {
     captureKb(dataDir, destDir);
-    const srcCurrent = fs.readFileSync(path.join(seeded.levelDir, 'CURRENT'));
-    const dstCurrent = fs.readFileSync(path.join(destDir, 'kb', 'leveldb', 'CURRENT'));
-    assert.ok(srcCurrent.equals(dstCurrent), 'CURRENT bytes identical');
-    const srcLdb = fs.readFileSync(path.join(seeded.levelDir, '000042.ldb'));
-    const dstLdb = fs.readFileSync(path.join(destDir, 'kb', 'leveldb', '000042.ldb'));
-    assert.ok(srcLdb.equals(dstLdb), 'binary .ldb bytes identical');
+    assert.ok(fs.existsSync(seeded.levelDir), 'fixture has a leveldb dir to ignore');
+    assert.ok(!fs.existsSync(path.join(destDir, 'kb', 'leveldb')), 'no kb/leveldb in the snapshot');
   });
 
   test('copies exports/general.json byte-exact', () => {
@@ -120,7 +116,6 @@ describe('captureKb', () => {
       assert.doesNotThrow(() => {
         res = captureKb(emptyData, emptyDest);
       });
-      assert.equal(res.levelDbCaptured, false);
       assert.equal(res.exportCaptured, false);
       assert.equal(typeof res.caveat, 'string');
     } finally {

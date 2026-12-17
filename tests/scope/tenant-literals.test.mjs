@@ -30,7 +30,6 @@ const CONSUMERS = [
   'lib/fallbacks/memory-fallback.js',
   'lib/adapters/copilot.js',
   'scripts/sync-graph-to-qdrant.js',
-  'scripts/migrate-sqlite-to-kmcore.mjs',
   'integrations/semantic-analysis/src/tools.ts',
   'integrations/semantic-analysis/src/agents/coordinator.ts',
   'integrations/semantic-analysis/src/agents/wave-controller.ts',

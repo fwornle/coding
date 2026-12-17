@@ -34,7 +34,7 @@ Workflow names: `wave-analysis` (the UKB pass), `batch-analysis`, `incremental-a
 
 ### All four run inside obs-api (:12436), one at a time
 
-km-core's LevelDB is single-owner and obs-api holds it, so the container hands every one of these
+km-core's knowledge store has a single writer, obs-api, so the container hands every one of these
 to obs-api over HTTP (`POST /api/workflows/<name>/run`) instead of spawning a runner — a spawned
 child cannot open the store. Consequences worth knowing:
 

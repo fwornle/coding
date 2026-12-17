@@ -174,7 +174,7 @@ describe('coordinator health rules', () => {
     // reads; before the fix it was dropped and the check sat at 'unknown'.
     assert.match(src, /dolt_availability: doltOk \? 'passed' : 'failed'/);
     // A down Dolt server must count against the aggregate database status…
-    assert.match(src, /const dbProbeOk = levelDbOk && qdrantOk && doltOk;/);
+    assert.match(src, /const netProbeOk = qdrantOk && doltOk;/);
     // …but only while its rule and feature are on, and only on a real answer.
     assert.match(src, /ruleFeatureActive\(doltRule\.feature, currentFeatures\(\)\)/);
     assert.match(src, /const doltOk = !doltRuleOn \|\| dbStatus\?\.dolt\?\.available === true;/);
@@ -184,6 +184,29 @@ describe('coordinator health rules', () => {
     assert.match(server, /for \(const subKey of \[[^\]]*'dolt_availability'/);
     const card = readFileSync(join(REPO, 'integrations/system-health-dashboard/src/components/system-health-dashboard.tsx'), 'utf8');
     assert.match(card, /c\.check === 'dolt_availability'/);
+  });
+
+  test('retired_leveldb_untouched is published by the coordinator and reaches the dashboard card', () => {
+    const rule = rules.rules.databases.retired_leveldb_untouched;
+    assert.equal(rule.enabled, true);
+    // Not feature-gated: the retired directories exist whatever is switched on.
+    assert.equal(rule.feature, undefined);
+    const src = readFileSync(join(REPO, 'scripts/health-coordinator.js'), 'utf8');
+    assert.match(src, /checkRetiredLevelDb\(\{ repoRoot: REPO_ROOT \}\)/);
+    assert.match(src, /retired_leveldb_untouched: retired\.status/);
+    // A write to a retired directory degrades the aggregate at once (no debounce).
+    assert.match(src, /const aggregate = retiredOk \? db\.status : 'degraded';/);
+    const server = readFileSync(join(REPO, 'integrations/system-health-dashboard/server.js'), 'utf8');
+    assert.match(server, /for \(const subKey of \[[^\]]*'retired_leveldb_untouched'/);
+    const card = readFileSync(join(REPO, 'integrations/system-health-dashboard/src/components/system-health-dashboard.tsx'), 'utf8');
+    assert.match(card, /c\.check === 'retired_leveldb_untouched'/);
+  });
+
+  test('no LevelDB lock probe or lock-killing heal action is left', () => {
+    for (const f of ['scripts/process-state-manager.js', 'scripts/health-verifier.js', 'scripts/health-remediation-actions.js']) {
+      const src = readFileSync(join(REPO, f), 'utf8');
+      assert.doesNotMatch(src, /knowledge-graph\/LOCK|killLockHolder|restartGraphDatabase|levelDB\./, f);
+    }
   });
 
   test('the coordinator applies the gate, and fails open when it cannot', () => {

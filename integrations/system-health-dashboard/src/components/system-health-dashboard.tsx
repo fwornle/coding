@@ -140,17 +140,6 @@ export default function SystemHealthDashboard() {
     const checks = getChecksByCategory('databases')
     const items = []
 
-    // LevelDB check
-    const leveldbCheck = checks.find((c: any) => c.check === 'leveldb_lock_check')
-    if (leveldbCheck) {
-      items.push({
-        name: 'LevelDB',
-        status: mapCheckStatus(leveldbCheck),
-        description: 'Graph database',
-        tooltip: leveldbCheck.message + (leveldbCheck.recommendation ? ` - ${leveldbCheck.recommendation}` : '')
-      })
-    }
-
     // Qdrant check
     const qdrantCheck = checks.find((c: any) => c.check === 'qdrant_availability')
     if (qdrantCheck) {
@@ -172,6 +161,18 @@ export default function SystemHealthDashboard() {
         status: mapCheckStatus(doltCheck),
         description: 'Knowledge store',
         tooltip: doltCheck.message + (doltCheck.recommendation ? ` - ${doltCheck.recommendation}` : '')
+      })
+    }
+
+    // Retired LevelDB tripwire — the pre-Dolt directories are read-only and
+    // must stay untouched; red means something still opens them.
+    const retiredCheck = checks.find((c: any) => c.check === 'retired_leveldb_untouched')
+    if (retiredCheck) {
+      items.push({
+        name: 'Retired LevelDB',
+        status: mapCheckStatus(retiredCheck),
+        description: 'Untouched since cut-over',
+        tooltip: retiredCheck.message
       })
     }
 

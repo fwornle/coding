@@ -445,7 +445,7 @@ function UpdateButton({
         `  2. The LLM regenerates the summary from the insight's source ` +
         `digests + the current code, dropping or replacing stale claims.\n` +
         `  3. The new summary is re-verified and the result is mirrored ` +
-        `into the VKB graph (LevelDB) so retrieval picks up the fresh wording.\n\n` +
+        `into the VKB graph (Dolt) so retrieval picks up the fresh wording.\n\n` +
         `Costs one LLM call — typically 5-30 seconds. Use this when an ` +
         `insight has decayed content (STALE / PARTIAL pill) or when the ` +
         `underlying code has moved or been refactored.`

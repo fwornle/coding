@@ -69,10 +69,10 @@ export const codingHeuristics: TeamHeuristics = {
     },
     {
       entityClass: 'GraphDatabase',
-      description: 'Graphology + LevelDB graph database',
+      description: 'Graphology + Dolt graph database',
       patterns: [
         {
-          keywords: ['graph', 'database', 'graphology', 'leveldb', 'node', 'edge'],
+          keywords: ['graph', 'database', 'graphology', 'dolt', 'leveldb', 'node', 'edge'],
           requiredKeywords: ['graph', 'database'],
           baseConfidence: 0.8,
           keywordBoost: 0.05,

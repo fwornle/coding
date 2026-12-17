@@ -149,8 +149,7 @@ export function _emitObservationWrittenForTests(row) {
 // store for the A-1 observation/digest/insight surface; the three
 // `legacy*ToEntity` adapters are the SINGLE source of truth for the
 // SQLite-row → Entity field map (see lib/km-core/src/adapters/legacy-
-// ingest.ts). The migration script `scripts/migrate-sqlite-to-kmcore.mjs`
-// uses the same three helpers — the two consumers cannot drift.
+// ingest.ts).
 import {
   GraphKMStore,
   defaultOntologyDir,

@@ -38,6 +38,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 import { fileURLToPath } from 'node:url';
 import { runIfMain } from '../lib/utils/esm-cli.js';
+import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
 import { decideProxydetoxHeal, neededProbes } from '../lib/network/proxydetox-heal-decision.mjs';
 import { restartProxydetox } from '../lib/network/proxydetox-restart.mjs';
@@ -4157,7 +4158,7 @@ async function runAllChecks() {
     currentState.services = (currentState.services || []).map(s => ({ ...s, status: 'unknown' }));
   }
 
-  // ----- Database health via PSM (LevelDB lock detection + Phase A whitelist) -----
+  // ----- Database health: PSM (Qdrant, Dolt) + the retired-LevelDB tripwire -----
   try {
     const dbMode = shouldInject('db_health');
     if (dbMode === 'throw') {
@@ -4167,13 +4168,16 @@ async function runAllChecks() {
       currentState.databases = { status: 'unknown' };
     } else if (psmReady && typeof psm.checkDatabaseHealth === 'function') {
       const dbStatus = await psm.checkDatabaseHealth();
-      // PSM returns { levelDB: { available, locked, lockedBy }, qdrant: { available },
-      //               dolt: { available, endpoint, version?, error? } }
-      // Aggregate to a single status: healthy iff levelDB available + not locked
-      // + qdrant available + dolt available.
-      // The levelDB half counts only while one of its rules is enabled: coding
-      // keeps the knowledge store in Dolt (dolt_availability), so both rules
-      // are disabled and their sub-checks are not published.
+      // PSM returns { qdrant: { available }, dolt: { available, endpoint, version?, error? } }
+      // Aggregate to a single status: healthy iff qdrant available + dolt
+      // available + the retired LevelDB directories untouched.
+      //
+      // The retired-LevelDB half (retired_leveldb_untouched) is a local
+      // filesystem fact, not a probe of a running database: coding stopped
+      // opening LevelDB at the Dolt cut-over, and lib/health/retired-leveldb.mjs
+      // reports whether anything has opened the old directories since they were
+      // armed read-only. 'failed' (touched, or writable again) degrades the
+      // aggregate; 'warning' (never armed) is shown but does not.
       // The dolt half counts only while dolt_availability is enabled AND its
       // feature (knowledge) is on — the same gate forEachEnabledRule applies,
       // so a harness install without the knowledge store never goes red for a
@@ -4182,13 +4186,13 @@ async function runAllChecks() {
       // showed dolt_availability 'unknown' forever and stayed green with the
       // knowledge store's server down.
       const dbRules = RULES?.rules?.databases || {};
-      const lockRuleOn = dbRules.leveldb_lock_check?.enabled !== false;
-      const accessRuleOn = dbRules.leveldb_accessibility?.enabled !== false;
+      const retiredRule = dbRules.retired_leveldb_untouched;
+      const retiredRuleOn = !!retiredRule && retiredRule.enabled !== false;
+      const retired = retiredRuleOn ? checkRetiredLevelDb({ repoRoot: REPO_ROOT }) : null;
       const doltRule = dbRules.dolt_availability;
       const doltRuleOn = !!doltRule && doltRule.enabled !== false &&
         (!doltRule.feature || ruleFeatureActive(doltRule.feature, currentFeatures()));
-      const levelDbOk = !(lockRuleOn || accessRuleOn) ||
-        (dbStatus?.levelDB?.available !== false && dbStatus?.levelDB?.locked !== true);
+      const retiredOk = !retired || retired.status !== 'failed';
       const qdrantOk = dbStatus?.qdrant?.available === true;
       // `=== true` for the same reason as qdrant: a network probe that gave no
       // answer means nothing, and checkDatabaseHealth initialises it false.
@@ -4196,13 +4200,9 @@ async function runAllChecks() {
 
       // ── Debounced, like proxy_functional above and for the same reason ──────
       //
-      // The two halves are asymmetric ON PURPOSE, and the asymmetry is not the
-      // bug: levelDB uses `!== false` (a probe that could not determine the
-      // answer passes) while qdrant needs `=== true` (checkDatabaseHealth
-      // initialises it false and only a successful GET /readyz sets it true).
-      // The LOCK check reads a file that is normally absent, so "no answer"
-      // there genuinely means "not locked"; the qdrant check reads a network
-      // service, where "no answer" means nothing at all.
+      // The network halves (qdrant, dolt) need `=== true`: checkDatabaseHealth
+      // initialises them false and only a successful probe sets them true, so
+      // "no answer" means nothing at all.
       //
       // What WAS the bug: a single failed sample was published as `degraded`
       // with no retry. On 2026-08-30 a two-minute host network outage made one
@@ -4211,31 +4211,32 @@ async function runAllChecks() {
       // restarts and had been up two days. A database that is genuinely down
       // stays down across three ticks; a blip does not.
       //
-      // Deliberately NOT applied to the levelDB lock half: a held lock is a
-      // filesystem fact read locally, not a network sample, so it is reported
-      // immediately as it always was.
-      const dbProbeOk = levelDbOk && qdrantOk && doltOk;
+      // Deliberately NOT applied to the retired-LevelDB half: a write to a
+      // retired directory is a filesystem fact read locally, not a network
+      // sample, so it is reported immediately.
+      const netProbeOk = qdrantOk && doltOk;
       const prevDb = currentState.databases || {};
-      const db = debounceDbStatus(dbProbeOk, prevDb.consecutive_probe_failures);
-      const { status: aggregate, failures: dbFails } = db;
-      if (!dbProbeOk && !db.confirmed) {
-        log(`db probe failed (${dbFails}/3) — levelDB=${levelDbOk} qdrant=${qdrantOk} dolt=${doltOk}; not calling it degraded yet`, 'DEBUG');
+      const db = debounceDbStatus(netProbeOk, prevDb.consecutive_probe_failures);
+      const { failures: dbFails } = db;
+      const aggregate = retiredOk ? db.status : 'degraded';
+      if (!netProbeOk && !db.confirmed) {
+        log(`db probe failed (${dbFails}/3) — qdrant=${qdrantOk} dolt=${doltOk}; not calling it degraded yet`, 'DEBUG');
       }
+      if (!retiredOk) log(`retired LevelDB tripwire: ${retired.message}`, 'WARN');
       const {
-        leveldb_lock_check: _lock, leveldb_accessibility: _access,
+        leveldb_lock_check: _lock, leveldb_accessibility: _access, levelDB: _levelDb,
+        retired_leveldb_untouched: _retired, retired_leveldb: _retiredDetail,
         dolt_availability: _dolt, dolt: _doltProbe, ...keptDb
       } = currentState.databases || {};
       currentState.databases = {
         ...keptDb,
         status: aggregate,
         consecutive_probe_failures: dbFails,
-        levelDB: dbStatus?.levelDB,
         qdrant: dbStatus?.qdrant,
-        // Map PSM probe results to the rule-keyed sub-checks that the
-        // dashboard reads (leveldb_lock_check, qdrant_availability, etc.).
-        // Without this, sub-checks stay at their 'unknown' default forever.
-        ...(lockRuleOn ? { leveldb_lock_check: levelDbOk ? 'passed' : (dbStatus?.levelDB?.locked ? 'failed' : 'unknown') } : {}),
-        ...(accessRuleOn ? { leveldb_accessibility: dbStatus?.levelDB?.available !== false ? 'passed' : 'failed' } : {}),
+        // Map probe results to the rule-keyed sub-checks that the dashboard
+        // reads (qdrant_availability, dolt_availability, …). Without this,
+        // sub-checks stay at their 'unknown' default forever.
+        ...(retired ? { retired_leveldb: retired, retired_leveldb_untouched: retired.status } : {}),
         qdrant_availability: qdrantOk ? 'passed' : 'failed',
         ...(doltRuleOn ? { dolt: dbStatus?.dolt, dolt_availability: doltOk ? 'passed' : 'failed' } : {}),
       };
@@ -4268,9 +4269,9 @@ async function runAllChecks() {
     currentState.databases = { status: 'unknown' };
   }
   await forEachEnabledRule('databases', async (name, _rule) => {
-    // PSM exposes lock detection (leveldb_lock_check) and accessibility
-    // (leveldb_accessibility, qdrant_availability). If PSM has not yet
-    // reported on this rule, default to 'unknown' — never 'healthy' (SPEC R6).
+    // The db_health slice above fills qdrant_availability, dolt_availability
+    // and retired_leveldb_untouched. A rule it has not reported on yet
+    // defaults to 'unknown' — never 'healthy' (SPEC R6).
     if (currentState.databases[name] === undefined) {
       currentState.databases[name] = 'unknown';
     }
