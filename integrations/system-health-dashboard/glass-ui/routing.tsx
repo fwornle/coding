@@ -220,7 +220,12 @@ export function whyOf(r: RoutingRow): string {
   if (r.outcome === 'offloaded') return r.from ? `instead of ${r.from}` : ''
   if (r.outcome === 'failed') {
     const a = r.attempts[0]
-    return a ? `${a.provider} failed: ${a.error}${a.ms != null ? ` after ${fmtMs(a.ms)}` : ''}` : ''
+    if (a) return `${a.provider} failed: ${a.error}${a.ms != null ? ` after ${fmtMs(a.ms)}` : ''}`
+    // Dropped before a try (e.g. unreachable): the runtime skip names the target and why.
+    const s = r.skipped.find((x) => x.kind === 'runtime')
+    const what = s ? `${s.provider}: ${s.reason}` : ''
+    const cls = r.fallbackReason ?? ''
+    return what && cls ? `${what} (${cls})` : what || cls
   }
   if (r.outcome === 'kept') return r.reason
   return r.skipped.map((s) => `${s.provider}: ${s.reason}`).join('; ')
