@@ -74,7 +74,9 @@ const front = http.createServer((req, res) => {
 const frontPort = await listen(front);
 after(async () => {
   for (const s of [local.server, cloud.server, front]) await new Promise((r) => { s.close(r); s.closeAllConnections?.(); });
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  // Close the token DB first: Windows refuses to delete an open file (EBUSY).
+  try { tokenDb.db.close(); } catch { /* already closed */ }
+  try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* a temp dir; the OS cleans it */ }
 });
 
 function setup({ localPort: lp = localPort, cloudPort: cp = cloudPort, usable = true, timeoutMs = 8000, maxInFlight = 1 } = {}) {
