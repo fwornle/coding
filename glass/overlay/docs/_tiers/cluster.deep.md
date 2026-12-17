@@ -107,9 +107,13 @@ Every call the offload router looks at is a row in the token database with its d
 | **kept** | `attempt_trail.offloadSkipped` — the gate that kept it | the reason (band not ticked, too large, busy, tool results…) |
 | **routed** | another routing row (coding's proxy, where its figures are included) | the skipped candidates |
 
-A row the router looked at also carries `target`, `fallbackReason` and `cacheReported` in
-its trail, and `unserved: true` when neither the endpoint nor the provider answered (the
-decision above then stays what it was). They are described in [Offload Easy Calls](offload.md#routing-telemetry).
+Every row also carries its telemetry: `target` (who served it: `local`, `cloud` or `none`),
+`fallbackReason` (the failure class when the provider meant to serve it did not — the same
+classes coding's fallback chain uses), `cachedTokens` (null when the response carried no
+cached count) and `unserved: true` when nothing answered (the decision above then stays
+what it was). Rows from before these fields get them derived from what they recorded. The
+totals above the list add them up. Both are described in
+[Offload Easy Calls](offload.md#routing-telemetry).
 
 The band column says which band applied and who decided it (`caller`, `classifier`,
 `turn`, `session`). Click a row for its tokens, route key, the classifier's note and the

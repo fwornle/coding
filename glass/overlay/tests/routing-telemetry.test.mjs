@@ -1,5 +1,5 @@
-// tests/routing-telemetry.test.mjs — routing telemetry (session_id, target, fallback_reason,
-// cached_tokens) against mock Local and Cloud backends. The real passthrough, offloader and
+// tests/routing-telemetry.test.mjs — routing telemetry (session_id, target, fallback_reason as a
+// failure class, cached tokens via cache_reported) against mock Local and Cloud backends. The real passthrough, offloader and
 // token DB run; only the two model endpoints are fakes, so no gateway or cloud is needed.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,8 +15,11 @@ const { initTokenDb } = await import('../proxy/dist/token-usage.js');
 const { createMeasurement } = await import('../proxy/proxy-bridge/measurement.mjs');
 const { handleOpenAIPassthrough } = await import('../proxy/proxy-bridge/openai-passthrough.mjs');
 const { createOffloader, createTargetHealth, classifyLocalFailure, normalizeOffloadConfig } = await import('../proxy/proxy-bridge/offload.mjs');
-const { stampTrail } = await import('../proxy/proxy-bridge/routing-trail.mjs');
-const { routingHistory, routingStats, telemetryProblems } = await import('../lib/glass/routing.mjs');
+const trailMod = await import('../proxy/proxy-bridge/routing-trail.mjs');
+const { stampTrail, FALLBACK_REASONS } = trailMod;
+/** Every failure class at 0 — the shape of routingStats().reasons. */
+const ZERO = Object.fromEntries(FALLBACK_REASONS.map((c) => [c, 0]));
+const { routingHistory, routingStats, telemetryProblems, routingRowOf } = await import('../lib/glass/routing.mjs');
 
 const tokenDb = initTokenDb(dataDir);
 const measurement = createMeasurement({
@@ -94,7 +97,7 @@ const post = (session, { model = 'claude-haiku-4.5', stream = false, text } = {}
   body: JSON.stringify({ model, stream, messages: [{ role: 'user', content: text ?? `question ${n += 1} about ${session}` }] }),
 });
 
-const rowsOf = (session) => routingHistory(tokenDb.db, { hours: 1 }).rows.filter((r) => r.sessionId === session);
+const rowsOf = (session) => routingHistory(tokenDb.db, { hours: 1, trail: trailMod }).rows.filter((r) => r.sessionId === session);
 async function oneRow(session, count = 1) {
   for (let i = 0; i < 100; i += 1) {
     const rows = rowsOf(session);
@@ -110,21 +113,51 @@ async function call(session, opts, o) {
 }
 
 // ── pure pieces ──────────────────────────────────────────────────────────────
-test('classifyLocalFailure: busy vs down vs other', () => {
-  assert.equal(classifyLocalFailure({ status: 429 }), 'local_busy');
-  assert.equal(classifyLocalFailure({ status: 503, retryAfter: '2' }), 'local_busy');
-  assert.equal(classifyLocalFailure({ status: 503, body: 'Server overloaded' }), 'local_busy');
-  assert.equal(classifyLocalFailure({ status: 503, body: 'backend unavailable: Connection refused' }), 'local_unreachable');
-  assert.equal(classifyLocalFailure({ status: 502 }), 'local_unreachable');
-  assert.equal(classifyLocalFailure({ status: 504 }), 'local_unreachable');
-  assert.equal(classifyLocalFailure({ status: 500 }), 'local_error');
+test('classifyLocalFailure: the chain\'s failure classes — busy (overloaded) vs down vs other', () => {
+  assert.equal(classifyLocalFailure({ status: 429 }), 'overloaded', 'a self-hosted endpoint has no quota: 429 is load');
+  assert.equal(classifyLocalFailure({ status: 503, retryAfter: '2' }), 'overloaded');
+  assert.equal(classifyLocalFailure({ status: 503, body: 'Server overloaded' }), 'overloaded');
+  assert.equal(classifyLocalFailure({ status: 503, body: 'backend unavailable: Connection refused' }), 'gateway_5xx');
+  assert.equal(classifyLocalFailure({ status: 502 }), 'gateway_5xx');
+  assert.equal(classifyLocalFailure({ status: 504 }), 'gateway_5xx');
+  assert.equal(classifyLocalFailure({ status: 500 }), 'gateway_5xx');
+  assert.equal(classifyLocalFailure({ status: 400, body: 'bad request' }), 'error');
+  assert.equal(classifyLocalFailure({ message: 'fetch failed' }), 'network_error');
+  assert.equal(classifyLocalFailure({ timedOut: true }), 'timeout');
 });
 
 test('stampTrail keeps what the trail had, ignores unknown codes, and replaces an unreadable trail', () => {
-  const t = JSON.parse(stampTrail(JSON.stringify({ attempts: [{ provider: 'x', error: 'e' }], target: 'cloud' }), { cacheReported: false }));
+  const t = JSON.parse(stampTrail(JSON.stringify({ attempts: [{ provider: 'x', error: 'gateway_5xx' }], target: 'cloud' }), { target: 'none', finalStatus: 'cloud_unreachable' }));
   assert.equal(t.attempts[0].provider, 'x');
-  assert.equal(t.cacheReported, false);
+  assert.equal(t.target, 'none');
+  assert.equal(t.finalStatus, 'cloud_unreachable');
   assert.equal(JSON.parse(stampTrail('{oops', { target: 'none', fallbackReason: 'made_up' })).fallbackReason, undefined);
+});
+
+test('rows written before the telemetry: the same facts, derived from what they recorded', () => {
+  const base = { timestamp: '2026-12-01T10:00:00Z', provider: 'github-copilot', model: 'm', route_key: 'fg-chat/pi', input_tokens: 10, output_tokens: 2, routing_source: 'live' };
+  const row = (r) => routingRowOf({ ...base, ...r }, trailMod);
+  // coding's chain: the route's provider failed with a class, a hosted fallback answered
+  const chainFallback = row({ attempt_trail: JSON.stringify({ attempts: [{ provider: 'qwen-local', error: 'gateway_5xx' }] }) });
+  assert.deepEqual([chainFallback.derived, chainFallback.target, chainFallback.fallbackReason], [true, 'cloud', 'gateway_5xx']);
+  // an offloaded call (the endpoint answered)
+  const offloaded = row({ provider: 'qwen-local', offloaded_from: 'github-copilot', attempt_trail: '' });
+  assert.deepEqual([offloaded.target, offloaded.fallback], ['local', false]);
+  // glass's router before classes: a free-text attempt, classified the chain's way
+  const oldText = row({ attempt_trail: JSON.stringify({ attempts: [{ provider: 'local', error: 'HTTP 502: bad gateway' }] }) });
+  assert.equal(oldText.fallbackReason, 'gateway_5xx');
+  // and its kept reason when the endpoint was down
+  const oldDown = row({ attempt_trail: JSON.stringify({ offloadSkipped: 'local not reachable' }) });
+  assert.deepEqual([oldDown.target, oldDown.fallbackReason], ['cloud', 'network_error']);
+  const oldPolicy = row({ attempt_trail: JSON.stringify({ offloadSkipped: 'band high not offloaded' }) });
+  assert.equal(oldPolicy.fallback, false);
+  // a backfilled row was reconstructed, not observed: left out of the totals
+  const backfilled = row({ routing_source: 'backfill' });
+  assert.equal(backfilled.recorded, false);
+  const s = routingStats({ available: true, rows: [chainFallback, offloaded, oldText, oldDown, oldPolicy, backfilled] }, trailMod);
+  assert.deepEqual([s.recorded, s.backfilled, s.derived], [5, 1, 5]);
+  assert.deepEqual(s.reasons, { ...ZERO, gateway_5xx: 2, network_error: 1 });
+  for (const r of [chainFallback, offloaded, oldText, oldDown, oldPolicy]) assert.deepEqual(telemetryProblems(r, trailMod), []);
 });
 
 // ── scenarios ────────────────────────────────────────────────────────────────
@@ -160,7 +193,7 @@ test('local reports no cached_tokens: null, not 0', async () => {
   assert.equal(row.target, 'local');
   assert.equal(row.cacheReported, false);
   assert.equal(row.cachedTokens, null);
-  assert.equal(row.tokens.cacheRead, 0, 'the column still reads 0; the trail says it was not reported');
+  assert.equal(row.tokens.cacheRead, 0, 'cache_read_tokens still reads 0; cache_reported says it was not reported');
 });
 
 test('local reports 0 cached tokens: a reported 0', async () => {
@@ -171,14 +204,14 @@ test('local reports 0 cached tokens: a reported 0', async () => {
   assert.equal(row.cachedTokens, 0);
 });
 
-test('local unavailable, known from the health probe: kept on cloud, local_unreachable', async () => {
+test('local unavailable, known from the health probe: kept on cloud, network_error', async () => {
   setup({ usable: false });
   const { text, row } = await call('s-probe-down');
   assert.match(text, /from cloud/);
   assert.equal(local.calls, 0);
   assert.equal(row.target, 'cloud');
   assert.equal(row.fallback, true);
-  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.fallbackReason, 'network_error');
   assert.equal(row.outcome, 'kept');
   assert.equal(row.cachedTokens, 100, 'the cloud answer carries its own cache figure');
 });
@@ -196,12 +229,13 @@ test('local unavailable, connection refused at call time: fallback after a faile
   assert.match(text, /from cloud/);
   assert.equal(row.target, 'cloud');
   assert.equal(row.fallback, true);
-  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.fallbackReason, 'network_error');
   assert.equal(row.outcome, 'failed');
   assert.equal(row.attempts.length, 1);
+  assert.equal(row.attempts[0].error, 'network_error');
 });
 
-for (const [mode, reason] of [['busy', 'local_busy'], ['rate', 'local_busy'], ['dead-gateway', 'local_unreachable'], ['broken', 'local_error']]) {
+for (const [mode, reason] of [['busy', 'overloaded'], ['rate', 'overloaded'], ['dead-gateway', 'gateway_5xx'], ['broken', 'gateway_5xx']]) {
   test(`local answers ${mode}: fallback to cloud with ${reason}`, async () => {
     setup();
     local.mode = mode;
@@ -211,27 +245,29 @@ for (const [mode, reason] of [['busy', 'local_busy'], ['rate', 'local_busy'], ['
     assert.equal(row.target, 'cloud');
     assert.equal(row.fallbackReason, reason);
     assert.equal(row.outcome, 'failed');
-    assert.match(row.attempts[0].error, /^HTTP (429|50\d)/);
+    // The class, never the endpoint's answer: a message can echo request content.
+    assert.equal(row.attempts[0].error, reason);
+    assert.doesNotMatch(JSON.stringify(row.attempts), /server overloaded|too many requests|Connection refused|boom/);
   });
 }
 
-test('local too slow: local_timeout', async () => {
+test('local too slow: timeout', async () => {
   setup({ timeoutMs: 1000 });
   local.delayMs = 1500;
   const { text, row } = await call('s-slow');
   assert.match(text, /from cloud/);
-  assert.equal(row.fallbackReason, 'local_timeout');
+  assert.equal(row.fallbackReason, 'timeout');
   assert.equal(row.target, 'cloud');
 });
 
-test('local at its in-flight limit: the second call is busy, local_busy, and goes to cloud', async () => {
+test('local at its in-flight limit: the second call is overloaded and goes to cloud', async () => {
   setup({ maxInFlight: 1 });
   local.delayMs = 400;
   const first = post('s-gate-1');
   await new Promise((r) => setTimeout(r, 100));
   const second = await call('s-gate-2');
   assert.match(second.text, /from cloud/);
-  assert.equal(second.row.fallbackReason, 'local_busy');
+  assert.equal(second.row.fallbackReason, 'overloaded');
   assert.equal(second.row.outcome, 'kept');
   assert.equal((await (await first).text()).includes('from local'), true);
   assert.equal((await oneRow('s-gate-1')).target, 'local');
@@ -253,7 +289,7 @@ test('fallback to cloud when local is down and cloud answers an error status is 
   const { res, row } = await call('s-cloud-503');
   assert.equal(res.status, 503, "the cloud's own answer reaches the agent");
   assert.equal(row.target, 'none');
-  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.fallbackReason, 'network_error');
   assert.equal(row.finalStatus, 'cloud_http_503');
   assert.equal(row.unserved, true);
   assert.equal(row.outcome, 'failed', 'an outcome the UI knows; unserved is the flag');
@@ -267,7 +303,7 @@ test('both unavailable: the agent gets a 502 and the call is recorded as unserve
   assert.equal(row.sessionId, 's-both-down');
   assert.equal(row.target, 'none');
   assert.equal(row.fallback, true);
-  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.fallbackReason, 'network_error');
   assert.equal(row.finalStatus, 'cloud_unreachable');
   assert.equal(row.unserved, true);
   assert.equal(row.outcome, 'failed');
@@ -282,14 +318,15 @@ test('cloud answering first-try after a policy keep leaves no unserved row', asy
 
 // ── the statistics over everything above ─────────────────────────────────────
 test('every recorded row is consistent', () => {
-  const { rows } = routingHistory(tokenDb.db, { hours: 1 });
+  const { rows } = routingHistory(tokenDb.db, { hours: 1, trail: trailMod });
   assert.ok(rows.length >= 17);
-  for (const r of rows) assert.deepEqual(telemetryProblems(r), [], `${r.sessionId}: ${telemetryProblems(r).join('; ')}`);
+  for (const r of rows) assert.deepEqual(telemetryProblems(r, trailMod), [], `${r.sessionId}: ${telemetryProblems(r, trailMod).join('; ')}`);
 });
 
 test('statistics: requests per target, fallback share and reasons, cache figures', () => {
-  const s = routingStats(routingHistory(tokenDb.db, { hours: 1 }));
-  assert.equal(s.legacy, 0);
+  const s = routingStats(routingHistory(tokenDb.db, { hours: 1, trail: trailMod }), trailMod);
+  assert.equal(s.backfilled, 0);
+  assert.equal(s.derived, 0, 'every row here was recorded with its telemetry');
   assert.equal(s.recorded, s.rows);
   // local: ok, ok-stream, nocache, zerocache, gate-1 · none: cloud-503, both-down · the rest cloud
   assert.deepEqual(s.requests, { local: 5, cloud: 10, none: 2 });
@@ -298,12 +335,15 @@ test('statistics: requests per target, fallback share and reasons, cache figures
   assert.equal(s.fallback.candidates, 15);
   assert.equal(s.fallback.pctOfCandidates, 66.7);
   assert.equal(s.fallback.pctOfRequests, 58.8);
-  assert.deepEqual(s.reasons, { local_unreachable: 5, local_busy: 3, local_timeout: 1, local_error: 1 });
+  // network_error: probe-down, conn-refused, cloud-503, both-down · overloaded: busy, rate, gate-2
+  // gateway_5xx: dead-gateway, broken · timeout: slow
+  assert.deepEqual(s.reasons, { ...ZERO, network_error: 4, overloaded: 3, gateway_5xx: 2, timeout: 1 });
   assert.equal(Object.values(s.reasons).reduce((a, b) => a + b, 0), s.fallback.events);
   // local cache: four calls reported (600, 250, 0, 600); the fifth backend sent nothing
   assert.equal(s.cache.local.calls, 5);
   assert.equal(s.cache.local.reportedCalls, 4);
   assert.equal(s.cache.local.notReportedCalls, 1);
+  assert.equal(s.cache.local.unknownCalls, 0);
   assert.equal(s.cache.local.cachedTokens, 1450);
   assert.equal(s.cache.local.freshInputTokens, 400 + 750 + 1000 + 400);
   assert.ok(Math.abs(s.cache.local.hitRatio - 0.3625) < 0.001);
@@ -330,14 +370,14 @@ test('local down: an oversized call is kept by policy, not counted as a fallback
   assert.equal(row.skipCode, 'too_large');
 });
 
-test('local down: a small call is a local_unreachable fallback, and only it is counted', async () => {
+test('local down: a small call is a network_error fallback, and only it is counted', async () => {
   setup({ usable: false });
   const { row } = await call('d-small');
   assert.equal(row.fallback, true);
-  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.fallbackReason, 'network_error');
   const rows = ['d-policy', 'd-big', 'd-small'].map((s) => rowsOf(s)[0]);
-  const s = routingStats({ available: true, rows });
+  const s = routingStats({ available: true, rows }, trailMod);
   assert.equal(s.fallback.events, 1);
-  assert.deepEqual(s.reasons, { local_unreachable: 1, local_busy: 0, local_timeout: 0, local_error: 0 });
+  assert.deepEqual(s.reasons, { ...ZERO, network_error: 1 });
   assert.equal(s.requests.cloud, 3);
 });

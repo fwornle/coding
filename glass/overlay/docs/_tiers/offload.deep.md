@@ -69,145 +69,116 @@ not set up** node stands in its place; a click on it opens the settings.
 
 ## Routing telemetry
 
-Every call the router looked at (an agent with offload on) is one row with four facts.
-They are read from `GET /api/routing` (call by call) and `GET /api/routing/stats` (totals).
+Every routed call is one row with four facts — the calls glass's offload router looked at
+(an agent with offload on) and, where coding's figures are included, the calls coding's
+proxy routed through its fallback chain. They are read from `GET /api/routing` (call by
+call) and `GET /api/routing/stats` (totals), and shown as totals above the **Routing** list.
 
 | Field | Where it comes from | Values |
 |---|---|---|
 | `sessionId` | the row's `task_id` — the glass session | the session id; empty for a call not bound to one |
-| `target` | who served the call: `attempt_trail.target` | `local` (the endpoint), `cloud` (the agent's own provider), `none` (nothing answered) |
-| `fallbackReason` | `attempt_trail.fallbackReason`, set when local was a candidate and did not serve the call | `local_unreachable`, `local_busy`, `local_timeout`, `local_error`; empty otherwise |
-| `cachedTokens` | `cache_read_tokens`, when `attempt_trail.cacheReported` is true | a number, or **null** when the backend sent no `cached_tokens` |
+| `target` | who served the call: `attempt_trail.target` | `local` (a self-hosted endpoint: your offload endpoint, or a cluster model of coding's chain), `cloud` (a hosted provider), `none` (nothing answered) |
+| `fallbackReason` | why the provider meant to serve the call did not: `attempt_trail.fallbackReason` | a failure class (below); empty when it answered |
+| `cachedTokens` | `cache_read_tokens`, when the row's `cache_reported` column is 1 | a number, or **null** when the response carried no cached count |
 
-### How the routing target is defined
+### One vocabulary for failures
 
-There are two targets, and only one of them is configured:
+A failure is named with the same **failure classes** wherever it happens — the offload
+router trying your endpoint, or coding's chain trying a provider. They are the classes
+`retry_on` in `llm-fallback.yaml` is written in, defined once in
+`proxy-bridge/routing-trail.mjs` (`classifyFailure()`):
 
-| Target | Defined by | Recorded as |
-|---|---|---|
-| `local` | `target` in `~/.glass/offload.json` (the **Offload** dialog): `name`, `url` and `models` (one model id per band) | `provider` = the name in lower case, limited to `a-z 0-9 . _ -`, 40 characters (`local` when empty); `upstream` = the endpoint; `offloaded_from` = the provider the agent addressed |
-| `cloud` | nothing: it is the provider the agent addressed, with the agent's own login | the row's own `provider` and `upstream` |
-
-The choice is made per call by `decide()` in `proxy/proxy-bridge/offload.mjs`, before anything
-is sent:
-
-1. It walks the gates of [Which calls move](#which-calls-move) in a fixed order. The first
-   gate that fails keeps the call on `cloud`.
-2. The band comes from the call (`callerBand()`), optionally lowered by the classifier. The
-   settings `bands` (default `small`) and `agents` say which bands and agents may go local.
-3. If every gate passes, `decide()` returns `offload: true` and the model
-   `target.models[band]`. The request body is sent to `<url>/chat/completions` with that model.
-4. `serve()` then tries the endpoint. If it answers, the target is `local`. If it fails
-   before the first byte, `openai-passthrough.mjs` forwards the held original request to the
-   agent's provider, and the target is `cloud`.
-
-`attempt_trail.target` is who **served** the call, not who was asked first: `local`, `cloud`,
-or `none` when neither answered. A call the router never looked at (offload off for the
-agent, Claude Code) has no `target`.
-
-### How the fallback reason is determined
-
-A fallback is a call that `local` was meant to serve and did not. Its reason is one code,
-`fallbackReason`, set by one of three mechanisms; the endpoint's own words are kept beside it
-(`attempts[].error`, `offloadSkipped`).
-
-**1. A gate in `decide()`** (the call never reaches the endpoint). Two gates are fallbacks:
-
-| Gate | Code |
+| Class | Means |
 |---|---|
-| The last health probe failed (or has not run for this URL), and the call passed the band, model and size gates | `local_unreachable` |
-| `maxInFlight` calls are already running | `local_busy` |
+| `network_error` | the connection failed: refused, reset, not resolved; or the health probe found the endpoint down |
+| `timeout` | the provider was reached and did not answer in time (**Answer within** for the endpoint) |
+| `gateway_5xx` | 500, 502, 503 or 504 — a gateway whose backend is down, or a server error |
+| `overloaded` | the provider said *busy*, not *down*: a 429 from a self-hosted endpoint, a 503 with a `Retry-After` header or overload wording, or the endpoint at its in-flight limit |
+| `quota_exhausted` | a hosted provider refused on quota or rate grounds |
+| `provider_unavailable` | not configured or not signed in (401, 403) |
+| `content_filtered` | the provider's content filter refused the prompt |
+| `error` | anything else — a genuine client or model error |
 
-Every other gate has a code that is *not* a fallback (the table below).
+`overloaded` needs the HTTP answer itself, so only a caller holding it produces it (the
+offload router does). The 503 split is a heuristic: only the wording tells *busy* from
+*down*. A row stores the class, never the provider's message — a message can echo request
+content.
 
-**2. A failure in `serve()`** (the endpoint was tried, before its first byte):
+### How the target and the fallback are decided
 
-| What happened | Code |
+The offload router decides per call with `decide()` in `proxy/proxy-bridge/offload.mjs`,
+before anything is sent, walking the gates of [Which calls move](#which-calls-move); the
+first gate that fails keeps the call on `cloud`.
+
+- A gate that is policy (offload off, a band not ticked, a call too large, …) keeps the call
+  with a **skip code** (`skipCode`) and is not a fallback.
+- Two gates are fallbacks, because local was meant to serve the call: the endpoint is down
+  (the class of the health probe's own failure, usually `network_error`) and the endpoint is
+  at its in-flight limit (`overloaded`).
+- If every gate passes, `serve()` tries the endpoint. If it answers, the target is `local`;
+  if it fails before its first byte, the original request goes to the agent's provider, the
+  target is `cloud` and the fallback reason is the failure's class.
+- Inside a tool loop, a call follows its turn's first call and repeats its reason, so a turn
+  whose first call fell back counts as fallback on every call.
+
+While the endpoint is down, the band, model and size gates still run first: a `high` band or
+an oversized call keeps its skip code and is not a fallback. The classifier cannot run then,
+so a call it might have lowered into a ticked band counts as kept by policy.
+
+| Skip code | Means |
 |---|---|
-| The time limit **Answer within** ran out | `local_timeout` |
-| HTTP 429 | `local_busy` |
-| HTTP 503 with a `Retry-After` header, or a body that says overload, busy, capacity, queue, too many or rate limit | `local_busy` |
-| Any other 503, HTTP 502 or 504 (a gateway whose backend is down) | `local_unreachable` |
-| Connection refused, reset or not resolved (no HTTP status) | `local_unreachable` |
-| Any other HTTP error status (400, 401, 404, 500, …) | `local_error` |
+| `offload_off`, `agent_off`, `agent_not_offloadable`, `no_endpoint`, `wire_unsupported`, `request_unreadable` | offload does not apply to this call |
+| `band_not_offloaded`, `no_model`, `too_large` | the call is not one to offload |
+| `session_promoted`, `turn_unknown`, `turn_kept` | an earlier decision of the session or turn stands |
 
-The status rules are `classifyLocalFailure()`. The 503 split is a heuristic: only the wording
-of the answer tells *busy* from *down*. After the first byte an error is the agent's to see
-and is not a fallback.
+Coding's chain records the same: a call a self-hosted model served has `target` `local`; a
+call whose route's first provider failed has the class of that failure. An ordinary call a
+hosted provider answered at the first try keeps an empty trail, and counts as `cloud`.
 
-**3. The turn's memory** (a call inside a tool loop). The first call of a turn stores its
-outcome and `fallbackReason`. A later call of the same turn stays on `cloud` with the skip
-code `turn_kept` and repeats that reason, so a turn whose first call fell back counts as
-fallback on every call.
+**A call nothing answered.** When every candidate failed, the call is still written: zero
+tokens, `target` `none` and `attempt_trail.finalStatus` — `cloud_unreachable` or
+`cloud_http_<status>` for the offload router, `chain_exhausted` for coding's chain. The row
+has `unserved: true`; it adds nothing to a token sum, and views that count calls count it.
 
-The reason is written into the row by `offloadRowFields()` and `stampTrail()`
-(`proxy-bridge/routing-trail.mjs`); a code outside the lists is dropped rather than stored.
+**Cached tokens.** The `cache_reported` column says whether the response carried a cached
+count at all (`prompt_tokens_details.cached_tokens`, `input_tokens_details` on the Responses
+wire, `cache_read_input_tokens` on Anthropic's). A backend that sends none gives
+`cachedTokens: null` while `cache_read_tokens` still reads 0; the totals count such calls
+apart and leave them out of the cache ratio. Rows written before the column read *unknown*.
 
-| Code | Kind |
-|---|---|
-| `local_unreachable`, `local_busy`, `local_timeout`, `local_error` | fallback reasons |
-| `offload_off`, `agent_off`, `agent_not_offloadable`, `no_endpoint`, `wire_unsupported`, `request_unreadable` | skip: offload does not apply to this call |
-| `band_not_offloaded`, `no_model`, `too_large` | skip: the call is not one to offload |
-| `session_promoted`, `turn_unknown`, `turn_kept` | skip: an earlier decision of the session or turn stands |
-
-A skip code is stored as `skipCode` and is not a fallback.
-
-**Local down.** While the endpoint is unreachable every call stays on `cloud`, but only a call
-that would otherwise have gone local counts as a fallback. `decide()` still applies the band,
-model and size gates first: a `high` band or an oversized call keeps its own skip code
-(`band_not_offloaded`, `too_large`) and is not a fallback; a call that passes them is
-`local_unreachable`. The classifier cannot run while the endpoint is down, so a call it
-might have lowered into a ticked band is counted as kept by policy. The session's record is
-not updated by decisions taken while the endpoint is down.
-
-**A call nothing answered.** When the provider is unreachable too, or answers an error
-status, the agent still gets that error, and the call is written with `target` `none`, zero
-tokens and `attempt_trail.finalStatus` (`cloud_unreachable`, `cloud_http_<status>`). The row
-has `unserved: true`; its `outcome` stays what the route made it (`failed` or `kept`). It
-is a row with no tokens, so it adds none to any token sum; views that count calls count it.
-
-**Cached tokens.** `cacheReported` is true only when the response carried
-`prompt_tokens_details.cached_tokens` (`input_tokens_details` on the Responses wire). A
-backend that does not send it gives `cachedTokens: null`,
-while `cache_read_tokens` still reads 0 as it always has. The statistics count such calls
-in `notReportedCalls` and leave them out of the cache ratio.
+**Older rows.** Rows written before these fields carry the same facts derived from what they
+did record: an offloaded call was served `local`, anything else `cloud`; the fallback reason
+is the first failed attempt's class (older free-text errors are classified the same way), or
+the router's kept reason when it was the endpoint being down or busy. They are marked
+`derived: true`. Rows reconstructed afterwards by coding's backfill were never observed and
+are left out of the totals.
 
 **Statistics** (`/api/routing/stats?hours=24`):
 
 - `requests` — calls per target.
 - `fallback` — `events`, `candidates` (the calls local served plus the events),
   `pctOfCandidates` and `pctOfRequests`.
-- `reasons` — events per reason code; they add up to `fallback.events`.
+- `reasons` — events per failure class; they add up to `fallback.events`.
 - `cache.local` / `cache.cloud` — `calls`, `reportedCalls`, `notReportedCalls`,
-  `cachedTokens`, `freshInputTokens` and `hitRatio` = cached / (cached + fresh input).
-- Rows written before these fields existed are counted as `legacy` and left out.
+  `unknownCalls`, `cachedTokens`, `freshInputTokens` and `hitRatio` = cached / (cached + fresh
+  input), over reporting calls only.
+- `recorded`, `derived`, `backfilled` — how many rows the totals rest on and how.
 
 The same from SQL (`~/.glass/data/llm-proxy/token-usage.db`):
 
 ```sql
-SELECT json_extract(attempt_trail,'$.target') AS target, COUNT(*) AS calls
-FROM token_usage
-WHERE json_valid(attempt_trail) AND json_extract(attempt_trail,'$.target') IS NOT NULL
-GROUP BY target;
-
 SELECT json_extract(attempt_trail,'$.fallbackReason') AS reason, COUNT(*) AS n
 FROM token_usage
 WHERE json_valid(attempt_trail) AND json_extract(attempt_trail,'$.fallbackReason') IS NOT NULL
 GROUP BY reason;
+
+SELECT cache_reported, COUNT(*) FROM token_usage GROUP BY cache_reported;
 ```
 
 **A consistent row** (`telemetryProblems()` in `lib/glass/routing.mjs`): `target` is one of
-the three; `fallbackReason` is set exactly when the call is a fallback; local never serves a
+the three; `fallbackReason`, when set, is a failure class; local never serves a recorded
 fallback; `finalStatus` is set exactly when `target` is `none`; an unserved call has no
-tokens; `cachedTokens` is set exactly when `cacheReported` is true.
-
-**Tested against mock backends** (`tests/routing-telemetry.test.mjs`, 24 tests): the real
-passthrough, offloader and token DB, with a mock Local and a mock Cloud on loopback. They
-cover local success (non-streamed, streamed), cache reported, absent and 0, local down
-(health probe, connection refused), local busy (503 + `Retry-After`, 429, in-flight limit),
-a gateway answering 503 for a dead backend, a 500, a timeout, fallback to the cloud,
-cloud answering an error status, both unavailable, a call kept by policy, and the totals
-over all of them.
+tokens; `cachedTokens` is set only when the response reported a cached count.
 
 ## API
 

@@ -85,6 +85,7 @@ select:
       # data home + proxy resolver
       - lib/paths/index.mjs
       - lib/paths/data-home.cjs
+      - lib/paths/main-checkout.cjs
       - lib/scope/resolve.cjs
       - lib/proxy/proxy-paths.cjs
       # raw-body redaction patterns (the daemon passes LLM_PROXY_REDACTION_CONFIG)

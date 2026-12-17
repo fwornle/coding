@@ -163,6 +163,7 @@ The schema is one `token_usage` table:
 | `input_tokens` / `output_tokens` | INTEGER | `input_tokens` is **fresh (uncached) prompt tokens** on both wires — `openAIFreshInputTokens()` subtracts `cached_tokens` at the parse boundary so the OpenAI leg agrees with the Anthropic one |
 | `total_tokens` | INTEGER | `input + output`. **Cache traffic is NOT included** — see the two columns below, which are additive to this one. Summing `total_tokens` alone understates a cache-heavy session, sometimes by more than two orders of magnitude |
 | `cache_read_tokens` / `cache_write_tokens` | INTEGER | Prompt-cache traffic, additive to `total_tokens`. To display consumption, add them back — the dashboard's `allTokens()` helper is the canonical form |
+| `cache_reported` | INTEGER, nullable | Did the response carry a cached-token count at all: 1, 0, or NULL (not known — a writer that does not look, an older row). With 0, `cache_read_tokens` 0 means *not reported*, not *no cache hit*: leave such rows out of a cache-hit ratio. Set by the OpenAI-wire and Anthropic taps |
 | `reasoning_tokens` | INTEGER | Completion tokens spent thinking before any content is emitted. A reasoning model can show few `output_tokens` for a long, expensive call |
 | `latency_ms` | INTEGER | Round-trip from request send to response close |
 | `prompt_preview` | TEXT | XML-wrapper-stripped prefix (first ~120 chars) |
@@ -174,7 +175,7 @@ The rest fall into three groups worth knowing about:
 | Group | Columns | Answers |
 |---|---|---|
 | Attribution | `agent`, `task_id`, `tool_call_id`, `parent_call_id`, `granularity_tier`, `conversation_key`, `turn_index` | which agent, task and turn a call belongs to |
-| Routing decision | `route_key`, `route_band`, `route_step`, `band_source`, `offloaded_from`, `chain_position`, `attempt_trail`, `routing_source` | why the call went where it did — see [LLM Routing](llm-routing.md) |
+| Routing decision | `route_key`, `route_band`, `route_step`, `band_source`, `offloaded_from`, `chain_position`, `attempt_trail`, `routing_source` | why the call went where it did — see [LLM Routing](llm-routing.md). A routed call nothing answered is a row with zero tokens and `target` `none` in its trail |
 | Timing | `overhead_ms` | proxy-side cost on top of `latency_ms` |
 
 `PRAGMA table_info(token_usage)` is the authoritative list; this page is a reader's selection

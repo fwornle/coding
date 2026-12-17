@@ -69,6 +69,46 @@ test('/api/routing reads the routing rows of the token database', async () => {
   } finally { s.close(); }
 });
 
+test('/api/routing/stats: totals over the same rows with the proxy\'s vocabulary; none without it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cluster-stats-'));
+  const file = path.join(dir, 'token-usage.db');
+  const db = openDb(file);
+  db.exec(`CREATE TABLE token_usage (timestamp TEXT, agent TEXT, task_id TEXT, provider TEXT, model TEXT, upstream TEXT,
+    route_key TEXT, route_band TEXT, band_source TEXT, offloaded_from TEXT, attempt_trail TEXT,
+    input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, latency_ms INTEGER,
+    cache_reported INTEGER, routing_source TEXT)`);
+  const ins = db.prepare('INSERT INTO token_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const now = new Date().toISOString();
+  // offloaded (local, reported cache) · a chain fallback (cloud, gateway_5xx) · an exhausted chain (none)
+  ins.run(now, 'pi', 't1', 'qwen-local', 'm', '', 'fg-chat/pi', 'small', 'caller', 'gh-copilot', '{"target":"local"}', 100, 5, 300, 0, 800, 1, 'live');
+  ins.run(now, 'pi', 't2', 'gh-copilot', 'm', '', 'fg-chat/pi', 'small', 'caller', '', '{"attempts":[{"provider":"qwen-local","error":"gateway_5xx"}],"target":"cloud","fallbackReason":"gateway_5xx"}', 100, 5, 0, 0, 900, 0, 'live');
+  ins.run(now, 'pi', 't3', 'gh-copilot', 'm', '', 'fg-chat/pi', 'small', 'caller', '', '{"attempts":[{"provider":"gh-copilot","error":"network_error"}],"target":"none","fallbackReason":"network_error","finalStatus":"chain_exhausted"}', 0, 0, 0, 0, 50, null, 'live');
+  db.close();
+  // The proxy's routing-trail.mjs, reduced to what routing.mjs reads.
+  const FALLBACK_REASONS = ['quota_exhausted', 'content_filtered', 'provider_unavailable', 'network_error', 'timeout', 'gateway_5xx', 'overloaded', 'error'];
+  const trail = { TARGETS: ['local', 'cloud', 'none'], FALLBACK_REASONS, classifyFailure: () => null, normalizeFailureClass: (c) => c || 'error' };
+
+  const withTrail = express();
+  registerClusterRoutes(withTrail, { cluster: { peek: () => ({}), read: async () => ({}) }, dbPath: () => file, routingTrail: async () => trail });
+  const without = express();
+  registerClusterRoutes(without, { cluster: { peek: () => ({}), read: async () => ({}) }, dbPath: () => file, routingTrail: async () => null });
+  const a = await serve(withTrail);
+  const b = await serve(without);
+  try {
+    const st = (await a.get('/api/routing/stats?hours=24')).body;
+    assert.deepEqual(st.requests, { local: 1, cloud: 1, none: 1 });
+    assert.equal(st.fallback.events, 2);
+    assert.equal(st.reasons.gateway_5xx, 1);
+    assert.equal(st.reasons.network_error, 1);
+    assert.equal(st.cache.local.reportedCalls, 1);
+    assert.equal(st.cache.cloud.notReportedCalls, 1);
+    const rows = (await a.get('/api/routing?hours=24')).body.rows;
+    assert.equal(rows.find((r) => r.taskId === 't3').unserved, true);
+    assert.equal((await b.get('/api/routing/stats?hours=24')).body.available, false);
+    assert.equal((await b.get('/api/routing?hours=24')).body.rows[0].target, undefined, 'without the vocabulary: no telemetry fields');
+  } finally { a.close(); b.close(); }
+});
+
 test('the cluster is configured where glass keeps it, GLASS_HOME moving it', () => {
   assert.equal(clusterHome({ GLASS_HOME: '/x/glass' }), '/x/glass');
   assert.equal(clusterHome({}), path.join(os.homedir(), '.glass'));
@@ -82,7 +122,7 @@ test("the 'cluster' feature off: both routes answer disabled and no node is poll
   registerClusterRoutes(app, { cluster, dbPath: () => '/nonexistent', enabled: () => on });
   const s = await serve(app);
   try {
-    for (const p of ['/api/cluster', '/api/cluster?peek=1', '/api/routing?hours=1']) {
+    for (const p of ['/api/cluster', '/api/cluster?peek=1', '/api/routing?hours=1', '/api/routing/stats?hours=1']) {
       const r = await s.get(p);
       assert.equal(r.status, 200, p);
       assert.equal(r.body.disabled, true, p);

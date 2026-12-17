@@ -292,6 +292,7 @@ class SystemHealthAPIServer {
             '/api/health',
             '/api/cluster',
             '/api/routing',
+            '/api/routing/stats',
         ]);
         this.app.use((req, res, next) => {
             if (!HOT_POLL_PATHS.has(req.path)) {
@@ -649,7 +650,7 @@ class SystemHealthAPIServer {
          // on the host by obs-api (lib/cluster/cluster-routes.mjs): the nodes answer only on the
          // corporate network, and the routing rows are in the host's token database. The node
          // poll waits on up to 3 s per node, hence the timeout above a plain read's.
-         for (const route of ['/api/cluster', '/api/routing']) {
+         for (const route of ['/api/cluster', '/api/routing', '/api/routing/stats']) {
              this.app.get(route, async (req, res) => {
                  try {
                      const qs = new URLSearchParams(req.query).toString();
