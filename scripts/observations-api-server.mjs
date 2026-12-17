@@ -2344,7 +2344,7 @@ function retrievalTeams(body) {
 
 app.post('/api/retrieve', async (req, res) => {
   const startMs = Date.now();
-  const { query, budget = 1000, threshold = 0.75, context = null, task_id = null, judge = true } = req.body || {};
+  const { query, budget = 1000, threshold = 0.75, context = null, task_id = null, judge = true, candidates = null } = req.body || {};
 
   if (!query || typeof query !== 'string' || query.trim().length === 0) {
     return res.status(400).json({ error: 'query (string) is required' });
@@ -2355,6 +2355,12 @@ app.post('/api/retrieve', async (req, res) => {
   const parsedBudget = Number(budget);
   if (Number.isNaN(parsedBudget) || parsedBudget < 100 || parsedBudget > 5000) {
     return res.status(400).json({ error: 'budget must be between 100 and 5000' });
+  }
+  // Unsaved entities retrieved as if the KB held them (the gap miner's "would this
+  // draft be found for its question" check). Read-only: nothing is stored or indexed.
+  if (candidates !== null && (!Array.isArray(candidates) || candidates.length > 5
+    || candidates.some((c) => !c || typeof c.id !== 'string' || typeof c.entityType !== 'string'))) {
+    return res.status(400).json({ error: 'candidates must be an array of at most 5 entities with id and entityType' });
   }
 
   try {
@@ -2376,10 +2382,12 @@ app.post('/api/retrieve', async (req, res) => {
       // judge:false — skip the LLM relevance judge: the KB evaluation (scripts/kb-eval.mjs)
       // needs the same answer twice, and the judge's 2.5 s fail-open makes it a coin toss.
       judge: judge !== false,
+      ...(candidates?.length ? { candidates } : {}),
     });
     result.meta.latency_ms = Date.now() - startMs;
     // Phase B: persist the structured capture keyed by the run id (best-effort).
-    if (task_id) writeRetrievalCapture(task_id, result);
+    // A candidate replay is not a session's retrieval: never captured.
+    if (task_id && !candidates?.length) writeRetrievalCapture(task_id, result);
     res.json(result);
   } catch (err) {
     process.stderr.write(`[obs-api] /retrieve error: ${err.message}\n`);

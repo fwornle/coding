@@ -22,6 +22,19 @@ llm:
   timeoutMs: 90000
 maxPerRun: 25              # all detectors together; the review queue is the bottleneck
 
+# Every draft is checked before it is proposed (lib/kb-gaps/verify.mjs): the
+# questions that triggered it are asked again through /api/retrieve with the
+# draft as an unsaved candidate, and the code-claim verifier reads its text.
+# failed (names files/functions/routes that do not exist, or an added item is
+# not retrieved for its own question) → not proposed; otherwise the changeset
+# carries verification: verified | unverified.
+verify:
+  enabled: true
+  dropFailed: true         # false: propose failed drafts too, stamped failed
+  maxQuestions: 3          # questions replayed per draft
+  budget: 3000             # the Claude prompt hook's retrieval parameters (knowledge-injection-hook.js)
+  threshold: 0.75
+
 detectors:
   weak-retrieval:
     enabled: true

@@ -250,6 +250,31 @@ Detectors are pure functions in `lib/kb-gaps/detectors/`; the proposal text is w
 LLM through rapid-llm-proxy (process `kb-gap-miner`), which may decline when the evidence is too
 thin. All text goes through the LSL redactor.
 
+**Checked before it is proposed.** Every draft is tested first (`lib/kb-gaps/verify.mjs`), without
+an LLM:
+
+- **Retrieval replay.** The questions that triggered the finding (up to 3) are asked again
+  through `/api/retrieve` with the draft as an unsaved candidate, using the Claude hook's budget
+  (3000) and threshold, with the relevance judge off. The draft goes through the same search,
+  fusion, trust and budget steps as stored knowledge; an update replaces the stored item. An
+  added insight passes when it is injected for at least half its questions.
+- **Code claims.** The claim verifier reads the draft's backticked files, functions and routes
+  and checks them against the repos. A name that does not exist fails the draft. Machine paths
+  (`~/…`, `/…`) and paths git ignores (build output such as `dist/`) do not count. For an
+  update, a claim the finding reported as stale must be gone.
+
+| Verdict | When | What happens |
+|---|---|---|
+| `verified` | an added insight is retrieved for its question and its claims hold; an update's claims all hold | proposed, marked verified |
+| `unverified` | nothing to check (no question, no checkable claim), or retrieval could not run | proposed, marked unverified |
+| `failed` | a named file, function or route does not exist, or an added insight is not retrieved for its own question | not proposed, never retried |
+
+The verdict, each question's outcome (rank and similarity, or the stage that dropped the draft)
+and the claim count are on the changeset (`verification`) and show in the Changes view as a
+badge and in the card's details. `verify:` in the configuration turns the check off or proposes
+failed drafts too (`dropFailed: false`). `--report` splits acceptance by verdict, so it shows
+whether verified drafts are in fact accepted more often.
+
 **Output.** Each finding is a changeset with source `gap-miner` and `groupId`
 `gap-miner:<detector>:<date>`, carrying the transcript and capture lines as evidence. The
 curation policy **holds** every one, so they appear in the viewer's Changes view
@@ -266,7 +291,7 @@ for the next run. Output goes to `.logs/kb-gaps.log`; run reports and state to
 node scripts/mine-kb-gaps.mjs --dry-run                 # detect and compose, submit nothing
 node scripts/mine-kb-gaps.mjs --no-llm                  # detect only
 node scripts/mine-kb-gaps.mjs --since 2026-12-01 --only weak-retrieval,stale-pointer
-node scripts/mine-kb-gaps.mjs --report                  # per-detector review outcomes
+node scripts/mine-kb-gaps.mjs --report                  # review outcomes per detector and per verdict
 ```
 
 **Detectors that are not useful switch themselves off.** Configuration is

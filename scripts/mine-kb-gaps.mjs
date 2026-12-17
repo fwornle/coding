@@ -37,11 +37,17 @@ const cfg = loadConfig();
 if (has('--report')) {
   const stats = acceptanceStats(await listChangesets());
   const rows = DETECTORS.map((d) => ({ detector: d.id, ...(stats[d.id] ?? { submitted: 0, accepted: 0, rejected: 0, held: 0, reviewed: 0, acceptance: null }), status: detectorStatus(d.id, cfg, stats) }));
-  if (has('--json')) out(JSON.stringify(rows, null, 2));
+  const pct = (a) => (a === null ? '-' : `${Math.round(a * 100)}%`);
+  if (has('--json')) out(JSON.stringify({ detectors: rows, byVerification: stats.byVerification }, null, 2));
   else {
     out('detector            submitted  held  accepted  rejected  acceptance  state');
     for (const r of rows) {
-      out(`${r.detector.padEnd(20)}${String(r.submitted).padStart(9)}${String(r.held).padStart(6)}${String(r.accepted).padStart(10)}${String(r.rejected).padStart(10)}${(r.acceptance === null ? '-' : `${Math.round(r.acceptance * 100)}%`).padStart(12)}  ${r.status.on ? 'on' : 'OFF'} (${r.status.why})`);
+      out(`${r.detector.padEnd(20)}${String(r.submitted).padStart(9)}${String(r.held).padStart(6)}${String(r.accepted).padStart(10)}${String(r.rejected).padStart(10)}${pct(r.acceptance).padStart(12)}  ${r.status.on ? 'on' : 'OFF'} (${r.status.why})`);
+    }
+    out('');
+    out('verification        submitted  held  accepted  rejected  acceptance');
+    for (const [k, r] of Object.entries(stats.byVerification)) {
+      out(`${k.padEnd(20)}${String(r.submitted).padStart(9)}${String(r.held).padStart(6)}${String(r.accepted).padStart(10)}${String(r.rejected).padStart(10)}${pct(r.acceptance).padStart(12)}`);
     }
   }
   process.exit(0);

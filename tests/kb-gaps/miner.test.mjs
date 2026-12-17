@@ -203,6 +203,7 @@ test('runMiner: compose, submit, record; declined recorded; no LLM → pending a
     compose: async (f) => (f.key.includes(':b:') ? { skip: 'one-off' } : { name: 'Review queue wiring', description: 'ChangesPanel.tsx', model: 'm' }),
     redact: (s) => s,
     submit: async (cs) => { submitted.push(cs); return { id: `cs-${submitted.length}`, status: 'held' }; },
+    verify: async () => ({ status: 'verified', reason: 'stub', questions: [], claims: null, at: 't' }),
     userActive: async () => false,
   };
   const cfg = { detectors: {}, maxPerRun: 10 };
@@ -224,4 +225,66 @@ test('runMiner: compose, submit, record; declined recorded; no LLM → pending a
   r = await runMiner({ cfg, deps: { ...deps, userActive: async () => true }, dir: dry, dryRun: true, log: () => {} });
   assert.ok(r.findings.some((f) => f.result === 'dry-run'));
   assert.equal(fs.existsSync(path.join(dry, 'state.json')), false);
+});
+
+test('runMiner: a draft that fails its check is not proposed and not retried; the rest carry the stamp', async () => {
+  const dir = tmp();
+  const sets = [
+    set({ session: 'a', id: 'p1', user: 'how is the review queue wired into the viewer?', tools: Array.from({ length: 6 }, (_, i) => grep(`x${i}`)), answer: 'ChangesPanel' }),
+    set({ session: 'b', id: 'p2', user: 'where is the changeset journal written on disk?', tools: Array.from({ length: 7 }, (_, i) => grep(`y${i}`)), answer: 'kb/changesets' }),
+  ];
+  const submitted = [];
+  const checked = [];
+  const deps = {
+    sets, entities: [], feedback: [], changesets: [],
+    retrieval: async () => ({ items: [], replayed: true }),
+    compose: async (f) => ({ name: `Draft ${f.key}`, description: 'text', model: 'm' }),
+    redact: (s) => s,
+    submit: async (cs) => { submitted.push(cs); return { id: `cs-${submitted.length}`, status: 'held' }; },
+    verify: async (f, cs) => {
+      checked.push(cs.ops[0].entity.name);
+      return f.key.includes(':b:')
+        ? { status: 'failed', reason: 'not retrieved for its own question (0/1; dropped at idf-floor)', questions: [{ question: f.context.question, ok: true, injected: false, rank: null, similarity: 0.6, droppedAt: 'idf-floor' }], claims: null, at: 't' }
+        : { status: 'unverified', reason: 'retrieve failed: down', questions: [{ question: f.context.question, ok: false, error: 'down' }], claims: null, at: 't' };
+    },
+    userActive: async () => true,
+  };
+  const cfg = { detectors: {}, maxPerRun: 10 };
+  const dry = await runMiner({ cfg, deps, dir: tmp(), dryRun: true, log: () => {} });
+  assert.deepEqual(dry.findings.map((f) => f.result).sort(), ['dry-run', 'verify-failed']);
+  assert.equal(submitted.length, 0);
+
+  const r = await runMiner({ cfg, deps, dir, now: new Date('2026-12-12T11:00:00Z'), log: () => {} });
+  assert.deepEqual(r.findings.map((f) => f.result).sort(), ['held', 'verify-failed']);
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].verification.status, 'unverified');
+  assert.equal(submitted[0].verification.questions[0].error, 'down');
+  assert.equal(submitted[0].ops[0].entity.metadata.gapMiner.verification, 'unverified');
+  const state = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  assert.deepEqual(Object.values(state.seen).map((v) => v.status).sort(), ['held', 'verify-failed']);
+  // next run: neither comes back
+  const again = await runMiner({ cfg, deps, dir, now: new Date('2026-12-13T11:00:00Z'), log: () => {} });
+  assert.equal(again.findings.length, 0);
+
+  // dropFailed: false proposes it, stamped failed; verify.enabled: false skips the check
+  submitted.length = 0;
+  await runMiner({ cfg: { ...cfg, verify: { dropFailed: false } }, deps, dir: tmp(), log: () => {} });
+  assert.deepEqual(submitted.map((c) => c.verification.status).sort(), ['failed', 'unverified']);
+  submitted.length = 0;
+  checked.length = 0;
+  await runMiner({ cfg: { ...cfg, verify: { enabled: false } }, deps, dir: tmp(), log: () => {} });
+  assert.equal(checked.length, 0);
+  assert.equal(submitted.length, 2);
+  assert.equal(submitted[0].verification, undefined);
+});
+
+test('acceptanceStats: split by verification status', () => {
+  const cs = (status, v) => ({ groupId: 'gap-miner:weak-retrieval:2026-12-17', status, ...(v ? { verification: { status: v } } : {}) });
+  const s = acceptanceStats([cs('accepted', 'verified'), cs('accepted', 'verified'), cs('rejected', 'unverified'), cs('held', 'unverified'), cs('rejected')]);
+  assert.equal(s['weak-retrieval'].submitted, 5);
+  assert.deepEqual(Object.keys(s), ['weak-retrieval']);
+  assert.equal(s.byVerification.verified.acceptance, 1);
+  assert.equal(s.byVerification.unverified.acceptance, 0);
+  assert.equal(s.byVerification.unverified.held, 1);
+  assert.equal(s.byVerification.none.rejected, 1);
 });

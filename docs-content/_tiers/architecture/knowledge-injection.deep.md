@@ -56,6 +56,18 @@ port 3033 by default, the dashboard API, which is a thin forwarder to obs-api â€
 
 4. **Token-Budgeted Assembly (Step 3)**: Constructs markdown with tier headers. Working memory takes its 300 tokens; retrieved items get the rest of the caller's budget (at least 100). The Claude hook asks for 3000 tokens, the other adapters for 1000. (A literal `Math.min(â€¦, 700)` used to clamp the semantic part to 700 whatever the caller asked for; the caller's budget now governs.)
 
+### Candidates: retrieval as if the KB held a draft
+
+`/api/retrieve` also accepts `candidates`: up to 5 unsaved entities (`id`, `entityType`, `name`,
+`description`, `metadata`), retrieved as if the KB held them. Each is embedded from the text the
+indexer would embed (an insight's summary, any other entity's name and description), scored
+against the query vector with Qdrant's metric (cosine), and added to keyword search, so it goes
+through fusion, the relevance floor, the trust rerank (at its own trust) and the budget like
+stored knowledge. A candidate with a stored entity's id replaces it. Nothing is stored, indexed
+or captured. `meta.candidates` reports each one: similarity, which searches found it, whether it
+was injected and at what rank, or the stage that dropped it. The gap miner uses it to check a
+draft before proposing it ([Building the Knowledge](../guides/knowledge-workflows.md)).
+
 ### What limits the injected payload: the stored preview
 
 `formatResult` (`src/retrieval/token-budget.js`) renders each item's `summary_preview` and nothing

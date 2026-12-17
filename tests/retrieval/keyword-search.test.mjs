@@ -82,3 +82,20 @@ test('no store, no query, or only stop words: nothing', () => {
   assert.deepEqual(ks.search(store(entities), 'how does the project use it'), []);
   assert.deepEqual([...queryTerms('How does the Osprey-queue work?')], ['osprey', 'queue', 'work']);
 });
+
+test('extra: an unsaved entity is scanned as if stored, and replaces a stored one with its id', () => {
+  const ks = new KeywordSearch();
+  const s = store([insight('i-a', 'Statusline renderer', 'How the tmux statusline is drawn.')]);
+  const draft = insight('i-draft', 'Dolt sql-server port', 'The knowledge store listens on dolt sql-server port 3850.');
+  assert.deepEqual(ks.search(s, 'dolt sql-server port').map((h) => h.id), []);
+  assert.deepEqual(ks.search(s, 'dolt sql-server port', { extra: [draft] }).map((h) => h.id), ['i-draft']);
+  // the same id: the extra wins, the stored text is not scanned
+  const rewritten = insight('i-a', 'Statusline renderer', 'The statusline shows the dolt sql-server port.');
+  const hits = ks.search(s, 'dolt sql-server port', { extra: [rewritten] });
+  assert.deepEqual(hits.map((h) => h.id), ['i-a']);
+  assert.match(hits[0].payload.summary_preview, /dolt sql-server port/);
+  // and the store's cached document is untouched for the next query
+  assert.deepEqual(ks.search(s, 'tmux statusline drawn').map((h) => h.id), ['i-a']);
+  // the team filter applies to extras too
+  assert.deepEqual(ks.search(s, 'dolt sql-server port', { extra: [draft], projects: ['raas-api'] }), []);
+});
