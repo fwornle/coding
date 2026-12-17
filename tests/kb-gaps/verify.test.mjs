@@ -106,10 +106,13 @@ test('replayWithDraft: posts the draft as a candidate, judge off; an obs-api wit
 });
 
 test('checkClaims: the real verifier against this repo, nothing persisted', async () => {
-  const c = await checkClaims('See `lib/kb-gaps/verify.mjs` and `lib/kb-gaps/no-such-file.mjs`.');
+  // Built at run time: the verifier's last resort is `git grep` for the path text, so a
+  // literal missing path in this (tracked) file would "verify" by matching itself.
+  const missing = `lib/kb-gaps/${['absent', process.pid, Date.now()].join('-')}.mjs`;
+  const c = await checkClaims(`See \`lib/kb-gaps/verify.mjs\` and \`${missing}\`.`);
   assert.equal(c.total, 2);
   assert.equal(c.verified, 1);
-  assert.deepEqual(c.stale.map((s) => s.raw), ['lib/kb-gaps/no-such-file.mjs']);
+  assert.deepEqual(c.stale.map((s) => s.raw), [missing]);
 });
 
 test('stampVerification: on the changeset and the entity, questions redacted', () => {
