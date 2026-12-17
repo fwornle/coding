@@ -146,6 +146,49 @@ describe('ChangesPanel', () => {
     expect(await screen.findByTestId('changes-message')).toHaveTextContent('2 accepted')
   })
 
+  test('a large bulk accept goes out in parts under one batch, shows progress, and can be stopped', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `0193-${String(i).padStart(4, '0')}`)
+    let release: () => void = () => {}
+    const bodies: Array<{ ids: string[]; batch?: string }> = []
+    const calls = mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: { ...SUMMARY, held: 12 } } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: ids.map((id) => cs({ id })) } }),
+      '/api/v1/changesets/accept-bulk': (init) => {
+        const b = JSON.parse(String(init?.body))
+        bodies.push(b)
+        // The second part names one changeset the server refuses.
+        return { body: { success: true, data: b.ids.map((id: string) => ({ id, status: id === '0193-0006' ? 'failed' : 'accepted', ...(id === '0193-0006' ? { error: 'dangling relation' } : {}) })) } }
+      },
+    })
+    // Hold the second request until the test has looked at the progress strip.
+    const realFetch = globalThis.fetch
+    let n = 0
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/accept-bulk') && ++n === 2) await new Promise<void>((r) => { release = r })
+      return realFetch(url, init)
+    }) as typeof fetch
+    renderPanel()
+    await screen.findAllByTestId('changeset-card')
+    fireEvent.click(screen.getByText('Select all'))
+    fireEvent.click(screen.getByTestId('changes-accept-selected'))
+
+    expect(await screen.findByTestId('changes-bulk-progress')).toHaveTextContent('Accepting changesets…')
+    await waitFor(() => expect(screen.getByTestId('changes-bulk-count')).toHaveTextContent('5 of 12'))
+    expect(screen.getByTestId('changes-accept-selected')).toHaveTextContent('Accepting 5/12…')
+    expect(screen.getAllByTestId('changeset-bulk-accepted')).toHaveLength(5)
+    expect(screen.getAllByTestId('changeset-bulk-working')).toHaveLength(5)
+    fireEvent.click(screen.getByTestId('changes-bulk-stop'))
+    expect(screen.getByTestId('changes-bulk-progress')).toHaveTextContent('Stopping after the current part…')
+    release()
+
+    expect(await screen.findByTestId('changes-message')).toHaveTextContent('9 accepted, 1 not — stopped, 2 left in Held: dangling relation')
+    expect(screen.queryByTestId('changes-bulk-progress')).toBeNull()
+    expect(bodies.map((b) => b.ids.length)).toEqual([5, 5])
+    expect(bodies[0].batch).toMatch(/^bulk-/)
+    expect(bodies[1].batch).toBe(bodies[0].batch)
+    expect(calls.filter((c) => c.url.endsWith('/accept-bulk'))).toHaveLength(2)
+  })
+
   test('a backend without the routes says so instead of erroring', async () => {
     mockFetch({})
     renderPanel()
