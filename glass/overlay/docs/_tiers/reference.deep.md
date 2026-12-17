@@ -112,7 +112,8 @@ The daemon serves JSON on `http://127.0.0.1:12445`: `/health`,
 `/api/context-breakdown?task_id=…`, `/api/statusline`,
 `/api/models?hours=N` and `/api/experiments/runs/<session id>/models` (the model mix, see
 [Models & Accounts](models.md)), `/api/calls/unbound`, `/api/ab` and `/api/ab/<id>` ([A/B experiments](comparing-runs.md)), `/api/offload` (see
-[Offload Easy Calls](offload.md) for its write calls), `/api/job-classes` and
+[Offload Easy Calls](offload.md) for its write calls), `/api/routing` and `/api/routing/stats`
+(the router's decisions and their totals, same page), `/api/job-classes` and
 `/api/job-classes/settings` ([Job classes](job-classes.md)). The job-classes writes —
 `PATCH /api/job-classes/settings`, `PUT` / `DELETE /api/job-classes/team`,
 `POST /api/job-classes/team/pull` and `POST /api/job-classes/team/publish`

@@ -58,7 +58,7 @@ test('decisions in a window, newest first, each with its outcome and reason', ()
   const h = routingHistory(fixture(), { hours: 1, now: NOW });
   assert.equal(h.available, true);
   assert.deepEqual(h.rows.map((r) => r.outcome), ['offloaded', 'failed', 'kept'], 'the non-routing row and the old one are left out');
-  assert.deepEqual(h.counts, { offloaded: 1, failed: 1, kept: 1, routed: 0 });
+  assert.deepEqual(h.counts, { offloaded: 1, failed: 1, kept: 1, routed: 0, unserved: 0 });
 
   const [off, failed, kept] = h.rows;
   assert.equal(off.upstream, '192.0.2.1:8000');

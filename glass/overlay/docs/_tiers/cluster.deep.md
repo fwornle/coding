@@ -107,6 +107,10 @@ Every call the offload router looks at is a row in the token database with its d
 | **kept** | `attempt_trail.offloadSkipped` — the gate that kept it | the reason (band not ticked, too large, busy, tool results…) |
 | **routed** | another routing row (coding's proxy, where its figures are included) | the skipped candidates |
 
+A row the router looked at also carries `target`, `fallbackReason` and `cacheReported` in
+its trail, and `unserved: true` when neither the endpoint nor the provider answered (the
+decision above then stays what it was). They are described in [Offload Easy Calls](offload.md#routing-telemetry).
+
 The band column says which band applied and who decided it (`caller`, `classifier`,
 `turn`, `session`). Click a row for its tokens, route key, the classifier's note and the
 full trail.
@@ -121,6 +125,7 @@ the backend behind it.
 |---|---|
 | `GET /api/cluster` | `{ configured: false }`, or every node with `up`, `gateway`, `models`, `status`, `lastSeen`, `history`, plus `summary` |
 | `GET /api/cluster?peek=1` | `{ configured }` |
-| `GET /api/routing?hours=N&limit=M` | `{ available, counts, truncated, rows }` — decisions of the last N hours (0 = all), newest first |
+| `GET /api/routing?hours=N&limit=M` | `{ available, counts, truncated, rows }` — decisions of the last N hours (0 = all), newest first. `counts` has one number per decision above plus `unserved`; each row has the telemetry fields |
+| `GET /api/routing/stats?hours=N` | totals over the same rows: calls per target, fallback share and reasons, cache figures ([Offload Easy Calls](offload.md#routing-telemetry)) |
 
 Both are read-only; there is nothing to write from the UI.

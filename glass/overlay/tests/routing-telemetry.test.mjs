@@ -1,0 +1,343 @@
+// tests/routing-telemetry.test.mjs — routing telemetry (session_id, target, fallback_reason,
+// cached_tokens) against mock Local and Cloud backends. The real passthrough, offloader and
+// token DB run; only the two model endpoints are fakes, so no gateway or cloud is needed.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-telemetry-'));
+process.env.LLM_PROXY_DATA_DIR = dataDir;
+
+const { initTokenDb } = await import('../proxy/dist/token-usage.js');
+const { createMeasurement } = await import('../proxy/proxy-bridge/measurement.mjs');
+const { handleOpenAIPassthrough } = await import('../proxy/proxy-bridge/openai-passthrough.mjs');
+const { createOffloader, createTargetHealth, classifyLocalFailure, normalizeOffloadConfig } = await import('../proxy/proxy-bridge/offload.mjs');
+const { stampTrail } = await import('../proxy/proxy-bridge/routing-trail.mjs');
+const { routingHistory, routingStats, telemetryProblems } = await import('../lib/glass/routing.mjs');
+
+const tokenDb = initTokenDb(dataDir);
+const measurement = createMeasurement({
+  dataDir, tokenDb: () => tokenDb, redactRawBody: (t) => t, canonicalModel: (m) => m, log() {}, logErr() {},
+});
+
+// ── mock backends ────────────────────────────────────────────────────────────
+const usage = (cached) => ({
+  prompt_tokens: 1000, completion_tokens: 20, ...(cached === undefined ? {} : { prompt_tokens_details: { cached_tokens: cached } }),
+});
+
+function mockBackend(name) {
+  const b = { name, mode: 'ok', cached: 600, delayMs: 0, calls: 0 };
+  b.server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const c of req) raw += c;
+    b.calls += 1;
+    const j = JSON.parse(raw || '{}');
+    if (b.delayMs) await new Promise((r) => setTimeout(r, b.delayMs));
+    if (b.mode === 'busy') { res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '2' }); return res.end('{"error":"server overloaded"}'); }
+    if (b.mode === 'rate') { res.writeHead(429, { 'content-type': 'application/json' }); return res.end('{"error":"too many requests"}'); }
+    if (b.mode === 'dead-gateway') { res.writeHead(503, { 'content-type': 'application/json' }); return res.end('{"error":"backend unavailable: Connection refused"}'); }
+    if (b.mode === 'broken') { res.writeHead(500, { 'content-type': 'application/json' }); return res.end('{"error":"boom"}'); }
+    if (j.stream === true) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ model: j.model, choices: [{ index: 0, delta: { content: `from ${name}` } }] })}\n\n`);
+      res.write(`data: ${JSON.stringify({ model: j.model, choices: [], usage: usage(b.cached) })}\n\n`);
+      return res.end('data: [DONE]\n\n');
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ model: j.model, choices: [{ index: 0, message: { role: 'assistant', content: `from ${name}` } }], usage: usage(b.cached) }));
+  });
+  return b;
+}
+const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
+const closedPort = async () => { const s = http.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; };
+
+const local = mockBackend('local');
+const cloud = mockBackend('cloud');
+const localPort = await listen(local.server);
+const cloudPort = await listen(cloud.server);
+const deadPort = await closedPort();
+
+// ── the daemon's path, minus TLS interception ────────────────────────────────
+const ctx = { offload: null, cloudBase: '' };
+const front = http.createServer((req, res) => {
+  handleOpenAIPassthrough(req, res, {
+    measurement, fetch: globalThis.fetch, upstreamBase: ctx.cloudBase, provider: 'github-copilot', agent: 'copilot',
+    taskId: String(req.headers['x-task-id'] || ''), project: 'p', attempts: 1, backoffMs: [0], logErr() {}, offload: ctx.offload,
+  }).catch((e) => { res.statusCode = 500; res.end(String(e)); });
+});
+const frontPort = await listen(front);
+after(async () => {
+  for (const s of [local.server, cloud.server, front]) await new Promise((r) => { s.close(r); s.closeAllConnections?.(); });
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+function setup({ localPort: lp = localPort, cloudPort: cp = cloudPort, usable = true, timeoutMs = 8000, maxInFlight = 1 } = {}) {
+  const config = {
+    enabled: true, agents: { copilot: true }, target: { name: 'local', url: `http://127.0.0.1:${lp}/v1`, models: { small: 'm-small' } },
+    bands: ['small'], timeoutMs, maxInFlight,
+  };
+  const getConfig = () => normalizeOffloadConfig(config);
+  const health = { usable: () => usable };
+  ctx.offload = { offloader: createOffloader({ fetch: globalThis.fetch, getConfig, health }), getConfig };
+  ctx.cloudBase = `http://127.0.0.1:${cp}`;
+  local.mode = 'ok'; cloud.mode = 'ok'; local.cached = 600; cloud.cached = 100; local.delayMs = 0;
+  local.calls = 0; cloud.calls = 0;
+}
+
+let n = 0;
+const post = (session, { model = 'claude-haiku-4.5', stream = false, text } = {}) => fetch(`http://127.0.0.1:${frontPort}/chat/completions`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-task-id': session },
+  body: JSON.stringify({ model, stream, messages: [{ role: 'user', content: text ?? `question ${n += 1} about ${session}` }] }),
+});
+
+const rowsOf = (session) => routingHistory(tokenDb.db, { hours: 1 }).rows.filter((r) => r.sessionId === session);
+async function oneRow(session, count = 1) {
+  for (let i = 0; i < 100; i += 1) {
+    const rows = rowsOf(session);
+    if (rows.length >= count) return rows[0];
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.fail(`no routing row for ${session}`);
+}
+async function call(session, opts, o) {
+  const res = await post(session, opts);
+  const text = await res.text();
+  return { res, text, row: await oneRow(session, o?.count) };
+}
+
+// ── pure pieces ──────────────────────────────────────────────────────────────
+test('classifyLocalFailure: busy vs down vs other', () => {
+  assert.equal(classifyLocalFailure({ status: 429 }), 'local_busy');
+  assert.equal(classifyLocalFailure({ status: 503, retryAfter: '2' }), 'local_busy');
+  assert.equal(classifyLocalFailure({ status: 503, body: 'Server overloaded' }), 'local_busy');
+  assert.equal(classifyLocalFailure({ status: 503, body: 'backend unavailable: Connection refused' }), 'local_unreachable');
+  assert.equal(classifyLocalFailure({ status: 502 }), 'local_unreachable');
+  assert.equal(classifyLocalFailure({ status: 504 }), 'local_unreachable');
+  assert.equal(classifyLocalFailure({ status: 500 }), 'local_error');
+});
+
+test('stampTrail keeps what the trail had, ignores unknown codes, and replaces an unreadable trail', () => {
+  const t = JSON.parse(stampTrail(JSON.stringify({ attempts: [{ provider: 'x', error: 'e' }], target: 'cloud' }), { cacheReported: false }));
+  assert.equal(t.attempts[0].provider, 'x');
+  assert.equal(t.cacheReported, false);
+  assert.equal(JSON.parse(stampTrail('{oops', { target: 'none', fallbackReason: 'made_up' })).fallbackReason, undefined);
+});
+
+// ── scenarios ────────────────────────────────────────────────────────────────
+test('local answers: target local, no fallback, cached tokens reported', async () => {
+  setup();
+  const { text, row } = await call('s-ok');
+  assert.match(text, /from local/);
+  assert.equal(cloud.calls, 0);
+  assert.equal(row.sessionId, 's-ok');
+  assert.equal(row.target, 'local');
+  assert.equal(row.fallback, false);
+  assert.equal(row.fallbackReason, '');
+  assert.equal(row.outcome, 'offloaded');
+  assert.equal(row.provider, 'local');
+  assert.equal(row.cacheReported, true);
+  assert.equal(row.cachedTokens, 600);
+  assert.deepEqual(row.tokens, { input: 400, output: 20, cacheRead: 600, cacheWrite: 0 });
+});
+
+test('local answers a streamed call: cached tokens come from the final usage chunk', async () => {
+  setup();
+  local.cached = 250;
+  const { text, row } = await call('s-ok-stream', { stream: true });
+  assert.match(text, /from local/);
+  assert.equal(row.target, 'local');
+  assert.equal(row.cachedTokens, 250);
+});
+
+test('local reports no cached_tokens: null, not 0', async () => {
+  setup();
+  local.cached = undefined;
+  const { row } = await call('s-nocache');
+  assert.equal(row.target, 'local');
+  assert.equal(row.cacheReported, false);
+  assert.equal(row.cachedTokens, null);
+  assert.equal(row.tokens.cacheRead, 0, 'the column still reads 0; the trail says it was not reported');
+});
+
+test('local reports 0 cached tokens: a reported 0', async () => {
+  setup();
+  local.cached = 0;
+  const { row } = await call('s-zerocache');
+  assert.equal(row.cacheReported, true);
+  assert.equal(row.cachedTokens, 0);
+});
+
+test('local unavailable, known from the health probe: kept on cloud, local_unreachable', async () => {
+  setup({ usable: false });
+  const { text, row } = await call('s-probe-down');
+  assert.match(text, /from cloud/);
+  assert.equal(local.calls, 0);
+  assert.equal(row.target, 'cloud');
+  assert.equal(row.fallback, true);
+  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.outcome, 'kept');
+  assert.equal(row.cachedTokens, 100, 'the cloud answer carries its own cache figure');
+});
+
+test('the health probe itself marks an unreachable endpoint down', async () => {
+  const cfg = normalizeOffloadConfig({ enabled: true, target: { name: 'local', url: `http://127.0.0.1:${deadPort}/v1` } });
+  const health = createTargetHealth({ fetch: globalThis.fetch, getConfig: () => cfg, setTimer: () => null });
+  await health.probe();
+  assert.equal(health.usable(cfg), false);
+});
+
+test('local unavailable, connection refused at call time: fallback after a failed attempt', async () => {
+  setup({ localPort: deadPort });
+  const { text, row } = await call('s-conn-refused');
+  assert.match(text, /from cloud/);
+  assert.equal(row.target, 'cloud');
+  assert.equal(row.fallback, true);
+  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.outcome, 'failed');
+  assert.equal(row.attempts.length, 1);
+});
+
+for (const [mode, reason] of [['busy', 'local_busy'], ['rate', 'local_busy'], ['dead-gateway', 'local_unreachable'], ['broken', 'local_error']]) {
+  test(`local answers ${mode}: fallback to cloud with ${reason}`, async () => {
+    setup();
+    local.mode = mode;
+    const { text, row } = await call(`s-${mode}`);
+    assert.match(text, /from cloud/);
+    assert.equal(local.calls, 1);
+    assert.equal(row.target, 'cloud');
+    assert.equal(row.fallbackReason, reason);
+    assert.equal(row.outcome, 'failed');
+    assert.match(row.attempts[0].error, /^HTTP (429|50\d)/);
+  });
+}
+
+test('local too slow: local_timeout', async () => {
+  setup({ timeoutMs: 1000 });
+  local.delayMs = 1500;
+  const { text, row } = await call('s-slow');
+  assert.match(text, /from cloud/);
+  assert.equal(row.fallbackReason, 'local_timeout');
+  assert.equal(row.target, 'cloud');
+});
+
+test('local at its in-flight limit: the second call is busy, local_busy, and goes to cloud', async () => {
+  setup({ maxInFlight: 1 });
+  local.delayMs = 400;
+  const first = post('s-gate-1');
+  await new Promise((r) => setTimeout(r, 100));
+  const second = await call('s-gate-2');
+  assert.match(second.text, /from cloud/);
+  assert.equal(second.row.fallbackReason, 'local_busy');
+  assert.equal(second.row.outcome, 'kept');
+  assert.equal((await (await first).text()).includes('from local'), true);
+  assert.equal((await oneRow('s-gate-1')).target, 'local');
+});
+
+test('a call kept by policy is on cloud but not a fallback', async () => {
+  setup();
+  const { row } = await call('s-policy', { model: 'claude-opus-4' });
+  assert.equal(local.calls, 0);
+  assert.equal(row.target, 'cloud');
+  assert.equal(row.fallback, false);
+  assert.equal(row.fallbackReason, '');
+  assert.equal(row.skipCode, 'band_not_offloaded');
+});
+
+test('fallback to cloud when local is down and cloud answers an error status is an unserved call', async () => {
+  setup({ localPort: deadPort });
+  cloud.mode = 'dead-gateway';
+  const { res, row } = await call('s-cloud-503');
+  assert.equal(res.status, 503, "the cloud's own answer reaches the agent");
+  assert.equal(row.target, 'none');
+  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.finalStatus, 'cloud_http_503');
+  assert.equal(row.unserved, true);
+  assert.equal(row.outcome, 'failed', 'an outcome the UI knows; unserved is the flag');
+  assert.deepEqual(row.tokens, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+});
+
+test('both unavailable: the agent gets a 502 and the call is recorded as unserved', async () => {
+  setup({ localPort: deadPort, cloudPort: deadPort });
+  const { res, row } = await call('s-both-down');
+  assert.equal(res.status, 502);
+  assert.equal(row.sessionId, 's-both-down');
+  assert.equal(row.target, 'none');
+  assert.equal(row.fallback, true);
+  assert.equal(row.fallbackReason, 'local_unreachable');
+  assert.equal(row.finalStatus, 'cloud_unreachable');
+  assert.equal(row.unserved, true);
+  assert.equal(row.outcome, 'failed');
+});
+
+test('cloud answering first-try after a policy keep leaves no unserved row', async () => {
+  setup();
+  const { row } = await call('s-cloud-ok', { model: 'claude-opus-4' });
+  assert.equal(row.finalStatus, '');
+  assert.equal(row.cacheReported, true);
+});
+
+// ── the statistics over everything above ─────────────────────────────────────
+test('every recorded row is consistent', () => {
+  const { rows } = routingHistory(tokenDb.db, { hours: 1 });
+  assert.ok(rows.length >= 17);
+  for (const r of rows) assert.deepEqual(telemetryProblems(r), [], `${r.sessionId}: ${telemetryProblems(r).join('; ')}`);
+});
+
+test('statistics: requests per target, fallback share and reasons, cache figures', () => {
+  const s = routingStats(routingHistory(tokenDb.db, { hours: 1 }));
+  assert.equal(s.legacy, 0);
+  assert.equal(s.recorded, s.rows);
+  // local: ok, ok-stream, nocache, zerocache, gate-1 · none: cloud-503, both-down · the rest cloud
+  assert.deepEqual(s.requests, { local: 5, cloud: 10, none: 2 });
+  // fallbacks: probe-down, conn-refused, busy, rate, dead-gateway, broken, slow, gate-2, cloud-503, both-down
+  assert.equal(s.fallback.events, 10);
+  assert.equal(s.fallback.candidates, 15);
+  assert.equal(s.fallback.pctOfCandidates, 66.7);
+  assert.equal(s.fallback.pctOfRequests, 58.8);
+  assert.deepEqual(s.reasons, { local_unreachable: 5, local_busy: 3, local_timeout: 1, local_error: 1 });
+  assert.equal(Object.values(s.reasons).reduce((a, b) => a + b, 0), s.fallback.events);
+  // local cache: four calls reported (600, 250, 0, 600); the fifth backend sent nothing
+  assert.equal(s.cache.local.calls, 5);
+  assert.equal(s.cache.local.reportedCalls, 4);
+  assert.equal(s.cache.local.notReportedCalls, 1);
+  assert.equal(s.cache.local.cachedTokens, 1450);
+  assert.equal(s.cache.local.freshInputTokens, 400 + 750 + 1000 + 400);
+  assert.ok(Math.abs(s.cache.local.hitRatio - 0.3625) < 0.001);
+});
+
+// ── local down: only a call that would have gone local is a fallback ─────────
+// After the totals above, so these rows do not change them.
+test('local down: a high-band call is kept by policy, not counted as a fallback', async () => {
+  setup({ usable: false });
+  const { text, row } = await call('d-policy', { model: 'claude-opus-4' });
+  assert.match(text, /from cloud/);
+  assert.equal(local.calls, 0);
+  assert.equal(row.target, 'cloud');
+  assert.equal(row.fallback, false);
+  assert.equal(row.fallbackReason, '');
+  assert.equal(row.skipCode, 'band_not_offloaded');
+});
+
+test('local down: an oversized call is kept by policy, not counted as a fallback', async () => {
+  setup({ usable: false });
+  const { row } = await call('d-big', { text: 'x'.repeat(14_000) });
+  assert.equal(row.fallback, false);
+  assert.equal(row.fallbackReason, '');
+  assert.equal(row.skipCode, 'too_large');
+});
+
+test('local down: a small call is a local_unreachable fallback, and only it is counted', async () => {
+  setup({ usable: false });
+  const { row } = await call('d-small');
+  assert.equal(row.fallback, true);
+  assert.equal(row.fallbackReason, 'local_unreachable');
+  const rows = ['d-policy', 'd-big', 'd-small'].map((s) => rowsOf(s)[0]);
+  const s = routingStats({ available: true, rows });
+  assert.equal(s.fallback.events, 1);
+  assert.deepEqual(s.reasons, { local_unreachable: 1, local_busy: 0, local_timeout: 0, local_error: 0 });
+  assert.equal(s.requests.cloud, 3);
+});

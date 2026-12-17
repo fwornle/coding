@@ -662,6 +662,13 @@ test('routing history: the offloaded call above is a decision on /api/routing, w
   assert.equal(off.model, 'm-small');
   assert.ok(off.upstream, 'names the endpoint it went to');
   assert.ok(h.counts.offloaded >= 1);
+  assert.equal(off.target, 'local');
+  assert.equal(off.fallback, false);
+  assert.equal(off.cacheReported, false, 'the target\'s usage carried no cached_tokens');
+  assert.equal(off.cachedTokens, null);
+  const s = (await api('GET', '/api/routing/stats?hours=1')).body;
+  assert.ok(s.requests.local >= 1);
+  assert.equal(s.fallback.events, 0);
 });
 
 test('cluster: hidden without cluster.json; with it, nodes read over HTTP, each key only to its own service and never in the answer', async () => {
