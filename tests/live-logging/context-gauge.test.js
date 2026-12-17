@@ -425,6 +425,26 @@ describe('claude reader', () => {
     }
   });
 
+  test('used_percentage (already relative to the auto-compact window) is shown as-is', () => {
+    // Claude Code >= 2.1.336 takes the reserve out itself; normalising again
+    // showed 51-55% for a session /context reported at 47%.
+    const sessionId = 'claude-fixture-used-pct';
+    const bridge = path.join(os.tmpdir(), `claude-ctx-${sessionId}.json`);
+    fs.writeFileSync(bridge, JSON.stringify({
+      session_id: sessionId,
+      remaining_percentage: 53,
+      used_percentage: 47,
+      timestamp: Math.floor(Date.now() / 1000),
+    }));
+    try {
+      const r = gauge.readContextUsage({ agent: 'claude', sessionId });
+      expect(r.usedPct).toBe(47);
+      expect(r.source).toBe('claude-bridge');
+    } finally {
+      fs.rmSync(bridge, { force: true });
+    }
+  });
+
   test('a session id containing path separators is refused', () => {
     // The id reaches a path.join; traversal must not be able to point the read
     // at an arbitrary file.

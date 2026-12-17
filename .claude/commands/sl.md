@@ -64,6 +64,13 @@ every later relative path (including the two `ls` forms) silently breaks.
 Step 3). If the newest files are trivial (only "retry", API errors, `/sl` itself), that IS the
 finding — report it and walk back by filename with `Read`; do not start forensics.
 
+**Token budget: ~20k tokens of log content in total. Never `Read` a `.jsonl` file whole.**
+A `.jsonl` line carries a full tool result (CI logs, diffs, command output), so one hour of
+work is routinely 50k+ tokens — a whole-file read of two files filled half a 400k window
+before the session had done anything (2026-12-16). Read the **tail** instead (see
+[Reading a file's tail](#reading-a-files-tail)); the summary needs the prompts and outcomes,
+not every tool result.
+
 ### Step 1: Determine Current Project
 
 1. Get the current working directory
@@ -87,7 +94,8 @@ finding — report it and walk back by filename with `Read`; do not start forens
    **Two formats coexist.** Current files are `.jsonl` (pi session format); older ones are
    `.md`. The backfill converts in batches, so a mixed directory is normal — read whichever
    is there, and do not assume an extension when globbing.
-3. **Read** the most recent file.
+3. **Read the tail** of the most recent file (see
+   [Reading a file's tail](#reading-a-files-tail)) — never the whole file.
 
    For a `.jsonl` file, each line is one entry. What you care about:
    - `{"type":"custom","customType":"lsl.tranche"}` — the header: window, agent, project,
@@ -100,8 +108,7 @@ finding — report it and walk back by filename with `Read`; do not start forens
    - `{"type":"session","parentSession":"…"}` — the previous rotation part. Follow it backwards
      when a session spans several files.
 
-   For a large file, `Read` it with `offset`/`limit` from the **end** (the most recent prompt
-   sets) instead of grepping. Do not grep: lines are JSON with escaped quotes, so a pattern
+   Do not grep for prompts instead of reading the tail: lines are JSON with escaped quotes, so a pattern
    like `"role":"user"` silently misses nested content and returns nothing, which looks
    exactly like an empty log.
 
@@ -109,8 +116,8 @@ finding — report it and walk back by filename with `Read`; do not start forens
    the work — the last *real* prompt before them is the open item; say so in the summary.
 
 4. Judge length from what `Read` returned:
-   - **Short** (a few hundred lines, or the content is one aborted/trivial exchange) → also
-     Read the next 1-2 files back
+   - **Short** (the whole file fit in the tail, or the content is one aborted/trivial
+     exchange) → also read the tail of the next 1-2 files back
    - Skip files that only record a prior `/sl` invocation — they carry no work context
 5. Note the **timestamp range** from the oldest loaded file's filename
 
@@ -122,8 +129,8 @@ finding — report it and walk back by filename with `Read`; do not start forens
    then `ls -1r "$CODING_REPO"/.coding/history/<YYYY>/<MM>` for the
    tranche(s) covering the Step 2 range
 2. Find files that fall within or overlap the timestamp range from Step 2
-3. **Read** the most recent coding LSL file from that time range
-4. If that file is short, also Read 1-2 previous files from coding
+3. **Read the tail** of the most recent coding LSL file from that time range
+4. If that file is short, also read the tail of 1-2 previous files from coding
 
 **If current project IS `coding`:** Skip this step (already handled in Step 2)
 
@@ -162,14 +169,27 @@ Format the summary as:
 - **Secondary criterion**: Length (short files trigger loading more files)
 - **Tertiary criterion**: Cross-project relevance (coding project files during same timeframe)
 
+## Reading a file's tail
+
+Two `Read` calls, no shell:
+
+1. **Probe the length**: `Read` with `offset: 100000, limit: 1`. It returns only a warning —
+   "The file has N lines." — at almost no token cost. (Do not shell out to `wc`/`ls -l`.)
+2. **Read the tail**: `Read` with `offset: max(1, N - 40)` and `limit: 40`.
+   For a `.md` file use the last ~150 lines instead; its lines are short.
+
+If those 40 lines hold no `user` message (one long agentic turn), read the 40 before them —
+once. Do not page further back through the same file: walk to the previous FILE instead.
+Older prompt sets in the same file are what the newest ones already superseded.
+
 ## Size Thresholds
 
-Judged from the `Read` result — do not shell out to `wc`/`ls -l` to measure a file.
+Judged from the probe's line count and the tail you read.
 
-- **Short**: a few hundred lines, or a single aborted/trivial exchange → load additional files
-- **Sufficient**: a full session of prompts and tool calls → enough context alone
-- **Very large**: `Read` truncates at 2000 lines → focus on the most recent sections, and
-  `Read` neighbouring files rather than re-reading the same one with offsets
+- **Short**: N ≤ 40 (the tail was the whole file), or a single aborted/trivial exchange →
+  read the tail of 1-2 previous files
+- **Sufficient**: the tail holds 2+ real prompt sets with their outcomes → enough alone
+- **Never**: a whole-file read of a `.jsonl` over 40 lines, or `allow_large`
 
 ## Path Constants
 
