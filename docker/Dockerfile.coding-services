@@ -56,12 +56,17 @@ ENV npm_config_fetch_retries=6 \
 # ============================================================
 FROM base AS node-deps
 
-# Copy root package files
-COPY package.json package-lock.json ./
+# Copy root package files. .npmrc too: it sets legacy-peer-deps, which is how
+# package-lock.json was written (peer dependencies such as graphology-types are
+# not in it). Without it, `npm ci` here resolves peers strictly and rejects the
+# lockfile that CI and every developer machine accept.
+COPY package.json package-lock.json .npmrc ./
 
 # Install root dependencies first. (The proxy is NOT one of them: it runs on the host from the
 # sibling rapid-llm-proxy checkout, and the integrations reach it over HTTP at LLM_CLI_PROXY_URL.)
-RUN npm ci --ignore-scripts || npm install --ignore-scripts
+# No `|| npm install` fallback: it silently re-resolved whenever the lockfile
+# and package.json disagreed, so the image shipped versions nobody had locked.
+RUN npm ci --ignore-scripts
 
 # NO `2>/dev/null || true` ON ANY npm STEP IN THIS FILE. Every one used to have
 # it, so a network failure behind a corporate proxy, a bad lockfile or a type
