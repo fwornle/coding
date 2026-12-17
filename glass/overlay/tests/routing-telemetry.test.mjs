@@ -138,10 +138,10 @@ test('rows written before the telemetry: the same facts, derived from what they 
   const base = { timestamp: '2026-12-01T10:00:00Z', provider: 'github-copilot', model: 'm', route_key: 'fg-chat/pi', input_tokens: 10, output_tokens: 2, routing_source: 'live' };
   const row = (r) => routingRowOf({ ...base, ...r }, trailMod);
   // coding's chain: the route's provider failed with a class, a hosted fallback answered
-  const chainFallback = row({ attempt_trail: JSON.stringify({ attempts: [{ provider: 'qwen-local', error: 'gateway_5xx' }] }) });
+  const chainFallback = row({ attempt_trail: JSON.stringify({ attempts: [{ provider: 'self-hosted-model', error: 'gateway_5xx' }] }) });
   assert.deepEqual([chainFallback.derived, chainFallback.target, chainFallback.fallbackReason], [true, 'cloud', 'gateway_5xx']);
   // an offloaded call (the endpoint answered)
-  const offloaded = row({ provider: 'qwen-local', offloaded_from: 'github-copilot', attempt_trail: '' });
+  const offloaded = row({ provider: 'self-hosted-model', offloaded_from: 'github-copilot', attempt_trail: '' });
   assert.deepEqual([offloaded.target, offloaded.fallback], ['local', false]);
   // glass's router before classes: a free-text attempt, classified the chain's way
   const oldText = row({ attempt_trail: JSON.stringify({ attempts: [{ provider: 'local', error: 'HTTP 502: bad gateway' }] }) });
@@ -152,7 +152,7 @@ test('rows written before the telemetry: the same facts, derived from what they 
   const oldPolicy = row({ attempt_trail: JSON.stringify({ offloadSkipped: 'band high not offloaded' }) });
   assert.equal(oldPolicy.fallback, false);
   // coding's chain: offload to an unreachable target, fell back to its own provider before a try
-  const droppedTarget = row({ offloaded_from: 'github-copilot', attempt_trail: JSON.stringify({ skipped: [{ provider: 'qwen-local', reason: 'not reachable', kind: 'runtime' }] }) });
+  const droppedTarget = row({ offloaded_from: 'github-copilot', attempt_trail: JSON.stringify({ skipped: [{ provider: 'self-hosted-model', reason: 'not reachable', kind: 'runtime' }] }) });
   assert.deepEqual([droppedTarget.target, droppedTarget.fallbackReason], ['cloud', 'network_error']);
   const configOnly = row({ attempt_trail: JSON.stringify({ skipped: [{ provider: 'claude-code-max', reason: 'guard network', kind: 'config' }] }) });
   assert.equal(configOnly.fallback, false, 'a candidate skipped by config is not a fallback');
