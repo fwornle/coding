@@ -46,7 +46,9 @@ export interface RoutingRow {
 export interface RoutingStats {
   available: boolean
   truncated?: boolean
+  rows?: number
   recorded?: number
+  backfilled?: number
   derived?: number
   requests?: { local: number; cloud: number; none: number }
   fallback?: { events: number; candidates: number; pctOfCandidates: number | null; pctOfRequests: number | null }
@@ -57,7 +59,10 @@ export interface RoutingStats {
 export interface RoutingView {
   hours: number
   available: boolean
+  /** The window holds more calls than the server counts: counts and totals cover the newest `total`. */
   truncated: boolean
+  /** Calls of the window the counts cover; `rows` lists the newest of them. */
+  total?: number
   counts: Record<Outcome, number>
   rows: RoutingRow[]
 }
@@ -132,7 +137,10 @@ export function RoutingTotals({ stats }: { stats: RoutingStats }) {
     <div className="grid grid-cols-3 gap-2 text-[11px]" data-testid="routing-totals">
       <div className="rounded-md border bg-muted/20 px-2 py-1.5">
         <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Served by</div>
-        <div className="tabular-nums">local {req.local} · cloud {req.cloud}{req.none > 0 && <span className="text-destructive"> · nothing {req.none}</span>}</div>
+        <div className="tabular-nums">
+          local {req.local} · cloud {req.cloud} · <span className={cn(req.none > 0 && 'text-destructive')} title="Calls that neither a local nor a cloud backend answered">none {req.none}</span>
+        </div>
+        {(stats.backfilled ?? 0) > 0 && <div className="text-[10px] text-muted-foreground">{stats.backfilled} backfilled call(s) not counted</div>}
       </div>
       <div className="rounded-md border bg-muted/20 px-2 py-1.5" title="Calls meant for a local endpoint (or the route's first provider) that it did not serve — tried and failed, or kept back because it was down or busy — of all calls local served or was meant to serve">
         <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Not served as intended</div>
@@ -489,7 +497,10 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
           </table>
         </div>
       )}
-      {view?.truncated && <div className="text-[11px] text-muted-foreground">Showing the newest {view.rows.length} decisions of this window.</div>}
+      {view && view.total != null && view.rows.length < view.total && (
+        <div className="text-[11px] text-muted-foreground">Listing the newest {view.rows.length} of {view.total} calls in this window; the counts above cover all {view.total}.</div>
+      )}
+      {view?.truncated && <div className="text-[11px] text-status-warning">This window holds more calls than are counted: the figures cover the newest {view.total ?? view.rows.length}.</div>}
     </div>
   )
 }

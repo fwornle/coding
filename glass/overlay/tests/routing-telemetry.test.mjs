@@ -332,6 +332,13 @@ test('every recorded row is consistent', () => {
 
 test('statistics: requests per target, fallback share and reasons, cache figures', () => {
   const s = routingStats(routingHistory(tokenDb.db, { hours: 1, trail: trailMod }), trailMod);
+  // The list limit decides how many rows are listed, never what is counted: the tiles
+  // (counts) and the panels (stats) describe the same calls whatever the limit.
+  const short = routingHistory(tokenDb.db, { hours: 1, limit: 1, trail: trailMod });
+  assert.equal(short.rows.length, 1);
+  assert.deepEqual(routingStats(short, trailMod), s);
+  assert.equal(short.total, s.rows);
+  assert.equal(short.counts.unserved, s.requests.none);
   assert.equal(s.backfilled, 0);
   assert.equal(s.derived, 0, 'every row here was recorded with its telemetry');
   assert.equal(s.recorded, s.rows);

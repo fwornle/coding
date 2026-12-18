@@ -190,8 +190,8 @@ The UI's calls, on `http://127.0.0.1:12445`:
 | `PATCH /api/offload` | change settings (only the fields sent) |
 | `PUT /api/offload/key` | set (`{"key": "…"}`) or clear (`{"key": ""}`) the key — `CLUSTER_OPS_KEY` for a cluster gateway, which the Cluster page reads too, else `OFFLOAD_KEY` |
 | `POST /api/offload/test` | probe the endpoint now |
-| `GET /api/routing?hours=N&limit=M` | the router's decisions call by call, with the telemetry fields above |
-| `GET /api/routing/stats?hours=N` | per-target counts, fallback share and reasons, cache figures |
+| `GET /api/routing?hours=N&limit=M` | the router's decisions call by call (the newest M), with the telemetry fields above, and per-outcome counts over the whole window |
+| `GET /api/routing/stats?hours=N` | per-target counts (`local`, `cloud`, `none`), fallback share and reasons, cache figures — over the same window |
 
 Writes need the header `x-glass-ui: 1` and a JSON body, and are refused from any other web
 origin — a page in your browser cannot change them.

@@ -144,13 +144,24 @@ function telemetryOf(r, trail, { outcome, attempts, reason, from, provider, skip
 
 const WANTED = ['route_key', 'route_band', 'band_source', 'offloaded_from', 'attempt_trail', 'upstream', 'cache_read_tokens', 'cache_write_tokens', 'latency_ms', 'agent', 'task_id', 'cache_reported', 'routing_source'];
 
+/** The most rows of one window that the counts and the statistics read. */
+export const WINDOW_CAP = 100_000;
+
 /**
- * The routing decisions of the last `hours` (0 = all time), newest first, at most
- * `limit`. A DB from before the routing columns has no decisions to show
- * (`available: false`), which the page says rather than showing an empty list.
+ * The routing decisions of the last `hours` (0 = all time), newest first.
+ *
+ *   counts     per outcome (and unserved), over every call in the window
+ *   total      how many calls of the window the counts cover
+ *   truncated  the window holds more than `windowCap` calls: counts and total cover the
+ *              newest `windowCap` only
+ *   rows       the newest `limit` of them (at most `maxLimit`) — the list; the limit never
+ *              changes a count, so the tiles, the list and routingStats() agree
+ *
+ * A DB from before the routing columns has no decisions to show (`available: false`),
+ * which the page says rather than showing an empty list.
  */
-export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, now = Date.now(), trail = null } = {}) {
-  const empty = { hours, available: false, truncated: false, counts: { offloaded: 0, failed: 0, kept: 0, routed: 0, unserved: 0 }, rows: [] };
+export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, windowCap = WINDOW_CAP, now = Date.now(), trail = null } = {}) {
+  const empty = { hours, available: false, truncated: false, total: 0, counts: { offloaded: 0, failed: 0, kept: 0, routed: 0, unserved: 0 }, rows: [] };
   if (!db) return empty;
   let have;
   try {
@@ -159,7 +170,8 @@ export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, n
   if (!have.has('route_key') || !have.has('offloaded_from') || !have.has('attempt_trail')) return empty;
   const col = (c, fallback = "''") => (have.has(c) ? c : `${fallback} AS ${c}`);
   const since = hours > 0 ? new Date(now - hours * 3_600_000).toISOString() : '';
-  const cap = Math.max(1, Math.min(Number(limit) || 500, maxLimit));
+  const cap = Math.max(1, Math.floor(Number(windowCap) || WINDOW_CAP));
+  const listed = Math.max(1, Math.min(Number(limit) || 500, maxLimit));
   const rows = db.prepare(`
     SELECT timestamp, ${col('agent')}, ${col('task_id')}, provider, model, ${col('upstream')},
            route_key, ${col('route_band')}, ${col('band_source')}, offloaded_from, attempt_trail,
@@ -171,13 +183,16 @@ export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, n
     ORDER BY timestamp DESC LIMIT ?
   `).all(since, cap + 1);
   const truncated = rows.length > cap;
-  const mapped = rows.slice(0, cap).map((r) => routingRowOf(r, trail));
+  const window = rows.slice(0, cap).map((r) => routingRowOf(r, trail));
   const counts = { offloaded: 0, failed: 0, kept: 0, routed: 0, unserved: 0 };
-  for (const r of mapped) {
+  for (const r of window) {
     counts[r.outcome] += 1;
     if (r.unserved) counts.unserved += 1;
   }
-  return { hours, available: true, truncated, counts, rows: mapped };
+  const history = { hours, available: true, truncated, total: window.length, counts, rows: window.slice(0, listed) };
+  // The whole window rides along, not enumerable (never serialised): routingStats() reads it.
+  Object.defineProperty(history, 'window', { value: window, enumerable: false });
+  return history;
 }
 
 const pct = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
@@ -198,7 +213,8 @@ export function telemetryProblems(row, { TARGETS, FALLBACK_REASONS }) {
 }
 
 /**
- * The telemetry statistics over a routingHistory() result.
+ * The telemetry statistics over a routingHistory() result — its whole window, not the listed
+ * rows, so they describe the same calls as its counts.
  *
  *   requests    calls per target (local / cloud / none = nothing answered)
  *   fallback    events = calls whose intended provider did not serve them; candidates = those
@@ -212,7 +228,7 @@ export function telemetryProblems(row, { TARGETS, FALLBACK_REASONS }) {
  * Backfilled rows are left out (their fallback facts were never observed).
  */
 export function routingStats(history, { FALLBACK_REASONS }) {
-  const all = history?.rows || [];
+  const all = history?.window || history?.rows || [];
   const rows = all.filter((r) => r.recorded);
   const requests = { local: 0, cloud: 0, none: 0 };
   const reasons = Object.fromEntries(FALLBACK_REASONS.map((c) => [c, 0]));
