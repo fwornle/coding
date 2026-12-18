@@ -69,8 +69,8 @@ model hosts.
   "enabled": true,
   "agents": { "opencode": true, "pi": false, "copilot": true },
   "target": {
-    "name": "turing2",
-    "url": "http://10.143.241.206:8000/v1",
+    "name": "gpu-box",
+    "url": "http://gpu-box.example:8000/v1",
     "models": { "small": "qwen3.8-27b", "medium": "qwen3.8-27b", "high": "" },
     "thinking": { "small": false }
   },
@@ -87,10 +87,10 @@ model's default. A `PATCH /api/offload` merges `target.models` and `target.think
 and `null` for a band's thinking clears it. Any other unknown key is dropped, and numbers are
 kept within bounds.
 
-**Choosing the limits.** Measured 2026-12-18 on turing2 (RTX PRO 4500, qwen3.8-27b NVFP4,
+**Choosing the limits.** Measured 2026-12-18 on one NVIDIA RTX PRO 4500 serving qwen3.8-27b (NVFP4) under vLLM,
 thinking off). Cold prefill: 8.7k tokens in 1.8 s, 17k in 4.3 s, 26k in 7.1 s, 52k in 20.4 s.
 A cached repeat takes 0.5–1.0 s, decode runs at ~95 tok/s, and four concurrent 8.7k cold calls
-finish in 7 s wall. On that cluster, **Largest call** 30,000 with **Answer within** 30 s fits
+finish in 7 s wall. On that box, **Largest call** 30,000 with **Answer within** 30 s fits
 an agent's first turn with its tools (20–28k) in a cold prefill of under 10 s, with room for
 the answer. The built-in defaults (3,000 / 8 s) suit a slower, shared or unknown server. With
 thinking on, the reasoning comes before the first byte and counts against **Answer within**.
