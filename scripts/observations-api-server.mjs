@@ -51,6 +51,7 @@ import { _computeRetentionBoundary, _mergeObservations, _mergeDigests } from './
 import { loadRegistry } from '../lib/teams/registry.mjs';
 import { kbLayout } from '../lib/kb/layout.mjs';
 import { createIndexScheduler } from '../lib/kb/embed-index.mjs';
+import { removeDeletedEntityPoints } from '../lib/kb/vector-cleanup.mjs';
 import { recordEndpoint } from '../lib/kb/obs-api-endpoint.mjs';
 import { parseTeams, projectsOfTeams, teamPredicate, projectOf, retrievalScope } from '../lib/teams/scope.mjs';
 import { discoveredProjects } from '../lib/teams/discover.mjs';
@@ -3063,6 +3064,19 @@ let _storeServicesStarted = false;
 function startStoreServices() {
   if (!_storeServicesWanted || _storeServicesStarted) return;
   _storeServicesStarted = true;
+  // A deleted entity's vector points go with it (lib/kb/vector-cleanup.mjs):
+  // left behind, retrieval and the consolidator's similarity check kept
+  // matching knowledge the graph no longer held. Every delete path — the
+  // /api/v1 route, consolidator merges, an applied changeset — goes through
+  // GraphKMStore.deleteEntity, which emits this. Fire-and-forget: a down index
+  // never fails the delete.
+  _kmStore.on('entity:delete', (event) => {
+    (async () => {
+      const r = ensureRetrieval();
+      await r.initialize();
+      await removeDeletedEntityPoints(r.qdrantClient, event);
+    })().catch((err) => process.stderr.write(`[obs-api] vector cleanup for deleted ${event?.id} failed: ${err.message}\n`));
+  });
   // 2026-06-12: subscribe the debounced cold-store exporter to the write bus
   // + schedule an initial pass so the .data/observation-export/ JSON files
   // catch up on whatever was added to km-core while obs-api wasn't running.
