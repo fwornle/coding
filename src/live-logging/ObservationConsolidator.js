@@ -502,6 +502,57 @@ export class ObservationConsolidator {
   }
 
   /**
+   * Decide which existing insight (if any) a freshly synthesized entry folds
+   * into, and how: 'merge' (update it) or 'facet' (insert a sibling).
+   *
+   * 1. The embedding match from `_findSimilarInsightId`, re-validated to the
+   *    same project (defense-in-depth; the search is already project-scoped).
+   * 2. An exact same-project topic match — the cheap path that catches the
+   *    LLM-honoured "topic names should be stable" rule. It runs when there is
+   *    no embedding match AND when the embedding match is only a 'facet': the
+   *    search can return a weaker sibling while the real twin is not indexed
+   *    yet (embeddings are published fire-and-forget), and the facet insert
+   *    then minted a second insight under the identical name with no edges
+   *    ("Windows CI Test Cleanup (EBUSY …)", 2026-12-17).
+   *
+   * The loaded Insight set is scanned first; if the twin is missing there (a
+   * concurrent process may have written it), `findByOntologyClass` re-scans.
+   *
+   * @returns {Promise<{ existing: object|null, existingEntity: object|null, verdict: 'merge'|'facet'|null }>}
+   */
+  async _resolveInsightMatch(entry, project, kmStore, loadedInsights = []) {
+    let existing = null;
+    let existingEntity = null;
+    let verdict = null;
+    if (entry._similarMatch) {
+      existingEntity = await kmStore.findByLegacyId({ system: 'A', id: entry._similarMatch.id });
+      if (existingEntity) {
+        existing = this._toLegacyInsightRow(existingEntity);
+        if ((existing.project || 'unknown') !== project) {
+          existing = null;
+          existingEntity = null;
+        } else {
+          verdict = entry._similarMatch.verdict;
+        }
+      }
+    }
+    if (!existing || verdict === 'facet') {
+      const sameTopic = (e) => {
+        const m = e.metadata ?? {};
+        return (m.topic === entry.topic) && ((m.project ?? 'unknown') === project);
+      };
+      const twin = loadedInsights.find(sameTopic)
+        || (await kmStore.findByOntologyClass('Insight')).find(sameTopic);
+      if (twin) {
+        existingEntity = twin;
+        existing = this._toLegacyInsightRow(twin);
+        verdict = 'merge';
+      }
+    }
+    return { existing, existingEntity, verdict };
+  }
+
+  /**
    * Lazily load the upper ontology so insights can be classified into
    * the same entity classes the KG already understands. Returns the
    * parsed entities map (name → definition) or null if unavailable.
@@ -2026,43 +2077,8 @@ export class ObservationConsolidator {
       const project = entry.project || 'unknown';
       const entryDigestIds = entry._digestIds || [];
 
-      // Resolve the similar-insight match into a 'merge' or 'facet' decision.
-      // Project scoping in _findSimilarInsightId already filters to the same
-      // project; we still re-validate here as defense-in-depth.
-      let existing = null;
-      let existingEntity = null;
-      let verdict = null;
-      if (entry._similarMatch) {
-        existingEntity = await kmStore.findByLegacyId({ system: 'A', id: entry._similarMatch.id });
-        if (existingEntity) {
-          existing = this._toLegacyInsightRow(existingEntity);
-          if ((existing.project || 'unknown') !== project) {
-            existing = null;
-            existingEntity = null;
-          } else {
-            verdict = entry._similarMatch.verdict;
-          }
-        }
-      }
-      // Fall back to exact topic-string match (cheap, catches the
-      // LLM-honoured "topic names should be stable" path). Scan the
-      // already-loaded Insight set first; if missing there (the entity
-      // could have been written by a concurrent process), re-scan via
-      // findByOntologyClass.
-      if (!existing) {
-        const candidateEntity = insightEntitiesForGate.find(e => {
-          const m = e.metadata ?? {};
-          return (m.topic === entry.topic) && ((m.project ?? 'unknown') === project);
-        }) || (await kmStore.findByOntologyClass('Insight')).find(e => {
-          const m = e.metadata ?? {};
-          return (m.topic === entry.topic) && ((m.project ?? 'unknown') === project);
-        });
-        if (candidateEntity) {
-          existingEntity = candidateEntity;
-          existing = this._toLegacyInsightRow(candidateEntity);
-          verdict = 'merge';
-        }
-      }
+      const { existing, existingEntity, verdict } =
+        await this._resolveInsightMatch(entry, project, kmStore, insightEntitiesForGate);
 
       if (existing && verdict === 'merge') {
         let existingDigestIds = [];
