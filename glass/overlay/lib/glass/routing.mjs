@@ -80,8 +80,11 @@ export function routingRowOf(r, vocab = null) {
   let outcome = 'routed';
   // Offloaded only when something other than the agent's own provider answered: coding's
   // proxy also stamps offloaded_from on a call whose offload target failed and that its own
-  // provider then answered (offloaded_from = provider) — that call fell back.
-  if (from && from !== String(r.provider || '')) outcome = 'offloaded';
+  // provider then answered (offloaded_from = provider) — that call fell back. And a call
+  // nothing answered (trail.finalStatus, e.g. chain_exhausted) was not offloaded either, even
+  // though the row names the target: the proxy records the provider it tried last. Counting
+  // it as offloaded showed a fleet of 404s as 0-token, 20 ms successes.
+  if (from && from !== String(r.provider || '') && !trail?.finalStatus) outcome = 'offloaded';
   else if (attempts.length || from) outcome = 'failed';
   else if (reason) outcome = 'kept';
   const upstream = hostPortOf(r.upstream);

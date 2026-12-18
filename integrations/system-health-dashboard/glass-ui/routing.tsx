@@ -218,8 +218,12 @@ function CardLegend() {
   )
 }
 
-export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
-  const o = OUTCOME[outcome]
+// A call nothing answered keeps its route's outcome (the counts), but its badge must not say
+// "fell back": there was nothing to fall back to.
+const UNSERVED = { label: 'failed', cls: 'text-destructive border-destructive/40 bg-destructive/10' }
+
+export function OutcomeBadge({ outcome, unserved }: { outcome: Outcome; unserved?: boolean }) {
+  const o = unserved ? UNSERVED : OUTCOME[outcome]
   return <span className={cn('inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-medium', o.cls)}>{o.label}</span>
 }
 
@@ -431,13 +435,13 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] text-muted-foreground">{clock(r.ts)}</span>
-                  <OutcomeBadge outcome={r.outcome} />
+                  <OutcomeBadge outcome={r.outcome} unserved={r.unserved} />
                   <span className="truncate text-muted-foreground">{r.agent}</span>
                   {c && <span className="text-[10px] text-muted-foreground">{CARD_KIND[c.kind].label}{c.adapter ? ' · adapter' : ''}</span>}
                   <span className="ml-auto tabular-nums">{fmtMs(r.latencyMs)}</span>
                 </div>
                 <div className="flex items-baseline gap-1.5 font-mono">
-                  <span className="truncate">{r.model || '—'}</span>
+                  <span className="truncate">{r.unserved ? <span className="text-destructive">nothing answered</span> : r.model || '—'}</span>
                   <span className="text-muted-foreground">@</span>
                   {node ? <span className="font-medium text-status-success">{node}</span> : <span className="truncate text-muted-foreground">{r.upstream || r.provider}</span>}
                 </div>
@@ -476,13 +480,13 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
                   <tr key={id} onClick={() => setOpen(expanded ? null : id)} className="border-b last:border-b-0 align-top cursor-pointer hover:bg-muted/40">
                     <td className="px-2 py-1.5 font-mono text-muted-foreground whitespace-nowrap">{clock(r.ts)}</td>
                     <td className="px-2 py-1.5">{r.agent || '—'}</td>
-                    <td className="px-2 py-1.5"><OutcomeBadge outcome={r.outcome} /></td>
+                    <td className="px-2 py-1.5"><OutcomeBadge outcome={r.outcome} unserved={r.unserved} /></td>
                     <td className="px-2 py-1.5 font-mono whitespace-nowrap">
                       {r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource}</span>}
                     </td>
                     <td className="px-2 py-1.5 font-mono">
-                      <div>{r.model || '—'}</div>
-                      <div className="text-[10px] text-muted-foreground">{r.provider}{r.upstream && ` · ${r.upstream}`}</div>
+                      <div>{r.unserved ? <span className="text-destructive">nothing answered</span> : r.model || '—'}</div>
+                      <div className="text-[10px] text-muted-foreground">{r.unserved ? `tried ${r.model || r.provider}` : <>{r.provider}{r.upstream && ` · ${r.upstream}`}</>}</div>
                     </td>
                     <td className={cn('px-2 py-1.5', r.outcome === 'failed' ? 'text-status-warning' : 'text-muted-foreground')}>
                       {why || '—'}
