@@ -40,7 +40,7 @@ Convert scores to least-capable-success labels:
 npm run classifier:labels -- \
   --input=/path/to/scores.json \
   --output=.data/prompt-classifier/labels.jsonl \
-  --small-models=claude-haiku-4.5,qwen3.8-27b-dual-fast \
+  --small-models=claude-haiku-4.5,qwen3.8-27b \
   --medium-models=claude-sonnet-5
 ```
 

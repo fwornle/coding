@@ -4,7 +4,7 @@
 // an empty one and ships none of these names.
 
 export const SITE_PROVIDER_COLORS: Record<string, string> = {
-  'qwen-local': '#0891b2',       // on-prem V100 cluster — unmetered
+  'qwen-local': '#0891b2',       // on-prem RTX PRO 4500 cluster — unmetered
   'qwen-laptop': '#c026d3',      // llama.cpp on this machine — unmetered
 }
 

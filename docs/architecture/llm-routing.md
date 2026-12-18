@@ -229,7 +229,7 @@ semantic_routing:
   enabled: true
   offload_bands: [ small ]
   targets:
-    - provider: qwen-local     # the on-prem V100 cluster, 10/8
+    - provider: qwen-local     # the on-prem RTX PRO 4500 cluster, 10/8
       require_network: corporate
       enabled: true
       scope: [ fg, bg ]        # fast enough for both
@@ -251,8 +251,8 @@ what made the laptop target all-or-nothing: enabled for the sake of interactive 
 machine — with it.
 
 It is declared per target rather than globally because it is a property of the **endpoint**,
-not of the policy: how much latency a box adds is the thing that decides what it may serve. A
-V100 rack is quick enough that a `small` foreground turn served there is not a worse
+not of the policy: how much latency a box adds is the thing that decides what it may serve. An
+RTX PRO 4500 rack is quick enough that a `small` foreground turn served there is not a worse
 conversation. A laptop generating at 3-6 tok/s is not, for anything unattended.
 
 A call skipped on scope says so specifically — `target "qwen-laptop" serves scope [fg] and

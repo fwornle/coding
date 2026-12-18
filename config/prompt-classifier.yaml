@@ -65,7 +65,7 @@ knn:
 # the caller's own band stands — the proxy fails open by design. That is the
 # intended degradation, not an outage.
 backends:
-  # The on-prem V100 cluster. LAN-only, unmetered, and the same box the corporate
+  # The on-prem cluster (RTX PRO 4500 since December 2026). LAN-only, unmetered, and the same box the corporate
   # offload target sends the work to — so on corporate the judge and the
   # destination are the same machine, which is the arrangement with the fewest
   # ways to be half-broken.
@@ -78,12 +78,14 @@ backends:
   # address next moves: a reachability check that only lists models cannot tell
   # a live cluster from a dead one.
   #
-  # `qwen3.8-27b-dual-fast` is the cluster's `small` tier deliberately: the whole
-  # job is three tokens at temperature 0, and the deeper tiers would spend
-  # reasoning budget on a question that has three legal answers.
+  # MOVED 2026-12-18: the gateway is now turing2 (10.143.241.206) and serves ONE
+  # model, `qwen3.8-27b`. The `-dual-fast/-normal/-deep` aliases are gone (404
+  # "Valid aliases: qwen3.8-27b"). The judge does not need the fast alias: it
+  # already sends `chat_template_kwargs.enable_thinking: false`, which is what
+  # dual-fast used to mean — three tokens at temperature 0, no reasoning budget.
   - id: qwen-local
-    base_url: http://10.143.242.184:8000/v1
-    model: qwen3.8-27b-dual-fast
+    base_url: http://10.143.241.206:8000/v1
+    model: qwen3.8-27b
     api_key_env: CLUSTER_OPS_KEY
     require_network: corporate
     enabled: true
