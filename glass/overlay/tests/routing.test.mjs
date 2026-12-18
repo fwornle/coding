@@ -79,9 +79,21 @@ test('decisions in a window, newest first, each with its outcome and reason', ()
 test('all time and the limit', () => {
   const all = routingHistory(fixture(), { hours: 0, now: NOW });
   assert.equal(all.rows.length, 4);
+  assert.equal(all.total, 4);
   const two = routingHistory(fixture(), { hours: 0, limit: 2, now: NOW });
-  assert.equal(two.rows.length, 2);
-  assert.equal(two.truncated, true);
+  assert.equal(two.rows.length, 2, 'the limit shortens the list');
+  assert.equal(two.total, 4, 'and nothing else: the counts cover the whole window');
+  assert.deepEqual(two.counts, all.counts);
+  assert.equal(two.truncated, false, 'truncated is about the window, not the list');
+});
+
+test('a window past the cap is counted up to the cap and says so', () => {
+  const h = routingHistory(fixture(), { hours: 0, limit: 1, windowCap: 3, now: NOW });
+  assert.equal(h.truncated, true);
+  assert.equal(h.total, 3);
+  assert.equal(h.rows.length, 1);
+  assert.equal(Object.values(h.counts).reduce((a, b) => a + b, 0) - h.counts.unserved, 3);
+  assert.equal(JSON.parse(JSON.stringify(h)).window, undefined, 'the window is never sent');
 });
 
 test('a DB from before the routing columns has nothing to show, and says so', () => {

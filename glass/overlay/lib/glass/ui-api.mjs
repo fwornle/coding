@@ -269,8 +269,8 @@ export function createUiApi({ uiDir, dataDir, tokenDb, usageDb = tokenDb, dbPath
     }
     if (p === '/api/routing/stats') {
       const h = Number(u.searchParams.get('hours') ?? 24);
-      // Totals read more rows than the call list shows (coding's chain routes thousands a day).
-      json(res, 200, routingStats(routingHistory(usageDb()?.db, { hours: Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 366) : 24, limit: 100_000, maxLimit: 100_000, trail: routingTrail }), routingTrail));
+      // Over the same window as /api/routing's counts (routingHistory reads all of it).
+      json(res, 200, routingStats(routingHistory(usageDb()?.db, { hours: Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 366) : 24, limit: 1, trail: routingTrail }), routingTrail));
       return true;
     }
     if (p === '/api/ab') {

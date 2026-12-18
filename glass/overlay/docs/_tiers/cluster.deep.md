@@ -129,7 +129,7 @@ the backend behind it.
 |---|---|
 | `GET /api/cluster` | `{ configured: false }`, or every node with `up`, `gateway`, `models`, `status`, `lastSeen`, `history`, plus `summary` |
 | `GET /api/cluster?peek=1` | `{ configured }` |
-| `GET /api/routing?hours=N&limit=M` | `{ available, counts, truncated, rows }` — decisions of the last N hours (0 = all), newest first. `counts` has one number per decision above plus `unserved`; each row has the telemetry fields |
-| `GET /api/routing/stats?hours=N` | totals over the same rows: calls per target, fallback share and reasons, cache figures ([Offload Easy Calls](offload.md#routing-telemetry)) |
+| `GET /api/routing?hours=N&limit=M` | `{ available, counts, total, truncated, rows }` — decisions of the last N hours (0 = all). `counts` (one number per decision above plus `unserved`) and `total` cover every call of the window, up to 100,000; `truncated` says the window holds more and they cover the newest 100,000. `rows` lists the newest M (default 500, at most 5,000), each with the telemetry fields; M changes no count |
+| `GET /api/routing/stats?hours=N` | totals over the same window as `counts`: calls per target, fallback share and reasons, cache figures ([Offload Easy Calls](offload.md#routing-telemetry)) |
 
 Both are read-only; there is nothing to write from the UI.

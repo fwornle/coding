@@ -85,8 +85,9 @@ follow every call the offload router sent there, kept back, or let fall back.
     the band and who chose it, the model and host that answered, why, latency and tokens.
     Pick a window (1 h to 30 days) and filter to offloaded calls or the rest.
 
-    Above the list, three totals for the window: **Served by** (your endpoint, a hosted
-    provider, or nothing), **Not served as intended** (calls meant for a local endpoint that
+    The four counts (offloaded, fell back, kept, routed) and the three totals below them cover
+    every call in the window; the list shows the newest 500 of them. Totals: **Served by**
+    (`local` = your endpoint, `cloud` = a hosted provider, `none` = neither answered), **Not served as intended** (calls meant for a local endpoint that
     it did not serve — tried and failed, or kept back while it was down or busy — and why:
     `network_error`, `timeout`, `gateway_5xx`, `overloaded` …) and **Cache hit** (how much of
     the prompt came from cache, counting only backends that report it).
