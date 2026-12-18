@@ -502,6 +502,33 @@ export class ObservationConsolidator {
   }
 
   /**
+   * Digest ids named by Insight puts in changesets the gate held, discarded or
+   * a person rejected. Empty when the store is ungated or the lookup fails
+   * (fail open: worst case is the old re-synthesis, never a lost digest).
+   * Discarded changesets are pruned after the retention window, after which
+   * their digests become eligible again.
+   */
+  async _digestIdsProposedNotApplied(kmStore) {
+    const out = new Set();
+    const gate = kmStore?.gate;
+    if (!gate || typeof gate.list !== 'function') return out;
+    try {
+      const sets = await gate.list({ status: ['held', 'rejected', 'discarded'], source: 'consolidation' });
+      for (const cs of sets) {
+        for (const op of cs.ops ?? []) {
+          if (op.type !== 'putEntity') continue;
+          const e = op.entity ?? {};
+          if ((e.entityType ?? e.ontologyClass) !== 'Insight') continue;
+          for (const id of e.metadata?.digest_ids ?? []) out.add(id);
+        }
+      }
+    } catch (err) {
+      process.stderr.write(`[Consolidator] held-insight digest lookup failed (non-fatal): ${err.message}\n`);
+    }
+    return out;
+  }
+
+  /**
    * Decide which existing insight (if any) a freshly synthesized entry folds
    * into, and how: 'merge' (update it) or 'facet' (insert a sibling).
    *
@@ -1814,6 +1841,11 @@ export class ObservationConsolidator {
         for (const id of m.digest_ids) synthesizedDigestIds.add(id);
       }
     }
+    // An insight the curation gate held (thin evidence, near-duplicate) or a
+    // person rejected is not in the graph, but its digests WERE synthesized:
+    // counting them as new would re-synthesize them every run, paying an LLM
+    // call and stacking another held proposal each time.
+    for (const id of await this._digestIdsProposedNotApplied(kmStore)) synthesizedDigestIds.add(id);
     const digests = digestEntities
       .map(e => this._toLegacyDigestRow(e))
       .filter(d => !synthesizedDigestIds.has(d.id))

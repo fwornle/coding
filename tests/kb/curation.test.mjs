@@ -15,6 +15,7 @@ import {
   labelledStore,
   migrationStore,
   changesetsEnabled,
+  evidenceCounter,
   similarityScorer,
 } from '../../lib/kb/curation.mjs';
 
@@ -69,6 +70,47 @@ describe('lib/kb/curation', () => {
     const id = await s.putEntity({ name: 'direct', entityType: 'Insight' }, { skipOntologyCheck: true });
     assert.ok(await store.getEntity(id), 'agent writes would be held; with the gate off they are not');
     assert.deepEqual(await gate.list(), []);
+  });
+
+  async function digestOn(date, legacy) {
+    return store.putEntity({
+      name: `digest ${date} ${legacy ?? ''}`,
+      entityType: 'Digest',
+      metadata: { date },
+      ...(legacy ? { legacyId: { system: 'A', id: legacy } } : {}),
+    }, { skipOntologyCheck: true });
+  }
+
+  test('evidenceCounter: distinct days among a new insight\'s digests; unknown when there are none', async () => {
+    const d1 = await digestOn('2026-12-17', 'leg-a');
+    const d2 = await digestOn('2026-12-17');
+    const d3 = await digestOn('2026-12-18');
+    const count = evidenceCounter(store);
+    const put = (digest_ids, extra = {}) => ({ ops: [{ type: 'putEntity', entity: { name: 'i', entityType: 'Insight', metadata: { digest_ids }, ...extra } }] });
+    assert.equal(await count(put(['leg-a', d2])), 1, 'two digests, one day (legacy id and km id both resolve)');
+    assert.equal(await count(put([d1, d3])), 2);
+    assert.ok(Number.isNaN(await count(put([]))), 'no digest ids');
+    assert.ok(Number.isNaN(await count(put(['missing']))), 'none resolve');
+    assert.ok(Number.isNaN(await count({ ops: [{ type: 'putEntity', entity: { name: 'd', entityType: 'Digest' } }] })), 'not an insight');
+    const existing = await store.putEntity({ name: 'old', entityType: 'Insight' }, { skipOntologyCheck: true });
+    assert.ok(Number.isNaN(await count(put([d1], { id: existing }))), 'an upsert of an existing insight is not new');
+  });
+
+  test('the shipped policy holds a new consolidation insight whose sources span one day', async () => {
+    const day1a = await digestOn('2026-12-17');
+    const day1b = await digestOn('2026-12-17');
+    const day2 = await digestOn('2026-12-18');
+    const gate = createCurationGate(store, { evidence: evidenceCounter(store) });
+    const s = labelledStore(store, gate, { source: 'consolidation' });
+    const thin = await s.putEntity({ name: 'one session', entityType: 'Insight', metadata: { digest_ids: [day1a, day1b] } }, { skipOntologyCheck: true });
+    assert.equal(s.lastChangeset.status, 'held');
+    assert.match(s.lastChangeset.decision.reason, /thin evidence/);
+    assert.equal(await store.getEntity(thin), undefined);
+    const backed = await s.putEntity({ name: 'two days', entityType: 'Insight', metadata: { digest_ids: [day1a, day2] } }, { skipOntologyCheck: true });
+    assert.equal(s.lastChangeset.status, 'applied');
+    assert.ok(await store.getEntity(backed));
+    await s.mergeAttributes(backed, { description: 'refreshed from one more digest' });
+    assert.equal(s.lastChangeset.status, 'applied', 'a merge into an existing insight is an update, never thin');
   });
 
   test('a broken policy leaves the gate off instead of holding everything', async () => {
