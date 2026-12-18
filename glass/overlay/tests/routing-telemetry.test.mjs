@@ -167,6 +167,18 @@ test('rows written before the telemetry: the same facts, derived from what they 
   for (const r of [chainFallback, offloaded, oldText, oldDown, oldPolicy]) assert.deepEqual(telemetryProblems(r, trailMod), []);
 });
 
+test('an offload nothing answered is not offloaded: the row names the target it tried last', () => {
+  // As coding's proxy records it when qwen-local 404s and no fallback may run (2026-12-18).
+  const r = routingRowOf({
+    timestamp: '2026-12-18T12:48:43Z', provider: 'qwen-local', model: 'qwen3.8-27b-dual-fast', route_key: 'bg-auto-measure-title',
+    input_tokens: 0, output_tokens: 0, routing_source: 'live', offloaded_from: 'gh-copilot',
+    attempt_trail: JSON.stringify({ attempts: [{ provider: 'qwen-local', model: 'qwen3.8-27b-dual-fast', error: 'error', ms: 70 }],
+      skipped: [{ provider: 'claude-code-max', reason: 'guard network', kind: 'config' }], target: 'none', fallbackReason: 'error', finalStatus: 'chain_exhausted' }),
+  }, trailMod);
+  assert.deepEqual([r.outcome, r.unserved, r.target, r.fallbackReason], ['failed', true, 'none', 'error']);
+  assert.deepEqual(telemetryProblems(r, trailMod), []);
+});
+
 // ── scenarios ────────────────────────────────────────────────────────────────
 test('local answers: target local, no fallback, cached tokens reported', async () => {
   setup();
