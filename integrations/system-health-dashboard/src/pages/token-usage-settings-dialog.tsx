@@ -19,6 +19,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FlowTab } from './token-usage-flow-tab'
+import { MachineOffloadSection } from './machine-offload-settings'
+import {
+  machineEditBody,
+  EMPTY_MACHINE_DRAFT,
+  type MachineDraft,
+  type MachineView,
+} from './machine-offload-edit'
 
 /**
  * LLM Routing settings — the front end for rapid-llm-proxy's two config files:
@@ -37,6 +44,11 @@ import { FlowTab } from './token-usage-flow-tab'
  * Edits are sent as a PATCH of changed fields, not a whole-document rewrite,
  * because those files are mostly explanatory prose and a JSON round-trip would
  * delete every comment on the first Save.
+ *
+ * The "This machine" section is the exception: per-machine offload settings
+ * (band models, thinking, foreground limits) go to the gitignored
+ * llm-routing.machine.yaml through PUT /api/llm/routing/machine, never to the
+ * team file (machine-offload-settings.tsx).
  */
 
 // ── Server shapes (proxy GET /api/llm/routing) ───────────────────────────────
@@ -107,6 +119,8 @@ interface RoutingData {
     enforceCapabilities: boolean
   }
   runtime: { network: string; availableImpls: string[]; allImpls: string[] }
+  /** Per-machine offload settings; absent on a proxy that predates them. */
+  machine?: MachineView
 }
 
 /**
@@ -169,6 +183,8 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
   const [keyDraft, setKeyDraft] = useState('')
   const [keyClear, setKeyClear] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [machineDraft, setMachineDraft] = useState<MachineDraft>(EMPTY_MACHINE_DRAFT)
+  const [machineError, setMachineError] = useState<string | null>(null)
 
   const applyEndpoint = (e: ClusterEndpoint) => {
     setEndpoint(e)
@@ -200,6 +216,8 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
       })
       .then(d => {
         setData(d)
+        setMachineDraft(EMPTY_MACHINE_DRAFT)
+        setMachineError(null)
         setRouteDraft({ ...d.routes })
         setDefaultDraft({ ...d.defaults })
         setFallbackDraft(JSON.parse(JSON.stringify(d.fallback)))
@@ -315,11 +333,20 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
     [data, semanticDraft],
   )
 
+  // "This machine" edits the target that serves here — the live one, or failing
+  // that (offload off, off-VPN) the cluster the Endpoint section above points at.
+  const machineTarget = useMemo(() => {
+    const targets = data?.machine?.targets ?? []
+    const id = activeTarget?.provider ?? endpoint?.provider ?? 'qwen-local'
+    return targets.find(t => t.provider === id) ?? null
+  }, [data, activeTarget, endpoint])
+  const machineBody = useMemo(() => machineEditBody(machineTarget, machineDraft), [machineTarget, machineDraft])
+
   const routingDirty = Object.keys(changedRoutes).length > 0
     || Object.keys(changedDefaults).length > 0
     || fallbackChanged
     || semanticChanged
-  const dirty = routingDirty || !!endpointPatch
+  const dirty = routingDirty || !!endpointPatch || !!machineBody
 
   const save = async () => {
     setSaving(true)
@@ -333,6 +360,29 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
         applyEndpoint(await putEndpoint(endpointPatch))
       } catch (e) {
         setEndpointError(`Endpoint not saved: ${(e as Error).message}`)
+        setSaving(false)
+        return
+      }
+    }
+    // This machine's overlay next: its own file and its own validation, so a
+    // refusal names what was and was not written, and the team routing PATCH
+    // below is not attempted on top of a half-saved dialog.
+    if (machineBody) {
+      setMachineError(null)
+      try {
+        const res = await fetch(`${proxyBase}/api/llm/routing/machine`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(machineBody),
+        })
+        const j = await res.json().catch(() => null)
+        if (!res.ok) throw new Error(j?.error || `HTTP ${res.status}`)
+        if (j?.machine) {
+          setData(d => (d ? { ...d, machine: j.machine as MachineView } : d))
+          setMachineDraft(EMPTY_MACHINE_DRAFT)
+        }
+      } catch (e) {
+        setMachineError(`This machine's settings were not saved${endpointPatch ? ' (the endpoint was)' : ''} — ${(e as Error).message}`)
         setSaving(false)
         return
       }
@@ -361,8 +411,9 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
       }
       onOpenChange(false)
     } catch (e) {
-      setError(endpointPatch
-        ? `Routing rejected — the endpoint was saved, the routing files were not. ${(e as Error).message}`
+      const saved = [endpointPatch && 'the endpoint', machineBody && "this machine's settings"].filter(Boolean).join(' and ')
+      setError(saved
+        ? `Routing rejected — ${saved} saved, the routing files were not. ${(e as Error).message}`
         : `Rejected — nothing was written. ${(e as Error).message}`)
     } finally {
       setSaving(false)
@@ -558,6 +609,25 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
                 <div className="text-xs text-amber-600 dark:text-amber-400">{endpoint.keyProblem}</div>
               )}
             </div>
+          )}
+
+          {machineError && (
+            <div
+              className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded px-3 py-2 mb-3"
+              data-testid="machine-offload-save-error"
+            >
+              {machineError}
+            </div>
+          )}
+          {!loading && data && (
+            <MachineOffloadSection
+              view={data.machine ?? null}
+              target={machineTarget}
+              liveModels={endpoint?.models ?? []}
+              draft={machineDraft}
+              onDraft={setMachineDraft}
+              dirty={!!machineBody}
+            />
           )}
 
           {loading && (
@@ -890,6 +960,7 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
               ? [
                   routingDirty && `${Object.keys(changedRoutes).length + Object.keys(changedDefaults).length} route change(s)${fallbackChanged ? ' + fallback' : ''}`,
                   endpointPatch && 'endpoint',
+                  machineBody && 'this machine',
                 ].filter(Boolean).join(' + ') + ' — validated before anything is written'
               : 'No changes'}
           </span>

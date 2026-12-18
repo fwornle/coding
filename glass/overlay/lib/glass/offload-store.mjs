@@ -55,7 +55,11 @@ export function createOffloadStore(home, { cluster = null } = {}) {
     return cached;
   }
 
-  /** Merge a partial change (the UI sends only what it edits) and persist it. */
+  /**
+   * Merge a partial change (the UI sends only what it edits) and persist it.
+   * target.models and target.thinking merge per band; a band's thinking set to
+   * null goes back to the model's default (normalizeOffloadConfig keeps only booleans).
+   */
   function update(patch) {
     const cur = getConfig();
     const p = patch && typeof patch === 'object' ? patch : {};
@@ -63,7 +67,12 @@ export function createOffloadStore(home, { cluster = null } = {}) {
       ...cur,
       ...p,
       agents: { ...cur.agents, ...(p.agents || {}) },
-      target: { ...cur.target, ...(p.target || {}), models: { ...cur.target.models, ...(p.target?.models || {}) } },
+      target: {
+        ...cur.target,
+        ...(p.target || {}),
+        models: { ...cur.target.models, ...(p.target?.models || {}) },
+        thinking: { ...(cur.target.thinking || {}), ...(p.target?.thinking || {}) },
+      },
     });
     write(file, `${JSON.stringify(next, null, 2)}\n`);
     cached = next;

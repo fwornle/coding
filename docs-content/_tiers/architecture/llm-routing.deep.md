@@ -606,11 +606,82 @@ If `token_usage` is unreachable the graph still draws the configuration, just un
 with a note saying so. A flow diagram that renders nothing because a metrics call failed
 would be worse than one that renders the config alone.
 
+### Per machine: `llm-routing.machine.yaml`
+
+`llm-routing.yaml` is the team's file and travels with every commit. Some offload settings
+describe *this machine* instead: where it reaches the cluster, which of the cluster's models
+each band uses today, whether a band thinks first, and how much foreground work it trusts
+the cluster with. Those go in rapid-llm-proxy's **gitignored**
+`config/llm-routing.machine.yaml`, applied over the team file. It may set only these keys:
+
+```yaml
+providers:
+  qwen-local:                         # a provider the team file declares
+    base_url: http://10.143.241.206:8000/v1
+    available_models: [qwen3.8-27b]   # replaces the list
+    models: { small: qwen3.8-27b }    # per band, merged with the team's
+    thinking: { small: false, medium: false }  # per band; false → enable_thinking=false
+    timeout_ms: 60000                 # or per band, as in the team file
+semantic_routing:
+  enabled: true
+  offload_bands: [small, medium]
+  targets:
+    qwen-local:                       # a target the team file lists
+      enabled: true
+      scope: [fg, bg]
+      offload_bands: { small: [fg, bg] }
+      foreground:                     # merged per key
+        max_input_tokens: 30000
+        timeout_ms: 30000
+        max_in_flight: 1
+```
+
+It can never add a provider, a target or a route, and never changes an account, an impl or
+`require_network`. The merged result is validated like the team file, so a band model the
+provider does not list, or a `timeout_ms` that looks like seconds, is refused.
+
+**In the dashboard.** The LLM Routing dialog (Token Usage → Settings, or **Offload
+settings** on the Cluster tab) has a **This machine** section for the live offload target
+(`qwen-local`). It shows, per band, the model (chosen from the endpoint's `/v1/models` list,
+or *team default*) and thinking on/off, and the foreground limits: max input tokens,
+timeout in seconds, and max in flight. Each value carries a **team** or **this machine**
+badge, and a reset button puts an override back to the team value. Save sends only what
+changed to `PUT /api/llm/routing/machine`, which writes the machine file and never
+`llm-routing.yaml`. A value equal to the team's is removed rather than written, so the file
+holds only real overrides, and comments beside values you did not touch are kept. If the
+proxy refuses the change, the dialog shows its message and nothing is written. Picking a
+model the provider does not list also adds it to this machine's `available_models`.
+
+**A broken overlay does not break calls.** If the file does not load (bad YAML, a key outside
+the list, a value the team config refuses), the proxy keeps serving the last config that
+loaded, or the team config without the overlay. The error appears in the dialog, on
+`GET /api/llm/routing` as `machine.error`, and on the proxy's `/health` as
+`routingConfig.machineOverlay.error`. Before this, one bad value made every call answer 500.
+
+**The defaults behind the limits.** Measured 2026-12-18 on turing2 (RTX PRO 4500,
+qwen3.8-27b NVFP4, thinking off):
+
+| Input (cold prefill) | Time |
+|---|---|
+| 8.7k tokens | 1.8 s |
+| 17k | 4.3 s |
+| 26k | 7.1 s |
+| 52k | 20.4 s |
+| cached repeat | 0.5–1.0 s |
+| decode | ~95 tok/s |
+| 4 concurrent 8.7k cold calls | 7 s wall |
+
+So `max_input_tokens: 30000` with `timeout_ms: 30000` leaves room for a cold prefill
+(~8 s at 30k) plus a few hundred tokens of answer. The team's 3000 / 15 s were set on the
+retired V100 deployment. Thinking off matters as much as size: qwen3.8-27b thinks by default,
+and with thinking off it answers a short prompt in ~0.2 s.
+
 ### By hand
 
-Edit the YAML directly. The proxy reloads on mtime change; no restart needed. A config that
-will not parse **aborts proxy startup** rather than being partially applied — not knowing
-where any call should go is not something to serve around.
+Edit the YAML directly. The proxy reloads on mtime change; no restart needed. A team config
+that will not parse **aborts proxy startup** rather than being partially applied — not knowing
+where any call should go is not something to serve around. The machine overlay is the
+exception: a broken `llm-routing.machine.yaml` is reported and left out (see above).
 
 ---
 

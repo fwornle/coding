@@ -45,19 +45,55 @@ error.
 ## What the endpoint receives
 
 The request body the agent sent, with the model replaced by the one you chose for its band,
-plus your endpoint key. None of the agent's headers are copied — no login, no organisation
+plus your endpoint key. If the band has a **thinking** setting, glass also sets
+`chat_template_kwargs.enable_thinking` to that value. Any other `chat_template_kwargs` the
+agent sent are kept; for `enable_thinking`, your setting wins. A band without a setting goes
+out unchanged, so the model's default applies. None of the agent's headers are copied — no login, no organisation
 or editor headers. The endpoint key goes to the endpoint only, never to a provider.
 
 ## Where it is kept
 
 | File | Content |
 |---|---|
-| `~/.glass/offload.json` | the settings (owner-only) |
+| `~/.glass/offload.json` | the settings (owner-only) — the file behind the **Offload easy calls** dialog; a hand edit applies to the next call |
 | `~/.glass/.env` `OFFLOAD_KEY` | the endpoint key (the file is owner-only); no API returns it. When the endpoint is a gateway of the [cluster](cluster.md) — a node's host on its `gatewayPort` — the key is `CLUSTER_OPS_KEY` instead: one secret, one name. An `OFFLOAD_KEY` left beside it is moved into `CLUSTER_OPS_KEY` when that is unset, removed when it holds the same key, and reported when it holds another |
 
 An endpoint on a private address (loopback, `10.x`, `172.16–31.x`, `192.168.x`, a single
 label or `.local` name) is reached directly; any other through your egress proxy, like the
 model hosts.
+
+### The settings file
+
+```json title="~/.glass/offload.json"
+{
+  "enabled": true,
+  "agents": { "opencode": true, "pi": false, "copilot": true },
+  "target": {
+    "name": "turing2",
+    "url": "http://10.143.241.206:8000/v1",
+    "models": { "small": "qwen3.8-27b", "medium": "qwen3.8-27b", "high": "" },
+    "thinking": { "small": false }
+  },
+  "bands": ["small"],
+  "classifier": false,
+  "maxInputTokens": 30000,
+  "maxInFlight": 1,
+  "timeoutMs": 30000
+}
+```
+
+`target.thinking` is set per band. Only `true` or `false` counts; a band left out keeps the
+model's default. A `PATCH /api/offload` merges `target.models` and `target.thinking` per band,
+and `null` for a band's thinking clears it. Any other unknown key is dropped, and numbers are
+kept within bounds.
+
+**Choosing the limits.** Measured 2026-12-18 on turing2 (RTX PRO 4500, qwen3.8-27b NVFP4,
+thinking off). Cold prefill: 8.7k tokens in 1.8 s, 17k in 4.3 s, 26k in 7.1 s, 52k in 20.4 s.
+A cached repeat takes 0.5–1.0 s, decode runs at ~95 tok/s, and four concurrent 8.7k cold calls
+finish in 7 s wall. On that cluster, **Largest call** 30,000 with **Answer within** 30 s fits
+an agent's first turn with its tools (20–28k) in a cold prefill of under 10 s, with room for
+the answer. The built-in defaults (3,000 / 8 s) suit a slower, shared or unknown server. With
+thinking on, the reasoning comes before the first byte and counts against **Answer within**.
 
 ## In the UI and the rows
 
@@ -187,7 +223,7 @@ The UI's calls, on `http://127.0.0.1:12445`:
 | Call | Does |
 |---|---|
 | `GET /api/offload` | settings (without the key), whether a key is set, reachability, counts |
-| `PATCH /api/offload` | change settings (only the fields sent) |
+| `PATCH /api/offload` | change settings (only the fields sent; `target.models` / `target.thinking` per band) |
 | `PUT /api/offload/key` | set (`{"key": "…"}`) or clear (`{"key": ""}`) the key — `CLUSTER_OPS_KEY` for a cluster gateway, which the Cluster page reads too, else `OFFLOAD_KEY` |
 | `POST /api/offload/test` | probe the endpoint now |
 | `GET /api/routing?hours=N&limit=M` | the router's decisions call by call (the newest M), with the telemetry fields above, and per-outcome counts over the whole window |

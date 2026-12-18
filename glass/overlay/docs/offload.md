@@ -31,11 +31,14 @@ opt-in, off by default, switched in the UI at any time.
        endpoint's own message — *backend unavailable* is a server that is down, not a wrong
        address.
     3. Pick a model for the **small** band (and more bands if you want) from the list the
-       endpoint gave.
+       endpoint gave. Next to each band, **thinking** switches the model's reasoning on or
+       off for that band. A reasoning model such as qwen3.8-27b thinks first by default. With
+       thinking off it answers a short prompt in ~0.2 s, so for small calls untick it.
     4. Tick the **agents** — opencode, pi, copilot — and **Offload easy calls**. **Save**.
 
     ![The offload settings](images/ui-offload-dialog.png)
 
+    The dialog edits `~/.glass/offload.json`; a hand edit of that file works the same way.
     It applies to the next call: no restart, no relaunch of the agent. Switch it off the same
     way, or from the endpoint's node in **Models → Flow**:
 
