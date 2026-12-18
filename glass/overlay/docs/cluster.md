@@ -69,7 +69,10 @@ follow every call the offload router sent there, kept back, or let fall back.
 
     `chmod 600 ~/.glass/.env` — glass refuses a `.env` other users can read. `CLUSTER_OPS_KEY`
     can also be set from the page: **Offload settings** (top right) opens the offload dialog,
-    whose API key field writes it when the endpoint is a cluster gateway.
+    whose API key field writes it when the endpoint is a cluster gateway. The same dialog
+    picks each band's model and switches its **thinking** on or off. qwen3.8-27b thinks by
+    default; with thinking off it answers a short prompt in ~0.2 s. Those settings are kept
+    in `~/.glass/offload.json` (see [Offload](offload.md)).
 
     With neither key, the page still shows each gateway's health. Open `glass ui` → **Cluster**.
     No restart: the file is re-read when it changes. Key files of earlier set-ups

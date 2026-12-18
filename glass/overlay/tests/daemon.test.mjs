@@ -519,6 +519,13 @@ test('offload settings: off by default; writes only from the UI; the key is stor
   assert.equal(on.body.config.agents.copilot, true);
   assert.equal(on.body.health.reachable, true);
   assert.deepEqual(on.body.health.models, ['m-small']);
+  // thinking per band: merged per band, null = back to the model's default
+  assert.deepEqual(on.body.config.target.thinking, {}, 'absent: every band keeps the model default');
+  const th = await uiWrite('PATCH', '/api/offload', { target: { thinking: { small: false, medium: true } } });
+  assert.deepEqual(th.body.config.target.thinking, { small: false, medium: true });
+  const th2 = await uiWrite('PATCH', '/api/offload', { target: { thinking: { medium: null } } });
+  assert.deepEqual(th2.body.config.target.thinking, { small: false });
+  assert.equal(th2.body.config.target.models.small, 'm-small', 'a thinking edit keeps the models');
   const k = await uiWrite('PUT', '/api/offload/key', { key: 'target-secret' });
   assert.equal(k.body.keySet, true);
   assert.equal(JSON.stringify((await api('GET', '/api/offload')).body).includes('target-secret'), false);
@@ -638,6 +645,7 @@ test('offload: an easy intercepted copilot call is answered by the target; pi (l
   const t = offloadTarget.seen.at(-1);
   assert.equal(t.headers.authorization, 'Bearer target-secret');
   assert.equal(t.body.model, 'm-small');
+  assert.deepEqual(t.body.chat_template_kwargs, { enable_thinking: false }, 'small set to thinking off');
   const [row] = await eventually(() => rowsFor(s.taskId), (rows) => rows.length === 1);
   assert.equal(row.provider, 'team-box');
   assert.equal(row.offloaded_from, 'github-copilot');

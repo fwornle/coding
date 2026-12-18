@@ -26,7 +26,12 @@ type Agent = typeof OFFLOAD_AGENTS[number]
 export interface OffloadConfig {
   enabled: boolean
   agents: Record<Agent, boolean>
-  target: { name: string; url: string; models: Record<Band, string> }
+  /**
+   * thinking: per band, true/false → chat_template_kwargs.enable_thinking on the
+   * offloaded call; a band left out keeps the model's default. Optional: a daemon
+   * whose proxy predates it sends none.
+   */
+  target: { name: string; url: string; models: Record<Band, string>; thinking?: Partial<Record<Band, boolean>> }
   bands: Band[]
   classifier: boolean
   maxInputTokens: number
@@ -217,6 +222,9 @@ function OffloadDialog({ open, onOpenChange, view, onSaved }: {
     setDraft((d) => (d ? { ...d, ...(typeof p === 'function' ? p(d) : p) } : d))
   const setTarget = (p: Partial<OffloadConfig['target']>) => set((d) => ({ target: { ...d.target, ...p } }))
   const setModel = (b: Band, m: string) => set((d) => ({ target: { ...d.target, models: { ...d.target.models, [b]: m } } }))
+  // The draft holds the whole map; the daemon merges per band, and null clears one.
+  const setThinking = (b: Band, on: boolean) => set((d) => ({ target: { ...d.target, thinking: { ...(d.target.thinking || {}), [b]: on } } }))
+  const draftThinking = draft.target.thinking || {}
   const dirty = JSON.stringify(draft) !== JSON.stringify(view.config) || key !== '' || keyClear
   // Only a verdict about the URL in the field: none before a URL is typed or checked.
   const health = (() => {
@@ -298,9 +306,14 @@ function OffloadDialog({ open, onOpenChange, view, onSaved }: {
           {view.keyProblem && <div className="text-xs text-amber-600 dark:text-amber-400">{view.keyProblem}</div>}
         </Section>
 
-        <Section title="Which calls" note="A call is offloaded only if its band is ticked and the endpoint has a model for it. Turns that carry tool results stay with the agent's provider.">
+        <Section title="Which calls" note={<>
+          A call is offloaded only if its band is ticked and the endpoint has a model for it. Turns that carry tool
+          results stay with the agent&apos;s provider. <em>Thinking</em>: a reasoning model (qwen3.8-27b) thinks
+          first by default; off sends <span className="font-mono">enable_thinking: false</span> and answers a short
+          prompt in ~0.2 s instead of spending the wait on reasoning.
+        </>}>
           {BANDS.map((b) => (
-            <div key={b} className="grid grid-cols-[22px_64px_220px_1fr] items-center gap-2 text-sm">
+            <div key={b} className="grid grid-cols-[22px_64px_200px_128px_1fr] items-center gap-2 text-sm">
               <Checkbox checked={draft.bands.includes(b)}
                 onCheckedChange={(c) => set((d) => ({ bands: BANDS.filter((x) => (x === b ? c : d.bands.includes(x))) }))} />
               <span className="font-mono text-xs">{b}</span>
@@ -314,6 +327,13 @@ function OffloadDialog({ open, onOpenChange, view, onSaved }: {
                 <Input className="h-8 text-xs" value={draft.target.models[b]} placeholder="model id (Test lists them)"
                   onChange={(e) => setModel(b, e.target.value)} />
               )}
+              <label className="flex items-center gap-1.5 text-xs" title={b in draftThinking
+                ? `thinking ${draftThinking[b] ? 'on' : 'off'} for ${b} (target.thinking.${b} in ~/.glass/offload.json)`
+                : `no setting: the model's default (qwen3.8-27b thinks) — tick or untick to set it`}>
+                <Checkbox checked={draftThinking[b] !== false} onCheckedChange={(c) => setThinking(b, c === true)}
+                  data-testid={`offload-thinking-${b}`} />
+                thinking{!(b in draftThinking) && <span className="text-muted-foreground">·default</span>}
+              </label>
               <span className="text-xs text-muted-foreground">{BAND_NOTE[b]}</span>
             </div>
           ))}
