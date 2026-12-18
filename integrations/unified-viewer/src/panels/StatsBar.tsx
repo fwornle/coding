@@ -17,7 +17,7 @@
 
 import { usePageVisible } from '@/hooks/usePageVisible'
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiClient } from '@/api/ApiClient'
 import { fetchViewerStats, statsQueryKey } from './useViewerStats'
 import { Logger } from '@/lib/logging'
@@ -134,6 +134,7 @@ export function StatsBar({ apiClient, system }: StatsBarProps) {
   const attemptRef = useRef<number>(-1)
   // Latest SSE-pushed stats override the 30s poll until the next poll cycle.
   const [pushedStats, setPushedStats] = useState<ViewerStats | null>(null)
+  const queryClient = useQueryClient()
 
   // 30s polling fallback (always on — even when SSE is live, the poll
   // is a safety net per UI-SPEC § 12). When SSE pushes data, the
@@ -188,7 +189,13 @@ export function StatsBar({ apiClient, system }: StatsBarProps) {
           const stats = (parsed as ApiEnvelope<ViewerStats>).success !== undefined
             ? (parsed as ApiEnvelope<ViewerStats>).data ?? null
             : (parsed as ViewerStats)
-          if (stats) setPushedStats(stats)
+          if (stats) {
+            setPushedStats(stats)
+            // Into the shared cache too, so the stats readers that do not own
+            // the stream (Graph quality panel, useRefreshOnStatsChange) see a
+            // change within 10s instead of at the next 30s poll.
+            queryClient.setQueryData(statsQueryKey(system, apiClient.base), stats)
+          }
         } catch {
           // Ignore malformed frames — T-55-07-XX defensive parse.
         }
@@ -221,7 +228,7 @@ export function StatsBar({ apiClient, system }: StatsBarProps) {
         sseRef.current = null
       }
     }
-  }, [apiClient, system, visible])
+  }, [apiClient, system, visible, queryClient])
 
   const stats: ViewerStats | null = pushedStats ?? query.data ?? null
   const hasError = query.isError && !stats
