@@ -3047,6 +3047,35 @@ let _kmStoreReady = false;
 // null` early-return resolved that second call to null, so mountKMRoutes()
 // never ran and /api/v1/* came back 404 (Plan 44-11 verification finding).
 let _kmStoreInit = null;
+// The /api/v1 surface is mounted by whichever ensureKMStore() call first opens
+// the store, not by the startup call alone. When obs-api starts before Dolt
+// accepts connections, the startup open fails and a later request's retry is
+// the one that succeeds; mounting only on the startup path then left /stats
+// answering while /entities, /relations and /ontology fell through to the 404
+// catch-all, and the viewer reported "Cannot reach coding API" (2026-12-18).
+let _kmRoutesMounted = false;
+// Same rule for the store's background services: they start on the first
+// successful open, not only when the startup open succeeds. Wanted only in a
+// listening server (set in the listen callback), never under test imports.
+let _storeServicesWanted = false;
+let _storeServicesStarted = false;
+
+function startStoreServices() {
+  if (!_storeServicesWanted || _storeServicesStarted) return;
+  _storeServicesStarted = true;
+  // 2026-06-12: subscribe the debounced cold-store exporter to the write bus
+  // + schedule an initial pass so the .data/observation-export/ JSON files
+  // catch up on whatever was added to km-core while obs-api wasn't running.
+  subscribeObservationWritten(() => scheduleExport());
+  scheduleExport();
+  // Hydrate may have merged exports pulled while obs-api was down.
+  _embedIndex?.schedule('startup');
+  // Re-run hourly as a belt-and-suspenders against missed write events (e.g.,
+  // an observation lands during a coordinator failure and the event bus is
+  // briefly orphaned).
+  const hourly = setInterval(scheduleExport, 60 * 60 * 1000);
+  hourly.unref?.();
+}
 
 /** An error text with any `mysql://user:password@` credential masked. */
 function redactUrlPassword(text) {
@@ -3073,6 +3102,11 @@ async function ensureKMStore() {
       await _kmStore.open();
       _curationGate = createCurationGate(_kmStore);
       _kmStoreReady = true;
+      if (!_kmRoutesMounted) {
+        _kmRoutesMounted = true;
+        mountKMRoutes(_kmStore);
+      }
+      startStoreServices();
       scheduleChangesetPrune();
       // Write the per-project files now rather than at the first mutation, so
       // a repo's file reflects the merged graph from the moment obs-api is up
@@ -4679,26 +4713,12 @@ const server = _autostart
           process.stderr.write(`[obs-api] startup init failed: ${err.message}\n`);
         });
       // Warm km-core store (independent of SQLite writer)
+      // ensureKMStore() mounts /api/v1 and starts the store services itself
+      // on the first successful open — here, or on a later request's retry
+      // when Dolt was not up yet.
+      _storeServicesWanted = true;
       ensureKMStore()
-        .then((store) => {
-          if (store) mountKMRoutes(store);
-          // 2026-06-12: subscribe the debounced cold-store exporter to the
-          // write bus + schedule an initial pass so the .data/observation-
-          // export/ JSON files catch up on whatever was added to km-core
-          // while obs-api wasn't running. The exporter is a no-op when the
-          // store hasn't initialised yet (guarded by ensureExporter()).
-          if (store) {
-            subscribeObservationWritten(() => scheduleExport());
-            scheduleExport();
-            // Hydrate may have merged exports pulled while obs-api was down.
-            _embedIndex?.schedule('startup');
-            // Re-run hourly as a belt-and-suspenders against missed write
-            // events (e.g., an observation lands during a coordinator
-            // failure and the event bus is briefly orphaned).
-            const hourly = setInterval(scheduleExport, 60 * 60 * 1000);
-            hourly.unref?.();
-          }
-        })
+        .then((store) => { if (store) startStoreServices(); })
         .catch((err) => {
           process.stderr.write(`[obs-api] km-core mount failed: ${err.message}\n`);
         });
