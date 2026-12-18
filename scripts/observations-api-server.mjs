@@ -105,6 +105,16 @@ import {
   doltConnection, graphExportsDir, observationExportDir, ensureDataHome, tokenUsageDb,
 } from '../lib/paths/index.mjs';
 import { resolveScope, isPlaceholderScope } from '../lib/scope/index.mjs';
+import { createEventLoopWatch } from '../lib/runtime/event-loop-watch.mjs';
+
+// One thread serves every route: a synchronous job that runs for seconds makes
+// /health time out and the dashboard's proxy answer 502. This names what was
+// running when the loop was blocked for 1 s or more (lib/runtime/event-loop-watch.mjs);
+// the stats are on /health as `eventLoop`.
+const _loopWatch = createEventLoopWatch({
+  thresholdMs: Number(process.env.OBS_API_STALL_MS || 1000),
+  log: (line) => process.stderr.write(`[obs-api] ${line}\n`),
+});
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -242,7 +252,7 @@ async function ensurePruner() {
   }
   _pruneInterval = setInterval(() => {
     Promise.resolve()
-      .then(() => _pruner.prune())
+      .then(() => _loopWatch.activity('retention prune', () => _pruner.prune()))
       .catch((err) => {
         process.stderr.write(`[obs-api] periodic prune failed: ${err.message}\n`);
       });
@@ -289,7 +299,7 @@ async function ensureLslResolver() {
     process.stderr.write(`[obs-api] initial LSL resolve failed: ${err.message}\n`);
   }
   _lslResolverInterval = setInterval(() => {
-    runLslResolveSweep({ limit: HARD_CAP_LSL }).catch((err) => {
+    _loopWatch.activity('LSL resolve sweep', () => runLslResolveSweep({ limit: HARD_CAP_LSL })).catch((err) => {
       process.stderr.write(`[obs-api] periodic LSL resolve failed: ${err.message}\n`);
     });
   }, LSL_RESOLVE_INTERVAL_MS);
@@ -346,7 +356,7 @@ function scheduleExport() {
     const exporter = ensureExporter();
     if (!exporter) return;
     try {
-      exporter.exportAll();
+      _loopWatch.activity('kb export (exportAll)', () => exporter.exportAll());
     } catch (err) {
       process.stderr.write(`[obs-api] ObservationExporter.exportAll failed: ${err.message}\n`);
     }
@@ -901,9 +911,9 @@ function scheduleParentSynthesis() {
     // Never contend with a pass that is also writing Insight/parent rows.
     if (_shuttingDown || _consolidationPromise || _compactionPromise || _rollUpPromise) return;
     try {
-      const r = await runParentSynthesis({
+      const r = await _loopWatch.activity('parent synthesis', () => runParentSynthesis({
         dryRun: false, onlyDirty: true, limit: PARENT_SYNTH_MAX_PER_TICK,
-      });
+      }));
       if (r.selected > 0) {
         process.stderr.write(`[obs-api] scheduled parent synthesis: ${JSON.stringify(r)}\n`);
       }
@@ -949,7 +959,7 @@ function scheduleChangesetPrune() {
   const tick = async () => {
     if (_shuttingDown || _changesetPrunePromise || _compactionPromise) return;
     try {
-      await runChangesetPrune({ days });
+      await _loopWatch.activity('changeset prune', () => runChangesetPrune({ days }));
     } catch (err) {
       process.stderr.write(`[obs-api] scheduled changeset prune failed: ${err.message}\n`);
     }
@@ -1015,6 +1025,8 @@ function runRollUp(options = {}) {
 }
 
 const app = express();
+_loopWatch.start();
+app.use(_loopWatch.track());
 // Host + Origin allow-lists instead of wildcard CORS (lib/network/local-only.mjs).
 app.use(localOnly());
 app.use(express.json({ limit: '1mb' }));
@@ -1030,6 +1042,7 @@ app.get('/health', (_req, res) => {
     status: _writer && _writer._kmStore ? 'ok' : 'starting',
     port: PORT,
     role: 'single-owner-rw',
+    eventLoop: _loopWatch.stats(),
   });
 });
 
@@ -4754,7 +4767,7 @@ const PROJECT_USAGE_INTERVAL_MS = 60 * 60 * 1000;
 function runProjectUsage() {
   try {
     const userHash = UserHashGenerator.generateHash({ debug: false });
-    const r = writeProjectUsage({ dbPath: tokenUsageDb(), userHash, codingRoot: REPO_ROOT });
+    const r = _loopWatch.activity('project usage (token DB)', () => writeProjectUsage({ dbPath: tokenUsageDb(), userHash, codingRoot: REPO_ROOT }));
     if (r.written?.length) {
       process.stderr.write(`[obs-api] project usage: wrote ${r.written.map((w) => w.project).join(', ')}`
         + ` (${r.unchanged.length} unchanged)\n`);
