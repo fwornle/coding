@@ -32,6 +32,7 @@ import {
 import { ApiClient } from '@/api/ApiClient'
 import { SigmaCanvas } from '@/graph/SigmaCanvas'
 import { useGraphData } from '@/graph/useGraphData'
+import { useRefreshOnStatsChange } from '@/graph/useRefreshOnStatsChange'
 import { useVisibleEntityIds } from '@/graph/useVisibleEntityIds'
 import { useGraphVisibility } from '@/graph/useGraphVisibility'
 import { countUnanchored } from '@/graph/unanchored'
@@ -114,6 +115,9 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   }, [])
 
   const { entities, relations, ontology, isLoading, error } = useGraphData(apiClient, system)
+  // Once per viewer: refetch the graph when the live stats say it changed, so
+  // a deleted or newly written entity does not wait for a reload.
+  useRefreshOnStatsChange(apiClient, system)
   // Team registry + the dashboard's team selection, live (refetched on focus and
   // every 15s) whether or not the rail's Scope section is open.
   // Only where the backend serves it (profile.teamRegistry).
