@@ -221,8 +221,11 @@ export function telemetryProblems(row, { TARGETS, FALLBACK_REASONS }) {
  *               plus the calls local served; the percentages are of candidates and of all calls
  *   reasons     fallback events per failure class
  *   cache       per serving target: calls, how many reported a cached count, how many did not,
- *               how many are unknown (written before the column), their cached and fresh input
- *               tokens, and the share of the prompt served from cache — over reporting calls only
+ *               how many are unknown (written before the column), their cached, fresh and
+ *               cache-written input tokens, and the share of the prompt served from cache — over
+ *               reporting calls only. The prompt is all three: input_tokens is fresh input on
+ *               every wire (the proxy subtracts OpenAI's cached_tokens), and Anthropic's cache
+ *               writes are prompt tokens too, processed and stored rather than read
  *   derived     rows whose telemetry was derived from older fields rather than recorded
  *
  * Backfilled rows are left out (their fallback facts were never observed).
@@ -232,7 +235,7 @@ export function routingStats(history, { FALLBACK_REASONS }) {
   const rows = all.filter((r) => r.recorded);
   const requests = { local: 0, cloud: 0, none: 0 };
   const reasons = Object.fromEntries(FALLBACK_REASONS.map((c) => [c, 0]));
-  const blank = () => ({ calls: 0, reportedCalls: 0, notReportedCalls: 0, unknownCalls: 0, cachedTokens: 0, freshInputTokens: 0, hitRatio: null });
+  const blank = () => ({ calls: 0, reportedCalls: 0, notReportedCalls: 0, unknownCalls: 0, cachedTokens: 0, freshInputTokens: 0, cacheWriteTokens: 0, hitRatio: null });
   const cache = { local: blank(), cloud: blank() };
   let events = 0;
   let derived = 0;
@@ -247,10 +250,14 @@ export function routingStats(history, { FALLBACK_REASONS }) {
       c.reportedCalls += 1;
       c.cachedTokens += r.cachedTokens;
       c.freshInputTokens += r.tokens.input;
+      c.cacheWriteTokens += r.tokens.cacheWrite;
     } else if (r.cacheReported === false) c.notReportedCalls += 1;
     else c.unknownCalls += 1;
   }
-  for (const c of Object.values(cache)) c.hitRatio = c.cachedTokens + c.freshInputTokens > 0 ? Math.round((c.cachedTokens / (c.cachedTokens + c.freshInputTokens)) * 1000) / 1000 : null;
+  for (const c of Object.values(cache)) {
+    const prompt = c.cachedTokens + c.freshInputTokens + c.cacheWriteTokens;
+    c.hitRatio = prompt > 0 ? Math.round((c.cachedTokens / prompt) * 1000) / 1000 : null;
+  }
   const candidates = requests.local + events;
   return {
     hours: history?.hours ?? 0, truncated: Boolean(history?.truncated), available: Boolean(history?.available),

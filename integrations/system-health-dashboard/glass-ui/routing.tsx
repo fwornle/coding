@@ -128,7 +128,7 @@ export function RoutingTotals({ stats }: { stats: RoutingStats }) {
     const unreported = c.notReportedCalls + c.unknownCalls
     return (
       <div key={t}>
-        {t}: <span className="tabular-nums text-foreground">{c.hitRatio == null ? '—' : `${Math.round(c.hitRatio * 100)}%`}</span>
+        {t}: <span className="tabular-nums text-foreground">{c.hitRatio == null ? '—' : `${Math.round(c.hitRatio * 1000) / 10}%`}</span>
         {unreported > 0 && <span> ({c.reportedCalls} of {c.calls} reported)</span>}
       </div>
     )
@@ -151,7 +151,7 @@ export function RoutingTotals({ stats }: { stats: RoutingStats }) {
           </div>
         )}
       </div>
-      <div className="rounded-md border bg-muted/20 px-2 py-1.5 text-muted-foreground" title="Share of prompt tokens served from cache, over calls whose response reported a cached count">
+      <div className="rounded-md border bg-muted/20 px-2 py-1.5 text-muted-foreground" title="Share of the prompt read from cache (cache reads ÷ fresh input + cache reads + cache writes), over calls whose response reported a cached count">
         <div className="text-[10px] uppercase tracking-wide">Cache hit</div>
         {cacheLine('local')}{cacheLine('cloud')}
       </div>

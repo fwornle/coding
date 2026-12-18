@@ -361,6 +361,24 @@ test('statistics: requests per target, fallback share and reasons, cache figures
   assert.equal(s.cache.local.cachedTokens, 1450);
   assert.equal(s.cache.local.freshInputTokens, 400 + 750 + 1000 + 400);
   assert.ok(Math.abs(s.cache.local.hitRatio - 0.3625) < 0.001);
+  assert.equal(s.cache.local.cacheWriteTokens, 0);
+});
+
+// Anthropic's input_tokens is fresh input only; a long agent session sends ~1 fresh token
+// per call, reads the rest from cache and writes the new turn to it. Cache writes are
+// prompt tokens too: leaving them out made the share 56,058,190 / 56,061,956 → "100%".
+test('cache hit share: cache writes count as prompt, so a writing call is not a 100% hit', () => {
+  const row = (input, cacheRead, cacheWrite) => ({
+    recorded: true, target: 'cloud', fallback: false, cacheReported: true, cachedTokens: cacheRead,
+    tokens: { input, output: 500, cacheRead, cacheWrite },
+  });
+  const s = routingStats({ available: true, rows: [row(2, 0, 350_000), row(1, 350_000, 2_000), row(2, 352_000, 500)] }, trailMod);
+  const c = s.cache.cloud;
+  assert.equal(c.cachedTokens, 702_000);
+  assert.equal(c.freshInputTokens, 5);
+  assert.equal(c.cacheWriteTokens, 352_500);
+  assert.equal(c.hitRatio, Math.round((702_000 / (702_000 + 5 + 352_500)) * 1000) / 1000);
+  assert.ok(c.hitRatio < 0.7, `a session that wrote a third of its prompt to cache is no 100% hit (${c.hitRatio})`);
 });
 
 // ── local down: only a call that would have gone local is a fallback ─────────
