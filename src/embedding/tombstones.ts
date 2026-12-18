@@ -20,9 +20,17 @@ interface TombstonedGraph {
  * so its point stays.
  */
 export function tombstonedPointIds(graph: TombstonedGraph): string[] {
+  return tombstonedEntityKeys(graph).map(keyToUuid);
+}
+
+/**
+ * The km-core ids of every tombstoned entity of a MERGED graph (a key the graph
+ * still holds was re-created and is left out). The insights / digests /
+ * observations collections key their points by this id directly; kg_entities
+ * by `keyToUuid(id)` (tombstonedPointIds).
+ */
+export function tombstonedEntityKeys(graph: TombstonedGraph): string[] {
   const stones = (graph.attributes?.kmTombstones ?? {}) as { entities?: Record<string, unknown> };
   const live = new Set((graph.nodes ?? []).map((n) => n.key));
-  return Object.keys(stones.entities ?? {})
-    .filter((key) => !live.has(key))
-    .map(keyToUuid);
+  return Object.keys(stones.entities ?? {}).filter((key) => !live.has(key));
 }

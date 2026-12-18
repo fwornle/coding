@@ -34,7 +34,7 @@ import { dirname, join } from "node:path";
 import { getEmbeddingService } from "./embedding-service.js";
 import { contentHash } from "./content-hash.js";
 import { keyToUuid } from "./point-id.js";
-import { tombstonedPointIds } from "./tombstones.js";
+import { tombstonedEntityKeys, tombstonedPointIds } from "./tombstones.js";
 import { makePreview, previewVersion, SUMMARY_PREVIEW_CHARS } from "./preview.js";
 import { ensureCollections, getQdrantClient } from "./qdrant-collections.js";
 
@@ -476,16 +476,27 @@ async function pruneOrphans(
 }
 
 /**
- * Delete the kg_entities points of tombstoned entities (see tombstones.ts).
- * Exact ids, unlike --prune: a point the listener made for an entity that is
- * not yet in an export is left alone.
+ * Delete a collection's points of tombstoned entities (see tombstones.ts):
+ * kg_entities by `keyToUuid(id)`, insights / digests / observations by the
+ * km-core id itself. Exact ids, unlike --prune: a point the listener made for
+ * an entity that is not yet in an export is left alone. obs-api removes a
+ * deleted entity's points at delete time (lib/kb/vector-cleanup.mjs); this
+ * pass catches deletes made while it was not running or on another machine.
+ * (Listener copies keyed by a legacy id are not reachable from a tombstone.)
  *
  * @returns number of points deleted (0 on dry run)
  */
-async function pruneTombstoned(options: BackfillOptions): Promise<number> {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let mergedGraphForTombstones: Promise<SerializedGraph> | null = null;
+
+async function pruneTombstoned(collection: string, options: BackfillOptions): Promise<number> {
   let ids: string[];
   try {
-    ids = tombstonedPointIds(await readMergedGraph());
+    mergedGraphForTombstones ??= readMergedGraph();
+    const graph = await mergedGraphForTombstones;
+    ids = collection === "kg_entities"
+      ? tombstonedPointIds(graph)
+      : tombstonedEntityKeys(graph).filter((k) => UUID.test(k));
   } catch {
     return 0; // unreadable exports were already reported by the tier
   }
@@ -494,11 +505,11 @@ async function pruneTombstoned(options: BackfillOptions): Promise<number> {
   let present = 0;
   for (let i = 0; i < ids.length; i += 1000) {
     const chunk = ids.slice(i, i + 1000);
-    const found = await qdrant.retrieve("kg_entities", { ids: chunk, with_payload: false, with_vector: false });
+    const found = await qdrant.retrieve(collection, { ids: chunk, with_payload: false, with_vector: false });
     if (found.length === 0) continue;
     present += found.length;
     if (!options.dryRun) {
-      await qdrant.delete("kg_entities", { points: found.map((p) => p.id), wait: true });
+      await qdrant.delete(collection, { points: found.map((p) => p.id), wait: true });
     }
   }
   return options.dryRun ? 0 : present;
@@ -548,12 +559,10 @@ async function main(): Promise<void> {
           `[Backfill] ${tier.name}: pruned ${removed} point(s) absent from the source\n`
         );
       }
-      if (tier.collection === "kg_entities") {
-        const removed = await pruneTombstoned(options);
-        process.stderr.write(
-          `[Backfill] ${tier.name}: removed ${removed} point(s) of deleted entities\n`
-        );
-      }
+      const removed = await pruneTombstoned(tier.collection, options);
+      process.stderr.write(
+        `[Backfill] ${tier.name}: removed ${removed} point(s) of deleted entities\n`
+      );
     }
 
     // Summary

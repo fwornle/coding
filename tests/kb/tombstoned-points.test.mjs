@@ -27,3 +27,13 @@ test('a graph without tombstones names nothing', () => {
   assert.deepEqual(tombstonedPointIds({ nodes: [{ key: 'a' }] }), []);
   assert.deepEqual(tombstonedPointIds({}), []);
 });
+
+test('tombstoned entity keys: the raw km ids, for the per-class collections', async () => {
+  const { tombstonedEntityKeys } = await import('../../dist/embedding/tombstones.js');
+  const graph = {
+    attributes: { kmTombstones: { entities: { gone: { at }, back: { at } } } },
+    nodes: [{ key: 'back' }],
+  };
+  assert.deepEqual(tombstonedEntityKeys(graph), ['gone']);
+  assert.deepEqual(tombstonedEntityKeys({}), []);
+});
