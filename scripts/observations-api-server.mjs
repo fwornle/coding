@@ -74,7 +74,7 @@ import {
   SnapshotManager,
   mergeEntities,
 } from '@fwornle/km-core';
-import { changesetsEnabled, createCurationGate as createKbCurationGate, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
+import { changesetsEnabled, createCurationGate as createKbCurationGate, evidenceCounter, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
 import { changesetRetentionDays, pruneChangesets } from '../lib/kb/changeset-retention.mjs';
 import { Router } from 'express';
 // Phase 44 Plan 14 — shared Artifacts-patch mutator used by both
@@ -3181,6 +3181,9 @@ function createCurationGate(store) {
   const gate = createKbCurationGate(store, {
     label: 'obs-api',
     similarity: insightSimilarity,
+    // Distinct days among a new insight's source digests, for the policy's
+    // thin-evidence rule (config/curation-policy.yaml, evidenceBelow).
+    evidence: evidenceCounter(store),
     // The gate calls signalsFor synchronously: it reads the last cached set
     // and starts a refresh when that is older than 10 minutes.
     trust: {

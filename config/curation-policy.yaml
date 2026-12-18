@@ -15,6 +15,9 @@
 #   layer               the changeset's layer (L0–L3 for this KB)
 #   nearDuplicateAbove  only when the writer supplies a similarity score;
 #                       without one the rule is skipped
+#   evidenceBelow       only when the gate can count evidence (obs-api:
+#                       distinct days among a new insight's source digests,
+#                       lib/kb/curation.mjs evidenceCounter); unknown = skipped
 #
 # obs-api's writers all go through the gate; KM_CHANGESETS=0 in its
 # environment makes them write directly again (escape hatch).
@@ -45,6 +48,16 @@ rules:
     nearDuplicateAbove: 0.9
     action: hold
     reason: near-duplicate of an existing insight
+  # A NEW insight whose source digests all come from one day is one episode
+  # (typically one session's bug fix), not a pattern yet. Held for review;
+  # unknown evidence (no digest ids) skips the rule. Merges into an existing
+  # insight are updates and never hit it.
+  - source: consolidation
+    kind: add
+    entityType: Insight
+    evidenceBelow: 2
+    action: hold
+    reason: thin evidence — the new insight's sources span fewer than 2 days
   - source: consolidation
     kind: [add, update]
     action: apply
