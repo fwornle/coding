@@ -10,11 +10,16 @@ import type { FilterState } from '@/components/observation-filters'
 import { PaginationBar } from '@/components/pagination-bar'
 import { RefreshButton } from '@/components/ui/refresh-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
+import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
 const PAGE_SIZE = 50
 const REFRESH_INTERVAL = 30_000
+// Give up on a page of observations after this long and say which service did
+// not answer, instead of showing the loading skeleton indefinitely.
+const FETCH_TIMEOUT_MS = 10_000
+const OBS_SERVICE = `The health API (localhost:${API_PORT})`
 
 interface ObservationResponse {
   data: Observation[]
@@ -71,13 +76,17 @@ export function ObservationsPage() {
 
     try {
       const qs = buildQueryString(f, p)
-      const res = await fetch(`${API_BASE_URL}/api/observations?${qs}`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data: ObservationResponse = await res.json()
+      const data = await fetchJsonWithTimeout<ObservationResponse>(`${API_BASE_URL}/api/observations?${qs}`, {
+        service: OBS_SERVICE, timeoutMs: FETCH_TIMEOUT_MS,
+      })
       setObservations(data.data || [])
       setTotal(data.total || 0)
     } catch (err) {
-      setError('Failed to load observations. Check that the health API is running on port 3033.')
+      // The health API forwards to obs-api (:12436) on the host; a timeout or a
+      // 502 there is usually obs-api busy or restarting, which its log names
+      // ("event loop blocked …" in /private/tmp/obs-api.log).
+      const why = err instanceof ServiceFetchError ? err.message : `${OBS_SERVICE} failed: ${String(err)}`
+      setError(`Failed to load observations — ${why}. It reads from obs-api (127.0.0.1:12436).`)
       if (!isAutoRefresh) {
         setObservations([])
         setTotal(0)
@@ -249,7 +258,7 @@ export function ObservationsPage() {
           )}
 
           {/* Observation list */}
-          {!loading && !error && observations.length > 0 && (
+          {!loading && observations.length > 0 && (
             <>
               <ScrollArea className="flex-1">
                 <div className={`px-6 py-4 ${compact ? 'space-y-1' : 'space-y-2'}`}>
