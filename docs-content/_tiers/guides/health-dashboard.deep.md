@@ -140,34 +140,40 @@ is off will not switch on, and is never switched on for you. The Job-class label
 read and written on the proxy (`/api/job-classes/enabled`). Nothing is saved until
 **Save & apply**.
 
+### Header
+
+Beside the title: **Run Verification** (trigger a health check now), **Knowledge viewer |
+Review N | Align N**, **Constraint Dashboard** and **Logger**. *Review N* counts changesets held
+for review and *Align N* source-alignment findings ([Curation & Review](../knowledge-bases/curation.md#the-dashboard-reminder));
+each opens its view in the knowledge viewer. The three share one viewer tab — a later click
+switches to it rather than opening another. The control is hidden while `knowledge` is off.
+
 ### Monitoring Cards
 
-**1. Databases** (LevelDB, Qdrant, CGR Cache)
+Two rows. The first holds five short tiles; the second gives the two LLM tiles half the width
+each, with their rows in two columns.
 
-- Real-time connection status via coordinator sub-checks (`leveldb_lock_check`, `qdrant_availability`, `graph_integrity`)
-- Lock detection and ownership tracking
-- Availability monitoring
-- CGR Cache staleness tracking (commits behind HEAD, "up to date" when 0 behind)
+**1. Databases** (Qdrant, Dolt, retired LevelDB) — connection status via coordinator sub-checks.
 
-**2. Services** (VKB Server, Constraint Monitor, Dashboard, Semantic Analysis)
+**2. Code Graph** — how many commits the graph is behind HEAD, with **Re-index**; click the
+tile for the graph viewer.
 
-- Port connectivity checks
-- Process health validation
-- Service uptime tracking
+**3. Services** (Constraint Monitor, Dashboard, Semantic Analysis) — port connectivity and
+process health.
 
-**3. Processes** (Process Registry, Stale PIDs)
+**4. Processes** (Process Registry, Stale PIDs) — Process State Manager status and orphaned
+heartbeat files.
 
-- Process State Manager (PSM) status
-- Stale PID detection (probes for orphaned consolidation heartbeat files)
-- Automatic cleanup reporting
+**5. UKB Workflows** — workflow status and slot capacity; click the tile for the workflow
+monitor.
 
-**4. LLM Proxy Health** (Internet, Proxy, Network Location)
+**6. LLM Proxy Health** — semantic readiness, network location (VPN / Corporate / Home), the
+local proxy (px), internet reachability and auto-heal state, from the coordinator's `network`
+and `proxy` checks.
 
-- Internet reachability (from coordinator `network.internet_reachable`)
-- Proxy status (from coordinator `network.proxy_running`)
-- Network location: VPN / Corporate / Home (from coordinator `network.location`)
-- Local proxy (px) running status
-- Auto-heal status
+**7. LLM Traffic** — from the proxy's last 500 calls: one row per account that answered (share
+of calls, call count, median latency, main models) and an **Unavailable** row naming the
+configured providers the routes had to pass over. The reasons are in the row's tooltip.
 
 Database health is deliberately broken into individual checks — LevelDB lock state,
 vector-store availability, graph integrity — rather than one opaque verdict.

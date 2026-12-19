@@ -41,9 +41,11 @@ interface HealthStatusCardProps {
   disabledReason?: string
   /** One muted line under the rows, inside the card (e.g. what the numbers are based on). */
   footer?: string
+  /** Lay the rows out in two columns from `md` up — for a tile that spans a wide grid cell. */
+  columns?: 1 | 2
 }
 
-export default function HealthStatusCard({ title, icon, items, onClick, clickable, disabledReason, footer }: HealthStatusCardProps) {
+export default function HealthStatusCard({ title, icon, items, onClick, clickable, disabledReason, footer, columns = 1 }: HealthStatusCardProps) {
   const isDisabled = Boolean(disabledReason)
   const handleCardClick = () => {
     // A disabled tile is inert: its modal would open onto a service that is not
@@ -129,7 +131,7 @@ export default function HealthStatusCard({ title, icon, items, onClick, clickabl
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="space-y-3">
+        <div className={columns === 2 ? 'grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3' : 'space-y-3'}>
           {items.map((item, idx) => (
             <div
               key={idx}

@@ -192,7 +192,7 @@ changes, who proposes it, and why. A policy file applies routine ones, **holds**
 (merges, deletes, near-duplicates, anything an agent proposes) and discards the rest.
 
 Held changes wait in the viewer's **Changes** view to be accepted or rejected; the
-dashboard's **Review** chip counts them. Every applied change can be **undone**, and an
+**Review** count in the dashboard's Health header shows how many, one click away. Every applied change can be **undone**, and an
 evaluation gate undoes a run that made the KB answer worse.
 
 The same review covers the sources: **source alignment** (`align`) quotes where Confluence,

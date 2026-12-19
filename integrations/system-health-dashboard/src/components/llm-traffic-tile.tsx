@@ -59,6 +59,7 @@ export default function LlmTrafficTile({ disabledReason }: { disabledReason?: st
       items={items}
       footer={!error && view?.basis ? `Based on ${view.basis}` : undefined}
       disabledReason={disabledReason}
+      columns={2}
     />
   )
 }

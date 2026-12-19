@@ -280,7 +280,7 @@ whether verified drafts are in fact accepted more often.
 **Output.** Each finding is a changeset with source `gap-miner` and `groupId`
 `gap-miner:<detector>:<date>`, carrying the transcript and capture lines as evidence. The
 curation policy **holds** every one, so they appear in the viewer's Changes view
-(`/viewer/coding?mode=changes`) and the dashboard's **Review N** chip. At most 25 per run.
+(`/viewer/coding?mode=changes`) and the dashboard's **Review N** count. At most 25 per run.
 
 **When it runs.** Not on a timer. The health coordinator starts it once a day at the **first
 moment you are active** (fresh transcript and keyboard or mouse input within 10 minutes), the

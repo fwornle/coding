@@ -37,7 +37,7 @@ comments or edits.
 
     | | |
     |---|---|
-    | coding | `align` (`bin/align`), the `/align` skill, review in VKB/VOKB → Changes → **Sources**, the dashboard's **Align N** chip |
+    | coding | `align` (`bin/align`), the `/align` skill, review in VKB/VOKB → Changes → **Sources**, the **Align N** count in the dashboard's Health header |
     | glass | `glass align …` |
     | rapid-toolkit | `tools/align` (Node, no dependencies) and the `align` skill, generated from coding |
     | anywhere | the standalone package; without a KB the review is kept in `<workdir>/review.json` |

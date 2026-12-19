@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import HealthStatusCard from './health-status-card'
 import LlmTrafficTile from './llm-traffic-tile'
+import { KnowledgeViewerLinks } from './knowledge-viewer-link'
 import ViolationsTable from './violations-table'
 import SystemChecksTable from './system-checks-table'
 import UKBWorkflowModal from './ukb-workflow-modal'
@@ -500,6 +501,7 @@ export default function SystemHealthDashboard() {
             <RefreshCw className={`h-4 w-4 mr-2 ${autoHealing.triggeringVerification ? 'animate-spin' : ''}`} />
             Run Verification
           </Button>
+          <KnowledgeViewerLinks />
           <Button variant="outline" size="sm" asChild>
             <a href="http://localhost:3030" target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-4 w-4 mr-2" />
@@ -583,16 +585,17 @@ export default function SystemHealthDashboard() {
         </Alert>
       )}
 
-      {/* Health Status Cards Grid */}
-      {/* Phase 66-02: was 6-up at xl so the LLM Latency tile flows inline; now
-          7-up to keep the new dedicated Code Graph tile inline too (lg keeps 3-up). */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-6">
+      {/* Health Status Cards Grid — two rows. The five short tiles share the
+          first; the two LLM tiles take half a row each and lay their rows out
+          in two columns. Seven narrow columns made every name wrap and
+          stretched all tiles to the height of the tallest. */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
         <HealthStatusCard
           title="Databases"
           icon={<Database className="h-5 w-5" />}
           items={getDatabaseItems()}
         />
-        <div data-testid="code-graph-tile">
+        <div data-testid="code-graph-tile" className="grid">
           <HealthStatusCard
             title="Code Graph"
             icon={<Network className="h-5 w-5" />}
@@ -620,11 +623,14 @@ export default function SystemHealthDashboard() {
           onClick={() => setUkbModalOpen(true)}
           disabledReason={featureOff('knowledge')}
         />
+      </div>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <HealthStatusCard
           title="LLM Proxy Health"
           icon={<Brain className="h-5 w-5 text-purple-500" />}
           items={getProxyHealthItems()}
           disabledReason={featureOff('llm-proxy')}
+          columns={2}
         />
         {/* Who answers LLM calls, how fast, and whether they reach their
             first-choice provider (src/lib/llm-traffic.ts). */}

@@ -16,9 +16,10 @@ vkb --no-open    # print the URL, do not open a browser
 4. opens `http://127.0.0.1:3032/viewer/<system>` (macOS `open`, Linux `xdg-open`, WSL
    `wslview`; otherwise it prints the URL).
 
-From the health dashboard (`:3032`): **Knowledge viewer ↗** in the top bar on every page, and
-**Open in viewer** on the Observations, Digests, Insights and Coverage pages. Both open a new
-tab, and both are hidden while `knowledge` is off.
+From the health dashboard (`:3032`): **Knowledge viewer** in the Health page header (with the
+**Review** and **Align** counts beside it), and **Open in viewer** on the Observations, Digests,
+Insights and Coverage pages. They all use one viewer tab: the first click opens it, later ones
+switch to it. All are hidden while `knowledge` is off.
 
 ## Layout
 

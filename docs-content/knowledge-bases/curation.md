@@ -24,7 +24,7 @@ be undone.
     |---|---|
     | Coding KB | [localhost:3032/viewer/coding?mode=changes](http://localhost:3032/viewer/coding?mode=changes) |
     | OKB | [localhost:3032/viewer/okb?mode=changes](http://localhost:3032/viewer/okb?mode=changes) |
-    | Reminder | the dashboard's nav bar shows **Review N** (held count); amber once the oldest has waited more than 3 days. **Align N** counts held source-alignment findings in both KBs |
+    | Reminder | the dashboard's Health header shows **Review N** (held count) beside *Knowledge viewer*; amber once the oldest has waited more than 3 days. **Align N** counts held source-alignment findings in both KBs |
 
     Open a changeset with **Show changes**, then **Accept** or **Reject** (with a note). Tick
     several and **Accept selected** to accept them in one go. An applied changeset has

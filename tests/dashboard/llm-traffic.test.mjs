@@ -52,7 +52,7 @@ test('unusable providers are named with their reason, neutrally — not as fallb
   const items = buildTrafficView(calls, NOW, 500).items;
   const row = items.find((i) => i.name === 'Unavailable');
   assert.equal(row.status, 'reference');
-  assert.equal(row.description, 'Groq (not reachable), Anthropic API (not reachable) — passed over in 2 of 4 calls');
+  assert.equal(row.description, 'Groq, Anthropic API · passed over in 2 of 4 calls');
   assert.match(row.tooltip, /Groq \(groq\): not reachable ×2/);
   assert.ok(!items.some((i) => i.status === 'warning'));
 });

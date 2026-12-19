@@ -134,7 +134,7 @@ All of it lives in km-core, so it works the same for obs-api and the OKM server.
 | | What it is | Read more |
 |---|---|---|
 | **Changesets** | every write is a changeset (who proposes it, why, on what evidence); the KB's `config/curation-policy.yaml` applies it, holds it for review or discards it — first matching rule wins, default hold | [Curation & Review](curation.md) |
-| **Review queue** | held changesets wait in the viewer's **Changes** view (`?mode=changes`); the dashboard's **Review N** chip counts them | [Curation & Review](curation.md#reviewing) |
+| **Review queue** | held changesets wait in the viewer's **Changes** view (`?mode=changes`); the **Review N** count in the dashboard's Health header counts them | [Curation & Review](curation.md#reviewing) |
 | **Undo and the gate** | applied changes record what they replaced; the scenario tests run after each wave-analysis run, RCA import and large bulk accept, and put a unit that made the KB worse back to held | [Knowledge-Base Evaluation Gate](../measurement/kb-eval.md) |
 | **Trust** | a 0–1 score per entity from authority, freshness, verification and confirmations; ranking uses it, nothing below 0.35 is injected | [Knowledge Injection](../architecture/knowledge-injection.md#trust-and-citations) |
 | **Citations** | `kb://<kb>/<entityType>/<id>` plus a source line on every injected item and every `kb` result | [Knowledge Injection](../architecture/knowledge-injection.md#citations) |

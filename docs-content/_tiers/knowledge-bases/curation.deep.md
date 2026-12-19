@@ -153,17 +153,22 @@ switches to it from the graph.
 
 ### The dashboard reminder
 
-The dashboard (`http://localhost:3032`) shows **Review N** in its nav bar, next to *Knowledge
-viewer*: N is the number of held changesets in the coding KB, polled every 60 seconds from
+The Health page of the dashboard (`http://localhost:3032`) has a **Knowledge viewer | Review N |
+Align N** control in its header, beside *Constraint Dashboard* and *Logger*. In **Review N**, N is the number of held changesets in the coding KB, polled every 60 seconds from
 obs-api's `/api/v1/changesets/summary`. The chip turns **amber** once the oldest held changeset
 has waited more than 3 days; the tooltip names the oldest age and any failed changesets. A
-click opens the coding KB's Changes view in a new tab.
+click opens the coding KB's Changes view.
 
 Next to it, **Align N** appears once a KB holds source-alignment findings. N counts the findings
 held in the coding KB and the OKB together. The tooltip gives each KB's held count, the precision
 of the decided findings, and accepted edits that are done, failed or still waiting for
 `align apply`. The chip turns amber when an accepted edit failed. A click opens Sources in the
 KB with the most held findings.
+
+All three open the viewer in one tab: a later click switches to that tab — and moves it to the
+view clicked — instead of opening another. The plain **Knowledge viewer** button leaves the tab
+where it is. Only a tab the dashboard opened is found this way; a viewer opened by `vkb` or by
+hand is a separate tab.
 
 ### Undo
 

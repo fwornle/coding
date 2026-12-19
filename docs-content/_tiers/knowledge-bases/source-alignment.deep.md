@@ -76,8 +76,8 @@ the run. With `readings: 2` this takes two rounds.
 
 `align stats` reports precision = accepted / (accepted + rejected). Held findings aren't
 counted yet, and withdrawn ones never are. It is broken down by kind, by whether the two readings
-agreed, by the verdict's basis, and by whether both quotes were found verbatim. The dashboard's
-**Align N** chip shows the same per KB.
+agreed, by the verdict's basis, and by whether both quotes were found verbatim. The **Align N**
+count in the dashboard's Health header shows the same per KB.
 
 ## Deployments
 

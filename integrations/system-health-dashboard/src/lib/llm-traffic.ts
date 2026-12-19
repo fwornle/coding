@@ -181,14 +181,13 @@ export function buildTrafficView(calls: TrafficCall[], now: number, limit: numbe
   // it does not mean the call fell back. Say what it does mean: these
   // providers are configured but unavailable, and routes pass over them.
   if (fellBack > 0) {
-    const names = [...skippedBy].map(([prov, reasons]) => {
-      const top = [...reasons].sort((a, b) => b[1] - a[1])[0][0]
-      return `${providerLabel(prov)} (${top})`
-    })
+    // Names only on the row; the reasons are long (guard verdicts, capability
+    // notes) and go in the tooltip, so the tile stays as short as its peers.
+    const names = [...skippedBy.keys()].map(providerLabel)
     items.push({
       name: 'Unavailable',
       status: 'reference',
-      description: `${names.join(', ')} — passed over in ${fellBack} of ${dated.length} calls`,
+      description: `${names.join(', ')} · passed over in ${fellBack} of ${dated.length} calls`,
       tooltip: [
         'Providers listed in these calls\' routes that the proxy could not use. They were passed over — not necessarily before the provider that answered: the proxy records every unusable provider in the chain.',
         ...[...skippedBy].map(([prov, reasons]) =>
