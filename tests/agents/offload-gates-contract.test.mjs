@@ -61,6 +61,15 @@ before(async () => {
 });
 
 describe('offload-gates mirrors the proxy', () => {
+  test('the defaults pseudo-routes keep their job class', async (t) => {
+    if (!gates) gates = await loadGates();
+    assert.equal(gates.jobClassOf('defaults.fg-chat'), 'fg-chat');
+    assert.equal(gates.jobClassOf('defaults.background'), 'background');
+    assert.equal(gates.jobClassOf('fg-chat/pi'), 'fg-chat');
+    assert.equal(gates.jobClassOf('bg-consolidator-insight'), 'background');
+  });
+
+
   test('every live route resolves identically in both', async (t) => {
     if (!reachable) return t.skip('proxy not reachable on :12435');
 
@@ -72,16 +81,20 @@ describe('offload-gates mirrors the proxy', () => {
 
     const entries = [
       ...Object.entries(config.routes).map(([k, v]) => ({ key: k, entry: v })),
+      // The mirror gets the key the page passes (`defaults.<cls>`, as in
+      // token-usage-flow-tab.tsx); the proxy is asked the question that reaches
+      // that default. Passing the mirror 'fg-chat' instead hid a jobClassOf()
+      // that read `defaults.fg-chat` as background.
       ...Object.entries(config.defaults).map(([cls, v]) => ({
-        key: cls === 'fg-chat' ? 'fg-chat' : 'bg-__unrouted__', entry: v,
+        key: `defaults.${cls}`, job: cls === 'fg-chat' ? 'fg-chat' : 'bg-__unrouted__', entry: v,
       })),
     ];
 
     const disagreements = [];
     for (const network of ['public', 'corporate']) {
-      for (const { key, entry } of entries) {
+      for (const { key, job, entry } of entries) {
         const isFg = key.startsWith('fg-chat');
-        const qs = new URLSearchParams({ job: isFg ? 'fg-chat' : key, network });
+        const qs = new URLSearchParams({ job: job ?? (isFg ? 'fg-chat' : key), network });
         if (isFg && key.includes('/')) qs.set('agent', key.split('/')[1]);
         // `from-caller` routes need a concrete band before either side can decide;
         // supply one so the comparison is of the OFFLOAD logic, not of defaulting.

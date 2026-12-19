@@ -68,6 +68,7 @@ import {
 import { ObservationWriter } from './ObservationWriter.js';
 import { computeTrust, storedTrust } from '@fwornle/km-core';
 import { loadMentionCandidates, classifyMentions } from './MentionsClassifier.js';
+import { linkInsightToDigests } from '../../lib/kb/insight-lineage.mjs';
 
 /**
  * Cosine threshold for treating a new insight as a near-duplicate of an
@@ -888,6 +889,22 @@ export class ObservationConsolidator {
   }
 
   /**
+   * Link an insight to the digests it was synthesized from
+   * (lib/kb/insight-lineage.mjs). Never throws: lineage must not cost the
+   * insight.
+   *
+   * @returns {Promise<number>} edges added
+   */
+  async _linkInsightToDigests(kmStore, insightId, digestIds) {
+    try {
+      return (await linkInsightToDigests(kmStore, insightId, digestIds)).added;
+    } catch (err) {
+      process.stderr.write(`[Consolidator] synthesizedFrom ${String(insightId).slice(0, 8)} failed (non-fatal): ${err.message}\n`);
+      return 0;
+    }
+  }
+
+  /**
    * Push a synthesized insight into the KG as an online-learned entity.
    * The viewer renders these red/pink so the user can distinguish
    * auto-learned knowledge from the manual UKB pipeline output.
@@ -958,6 +975,11 @@ export class ObservationConsolidator {
       id: entry.topic,
       topic: entry.topic,
       summary: entry.summary || entry.topic,
+      // On the ROW, not only in metadata: legacyInsightToEntity sets
+      // metadata.digest_ids from row.digest_ids and so overwrote the
+      // metadata copy below with []. Every mirror-created insight was born
+      // without its digests, and an upsert onto a canonical wiped its list.
+      digest_ids: entry._digestIds || [],
       // This row IS an Insight; the L2 classification says what it is ABOUT.
       // Those are different facts and they now live in different fields.
       //
@@ -1015,8 +1037,15 @@ export class ObservationConsolidator {
     try {
       // D-03 — writeInsight now returns {legacyId, mintedId} directly; no post-write
       // findByLegacyId race lookup needed. The Phase 59 root-cause closure for ORPHAN-INS-01.
-      const result = await writer.writeInsight(row, { mentionsTargetIds });
+      // targetId: the entity the synthesis loop already wrote this entry to.
+      // On a `merge` verdict that entity keeps its OLD topic, so the writer's
+      // topic lookup missed it and minted a sibling with no digests (or the
+      // gate held one as a near-duplicate of it).
+      const result = await writer.writeInsight(row, { mentionsTargetIds, targetId: entry._kmId });
       mintedId = result.mintedId;
+      if (mintedId && !result.held) {
+        await this._linkInsightToDigests(this._kmStore, mintedId, entry._digestIds);
+      }
       // Held by the curation policy (near-duplicate): the insight is not in
       // the graph until someone accepts it. Its has_insight edge is still
       // written below: the gate (km-core >= 0.2.2) folds a write that names a
@@ -2139,6 +2168,8 @@ export class ObservationConsolidator {
             ...baseMetaPatch,
           },
         });
+        entry._kmId = existingEntity.id;
+        await this._linkInsightToDigests(kmStore, existingEntity.id, mergedDigestIds);
         embeddingQueue.push({ id: existing.id, summary: this._redact(entry.summary), topic: entry.topic, confidence: entry.confidence, project });
         updated++;
       } else if (existing && verdict === 'facet') {
@@ -2167,6 +2198,10 @@ export class ObservationConsolidator {
         // The inserted entity's km-core id is needed for the facet patch
         // below. findByLegacyId is the canonical post-write lookup.
         const insertedEntity = await kmStore.findByLegacyId({ system: 'A', id: newId });
+        if (insertedEntity) {
+          entry._kmId = insertedEntity.id;
+          await this._linkInsightToDigests(kmStore, insertedEntity.id, entryDigestIds);
+        }
 
         const parentTopic = this._deriveParentTopic(entry.topic, existing.topic);
         const existingMeta = existingEntity.metadata ?? {};
@@ -2219,7 +2254,9 @@ export class ObservationConsolidator {
           project,
         };
         const entity = legacyInsightToEntity(row, this._runId, now);
-        await kmStore.putEntity(entity, { skipOntologyCheck: true });
+        const mintedId = await kmStore.putEntity(entity, { skipOntologyCheck: true });
+        entry._kmId = mintedId;
+        await this._linkInsightToDigests(kmStore, mintedId, entryDigestIds);
         embeddingQueue.push({ id, summary: this._redact(entry.summary), topic: entry.topic, confidence: entry.confidence, project });
         created++;
       }
@@ -4879,6 +4916,7 @@ ${memberBlock}`,
         project: insight.project || 'coding',
         confidence: newConfidence,
         _digestIds: digestIds,
+        _kmId: insightEntity.id,
       });
       kgPushed = true;
     } catch (err) {

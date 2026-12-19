@@ -120,8 +120,16 @@ export const GATES = [
 /** The PASS rung — reaching it means the call moved. */
 export const RUNG_OFFLOADED = GATES.length - 1
 
+/**
+ * `fg-chat/<agent>` routes and the `defaults.fg-chat` pseudo-route are foreground;
+ * everything else (`bg-*`, `defaults.background`) is background. The default
+ * keeps its class after the `defaults.` prefix — read as background, it stopped
+ * at the scope gate whenever a band was foreground-only, while the proxy
+ * offloaded it.
+ */
 export function jobClassOf(routeKey: string): JobClass {
-  return routeKey.startsWith('fg-') ? 'fg-chat' : 'background'
+  const key = routeKey.startsWith('defaults.') ? routeKey.slice('defaults.'.length) : routeKey
+  return key.startsWith('fg-') ? 'fg-chat' : 'background'
 }
 
 export function scopeOf(cls: JobClass): OffloadScope {

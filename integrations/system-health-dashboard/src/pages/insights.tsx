@@ -461,6 +461,85 @@ function UpdateButton({
   )
 }
 
+interface LineageDigest {
+  id: string
+  date: string
+  theme: string
+  summary: string
+  observationIds: string[]
+  project: string
+  kmId: string | null
+}
+
+interface LineageResponse {
+  digests: LineageDigest[]
+  missing: string[]
+  observationCount: number
+}
+
+/**
+ * "N source digests", expandable to the digests themselves (from
+ * /api/insights/:id/lineage): date, theme and how many observations each
+ * consolidated. Fetched on first open only.
+ */
+function SourceDigests({ insightId, count }: { insightId: string; count: number }) {
+  const [open, setOpen] = useState(false)
+  const [lineage, setLineage] = useState<LineageResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const toggle = async () => {
+    const next = !open
+    setOpen(next)
+    if (!next || lineage || count === 0) return
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/insights/${encodeURIComponent(insightId)}/lineage`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setLineage(await res.json())
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  if (count === 0) return <span data-testid="insight-source-digests">no source digests recorded</span>
+  return (
+    <span className="contents">
+      <button
+        type="button"
+        onClick={toggle}
+        className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+        aria-expanded={open}
+        data-testid="insight-source-digests"
+      >
+        {count} source digest{count === 1 ? '' : 's'} {open ? '▾' : '▸'}
+      </button>
+      {open && (
+        <div className="basis-full mt-1 text-xs" data-testid="insight-lineage">
+          {error && <div className="text-destructive">Could not load the digests: {error}</div>}
+          {!error && !lineage && <div>Loading…</div>}
+          {lineage && (
+            <>
+              <ul className="space-y-0.5">
+                {lineage.digests.map((d) => (
+                  <li key={d.id} className="flex gap-2" title={d.summary}>
+                    <span className="tabular-nums shrink-0">{d.date}</span>
+                    <span className="truncate text-foreground">{d.theme || '(no theme)'}</span>
+                    <span className="shrink-0">· {d.observationIds.length} observation{d.observationIds.length === 1 ? '' : 's'}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1">
+                {lineage.observationCount} distinct observations
+                {lineage.missing.length > 0 && ` · ${lineage.missing.length} digest${lineage.missing.length === 1 ? '' : 's'} no longer stored`}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </span>
+  )
+}
+
 function InsightCard({
   insight,
   onUpdated,
@@ -485,8 +564,8 @@ function InsightCard({
             <ClipboardButton text={clipboardText} title="Copy insight" />
           </div>
         </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>{insight.digestIds.length} source digests</span>
+        <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+          <SourceDigests insightId={insight.id} count={insight.digestIds.length} />
           <span>Updated {daysAgo === 0 ? 'today' : `${daysAgo}d ago`}</span>
         </div>
         {/* Confidence bar */}
