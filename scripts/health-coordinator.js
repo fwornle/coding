@@ -42,6 +42,7 @@ import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
 import { decideProxydetoxHeal, neededProbes } from '../lib/network/proxydetox-heal-decision.mjs';
 import { restartProxydetox } from '../lib/network/proxydetox-restart.mjs';
+import { classifyTickGap } from '../lib/network/tick-gap.mjs';
 import opencodeStores from '../lib/lsl/opencode-dbs.cjs';
 import { startNetworkChangeWatcher, networkChangeRecent } from '../lib/network/network-change-watcher.mjs';
 import { settleLocation, OPEN_DEMOTION_CONFIRM_TICKS } from '../lib/network/location-hysteresis.mjs';
@@ -1897,11 +1898,15 @@ function dispatchProxyKickstart({ reason, logPrefix, detail = '', countsTowardCa
  * evaluateProxyStaleness() escalates to a restart if the mismatch persists.
  *
  * @param {string} why  logged with the outcome
- * @returns {Promise<boolean>} whether the proxy accepted the nudge
+ * @param {{reset?: boolean}} [opts]  reset: also drop the proxy's pooled
+ *   connections to its egress proxy (after proxydetox was restarted under the
+ *   same URL)
+ * @returns {Promise<boolean>} whether the proxy accepted the nudge (with
+ *   reset: whether it confirmed the connections were dropped)
  */
-async function nudgeProxyEgress(why) {
+async function nudgeProxyEgress(why, { reset = false } = {}) {
   try {
-    const r = await fetch(`${PROXY_URL}/api/egress/reevaluate`, {
+    const r = await fetch(`${PROXY_URL}/api/egress/reevaluate${reset ? '?reset=1' : ''}`, {
       method: 'POST',
       signal: AbortSignal.timeout(PROXY_EGRESS_NUDGE_TIMEOUT_MS),
     });
@@ -1911,7 +1916,10 @@ async function nudgeProxyEgress(why) {
     }
     const body = await r.json().catch(() => ({}));
     log(`proxy egress nudge (${why}): networkMode=${body.networkMode || '?'} `
-      + `egress=${body.egress?.proxy || 'direct'}`, 'INFO');
+      + `egress=${body.egress?.proxy || 'direct'}${reset ? ` reset=${body.reset ?? 'unsupported'}` : ''}`, 'INFO');
+    // With reset, only a build that says it dropped its pooled connections
+    // counts: an older one answers 200 but keeps the stale sockets.
+    if (reset) return body.reset === 'rebuilt' || body.reset === 'direct';
     return true;
   } catch (err) {
     log(`proxy egress nudge (${why}) failed: ${err.message}`, 'WARN');
@@ -3250,17 +3258,33 @@ function refreshLslStaleness() {
 // decision's proxied corporate probe) come from lib/network/location-probe.mjs,
 // shared with glass's status line.
 
-// Sleep/wake detection: if time between ticks exceeds 3x TICK_MS, we likely woke from sleep
+// Sleep/wake detection. A tick gap over 3x TICK_MS is a real sleep only when
+// the wall clock ran ahead of the monotonic clock (which stops while the host
+// sleeps). Otherwise the host was awake and this process just was not run —
+// low-power throttling, CPU starvation — and forcing an immediate network
+// re-probe then only piles more work onto a starving loop. See
+// lib/network/tick-gap.mjs.
 let lastTickTimestamp = Date.now();
+let lastTickMono = process.hrtime.bigint();
 function detectWakeFromSleep() {
   const now = Date.now();
+  const mono = process.hrtime.bigint();
+  const { kind, sleptMs } = classifyTickGap({
+    wallGapMs: now - lastTickTimestamp,
+    monoGapMs: Number(mono - lastTickMono) / 1e6,
+    tickMs: TICK_MS,
+  });
   const gap = now - lastTickTimestamp;
   lastTickTimestamp = now;
-  if (gap > TICK_MS * 3) {
-    log(`network: detected wake from sleep (gap=${Math.round(gap/1000)}s) — forcing immediate probe`, 'INFO');
+  lastTickMono = mono;
+  if (kind === 'sleep') {
+    log(`network: detected wake from sleep (slept≈${Math.round(sleptMs/1000)}s, gap=${Math.round(gap/1000)}s) — forcing immediate probe`, 'INFO');
     // Clear last_probe_end to force immediate re-probe
     currentState.network.last_probe_end = null;
     return true;
+  }
+  if (kind === 'stall') {
+    log(`network: event loop stalled ${Math.round(gap/1000)}s without a sleep (host throttled?) — not forcing a re-probe`, 'WARN');
   }
   return false;
 }
@@ -3479,8 +3503,16 @@ async function pollNetworkStatus() {
             } else if (nowMs - (netState.last_llm_proxy_restart_at || 0) < LLM_PROXY_RESTART_MIN_INTERVAL_MS) {
               const agoS = Math.round((nowMs - netState.last_llm_proxy_restart_at) / 1000);
               log(`network: skipping LLM proxy restart — last one was ${agoS}s ago (min interval ${LLM_PROXY_RESTART_MIN_INTERVAL_MS / 1000}s)`, 'INFO');
+            } else if (await nudgeProxyEgress('proxydetox auto-healed', { reset: true })) {
+              // Preferred: the proxy drops its pooled connections to the old
+              // proxydetox and re-decides egress in place. A restart closes
+              // :12435 for the whole boot — 2026-12-19, on a throttled host,
+              // that was ~2 minutes of ECONNREFUSED for every claude session.
+              log('network: LLM proxy egress connections reset after proxydetox auto-heal (no restart)', 'INFO');
             } else {
-              // Through daemons.mjs, so the same restart is a systemctl call on Linux.
+              // Fallback for a proxy build without ?reset=1, or one that did not
+              // answer. Through daemons.mjs, so the same restart is a systemctl
+              // call on Linux.
               const r = await restartDaemon('llm-cli-proxy');
               if (r.ok) {
                 netState.last_llm_proxy_restart_at = nowMs;
