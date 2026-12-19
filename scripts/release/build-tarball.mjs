@@ -62,6 +62,7 @@ export const EXCLUDE = [
 export const KEEP = [
   ['glass/overlay/lib/glass/cluster.mjs', "the Cluster tab's routes (lib/cluster/cluster-routes.mjs) serve glass's cluster model"],
   ['glass/overlay/lib/glass/keys.mjs', 'imported by cluster.mjs'],
+  ['glass/overlay/lib/glass/home.mjs', 'imported by keys.mjs (offloadHome: the per-machine offload settings file)'],
   ['glass/overlay/lib/glass/routing.mjs', "the Cluster tab's /api/routing (lib/cluster/cluster-routes.mjs)"],
   ['tests/helpers/dolt-test-server.mjs', 'scripts/run-node-tests.mjs starts one dolt sql-server for every suite through it'],
 ];
