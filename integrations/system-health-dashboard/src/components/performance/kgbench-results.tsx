@@ -12,6 +12,8 @@ import {
   setKgbenchActiveRunId,
   selectKgbenchRuns,
   selectKgbenchRunsLoading,
+  selectKgbenchRunsError,
+  selectKgbenchPublishedError,
   selectKgbenchPublished,
   selectKgbenchReport,
   selectKgbenchReportRunId,
@@ -174,6 +176,8 @@ export function KgbenchResults() {
   const dispatch = useAppDispatch()
   const runs = useAppSelector(selectKgbenchRuns)
   const runsLoading = useAppSelector(selectKgbenchRunsLoading)
+  const runsError = useAppSelector(selectKgbenchRunsError)
+  const publishedError = useAppSelector(selectKgbenchPublishedError)
   const published = useAppSelector(selectKgbenchPublished)
   const report = useAppSelector(selectKgbenchReport)
   const reportRunId = useAppSelector(selectKgbenchReportRunId)
@@ -183,10 +187,11 @@ export function KgbenchResults() {
 
   const [pick, setPick] = useState('')
 
-  useEffect(() => {
+  const loadLists = () => {
     dispatch(fetchKgbenchRuns())
     dispatch(fetchKgbenchPublished())
-  }, [dispatch])
+  }
+  useEffect(loadLists, [dispatch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onPick = (value: string) => {
     setPick(value)
@@ -300,6 +305,17 @@ export function KgbenchResults() {
             )}
           </div>
 
+          {/* A failed list read used to leave the picker silently short of runs
+              or published reports; say which list is missing and why. */}
+          {(runsError || publishedError) && (
+            <Alert variant="destructive" className="mt-3" data-testid="kgb-lists-error">
+              <AlertDescription>
+                {runsError && <>Could not list runs — {runsError}. </>}
+                {publishedError && <>Could not list published reports — {publishedError}. </>}
+                <button type="button" className="underline underline-offset-2" onClick={loadLists}>Retry</button>
+              </AlertDescription>
+            </Alert>
+          )}
           {loading && <p className="mt-3 text-sm text-muted-foreground">Aggregating…</p>}
           {error && (
             <Alert variant="destructive" className="mt-3">

@@ -213,8 +213,7 @@ export function KgbenchLauncher() {
         <CardContent>
           <Alert variant="destructive">
             <AlertDescription>
-              Could not read the kgbench config ({configError}). Check that the vkb-server experiment
-              API is reachable and that <span className="font-mono">config/kgbench/arms.json</span> exists.
+              Could not read the kgbench config — {configError}. If obs-api answered, check that <span className="font-mono">config/kgbench/arms.json</span> exists.
             </AlertDescription>
           </Alert>
         </CardContent>

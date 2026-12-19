@@ -7,8 +7,9 @@
  *   - no answer within the budget   → "<service> did not answer within 10 s"
  *   - connection refused / reset    → "<service> is unreachable"
  *   - an HTTP error status          → "<service> answered HTTP 502: <details>"
- * The dashboard's own proxies answer `{ error, details }` on failure (server.js);
- * `details` is included when present because it is what says why.
+ * The dashboard's own proxies answer `{ error, details }` on failure (server.js),
+ * the obs-api experiment/kgbench routes `{ error, message }`; whichever of
+ * details/message is present is included because it is what says why.
  */
 
 export class ServiceFetchError extends Error {
@@ -47,8 +48,8 @@ export async function fetchJsonWithTimeout<T>(url: string, { service, timeoutMs 
   if (!res.ok) {
     let details = ''
     try {
-      const body = await res.json() as { error?: unknown; details?: unknown }
-      details = [body.error, body.details].filter((x) => typeof x === 'string' && x).join(': ')
+      const body = await res.json() as { error?: unknown; details?: unknown; message?: unknown }
+      details = [body.error, body.details, body.message].filter((x) => typeof x === 'string' && x).join(': ')
     } catch { /* not JSON */ }
     throw new ServiceFetchError(`${service} answered HTTP ${res.status}${details ? `: ${details}` : ''}`, 'http', res.status)
   }
