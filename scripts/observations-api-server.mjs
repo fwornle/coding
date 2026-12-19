@@ -88,7 +88,7 @@ import { relabelColdStore, pruneColdStore, validRelabelProject } from './lib/obs
 // DEDICATED experiment database via openExperimentStore(), not the knowledge
 // graph this process owns, so the two stores stay independent.
 import { ExperimentApi } from '../lib/experiments/experiment-api.mjs';
-import { writeProjectUsage } from '../lib/usage/project-usage.mjs';
+import { runProjectUsageInWorker } from '../lib/usage/project-usage.mjs';
 import UserHashGenerator from '../src/live-logging/user-hash-generator.js';
 import { registerKgbenchRoutes } from '../lib/experiments/kgbench-routes.mjs';
 import { registerClusterRoutes } from '../lib/cluster/cluster-routes.mjs';
@@ -4764,16 +4764,24 @@ const server = _autostart
  * start; an unchanged summary is not rewritten.
  */
 const PROJECT_USAGE_INTERVAL_MS = 60 * 60 * 1000;
-function runProjectUsage() {
+// On a worker thread: the token DB read blocked every route ~2.3 s an hour on the
+// main thread (event-loop-watch, 2026-12-18). A run still going skips the next.
+let _projectUsageRunning = false;
+async function runProjectUsage() {
+  if (_projectUsageRunning) return;
+  _projectUsageRunning = true;
   try {
     const userHash = UserHashGenerator.generateHash({ debug: false });
-    const r = _loopWatch.activity('project usage (token DB)', () => writeProjectUsage({ dbPath: tokenUsageDb(), userHash, codingRoot: REPO_ROOT }));
+    const r = await _loopWatch.activity('project usage (worker)', () =>
+      runProjectUsageInWorker({ dbPath: tokenUsageDb(), userHash, codingRoot: REPO_ROOT }));
     if (r.written?.length) {
       process.stderr.write(`[obs-api] project usage: wrote ${r.written.map((w) => w.project).join(', ')}`
         + ` (${r.unchanged.length} unchanged)\n`);
     }
   } catch (err) {
     process.stderr.write(`[obs-api] project usage export failed: ${err.message}\n`);
+  } finally {
+    _projectUsageRunning = false;
   }
 }
 function scheduleProjectUsage() {

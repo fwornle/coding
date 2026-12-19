@@ -22,7 +22,7 @@ const { buildClaudeTokenRows } = await import('../../lib/lsl/token/claude-token-
 const { buildCopilotTokenRows } = await import('../../lib/lsl/token/copilot-token-rows.mjs');
 const { buildOpencodeTokenRows } = await import('../../lib/lsl/token/opencode-token-rows.mjs');
 const { aggregateByTaskId } = await import('../../lib/experiments/token-aggregate.mjs');
-const { summarizeProjects, writeProjectUsage, usageFileFor } = await import('../../lib/usage/project-usage.mjs');
+const { summarizeProjects, writeProjectUsage, usageFileFor, runProjectUsageInWorker } = await import('../../lib/usage/project-usage.mjs');
 const { wireAgentEnv } = await import('../../lib/agents/proxy-routing.mjs');
 
 const SCHEMA = `CREATE TABLE token_usage (
@@ -211,6 +211,25 @@ describe('per-repo usage export', () => {
     const r2 = writeProjectUsage(opts);
     expect(r2.written).toEqual([]);
     expect(r2.unchanged.sort()).toEqual(['alpha', 'beta']);
+  });
+
+  test('on a worker thread: the same files and result, off the caller’s event loop', async () => {
+    const repo = makeRepo('usage-worker');
+    const dirs = new Map([['alpha', { kbDir: path.join(repo, '.coding', 'kb'), repo, kind: 'linked' }]]);
+    const home = path.join(tmp, 'datahome-worker');
+    const opts = { dbPath: seeded(), userHash: ME, dirs, dataHomeOpts: { env: { CODING_DATA_HOME: home } },
+      now: new Date('2026-10-03T12:00:00Z') };
+    const r = await runProjectUsageInWorker(opts);
+    expect(r.written.map((w) => w.project)).toEqual(['alpha', 'beta']);
+    const doc = JSON.parse(fs.readFileSync(path.join(repo, '.coding', 'kb', 'usage', `${ME}.json`), 'utf8'));
+    expect(doc).toMatchObject({ project: 'alpha', user_hash: ME });
+    // a second run in the same process sees them unchanged, like the direct call
+    expect(writeProjectUsage(opts).unchanged.sort()).toEqual(['alpha', 'beta']);
+  });
+
+  test('on a worker thread: its error rejects with the message', async () => {
+    await expect(runProjectUsageInWorker({ dbPath: seeded(), userHash: 'no spaces allowed' }))
+      .rejects.toThrow(/unusable user hash/);
   });
 
   test('a shared clone (a teammate’s repo) is never written', () => {
