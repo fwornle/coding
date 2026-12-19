@@ -4483,8 +4483,9 @@ async function tick() {
  * obs-api keeps rewriting each repo's kb/ export whether or not a session is
  * open, so a session-end commit alone would leave most of it uncommitted.
  * Also refreshes <data home>/var/sync-state.json, which the status line reads
- * for its "unpushed" hint. Never pushes. A child process: a slow `git add`
- * must not stall the tick loop.
+ * for its "unpushed" hint. Never pushes a learning checkout; a team's shared
+ * job-class clone (counts only) is pushed, as on every sync. A child process:
+ * a slow `git add` must not stall the tick loop.
  */
 const LEARNING_COMMIT_MS = parseInt(process.env.CODING_LEARNING_COMMIT_MS || String(30 * 60_000), 10);
 let learningCommitTimer = null;
@@ -4495,7 +4496,13 @@ function learningCommit() {
       const committed = (doc.repos || []).filter((r) => r.committed).map((r) => r.project);
       if (committed.length) log(`learning repos: committed locally in ${committed.join(', ')}; ${doc.ahead} checkout(s) await \`coding sync --push\``);
     })
-    .catch((err) => log(`learning repos: periodic commit failed: ${err.message}`, 'WARN'));
+    .catch(async (err) => {
+      // sync.mjs exits 1 when any checkout failed, and says which and why only
+      // in its JSON on stdout — err.message alone is "Command failed: <cmd>".
+      let why = null;
+      try { why = (await import('../lib/history/sync.mjs')).failureSummary(err.stdout); } catch { /* keep the message */ }
+      log(`learning repos: periodic commit failed: ${why || err.message.split('\n')[0]}`, 'WARN');
+    })
 }
 function startLearningCommitLoop() {
   if (!(LEARNING_COMMIT_MS > 0)) return;

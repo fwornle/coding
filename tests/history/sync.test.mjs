@@ -250,3 +250,70 @@ describe("the 'teams' feature off: teammates' shared clones are left alone", () 
     assert.equal(sync.teamsEnabled({ teams: true }), true);
   });
 });
+
+// 2026-12-19: the coordinator's 30-minute commit failed whenever another sync
+// (a session's launch pull or end-of-session commit) touched the same checkout
+// at the same moment — git refuses to write while another git holds
+// `index.lock`, and fails at once. The loser now waits for the lock.
+describe('a commit racing another git process', () => {
+  let dir;
+  before(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'kb-sync-lock-')));
+    const g = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8' });
+    g('init', '-q');
+    g('config', 'user.email', 't@example.invalid');
+    g('config', 'user.name', 't');
+  });
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  test('waits for a lock another git releases, and commits', () => {
+    writeFileSync(join(dir, 'a.txt'), 'one\n');
+    const lock = join(dir, '.git', 'index.lock');
+    writeFileSync(lock, '');
+    // Released by ANOTHER process: this one blocks while it waits.
+    spawnSync('sh', ['-c', `(sleep 0.5; rm -f '${lock}') >/dev/null 2>&1 &`]);
+    const r = sync.commit(dir);
+    assert.deepEqual(r, { committed: true });
+    assert.equal(existsSync(lock), false);
+  });
+
+  test('a lock that is never released fails with git\'s own words, not a bare "git add failed"', () => {
+    writeFileSync(join(dir, 'b.txt'), 'two\n');
+    const lock = join(dir, '.git', 'index.lock');
+    writeFileSync(lock, '');
+    try {
+      const started = Date.now();
+      const r = link.spawnGitWaiting(['add', '-A'], { cwd: dir, encoding: 'utf8' }, 600);
+      assert.notEqual(r.status, 0);
+      assert.ok(link.isGitLockBusy(r), r.stderr);
+      assert.ok(Date.now() - started >= 500, 'it waited before giving up');
+      assert.match(r.stderr, /index\.lock/);
+    } finally {
+      rmSync(lock, { force: true });
+    }
+  });
+
+  test('any other git failure is returned at once, unretried', () => {
+    const started = Date.now();
+    const r = link.spawnGitWaiting(['rev-parse', '--verify', 'no-such-ref'], { cwd: dir, encoding: 'utf8' });
+    assert.notEqual(r.status, 0);
+    assert.equal(link.isGitLockBusy(r), false);
+    assert.ok(Date.now() - started < 1000);
+  });
+});
+
+describe('failureSummary', () => {
+  test('names each failed checkout and gate from the --json output', () => {
+    const out = JSON.stringify({
+      repos: [{ project: 'glass', error: "git add failed: fatal: Unable to create '/x/.git/index.lock': File exists." }, { project: 'rec' }],
+      jobClassGates: [{ team: 'coding', error: 'git add: busy' }],
+    });
+    assert.equal(sync.failureSummary(out),
+      "glass: git add failed: fatal: Unable to create '/x/.git/index.lock': File exists.; job-class gate coding: git add: busy");
+  });
+  test('is null when nothing failed, or stdout is not the JSON', () => {
+    assert.equal(sync.failureSummary(JSON.stringify({ repos: [{ project: 'rec' }] })), null);
+    assert.equal(sync.failureSummary(''), null);
+    assert.equal(sync.failureSummary('Killed'), null);
+  });
+});
