@@ -22,6 +22,10 @@ agent's own loop rather than side requests.
     out here too, and the **Accounts** button beside the time window says so (`Accounts · 1
     hidden`). Click it to change which accounts count; the choice applies to every view.
 
+    A model that spent no tokens in the window, because every call to it failed (a retired
+    model id, say), leaves the flow and the table. The note under the table counts those
+    calls and names the model.
+
     The headline says how many calls were side calls and what share of the tokens they
     took. Above, OpenCode asked a small model for a session title in both of its sessions.
 

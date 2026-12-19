@@ -298,7 +298,17 @@ export function ModelsPage({ sources, writeHeaders }: {
     return () => { alive = false; clearInterval(t) }
   }, [hours, accountsRev])
 
-  const rows = useMemo(() => (groups ?? []).map(byJob), [groups])
+  // A model that spent no tokens in the window (only failed attempts, e.g. a
+  // retired model id) is not part of the mix: it leaves the flow and the table,
+  // and the footer counts its calls so they are not silently gone.
+  const { rows, dropped } = useMemo(() => {
+    const all = (groups ?? []).map(byJob)
+    const spent = new Map<string, number>()
+    for (const g of all) spent.set(g.model, (spent.get(g.model) || 0) + tokensOf(g))
+    const keep = all.filter((g) => (spent.get(g.model) || 0) > 0)
+    const gone = all.filter((g) => !((spent.get(g.model) || 0) > 0))
+    return { rows: keep, dropped: { calls: gone.reduce((n, g) => n + g.calls, 0), models: [...new Set(gone.map((g) => normalizeModel(g.model)))] } }
+  }, [groups])
   const aliases = useMemo(() => targetAliases(rows, cfg?.target.url || ''), [rows, cfg?.target.url])
   const answered = useAnsweredBy(aliases)
   const calls = rows.reduce((n, g) => n + g.calls, 0)
@@ -439,6 +449,11 @@ export function ModelsPage({ sources, writeHeaders }: {
           <p className="mt-4 text-xs text-muted-foreground">
             One session&apos;s models: open <span className="font-medium">Sessions</span> and select its row.
             Kind and Via are recorded since glass 0.1.16; older calls show “not recorded” and “—”.
+            {dropped.calls > 0 && (
+              <span data-testid="models-page-dropped">
+                {' '}Left out: {dropped.calls} call{dropped.calls === 1 ? '' : 's'} on {dropped.models.join(', ')}, which spent no tokens in this window (failed attempts only).
+              </span>
+            )}
           </p>
         </CardContent>
       </Card>
