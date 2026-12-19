@@ -79,6 +79,23 @@ export class ColdStoreReader {
     return this._readRange('dig', 'digests.json', fromDate, toDate, (r) => r.date, (k) => k);
   }
 
+  /**
+   * Digests by id, whatever their date. For lookups that start from ids (an
+   * insight's digest_ids) rather than a window: the range reads refuse spans
+   * over MAX_RANGE_DAYS, and the ids can reach back further than that. Reads
+   * the file directly and leaves the day cache alone. Missing/malformed JSON
+   * → `[]`, like the range reads.
+   * @param {Iterable<string>} ids
+   * @returns {Array<Object>} matching rows, in file order
+   */
+  readDigestsByIds(ids) {
+    const wanted = new Set(ids);
+    if (wanted.size === 0) return [];
+    const parsed = this._parseFile('digests.json', 'dig');
+    if (parsed === null) return [];
+    return parsed.filter((r) => wanted.has(r?.id));
+  }
+
   /** Test-only introspection: running counters + cache size. */
   _stats() {
     return { ...this._statsObj, cacheKeys: this._cache.size };

@@ -235,3 +235,35 @@ describe('ColdStoreReader', () => {
     }
   });
 });
+
+describe('ColdStoreReader.readDigestsByIds', () => {
+  let dir;
+
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coldstore-ids-'));
+    // One digest older than the range reads' 366-day limit, one recent.
+    const rows = [
+      { id: 'dig-old', date: '2000-01-01', theme: 'old', observationIds: ['o1'] },
+      { id: 'dig-new', date: daysAgoYMD(1), theme: 'new', observationIds: ['o2'] },
+    ];
+    fs.writeFileSync(path.join(dir, 'digests.json'), JSON.stringify(rows));
+  });
+
+  afterAll(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('8. finds digests by id whatever their date, including past the range limit', () => {
+    const reader = new ColdStoreReader({ exportDir: dir });
+    const rows = reader.readDigestsByIds(['dig-old', 'dig-new', 'dig-absent']);
+    expect(rows.map((r) => r.id).sort()).toEqual(['dig-new', 'dig-old']);
+    // The range read cannot span that far — the reason this method exists.
+    expect(reader.readDigests({ from: '2000-01-01', to: daysAgoYMD(0) })).toEqual([]);
+  });
+
+  it('9. returns [] for no ids or a missing file', () => {
+    expect(new ColdStoreReader({ exportDir: dir }).readDigestsByIds([])).toEqual([]);
+    const missing = new ColdStoreReader({ exportDir: path.join(dir, 'nope') });
+    expect(missing.readDigestsByIds(['dig-old'])).toEqual([]);
+  });
+});
