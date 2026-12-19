@@ -48,6 +48,7 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -97,10 +98,24 @@ try {
   for (const [k, v] of Object.entries(process.env)) {
     if (v === '') delete process.env[k];
   }
-  process.loadEnvFile(ENV_FILE);
-  envFileLoaded = true;
-} catch {
-  // Absent or unreadable. See above — the backend error is the better message.
+} catch { /* nothing to clear */ }
+// This machine's shared offload key file first (~/.config/llm-offload/.env, shared
+// with glass; rapid-llm-proxy offload-settings.mjs): the dashboards write the
+// cluster key there, and move it out of coding's .env when they do. Loaded
+// before coding's .env so it wins over a stale copy there, while an exported
+// variable still wins over both.
+const SHARED_ENV_FILE = path.join(
+  process.env.LLM_OFFLOAD_HOME
+    || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'llm-offload'),
+  '.env',
+);
+for (const file of [SHARED_ENV_FILE, ENV_FILE]) {
+  try {
+    process.loadEnvFile(file);
+    if (file === ENV_FILE) envFileLoaded = true;
+  } catch {
+    // Absent or unreadable. See above — the backend error is the better message.
+  }
 }
 
 const PORT = parseInt(process.env.CLASSIFIER_SERVICE_PORT || '12437', 10);
@@ -672,6 +687,7 @@ const server = http.createServer(async (req, res) => {
       // used to require reading a launchd plist to discover that nothing loaded
       // a .env at all.
       envFile: ENV_FILE,
+      sharedEnvFile: SHARED_ENV_FILE,
       envFileLoaded,
       // Present only when the file on disk is currently unusable. Absent means
       // "no problem", not "not checked" — a null here would read the same as a

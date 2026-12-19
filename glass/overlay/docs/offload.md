@@ -38,7 +38,9 @@ opt-in, off by default, switched in the UI at any time.
 
     ![The offload settings](images/ui-offload-dialog.png)
 
-    The dialog edits `~/.glass/offload.json`; a hand edit of that file works the same way.
+    The dialog edits `~/.config/llm-offload/offload.json` — this machine's offload settings,
+    the same file coding's LLM Routing dialog edits on its **Offload** tab, so where both are
+    installed they always agree. A hand edit of that file works the same way.
     It applies to the next call: no restart, no relaunch of the agent. Switch it off the same
     way, or from the endpoint's node in **Models → Flow**:
 

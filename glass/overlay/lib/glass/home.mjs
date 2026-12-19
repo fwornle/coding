@@ -4,7 +4,9 @@
 // Everything glass writes lives under one directory (GLASS_HOME, default
 // ~/.glass): the token DB and captures (data/), the interception CA (ca/), the
 // daemon log (logs/) and the daemon lock (daemon.json). `glass uninstall`
-// removes that directory and nothing else exists outside it.
+// removes that directory. Outside it, one directory is shared with coding:
+// ~/.config/llm-offload (offloadHome), this machine's offload settings and the
+// endpoint's key — uninstall leaves it, since coding may still use it.
 //
 // The extracted modules read coding's env names (CODING_*, LLM_PROXY_*; glass
 // decision 7) — the daemon sets them for its own process, before any of those
@@ -18,6 +20,21 @@ export const DEFAULT_PORT = 12445;
 
 export function glassHome(env = process.env) {
   return env.GLASS_HOME || path.join(os.homedir(), '.glass');
+}
+
+/**
+ * Where this machine's offload settings and the endpoint key live
+ * (proxy-bridge/offload-settings.mjs): $LLM_OFFLOAD_HOME; else, for glass at its
+ * default home, the machine's ~/.config/llm-offload — the same file coding's
+ * proxy reads, so a change in either UI is the setting of both; a glass run with
+ * any other home (a sandbox, a test) keeps its own, inside that home.
+ */
+export function offloadHome(home, env = process.env) {
+  if (env.LLM_OFFLOAD_HOME) return env.LLM_OFFLOAD_HOME;
+  // The proxy's offloadSettingsDir, restated: coding loads this module from the
+  // source tree, where glass's proxy/ does not exist (a test keeps the two equal).
+  if (path.resolve(home) === path.resolve(os.homedir(), '.glass')) return path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'llm-offload');
+  return path.join(home, 'llm-offload');
 }
 
 export function glassPort(env = process.env) {

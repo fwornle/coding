@@ -351,16 +351,17 @@ The endpoint is marked unavailable without being touched, which is the honest st
 
 ### The cluster's endpoint and key
 
-`qwen-local` calls a gateway of the on-prem cluster with **`CLUSTER_OPS_KEY`**. The key
-belongs to the application that runs the proxy, not to the proxy: coding's launcher
-(`scripts/llm-proxy-service.sh`) names `coding/.env` as the proxy's env file
-(`LLM_PROXY_ENV_FILE`), so the key lives there. glass, which runs its own offload, keeps its
-copy in `~/.glass/.env`. Each installation holds its own copy — rotating the key means
-setting it in every application that offloads to the cluster.
+`qwen-local` calls a gateway of the on-prem cluster with **`CLUSTER_OPS_KEY`**. One copy per
+machine: the shared offload key file `~/.config/llm-offload/.env`, which glass reads too. The
+proxy looks there first (`CLUSTER_OPS_KEY_FILE` still wins over both), then at the variable
+its application's env file set — coding's launcher (`scripts/llm-proxy-service.sh`) names
+`coding/.env` (`LLM_PROXY_ENV_FILE`). Setting the key in either dashboard writes the shared
+file and removes the copy from `coding/.env`; glass moves one left in `~/.glass/.env`.
+Rotating the key is one edit for both tools.
 
-Set the endpoint URL and the key in the dashboard: **LLM Routing → Settings → Endpoint**, or
-**Offload settings** on the Cluster tab (the same dialog). The URL is saved in the routing
-config; the key is written to `coding/.env` and applies to the next call.
+Set the endpoint URL and the key in the dashboard: **LLM Routing → Offload · this machine**,
+or **Offload settings** on the Cluster tab (the same dialog), or glass's **Offload easy
+calls**. The URL is saved in the shared settings; the key applies to the next call.
 
 > **Why `qwen-laptop` ships switched off.** Reachability is not usability, and the probe
 > above can only establish the first: the laptop answers `/models` on loopback in
@@ -640,17 +641,30 @@ It can never add a provider, a target or a route, and never changes an account, 
 `require_network`. The merged result is validated like the team file, so a band model the
 provider does not list, or a `timeout_ms` that looks like seconds, is refused.
 
+**Shared with glass: `~/.config/llm-offload/offload.json`.** For the cluster target
+(`qwen-local`) the settings that glass also has — on/off, endpoint URL, per band the model,
+thinking on/off, whether the band is offloaded, its max input tokens and timeout, plus calls
+at once — come from this machine's shared offload file (rapid-llm-proxy
+`proxy-bridge/offload-settings.mjs`; `$LLM_OFFLOAD_HOME` moves the directory). The proxy lays
+it over the team file and `llm-routing.machine.yaml`, and for those settings it wins: glass
+reads the same file, so the two can never disagree. What only coding has stays in the routing
+files — which kinds of work (fg, bg) a band serves, `require_network`, other targets, the
+team-wide switch. A band the shared file adds that the target did not list serves foreground
+work only; a band without a model is not offloaded; no band switches the target off. A shared
+file the config refuses is not applied, and says why (`sharedOffload.error` on
+`GET /api/llm/routing`). `foreground.max_input_tokens` and `timeout_ms` accept a number or a
+per-band mapping (`{ small: 15000, high: 60000, default: 30000 }`).
+
 **In the dashboard.** The LLM Routing dialog (Token Usage → Settings, or **Offload
-settings** on the Cluster tab) has a **This machine** section for the live offload target
-(`qwen-local`). It shows, per band, the model (chosen from the endpoint's `/v1/models` list,
-or *team default*) and thinking on/off, and the foreground limits: max input tokens,
-timeout in seconds, and max in flight. Each value carries a **team** or **this machine**
-badge, and a reset button puts an override back to the team value. Save sends only what
-changed to `PUT /api/llm/routing/machine`, which writes the machine file and never
-`llm-routing.yaml`. A value equal to the team's is removed rather than written, so the file
-holds only real overrides, and comments beside values you did not touch are kept. If the
-proxy refuses the change, the dialog shows its message and nothing is written. Picking a
-model the provider does not list also adds it to this machine's `available_models`.
+settings** on the Cluster tab) opens on its **Offload · this machine** tab: glass's
+**Offload easy calls** form, the same component (`glass-ui/offload.tsx`), over the same
+file through `GET/PATCH /api/llm/offload`, `PUT /api/llm/offload/key` and
+`POST /api/llm/offload/test` — glass's `/api/offload` contract. What only coding has is
+added: a **Serves** column (fg / bg per band) and a warning when the team-wide switch is off
+or the target's network is not this machine's. glass's agent picks and classifier are shown
+marked *glass only*. Routing, Fallback and Flow follow as team-wide tabs. On a machine with
+no shared file yet the tab shows what coding runs with, and the first Save writes exactly
+that plus the edit.
 
 **A broken overlay does not break calls.** If the file does not load (bad YAML, a key outside
 the list, a value the team config refuses), the proxy keeps serving the last config that

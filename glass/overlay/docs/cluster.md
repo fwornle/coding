@@ -58,21 +58,26 @@ follow every call the offload router sent there, kept back, or let fall back.
 
     `name` is optional; with it the page's title reads "Cluster Turing".
 
-    Two keys, two secrets — each optional — in one owner-only file:
+    Two keys, two secrets — each optional — in owner-only files:
+
+    ```bash title="~/.config/llm-offload/.env"
+    # the gateways' key: lets glass list the models each gateway serves, and offload to it
+    # (this machine's shared offload key file — coding's proxy reads it too)
+    CLUSTER_OPS_KEY=…
+    ```
 
     ```bash title="~/.glass/.env"
-    # the gateways' key: lets glass list the models each gateway serves, and offload to it
-    CLUSTER_OPS_KEY=…
     # the status services' key: lets glass read GPUs, CPU and RAM, jobs and endpoints
     CLUSTER_MON_KEY=…
     ```
 
-    `chmod 600 ~/.glass/.env` — glass refuses a `.env` other users can read. `CLUSTER_OPS_KEY`
+    `chmod 600` both — glass refuses a `.env` other users can read. A `CLUSTER_OPS_KEY` still in
+    `~/.glass/.env` is moved to the shared file the first time glass reads it. `CLUSTER_OPS_KEY`
     can also be set from the page: **Offload settings** (top right) opens the offload dialog,
     whose API key field writes it when the endpoint is a cluster gateway. The same dialog
     picks each band's model and switches its **thinking** on or off. qwen3.8-27b thinks by
     default; with thinking off it answers a short prompt in ~0.2 s. Those settings are kept
-    in `~/.glass/offload.json` (see [Offload](offload.md)).
+    in `~/.config/llm-offload/offload.json`, shared with coding (see [Offload](offload.md)).
 
     With neither key, the page still shows each gateway's health. Open `glass ui` → **Cluster**.
     No restart: the file is re-read when it changes. Key files of earlier set-ups
