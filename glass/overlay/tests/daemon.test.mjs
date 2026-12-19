@@ -1548,3 +1548,18 @@ test('a client that hangs up mid-request does not take the daemon down', async (
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+test('guardRejections: an unhandled rejection is logged and the daemon process keeps running', () => {
+  const daemonUrl = new URL('../lib/glass/daemon.mjs', import.meta.url).href;
+  const script = `
+    const { guardRejections } = await import(${JSON.stringify(daemonUrl)});
+    guardRejections((l) => process.stdout.write('ERROR ' + l + '\\n'));
+    Promise.reject(new Error('no answer within 20000 ms'));
+    await new Promise((r) => setTimeout(r, 50));
+    process.stdout.write('alive\\n');
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /ERROR unhandled rejection \(daemon kept running\): Error: no answer within 20000 ms/);
+  assert.match(r.stdout, /alive/);
+});

@@ -8,7 +8,8 @@ const argv = process.argv.slice(2);
 if (argv[0] === 'daemon') {
   const home = glassHome();
   Object.assign(process.env, daemonEnv(home));
-  const { startDaemon } = await import('../lib/glass/daemon.mjs');
+  const { startDaemon, guardRejections } = await import('../lib/glass/daemon.mjs');
+  guardRejections((l) => process.stdout.write(`${new Date().toISOString()} ERROR ${l}\n`));
   const idleMin = Number(process.env.GLASS_IDLE_MIN) || 30;
   const retentionDays = Number(process.env.GLASS_RETENTION_DAYS) || 7;
   try {

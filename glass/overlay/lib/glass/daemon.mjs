@@ -186,6 +186,22 @@ export function relaysOf(raw) {
  * @param {string[]} [o.vscodeUserDirs] VS Code User directories to read Copilot Chat from (default: this machine's)
  * @returns {Promise<{ port: number, url: string, caPath: string, close: () => Promise<void>, closed: Promise<void> }>}
  */
+/**
+ * Keep the daemon up when a promise rejects with no handler. Node's default ends
+ * the process, and with it every agent's connection: one forgotten `.catch()` on
+ * a single request (an offload timeout, 2026-12-19) took glass down three times
+ * in 20 minutes. The rejection is a bug and is logged as one, with its stack.
+ * Synchronous uncaught exceptions still end the process: after one, the state
+ * cannot be trusted.
+ */
+export function guardRejections(logErr, proc = process) {
+  const onRejection = (reason) => {
+    logErr(`unhandled rejection (daemon kept running): ${reason?.stack || reason}`);
+  };
+  proc.on('unhandledRejection', onRejection);
+  return () => proc.off('unhandledRejection', onRejection);
+}
+
 export async function startDaemon({
   home, port, fetch, idleMs = 30 * 60_000, tickMs = 60_000, retentionDays = 7,
   log = (l) => process.stdout.write(`${new Date().toISOString()} ${l}\n`), network,
