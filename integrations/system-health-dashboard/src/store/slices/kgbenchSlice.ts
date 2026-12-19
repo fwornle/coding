@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk, createSelector, PayloadAction } from '@reduxjs/toolkit'
+import { fetchJsonWithTimeout } from '@/lib/fetch-with-timeout'
 import type { RootState } from '@/store'
 
 // Shared state for the Performance → Benchmarks sub-tab (kgbench).
@@ -187,12 +188,17 @@ export interface KgbenchLaunchRequest {
 
 const asCsv = (v?: string[]) => (v && v.length ? v.join(',') : undefined)
 
-async function getJson(url: string) {
-  const response = await fetch(url)
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data?.message || data?.error || `API returned ${response.status}`)
-  return data
-}
+// Every read on the Benchmarks tab: same 10 s budget and messages as the
+// Experiments tab and the observations/token-usage pages, naming the service
+// that did not answer. The dashboard forwards /api/kgbench to obs-api on the
+// host; every read here answers in under 0.4 s (measured 2026-12-19). The
+// writes (probe, launch, cancel) keep plain fetch: the probe legitimately
+// runs for minutes.
+const KGBENCH_TIMEOUT_MS = 10_000
+const KGBENCH_SERVICE = 'The kgbench API (obs-api, 127.0.0.1:12436)'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getJson = (url: string) => fetchJsonWithTimeout<any>(url, { service: KGBENCH_SERVICE, timeoutMs: KGBENCH_TIMEOUT_MS })
 
 export const fetchKgbenchConfig = createAsyncThunk<KgbenchConfig, void, { rejectValue: string }>(
   'kgbench/fetchConfig',
@@ -417,6 +423,7 @@ interface KgbenchState {
   runs: KgbenchRunSummary[]
   runsLoading: boolean
   runsError: string | null
+  publishedError: string | null
 
   activeRunId: string | null
   status: KgbenchStatus | null
@@ -445,7 +452,7 @@ interface KgbenchState {
 const initialState: KgbenchState = {
   config: null, configLoading: false, configError: null,
   models: null, modelsLoading: false, probePending: false, probeError: null,
-  runs: [], runsLoading: false, runsError: null,
+  runs: [], runsLoading: false, runsError: null, publishedError: null,
   activeRunId: null, status: null, statusError: null,
   launchPending: false, launchError: null, existingRun: null,
   cancelPending: false,
@@ -520,7 +527,9 @@ const kgbenchSlice = createSlice({
       .addCase(fetchKgbenchReport.fulfilled, (s, a) => { s.reportLoading = false; s.report = a.payload.report })
       .addCase(fetchKgbenchReport.rejected, (s, a) => { s.reportLoading = false; s.report = null; s.reportError = a.payload ?? 'Failed to load report' })
 
-      .addCase(fetchKgbenchPublished.fulfilled, (s, a) => { s.published = a.payload })
+      .addCase(fetchKgbenchPublished.pending, (s) => { s.publishedError = null })
+      .addCase(fetchKgbenchPublished.fulfilled, (s, a) => { s.published = a.payload; s.publishedError = null })
+      .addCase(fetchKgbenchPublished.rejected, (s, a) => { s.publishedError = a.payload ?? 'Failed to list published reports' })
   },
 })
 
@@ -536,6 +545,8 @@ export const selectKgbenchProbePending = (s: RootState) => s.kgbench.probePendin
 export const selectKgbenchProbeError = (s: RootState) => s.kgbench.probeError
 export const selectKgbenchRuns = (s: RootState) => s.kgbench.runs
 export const selectKgbenchRunsLoading = (s: RootState) => s.kgbench.runsLoading
+export const selectKgbenchRunsError = (s: RootState) => s.kgbench.runsError
+export const selectKgbenchPublishedError = (s: RootState) => s.kgbench.publishedError
 export const selectKgbenchActiveRunId = (s: RootState) => s.kgbench.activeRunId
 export const selectKgbenchStatus = (s: RootState) => s.kgbench.status
 export const selectKgbenchStatusError = (s: RootState) => s.kgbench.statusError

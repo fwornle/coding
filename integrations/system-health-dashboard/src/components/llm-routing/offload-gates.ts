@@ -41,6 +41,13 @@ export interface OffloadTarget {
    * target without anyone having to edit it too.
    */
   offloadBands?: string[] | null
+  /**
+   * Per-band scope, from the map form of a target's `offload_bands`
+   * (`{small: [fg, bg], medium: [fg]}`). A band's entry wins over `scope`
+   * where it exists — the same box takes medium work for one kind of caller
+   * and not the other. Mirrors the proxy's `effectiveScopeFor()`.
+   */
+  bandScopes?: Record<string, string[]> | null
 }
 
 export interface OffloadPolicy {
@@ -70,7 +77,9 @@ export const GATES = [
   {
     id: 'route-allows',
     label: 'route allows offloading',
-    hint: 'offload: false pins the model that answers',
+    // Recorded calls also stop here when the CALL pins the model: a caller's
+    // own model choice, a replay arm, a proven job-class model, a model profile.
+    hint: 'offload: false, or a model the caller pinned',
   },
   {
     id: 'band',
@@ -90,12 +99,16 @@ export const GATES = [
   {
     id: 'scope',
     label: 'that target serves this kind of work',
-    hint: 'scope: fg / bg',
+    hint: 'scope: fg / bg, per band where offload_bands says so',
   },
   {
+    // Id kept as 'transport' — the proxy checks its per-call limits in the same
+    // place, and adding a rung would move RUNG_OFFLOADED. The prompt-size,
+    // in-flight and image limits need the live request, so only recorded calls
+    // can stop at them; a route in Configuration mode never does.
     id: 'transport',
-    label: 'the wire protocol is compatible',
-    hint: 'fg_transport',
+    label: 'the call fits the target',
+    hint: 'fg_transport · foreground limits · text only',
   },
   {
     id: 'offloaded',
@@ -134,11 +147,18 @@ export function pickTarget(policy: OffloadPolicy | null, network: string): Offlo
   return null
 }
 
+/** Which scopes a target serves for one band. Mirrors the proxy's `effectiveScopeFor()`. */
+export function effectiveScopeFor(target: OffloadTarget, band: string): string[] {
+  return target.bandScopes?.[band] ?? target.scope ?? ['fg', 'bg']
+}
+
 /** Human list of the declared targets, as the proxy prints it in its reason strings. */
 export function describeTargets(policy: OffloadPolicy | null): string {
   const list = (policy?.targets ?? []).map((t) =>
     `${t.provider}[${t.requireNetwork || 'any'}/${(t.scope ?? ['fg', 'bg']).join('+')}`
-    + `${t.offloadBands ? `/${t.offloadBands.join('+')}` : ''}]`
+    + `${t.offloadBands
+      ? `/${t.offloadBands.map((b) => (t.bandScopes?.[b] ? `${b}:${t.bandScopes[b].join('+')}` : b)).join(',')}`
+      : ''}]`
     + `${t.enabled === false ? ' (off)' : ''}`)
   return list.length ? list.join(', ') : 'none declared'
 }
@@ -201,10 +221,15 @@ export function evaluateOffload(
     return stay(4, `target "${target.provider}" takes bands [${target.offloadBands.join(', ')}] and this is ${band} work`)
   }
 
+  // Gate 5 — the band's own scope where the target declares one, else the
+  // target's. One rung for both, as in the proxy; the sentence says which.
   const cls = jobClassOf(routeKey)
-  const scope = target.scope ?? ['fg', 'bg']
+  const scope = effectiveScopeFor(target, band)
   if (!scope.includes(scopeOf(cls))) {
-    return stay(5, `target "${target.provider}" serves scope [${scope.join(', ')}] and this is ${scopeOf(cls)} work (${routeKey})`)
+    const perBand = target.bandScopes?.[band]
+    return stay(5, perBand
+      ? `target "${target.provider}" serves ${band} work for scope [${perBand.join(', ')}] and this is ${scopeOf(cls)} work (${routeKey})`
+      : `target "${target.provider}" serves scope [${scope.join(', ')}] and this is ${scopeOf(cls)} work (${routeKey})`)
   }
 
   if (providerHasFgTransport(entry.provider) && !providerHasFgTransport(target.provider)) {
@@ -227,11 +252,21 @@ export function rungOfReason(reason: string): number | 'unclassified' {
   if (/^the offload policy is switched off/.test(reason)) return 0
   if (/^route already names/.test(reason)) return 0
   if (/sets offload: false/.test(reason)) return 1
+  // The call itself pinned the model that answers (runtime only).
+  if (/^caller chose model "/.test(reason)) return 1
+  if (/^caller asked for model profile "/.test(reason)) return 1
+  if (/^a replay arm asked for "/.test(reason)) return 1
+  if (/^this turn's job class is proven on "/.test(reason)) return 1
   if (/is not in offload_bands/.test(reason)) return 2
   if (/^no offload target for network=/.test(reason)) return 3
   if (/^require_network=/.test(reason)) return 3          // pre-2026-08-29 spelling
   if (/takes bands \[/.test(reason)) return 4
   if (/serves scope \[/.test(reason)) return 5
+  if (/serves \S+ work for scope \[/.test(reason)) return 5   // per-band scope
   if (/serves a foreground transport/.test(reason)) return 6
+  // The per-call limits (runtime only): prompt size, load, images.
+  if (/takes foreground prompts up to \d+ tokens/.test(reason)) return 6
+  if (/call\(s\) in flight \(foreground limit/.test(reason)) return 6
+  if (/^request carries \d+ image\(s\)/.test(reason)) return 6
   return 'unclassified'
 }
