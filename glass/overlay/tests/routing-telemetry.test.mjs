@@ -55,13 +55,14 @@ function mockBackend(name) {
   return b;
 }
 const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
-const closedPort = async () => { const s = http.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; };
 
 const local = mockBackend('local');
 const cloud = mockBackend('cloud');
 const localPort = await listen(local.server);
 const cloudPort = await listen(cloud.server);
-const deadPort = await closedPort();
+// A port nothing listens on, for the whole file. A port bound and closed again is free for any parallel test file to take,
+// and then the "dead" endpoint answers. No OS hands out port 1 as an ephemeral port, and no test binds it.
+const deadPort = 1;
 
 // ── the daemon's path, minus TLS interception ────────────────────────────────
 const ctx = { offload: null, cloudBase: '' };
