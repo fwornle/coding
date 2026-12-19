@@ -92,6 +92,7 @@ import { runProjectUsageInWorker } from '../lib/usage/project-usage.mjs';
 import UserHashGenerator from '../src/live-logging/user-hash-generator.js';
 import { registerKgbenchRoutes } from '../lib/experiments/kgbench-routes.mjs';
 import { registerClusterRoutes } from '../lib/cluster/cluster-routes.mjs';
+import { registerHistoryRoutes } from '../lib/kb/history-routes.mjs';
 import { loadFeatures } from '../lib/features/index.mjs';
 // One derivation, two drivers — the CLI at scripts/enrich-entity-sources.mjs
 // drives these same pure helpers over HTTP. Importing is side-effect-free: the
@@ -2444,6 +2445,13 @@ registerClusterRoutes(app, {
   },
 });
 process.stderr.write('[obs-api] /api/cluster + /api/routing routes mounted\n');
+// KB commit history (Dolt dolt_log / dolt_diff_entities) for the timeline
+// app. Reads through the shared single-owner store; 503 until it is ready.
+registerHistoryRoutes(app, {
+  getStore: () => (_kmStoreReady ? _kmStore : null),
+  log: (line) => process.stderr.write(`[obs-api] ${line}\n`),
+});
+process.stderr.write('[obs-api] /history routes mounted\n');
 
 // ── Insight documents ──────────────────────────────────────────────────────
 //
