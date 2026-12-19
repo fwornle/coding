@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -19,14 +18,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FlowTab } from './token-usage-flow-tab'
-import { MachineOffloadSection } from './machine-offload-settings'
 import { semanticRoutingForPatch } from '@/components/llm-routing/use-offload-policy-draft'
 import {
-  machineEditBody,
-  EMPTY_MACHINE_DRAFT,
-  type MachineDraft,
-  type MachineView,
-} from './machine-offload-edit'
+  OffloadForm,
+  useOffloadEditor,
+  type Band,
+  type CodingOffloadInfo,
+  type OffloadApi,
+  type OffloadView,
+} from '../../glass-ui/offload'
 
 /**
  * LLM Routing settings — the front end for rapid-llm-proxy's two config files:
@@ -46,10 +46,14 @@ import {
  * because those files are mostly explanatory prose and a JSON round-trip would
  * delete every comment on the first Save.
  *
- * The "This machine" section is the exception: per-machine offload settings
- * (band models, thinking, foreground limits) go to the gitignored
- * llm-routing.machine.yaml through PUT /api/llm/routing/machine, never to the
- * team file (machine-offload-settings.tsx).
+ * The Offload tab is the exception, and comes first: this MACHINE's offload —
+ * the cluster endpoint, its key, a model, thinking switch and size/time limit per
+ * band, which bands go. It is glass's Offload dialog, the same form
+ * (glass-ui/offload.tsx OffloadForm), over the same file: the proxy serves
+ * ~/.config/llm-offload/offload.json at /api/llm/offload, as glass's daemon does
+ * at /api/offload, and lays it over the routing config for its cluster target.
+ * What only coding has is added to the form (which kinds of work a band serves,
+ * the network guard) or lives on the team-wide tabs after it.
  */
 
 // ── Server shapes (proxy GET /api/llm/routing) ───────────────────────────────
@@ -103,7 +107,15 @@ interface SemanticRouting {
    * from the body would be replaced by the loader's default (both). Optional,
    * because a proxy that predates the field sends none.
    */
-  targets: Array<{ provider: string; requireNetwork: string | null; enabled: boolean; scope?: string[] }>
+  targets: Array<{
+    provider: string
+    requireNetwork: string | null
+    enabled: boolean
+    scope?: string[]
+    /** The bands this target takes (null: the global list), and per band its own scope. */
+    offloadBands?: string[] | null
+    bandScopes?: Record<string, string[]> | null
+  }>
   offloadBands: string[]
 }
 
@@ -120,27 +132,8 @@ interface RoutingData {
     enforceCapabilities: boolean
   }
   runtime: { network: string; availableImpls: string[]; allImpls: string[] }
-  /** Per-machine offload settings; absent on a proxy that predates them. */
-  machine?: MachineView
-}
-
-/**
- * The cluster offload endpoint — where the proxy's `qwen-local` provider sends
- * the work the semantic offload moves (proxy GET/PUT /api/llm/cluster-endpoint).
- * The key itself never comes back: only whether one is set, and where it lives.
- */
-interface ClusterEndpoint {
-  provider: string
-  url: string
-  urlSource: 'config' | 'env' | 'default'
-  keyEnv: string
-  keySet: boolean
-  keyFile: string
-  keyProblem: string
-  /** null: not probed */
-  reachable: boolean | null
-  models: string[]
-  error: string
+  /** This machine's shared offload settings, as the routing config took them. */
+  sharedOffload?: { path: string | null; provider: string; exists: boolean; applied: boolean; error: string | null } | null
 }
 
 interface Props {
@@ -167,7 +160,7 @@ function modelFor(providers: ProviderInfo[], providerId: string, band: string): 
 
 export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours }: Props) {
   const [data, setData] = useState<RoutingData | null>(null)
-  const [tab, setTab] = useState<'routing' | 'fallback' | 'flow'>('routing')
+  const [tab, setTab] = useState<'offload' | 'routing' | 'fallback' | 'flow'>('offload')
   const [routeDraft, setRouteDraft] = useState<Record<string, RouteEntry>>({})
   const [defaultDraft, setDefaultDraft] = useState<Record<string, RouteEntry>>({})
   const [fallbackDraft, setFallbackDraft] = useState<RoutingData['fallback'] | null>(null)
@@ -175,37 +168,31 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The cluster endpoint is a separate resource with its own life: a proxy that
-  // predates it still serves routing, and a routing load failure must not hide it.
-  const [endpoint, setEndpoint] = useState<ClusterEndpoint | null>(null)
-  const [endpointMissing, setEndpointMissing] = useState(false)
-  const [endpointError, setEndpointError] = useState<string | null>(null)
-  const [urlDraft, setUrlDraft] = useState('')
-  const [keyDraft, setKeyDraft] = useState('')
-  const [keyClear, setKeyClear] = useState(false)
-  const [testing, setTesting] = useState(false)
-  const [machineDraft, setMachineDraft] = useState<MachineDraft>(EMPTY_MACHINE_DRAFT)
-  const [machineError, setMachineError] = useState<string | null>(null)
 
-  const applyEndpoint = (e: ClusterEndpoint) => {
-    setEndpoint(e)
-    setUrlDraft(e.url)
-    setKeyDraft('')
-    setKeyClear(false)
-  }
+  // This machine's offload (the Offload tab): its own resource, loaded beside the
+  // routing so a routing failure does not hide it, nor an old proxy the routing.
+  const offloadApi = useMemo<OffloadApi>(() => ({
+    base: `${proxyBase}/api/llm/offload`,
+    down: "coding's LLM proxy is not answering",
+  }), [proxyBase])
+  const [offloadView, setOffloadView] = useState<OffloadView | null>(null)
+  const [offloadMissing, setOffloadMissing] = useState(false)
+  const [offloadError, setOffloadError] = useState<string | null>(null)
+  const offload = useOffloadEditor(offloadApi, offloadView, open, setOffloadView)
 
-  const loadEndpoint = useCallback(() => {
-    setEndpointMissing(false)
-    setEndpointError(null)
-    fetch(`${proxyBase}/api/llm/cluster-endpoint`)
+  const loadOffload = useCallback(() => {
+    setOffloadMissing(false)
+    setOffloadError(null)
+    setOffloadView(null)
+    fetch(offloadApi.base)
       .then(async r => {
-        if (r.status === 404) { setEndpoint(null); setEndpointMissing(true); return }
+        if (r.status === 404) { setOffloadMissing(true); return }
         const body = await r.json().catch(() => null)
         if (!r.ok) throw new Error(body?.error || `HTTP ${r.status}`)
-        applyEndpoint(body as ClusterEndpoint)
+        setOffloadView(body as OffloadView)
       })
-      .catch(e => { setEndpoint(null); setEndpointError(`Failed to load the cluster endpoint: ${e.message}`) })
-  }, [proxyBase])
+      .catch(e => setOffloadError(`Failed to load this machine's offload settings: ${e.message}`))
+  }, [offloadApi])
 
   const load = useCallback(() => {
     setLoading(true)
@@ -217,8 +204,6 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
       })
       .then(d => {
         setData(d)
-        setMachineDraft(EMPTY_MACHINE_DRAFT)
-        setMachineError(null)
         setRouteDraft({ ...d.routes })
         setDefaultDraft({ ...d.defaults })
         setFallbackDraft(JSON.parse(JSON.stringify(d.fallback)))
@@ -238,48 +223,7 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
       .finally(() => setLoading(false))
   }, [proxyBase])
 
-  useEffect(() => { if (open) { load(); loadEndpoint() } }, [open, load, loadEndpoint])
-
-  // Only the fields that changed: an untouched URL is not re-sent (it may be the
-  // default or come from the environment), and an empty key field means "keep".
-  const endpointPatch = useMemo(() => {
-    if (!endpoint) return null
-    const out: { url?: string; key?: string } = {}
-    if (urlDraft.trim() !== endpoint.url) out.url = urlDraft.trim()
-    if (keyClear) out.key = ''
-    else if (keyDraft) out.key = keyDraft
-    return Object.keys(out).length ? out : null
-  }, [endpoint, urlDraft, keyDraft, keyClear])
-
-  const putEndpoint = async (body: { url?: string; key?: string }): Promise<ClusterEndpoint> => {
-    const res = await fetch(`${proxyBase}/api/llm/cluster-endpoint`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    const j = await res.json().catch(() => null)
-    if (!res.ok) throw new Error(j?.error || `HTTP ${res.status}`)
-    return j as ClusterEndpoint
-  }
-
-  // Test what is typed: an edited URL or key is written first, then probed —
-  // the same contract as the Save button, minus closing the dialog.
-  const testEndpoint = async () => {
-    setTesting(true)
-    setEndpointError(null)
-    try {
-      if (endpointPatch) applyEndpoint(await putEndpoint(endpointPatch))
-      else {
-        const r = await fetch(`${proxyBase}/api/llm/cluster-endpoint`)
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        applyEndpoint(await r.json() as ClusterEndpoint)
-      }
-    } catch (e) {
-      setEndpointError(`Endpoint not saved: ${(e as Error).message}`)
-    } finally {
-      setTesting(false)
-    }
-  }
+  useEffect(() => { if (open) { load(); loadOffload() } }, [open, load, loadOffload])
 
   const setRoute = (key: string, patch: Partial<RouteEntry>) =>
     setRouteDraft(d => ({ ...d, [key]: { ...d[key], ...patch } }))
@@ -334,56 +278,42 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
     [data, semanticDraft],
   )
 
-  // "This machine" edits the target that serves here — the live one, or failing
-  // that (offload off, off-VPN) the cluster the Endpoint section above points at.
-  const machineTarget = useMemo(() => {
-    const targets = data?.machine?.targets ?? []
-    const id = activeTarget?.provider ?? endpoint?.provider ?? 'qwen-local'
-    return targets.find(t => t.provider === id) ?? null
-  }, [data, activeTarget, endpoint])
-  const machineBody = useMemo(() => machineEditBody(machineTarget, machineDraft), [machineTarget, machineDraft])
 
   const routingDirty = Object.keys(changedRoutes).length > 0
     || Object.keys(changedDefaults).length > 0
     || fallbackChanged
     || semanticChanged
-  const dirty = routingDirty || !!endpointPatch || !!machineBody
+  const dirty = routingDirty || offload.dirty
+
+  // What only coding has, for the Offload tab: how its cluster target serves each band.
+  const codingOffload = useMemo<CodingOffloadInfo | undefined>(() => {
+    if (!data || !offloadView) return undefined
+    const provider = offloadView.settings?.provider || data.sharedOffload?.provider || 'qwen-local'
+    const t = data.semanticRouting?.targets?.find(x => x.provider === provider)
+    const scopes = Object.fromEntries(BANDS.map(b => {
+      const takes = t && t.enabled !== false && (t.offloadBands ?? data.semanticRouting.offloadBands).includes(b)
+      return [b, takes ? (t?.bandScopes?.[b] ?? t?.scope ?? ['fg', 'bg']) : null]
+    })) as Record<Band, string[] | null>
+    return {
+      provider,
+      scopes,
+      requireNetwork: t?.requireNetwork ?? null,
+      network: data.runtime.network,
+      globalEnabled: !!data.semanticRouting?.enabled,
+    }
+  }, [data, offloadView])
 
   const save = async () => {
     setSaving(true)
     setError(null)
-    setEndpointError(null)
-    // The endpoint first: it is one small file of its own, and the routing PATCH
-    // after it is validated separately — so a rejected routing edit leaves a
-    // saved endpoint saved, and the message says which of the two was written.
-    if (endpointPatch) {
+    // This machine's offload first: its own file, validated on its own, so a
+    // refused routing edit after it leaves it saved — and the message says so.
+    const offloadSaved = offload.dirty
+    if (offloadSaved) {
       try {
-        applyEndpoint(await putEndpoint(endpointPatch))
-      } catch (e) {
-        setEndpointError(`Endpoint not saved: ${(e as Error).message}`)
-        setSaving(false)
-        return
-      }
-    }
-    // This machine's overlay next: its own file and its own validation, so a
-    // refusal names what was and was not written, and the team routing PATCH
-    // below is not attempted on top of a half-saved dialog.
-    if (machineBody) {
-      setMachineError(null)
-      try {
-        const res = await fetch(`${proxyBase}/api/llm/routing/machine`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(machineBody),
-        })
-        const j = await res.json().catch(() => null)
-        if (!res.ok) throw new Error(j?.error || `HTTP ${res.status}`)
-        if (j?.machine) {
-          setData(d => (d ? { ...d, machine: j.machine as MachineView } : d))
-          setMachineDraft(EMPTY_MACHINE_DRAFT)
-        }
-      } catch (e) {
-        setMachineError(`This machine's settings were not saved${endpointPatch ? ' (the endpoint was)' : ''} — ${(e as Error).message}`)
+        await offload.save()
+      } catch {
+        setTab('offload')
         setSaving(false)
         return
       }
@@ -414,7 +344,7 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
       }
       onOpenChange(false)
     } catch (e) {
-      const saved = [endpointPatch && 'the endpoint', machineBody && "this machine's settings"].filter(Boolean).join(' and ')
+      const saved = offloadSaved ? "this machine's offload" : ''
       setError(saved
         ? `Routing rejected — ${saved} saved, the routing files were not. ${(e as Error).message}`
         : `Rejected — nothing was written. ${(e as Error).message}`)
@@ -498,8 +428,15 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
           </DialogDescription>
         </DialogHeader>
 
-        {!loading && data && (
+        {!loading && (data || offloadView) && (
           <div className="flex items-center gap-2 flex-shrink-0 border-b -mx-6 px-6 pb-2">
+            <Button
+              size="sm"
+              variant={tab === 'offload' ? 'default' : 'ghost'}
+              onClick={() => setTab('offload')}
+              title="This machine's offload — the same settings as glass's Offload dialog, in one shared file"
+              data-testid="routing-tab-offload"
+            >Offload · this machine</Button>
             <Button
               size="sm"
               variant={tab === 'routing' ? 'default' : 'ghost'}
@@ -515,122 +452,35 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
               variant={tab === 'flow' ? 'default' : 'ghost'}
               onClick={() => setTab('flow')}
             >Flow</Button>
-            <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-              network: <Badge variant="outline">{data.runtime.network}</Badge>
-            </span>
+            {data && (
+              <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+                network: <Badge variant="outline">{data.runtime.network}</Badge>
+              </span>
+            )}
           </div>
         )}
 
         <div className="flex-1 overflow-y-auto min-h-0 -mx-6 px-6 pt-3">
-          {/* The cluster endpoint sits above the tabs' content because every
-              tab depends on it: it is where the offload sends work, and the
-              place this dialog is opened from on the Cluster page. */}
-          {endpointMissing && (
-            <div
-              className="text-xs text-muted-foreground bg-muted/30 border rounded px-3 py-2 mb-3"
-              data-testid="cluster-endpoint-unsupported"
-            >
-              Cluster endpoint: this rapid-llm-proxy is too old to edit it here (no{' '}
-              <span className="font-mono">/api/llm/cluster-endpoint</span>). Update and restart the proxy.
-            </div>
-          )}
-          {endpointError && (
-            <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded px-3 py-2 mb-3">
-              {endpointError}
-            </div>
-          )}
-          {endpoint && (
-            <div
-              className={`rounded border px-3 py-2.5 space-y-2 mb-4 ${endpointPatch ? 'bg-amber-500/10 border-amber-500/40' : 'bg-muted/30'}`}
-              data-testid="cluster-endpoint"
-            >
-              <div className="flex items-center gap-2 text-sm font-medium">
-                Endpoint
-                <span className="text-xs font-normal text-muted-foreground">
-                  the on-prem cluster, as the <span className="font-mono">{endpoint.provider}</span> offload target
-                </span>
-              </div>
-              <div className="grid grid-cols-[90px_1fr] items-center gap-2 text-sm">
-                <span className="text-muted-foreground text-xs">URL</span>
-                <div className="flex items-center gap-2">
-                  <Input
-                    className="h-8 font-mono text-xs"
-                    value={urlDraft}
-                    onChange={e => setUrlDraft(e.target.value)}
-                    placeholder="empty — the built-in default"
-                    data-testid="cluster-endpoint-url"
-                  />
-                  <Badge variant="outline" className="text-[10px] whitespace-nowrap">
-                    {endpoint.urlSource === 'config' ? 'from config'
-                      : endpoint.urlSource === 'env' ? 'from environment' : 'default'}
-                  </Badge>
+          {!loading && tab === 'offload' && (
+            <div data-testid="routing-offload-tab">
+              {offloadMissing && (
+                <div className="text-xs text-muted-foreground bg-muted/30 border rounded px-3 py-2 mb-3" data-testid="offload-unsupported">
+                  This rapid-llm-proxy is too old to share offload settings with glass (no{' '}
+                  <span className="font-mono">/api/llm/offload</span>). Update and restart the proxy.
                 </div>
-                <span className="text-muted-foreground text-xs">API key</span>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="password"
-                    className="h-8 text-xs"
-                    value={keyDraft}
-                    onChange={e => { setKeyDraft(e.target.value); setKeyClear(false) }}
-                    placeholder={keyClear ? 'removed on save' : endpoint.keySet ? 'set — type to replace' : 'none'}
-                    autoComplete="off"
-                    data-testid="cluster-endpoint-key"
-                  />
-                  {endpoint.keySet && !keyClear && (
-                    <Button variant="outline" size="sm" onClick={() => { setKeyClear(true); setKeyDraft('') }}>Clear</Button>
-                  )}
+              )}
+              {offloadError && (
+                <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded px-3 py-2 mb-3">{offloadError}</div>
+              )}
+              {offload.err && (
+                <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded px-3 py-2 mb-3" data-testid="offload-save-error">
+                  This machine&apos;s offload was not saved — {offload.err}
                 </div>
-              </div>
-              <div className="flex items-center gap-3 text-xs flex-wrap">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={testEndpoint}
-                  disabled={testing || saving}
-                  title={endpointPatch ? 'Saves the edited URL / key, then probes it' : 'Probes the saved endpoint'}
-                >
-                  {testing ? 'Testing…' : 'Test'}
-                </Button>
-                <span
-                  data-testid="cluster-endpoint-status"
-                  className={endpoint.reachable === true
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : endpoint.reachable === false ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}
-                >
-                  {endpoint.reachable === true
-                    ? `reachable · ${endpoint.models.length} model${endpoint.models.length === 1 ? '' : 's'}${endpoint.models.length ? ': ' + endpoint.models.join(', ') : ''}`
-                    : endpoint.reachable === false
-                      ? `not reachable — ${endpoint.error || 'no answer'}`
-                      : 'not checked'}
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-snug">
-                The key is <span className="font-mono">{endpoint.keyEnv}</span> in{' '}
-                <span className="font-mono">{endpoint.keyFile}</span> — owner-only, never shown again.
-              </p>
-              {endpoint.keyProblem && (
-                <div className="text-xs text-amber-600 dark:text-amber-400">{endpoint.keyProblem}</div>
+              )}
+              {offloadView && (
+                <OffloadForm editor={offload} view={offloadView} variant="coding" coding={codingOffload} />
               )}
             </div>
-          )}
-
-          {machineError && (
-            <div
-              className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded px-3 py-2 mb-3"
-              data-testid="machine-offload-save-error"
-            >
-              {machineError}
-            </div>
-          )}
-          {!loading && data && (
-            <MachineOffloadSection
-              view={data.machine ?? null}
-              target={machineTarget}
-              liveModels={endpoint?.models ?? []}
-              draft={machineDraft}
-              onDraft={setMachineDraft}
-              dirty={!!machineBody}
-            />
           )}
 
           {loading && (
@@ -755,6 +605,9 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
                     background services, not just interactive turns. Routes marked{' '}
                     <span className="font-mono">offload: false</span>{' '}
                     — where the model that answers <em>is</em> the measurement — never move.
+                    {' '}The {data.sharedOffload?.provider || 'qwen-local'} target&apos;s endpoint, bands, models and
+                    limits are this machine&apos;s, set on the <button type="button" className="underline" onClick={() => setTab('offload')}>Offload</button> tab
+                    and shared with glass; the bands below are the team policy every other target narrows.
                   </p>
                   <div className="flex items-center gap-3 flex-wrap text-xs">
                     <span className="text-muted-foreground">Bands:</span>
@@ -962,8 +815,7 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
             {dirty
               ? [
                   routingDirty && `${Object.keys(changedRoutes).length + Object.keys(changedDefaults).length} route change(s)${fallbackChanged ? ' + fallback' : ''}`,
-                  endpointPatch && 'endpoint',
-                  machineBody && 'this machine',
+                  offload.dirty && "this machine's offload",
                 ].filter(Boolean).join(' + ') + ' — validated before anything is written'
               : 'No changes'}
           </span>
@@ -971,7 +823,7 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={save} disabled={saving || loading || (!data && !endpoint) || !dirty}>
+            <Button onClick={save} disabled={saving || loading || offload.busy !== '' || (!data && !offloadView) || !dirty} data-testid="routing-save">
               {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>

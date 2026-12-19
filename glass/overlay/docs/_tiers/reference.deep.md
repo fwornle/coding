@@ -97,8 +97,9 @@
 | `~/.glass/logs/daemon.log` | Daemon log |
 | `~/.glass/daemon.json` | Running daemon's pid and port |
 | `~/.glass/run/copilot-quota.json` | GitHub's last month-to-date Copilot figure, and the host it came from |
-| `~/.glass/offload.json` | [Offload](offload.md) settings (owner-only) |
-| `~/.glass/.env` | the keys, owner-only: `CLUSTER_OPS_KEY` (the [cluster](cluster.md)'s gateways — also offload's, when offload targets a gateway), `CLUSTER_MON_KEY` (the status services), `OFFLOAD_KEY` (an offload endpoint outside the cluster); each optional |
+| `~/.config/llm-offload/offload.json` | [Offload](offload.md) settings (owner-only) — this machine's, shared with coding; `$LLM_OFFLOAD_HOME` moves the directory, and a `GLASS_HOME` other than `~/.glass` keeps its own in `GLASS_HOME/llm-offload` |
+| `~/.config/llm-offload/.env` | the endpoint keys, owner-only, shared with coding: `CLUSTER_OPS_KEY` (the [cluster](cluster.md)'s gateways — also offload's, when offload targets a gateway), `OFFLOAD_KEY` (an offload endpoint outside the cluster); each optional |
+| `~/.glass/.env` | `CLUSTER_MON_KEY` (the cluster's status services), owner-only, optional |
 | `~/.glass/cluster.json` | [Cluster](cluster.md) nodes and ports |
 | `~/.glass/job-classes.json`, `job-classes/` | [Job classes](job-classes.md) settings (owner-only) and a joined team's taxonomy |
 | `~/.glass/cost.json` | Optional: contract discount and FX for the € / $ views ([How cost is calculated](token-usage.md#how-cost-is-calculated)) |

@@ -94,6 +94,9 @@ async function withService(env, fn) {
       CLASSIFIER_CONFIG: path.join(tmp, 'cfg.yaml'),
       CLASSIFIER_NETWORK_SOURCE: `http://127.0.0.1:${NET_PORT}/health`,
       CLASSIFIER_KEEPALIVE_MS: '0',
+      // The machine's shared offload key file (~/.config/llm-offload/.env) is read
+      // too; point it at an empty place so a real one cannot leak into a test.
+      LLM_OFFLOAD_HOME: path.join(tmp, 'no-shared-offload'),
       ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -178,6 +181,23 @@ describe('the judge reads its bearer token from .env', () => {
       assert.equal(status, 200);
       assert.equal(body.band, 'small');
       // And it is authenticated with the key from the FILE, not from anywhere else.
+      assert.equal(stub.state.auth, `Bearer ${KEY}`);
+    });
+  });
+
+  it('the machine\'s shared offload key file wins over coding\'s .env', async () => {
+    // The dashboards (coding's and glass's) write CLUSTER_OPS_KEY to
+    // ~/.config/llm-offload/.env and remove coding's copy; a stale copy left in
+    // coding's .env must not be the one sent.
+    const envFile = path.join(tmp, 'stale.env');
+    fs.writeFileSync(envFile, 'CLUSTER_OPS_KEY=stale-coding-copy\n');
+    const shared = path.join(tmp, 'shared-offload');
+    fs.mkdirSync(shared, { recursive: true });
+    fs.writeFileSync(path.join(shared, '.env'), `CLUSTER_OPS_KEY=${KEY}\n`, { mode: 0o600 });
+    stub.state.auth = undefined;
+
+    await withService({ CLASSIFIER_ENV_FILE: envFile, LLM_OFFLOAD_HOME: shared }, async () => {
+      await classify();
       assert.equal(stub.state.auth, `Bearer ${KEY}`);
     });
   });

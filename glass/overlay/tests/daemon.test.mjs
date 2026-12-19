@@ -530,8 +530,11 @@ test('offload settings: off by default; writes only from the UI; the key is stor
   assert.equal(k.body.keySet, true);
   assert.equal(JSON.stringify((await api('GET', '/api/offload')).body).includes('target-secret'), false);
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(path.join(home, '.env')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(path.join(home, 'offload.json')).mode & 0o777, 0o600);
+    // This machine's shared offload directory — GLASS_HOME/llm-offload for a home
+    // other than ~/.glass (home.mjs offloadHome), the same file coding's proxy reads.
+    assert.equal(fs.statSync(path.join(home, 'llm-offload', '.env')).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(path.join(home, 'llm-offload', 'offload.json')).mode & 0o777, 0o600);
+    assert.equal(k.body.settings.file, path.join(home, 'llm-offload', 'offload.json'));
   }
 });
 

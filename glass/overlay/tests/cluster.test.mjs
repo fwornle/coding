@@ -29,6 +29,10 @@ const writeVar = (home, name, value, mode = 0o600) => {
   fs.chmodSync(f, mode);
 };
 const readVar = (home, name) => { try { return parseEnv(fs.readFileSync(path.join(home, '.env'), 'utf8'))[name]; } catch { return undefined; } };
+// CLUSTER_OPS_KEY and OFFLOAD_KEY live in the machine's shared offload .env (keys.mjs);
+// for a GLASS_HOME other than ~/.glass that is GLASS_HOME/llm-offload (home.mjs offloadHome).
+const sharedEnv = (home) => path.join(home, 'llm-offload', '.env');
+const readShared = (home, name) => { try { return parseEnv(fs.readFileSync(sharedEnv(home), 'utf8'))[name]; } catch { return undefined; } };
 const writeKey = (home, mode = 0o600) => writeVar(home, 'CLUSTER_OPS_KEY', KEY, mode);
 const writeStatusKey = (home, mode = 0o600) => writeVar(home, 'CLUSTER_MON_KEY', STATUS_KEY, mode);
 const writeKeys = (home) => { writeKey(home); writeStatusKey(home); };
@@ -434,9 +438,10 @@ test('offload to a cluster gateway uses CLUSTER_OPS_KEY; a leftover OFFLOAD_KEY 
   let home = offloadHome('http://192.0.2.10:8000/v1');
   writeVar(home, 'OFFLOAD_KEY', KEY);
   let s = createOffloadStore(home, { cluster: createClusterStore(home) });
-  assert.deepEqual(s.keyState(), { key: KEY, file: 'CLUSTER_OPS_KEY', problem: '' });
+  assert.deepEqual(s.keyState(), { key: KEY, file: 'CLUSTER_OPS_KEY', path: sharedEnv(home), problem: '' });
   assert.equal(readVar(home, 'OFFLOAD_KEY'), undefined);
-  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(home, '.env')).mode & 0o777, 0o600);
+  assert.equal(readShared(home, 'OFFLOAD_KEY'), undefined);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(sharedEnv(home)).mode & 0o777, 0o600);
 
   // dropped: the same secret twice
   home = offloadHome('http://192.0.2.10:8000/v1');
@@ -455,17 +460,17 @@ test('offload to a cluster gateway uses CLUSTER_OPS_KEY; a leftover OFFLOAD_KEY 
   const st = s.keyState();
   assert.equal(st.key, KEY);
   assert.match(st.problem, /OFFLOAD_KEY holds another key/);
-  assert.equal(readVar(home, 'OFFLOAD_KEY'), other);
+  assert.equal(readShared(home, 'OFFLOAD_KEY'), other);
 
   // the settings' key field writes CLUSTER_OPS_KEY for a cluster target
   const set = 'set-fixture-value';
   home = offloadHome('http://192.0.2.10:8000/v1');
   s = createOffloadStore(home, { cluster: createClusterStore(home) });
   assert.equal(s.setKey(set), true);
-  assert.equal(readVar(home, 'CLUSTER_OPS_KEY'), set);
-  assert.equal(readVar(home, 'OFFLOAD_KEY'), undefined);
+  assert.equal(readShared(home, 'CLUSTER_OPS_KEY'), set);
+  assert.equal(readShared(home, 'OFFLOAD_KEY'), undefined);
   s.setKey('');
-  assert.equal(readVar(home, 'CLUSTER_OPS_KEY'), undefined);
+  assert.equal(readShared(home, 'CLUSTER_OPS_KEY'), undefined);
 });
 
 test('offload to an endpoint outside cluster.json uses OFFLOAD_KEY', () => {
@@ -474,18 +479,21 @@ test('offload to an endpoint outside cluster.json uses OFFLOAD_KEY', () => {
   writeKey(home);
   writeVar(home, 'OFFLOAD_KEY', own);
   const s = createOffloadStore(home, { cluster: createClusterStore(home) });
-  assert.deepEqual(s.keyState(), { key: own, file: 'OFFLOAD_KEY', problem: '' });
-  assert.equal(readVar(home, 'CLUSTER_OPS_KEY'), KEY);
+  assert.deepEqual(s.keyState(), { key: own, file: 'OFFLOAD_KEY', path: sharedEnv(home), problem: '' });
+  assert.equal(readShared(home, 'OFFLOAD_KEY'), own);
+  assert.equal(readVar(home, 'CLUSTER_OPS_KEY'), KEY, 'the gateway key, not read here, is left alone');
 });
 
-// ── GLASS_HOME/.env: one file for the keys, earlier key files moved into it ──
+// ── the key files: earlier single-key files moved into .env, shared keys on into the shared .env ──
 test('the earlier key files move into .env once: unset → moved, same → removed, other → kept and reported', () => {
   const home = tmpHome();
   writeSecret(home, 'cluster.key', KEY, 0o600);
   writeSecret(home, 'cluster-status.key', STATUS_KEY, 0o600);
   const keys = createKeyStore(home);
-  assert.deepEqual(keys.read('ops'), { key: KEY, name: 'CLUSTER_OPS_KEY', problem: '' });
-  assert.deepEqual(keys.read('mon'), { key: STATUS_KEY, name: 'CLUSTER_MON_KEY', problem: '' });
+  assert.deepEqual(keys.read('ops'), { key: KEY, name: 'CLUSTER_OPS_KEY', problem: '', file: sharedEnv(home) });
+  assert.deepEqual(keys.read('mon'), { key: STATUS_KEY, name: 'CLUSTER_MON_KEY', problem: '', file: path.join(home, '.env') });
+  assert.equal(readVar(home, 'CLUSTER_OPS_KEY'), undefined, 'moved on into the shared .env');
+  assert.equal(readShared(home, 'CLUSTER_OPS_KEY'), KEY);
   assert.equal(has(home, 'cluster.key'), false);
   assert.equal(has(home, 'cluster-status.key'), false);
   if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(home, '.env')).mode & 0o777, 0o600);
@@ -497,12 +505,12 @@ test('the earlier key files move into .env once: unset → moved, same → remov
   const other = 'another-fixture-value';
   writeSecret(home, 'cluster.key', other, 0o600);
   const r = keys.read('ops');
-  assert.equal(r.key, KEY, '.env wins');
+  assert.equal(r.key, KEY, 'the shared .env wins');
   assert.match(r.problem, /cluster\.key holds another key than CLUSTER_OPS_KEY/);
   assert.equal(has(home, 'cluster.key'), true);
 });
 
-test('writing a key keeps the rest of .env — comments, other variables, order', () => {
+test('writing a key keeps the rest of its .env — comments, other variables, order', () => {
   const home = tmpHome();
   const f = path.join(home, '.env');
   fs.writeFileSync(f, '# glass keys\nFOO=bar\nCLUSTER_MON_KEY="quoted"\n', { mode: 0o600 });
@@ -510,7 +518,40 @@ test('writing a key keeps the rest of .env — comments, other variables, order'
   assert.equal(keys.read('mon').key, 'quoted');
   keys.write('ops', KEY);
   keys.write('mon', STATUS_KEY);
-  assert.equal(fs.readFileSync(f, 'utf8'), `# glass keys\nFOO=bar\nCLUSTER_MON_KEY=${STATUS_KEY}\nCLUSTER_OPS_KEY=${KEY}\n`);
+  assert.equal(fs.readFileSync(f, 'utf8'), `# glass keys\nFOO=bar\nCLUSTER_MON_KEY=${STATUS_KEY}\n`);
+  assert.equal(fs.readFileSync(sharedEnv(home), 'utf8'), `CLUSTER_OPS_KEY=${KEY}\n`, 'the gateway key goes to the shared .env');
   keys.write('mon', '');
-  assert.equal(fs.readFileSync(f, 'utf8'), `# glass keys\nFOO=bar\nCLUSTER_OPS_KEY=${KEY}\n`);
+  assert.equal(fs.readFileSync(f, 'utf8'), `# glass keys\nFOO=bar\n`);
+});
+
+// ── the settings are the machine's, shared with coding's proxy ──
+test('GLASS_HOME/offload.json moves into the shared settings once; a shared file already there wins', () => {
+  let home = tmpHome();
+  fs.writeFileSync(path.join(home, 'offload.json'), JSON.stringify({ enabled: true, target: { name: 'box', url: 'http://198.51.100.7:8000/v1' }, timeoutMs: 20000 }));
+  let s = createOffloadStore(home);
+  assert.equal(has(home, 'offload.json'), false, 'moved, not copied');
+  assert.equal(s.file, path.join(home, 'llm-offload', 'offload.json'));
+  assert.equal(s.getConfig().target.name, 'box');
+  assert.deepEqual(s.getConfig().timeoutMs, { small: 20000, medium: 20000, high: 20000 }, 'one number → every band');
+
+  home = tmpHome();
+  fs.mkdirSync(path.join(home, 'llm-offload'));
+  fs.writeFileSync(path.join(home, 'llm-offload', 'offload.json'), JSON.stringify({ enabled: false, target: { name: 'coding-set' } }));
+  fs.writeFileSync(path.join(home, 'offload.json'), JSON.stringify({ enabled: true, target: { name: 'stale' } }));
+  s = createOffloadStore(home);
+  assert.equal(s.getConfig().target.name, 'coding-set');
+  assert.equal(has(home, 'offload.json'), false);
+});
+
+test('offloadHome: $LLM_OFFLOAD_HOME; for ~/.glass the machine\'s ~/.config/llm-offload; any other home keeps its own', async () => {
+  const { offloadHome } = await import('../lib/glass/home.mjs');
+  assert.equal(offloadHome('/x/glass', { LLM_OFFLOAD_HOME: '/shared' }), '/shared');
+  assert.equal(offloadHome(path.join(os.homedir(), '.glass'), {}), path.join(os.homedir(), '.config', 'llm-offload'));
+  assert.equal(offloadHome(path.join(os.homedir(), '.glass'), { XDG_CONFIG_HOME: '/cfg' }), path.join('/cfg', 'llm-offload'));
+  assert.equal(offloadHome('/tmp/sandbox', {}), path.join('/tmp/sandbox', 'llm-offload'));
+  // The same directory the proxy's offload-settings.mjs uses, for glass's default home.
+  const { offloadSettingsDir } = await import('../proxy/proxy-bridge/offload-settings.mjs');
+  for (const env of [{}, { XDG_CONFIG_HOME: '/cfg' }, { LLM_OFFLOAD_HOME: '/o' }]) {
+    assert.equal(offloadHome(path.join(os.homedir(), '.glass'), env), offloadSettingsDir(env));
+  }
 });

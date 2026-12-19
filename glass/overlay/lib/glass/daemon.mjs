@@ -322,7 +322,9 @@ export async function startDaemon({
   const offloadView = () => {
     const cfg = offloadStore.getConfig();
     return {
-      config: cfg, ...(({ key, file, problem }) => ({ keySet: Boolean(key), keyFile: file, keyProblem: problem }))(offloadStore.keyState()), agents: OFFLOAD_AGENTS,
+      config: cfg, ...(({ key, file, path: keyPath, problem }) => ({ keySet: Boolean(key), keyFile: file, keyPath, keyProblem: problem }))(offloadStore.keyState()), agents: OFFLOAD_AGENTS,
+      // The machine's shared offload settings (coding's proxy reads the same file).
+      settings: { file: offloadStore.file, envFile: offloadStore.keyFile },
       health: { ...offloadHealth.state, current: offloadHealth.state.url === cfg.target.url },
       counters: { ...offloader.counters }, inFlight: offloader.inFlight(),
     };

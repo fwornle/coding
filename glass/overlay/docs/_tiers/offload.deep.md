@@ -10,7 +10,7 @@ the agent's own provider, and the reason is recorded on the call's row:
 | It is a chat call (`/chat/completions`) | The Responses API is not translated. |
 | The turn carries no tool results yet | A turn inside a tool loop can look trivial and is not. |
 | Its **band** is ticked and has a model | small / medium / high, from the call's reasoning effort, else the model the agent picked: mini / nano / haiku / flash → small, opus / pro → high, anything else → medium. |
-| It is small enough | At most **Largest call** input tokens (default 3,000): an agent's first turn with all its tools is 20–28k tokens, which a shared server takes long to start on. |
+| It is small enough | At most its band's **Max input tokens** (default 3,000 for every band): an agent's first turn with all its tools is 20–28k tokens, which a shared server takes long to start on. The answer must start within the band's **Answer within** (default 8 s), else the agent's provider answers. |
 | The endpoint is not busy | At most **Calls at once** (default 1) in flight; another call goes to its provider instead of queueing. |
 
 With **Ask the endpoint…** on, a first turn whose model suggests medium or high is shown to
@@ -55,8 +55,8 @@ or editor headers. The endpoint key goes to the endpoint only, never to a provid
 
 | File | Content |
 |---|---|
-| `~/.glass/offload.json` | the settings (owner-only) — the file behind the **Offload easy calls** dialog; a hand edit applies to the next call |
-| `~/.glass/.env` `OFFLOAD_KEY` | the endpoint key (the file is owner-only); no API returns it. When the endpoint is a gateway of the [cluster](cluster.md) — a node's host on its `gatewayPort` — the key is `CLUSTER_OPS_KEY` instead: one secret, one name. An `OFFLOAD_KEY` left beside it is moved into `CLUSTER_OPS_KEY` when that is unset, removed when it holds the same key, and reported when it holds another |
+| `~/.config/llm-offload/offload.json` | the settings (owner-only) — the file behind the **Offload easy calls** dialog, and behind coding's **Offload** tab: one file per machine, so glass and coding never disagree. A hand edit applies to the next call of both. An earlier `~/.glass/offload.json` is moved here once (when the shared file exists already, it wins) |
+| `~/.config/llm-offload/.env` `OFFLOAD_KEY` | the endpoint key (the file is owner-only, shared with coding); no API returns it. A key still in `~/.glass/.env` is moved here the first time it is read. When the endpoint is a gateway of the [cluster](cluster.md) — a node's host on its `gatewayPort` — the key is `CLUSTER_OPS_KEY` instead: one secret, one name. An `OFFLOAD_KEY` left beside it is moved into `CLUSTER_OPS_KEY` when that is unset, removed when it holds the same key, and reported when it holds another |
 
 An endpoint on a private address (loopback, `10.x`, `172.16–31.x`, `192.168.x`, a single
 label or `.local` name) is reached directly; any other through your egress proxy, like the
@@ -64,7 +64,7 @@ model hosts.
 
 ### The settings file
 
-```json title="~/.glass/offload.json"
+```json title="~/.config/llm-offload/offload.json"
 {
   "enabled": true,
   "agents": { "opencode": true, "pi": false, "copilot": true },
@@ -76,11 +76,15 @@ model hosts.
   },
   "bands": ["small"],
   "classifier": false,
-  "maxInputTokens": 30000,
+  "maxInputTokens": { "small": 30000, "medium": 30000, "high": 60000 },
   "maxInFlight": 1,
-  "timeoutMs": 30000
+  "timeoutMs": { "small": 15000, "medium": 30000, "high": 60000 }
 }
 ```
+
+`maxInputTokens` and `timeoutMs` are per band — a high-band prompt is larger and its answer
+longer than a title's. A single number (an older file) applies to every band; a `PATCH`
+merges a map per band.
 
 `target.thinking` is set per band. Only `true` or `false` counts; a band left out keeps the
 model's default. A `PATCH /api/offload` merges `target.models` and `target.thinking` per band,
@@ -90,7 +94,7 @@ kept within bounds.
 **Choosing the limits.** Measured 2026-12-18 on one NVIDIA RTX PRO 4500 serving qwen3.8-27b (NVFP4) under vLLM,
 thinking off). Cold prefill: 8.7k tokens in 1.8 s, 17k in 4.3 s, 26k in 7.1 s, 52k in 20.4 s.
 A cached repeat takes 0.5–1.0 s, decode runs at ~95 tok/s, and four concurrent 8.7k cold calls
-finish in 7 s wall. On that box, **Largest call** 30,000 with **Answer within** 30 s fits
+finish in 7 s wall. On that box, **Max input tokens** 30,000 with **Answer within** 30 s fits
 an agent's first turn with its tools (20–28k) in a cold prefill of under 10 s, with room for
 the answer. The built-in defaults (3,000 / 8 s) suit a slower, shared or unknown server. With
 thinking on, the reasoning comes before the first byte and counts against **Answer within**.

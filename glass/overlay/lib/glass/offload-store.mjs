@@ -1,8 +1,15 @@
-// lib/glass/offload-store.mjs — the opt-in offload's settings, owner-only, in GLASS_HOME.
+// lib/glass/offload-store.mjs — the opt-in offload's settings, owner-only, in this
+// machine's shared offload directory (home.mjs offloadHome: ~/.config/llm-offload).
 //
 //   offload.json   what the UI / `glass offload` set (normalizeOffloadConfig shape)
 //   .env           the endpoint's key (keys.mjs), apart from the settings so no read
 //                  of them can carry it
+//
+// SHARED WITH CODING. Coding's proxy reads the same two files for its cluster
+// target (proxy-bridge/offload-settings.mjs), so offload set up in glass is the
+// offload coding runs with, and the other way round. The store itself is the
+// proxy's (createOffloadSettings); this module adds only what is glass's: the
+// earlier GLASS_HOME/offload.json moved in once, and which key the target uses.
 //
 // One secret, one name: when the target is a gateway of the cluster in cluster.json
 // (a node's host on its gatewayPort), the key is CLUSTER_OPS_KEY — the Cluster page's
@@ -11,13 +18,14 @@
 // removed when it holds the same secret, and left in place (and reported) when it
 // holds another.
 //
-// Read per call through an mtime check: the UI's PATCH and a hand edit of the file
-// both apply to the next model call — no daemon restart, no agent relaunch. Nothing
-// here knows any endpoint; with no file, offload is off.
+// Read per call through an mtime check: the UI's PATCH, coding's dashboard and a
+// hand edit of the file all apply to the next model call — no daemon restart, no
+// agent relaunch. Nothing here knows any endpoint; with no file, offload is off.
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { normalizeOffloadConfig } from '../../proxy/proxy-bridge/offload.mjs';
+import { createOffloadSettings } from '../../proxy/proxy-bridge/offload-settings.mjs';
+import { offloadHome } from './home.mjs';
 import { createKeyStore, KEY_NAMES } from './keys.mjs';
 
 /** Whether `url` is a gateway of the cluster `c` (createClusterStore().getConfig()). */
@@ -30,55 +38,26 @@ export function isClusterGateway(url, c) {
   return port === c.gatewayPort && c.nodes.some((n) => String(n.host).toLowerCase() === host);
 }
 
-/** @param {{ cluster?: ReturnType<import('./cluster.mjs').createClusterStore> }} [o] */
-export function createOffloadStore(home, { cluster = null } = {}) {
-  const file = path.join(home, 'offload.json');
-  const keys = cluster?.keys ?? createKeyStore(home);
-  let cached = null;
-  let cachedMtime = -1;
+/**
+ * @param {string} home GLASS_HOME
+ * @param {{ cluster?: ReturnType<import('./cluster.mjs').createClusterStore>, env?: NodeJS.ProcessEnv, platform?: string }} [o]
+ */
+export function createOffloadStore(home, { cluster = null, env = process.env, platform = process.platform } = {}) {
+  const settings = createOffloadSettings({ dir: offloadHome(home, env), platform });
+  const keys = cluster?.keys ?? createKeyStore(home, { env, platform });
 
-  const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
-  const write = (f, text) => {
-    fs.mkdirSync(home, { recursive: true });
-    const tmp = `${f}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, text, { mode: 0o600 });
-    fs.renameSync(tmp, f);
-  };
-
-  function getConfig() {
-    const m = mtimeOf(file);
-    if (cached && m === cachedMtime) return cached;
-    let raw = {};
-    try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none or unreadable → off */ }
-    cached = normalizeOffloadConfig(raw);
-    cachedMtime = m;
-    return cached;
+  // GLASS_HOME/offload.json, from before the settings were shared: moved in once.
+  // When the shared file exists already (coding wrote it, or another glass), it
+  // wins and the old one is only removed.
+  const legacy = path.join(home, 'offload.json');
+  if (fs.existsSync(legacy)) {
+    try {
+      if (!settings.exists()) settings.replace(JSON.parse(fs.readFileSync(legacy, 'utf8')));
+      fs.rmSync(legacy);
+    } catch { /* unreadable: left for the user; the shared file (or none) applies */ }
   }
 
-  /**
-   * Merge a partial change (the UI sends only what it edits) and persist it.
-   * target.models and target.thinking merge per band; a band's thinking set to
-   * null goes back to the model's default (normalizeOffloadConfig keeps only booleans).
-   */
-  function update(patch) {
-    const cur = getConfig();
-    const p = patch && typeof patch === 'object' ? patch : {};
-    const next = normalizeOffloadConfig({
-      ...cur,
-      ...p,
-      agents: { ...cur.agents, ...(p.agents || {}) },
-      target: {
-        ...cur.target,
-        ...(p.target || {}),
-        models: { ...cur.target.models, ...(p.target?.models || {}) },
-        thinking: { ...(cur.target.thinking || {}), ...(p.target?.thinking || {}) },
-      },
-    });
-    write(file, `${JSON.stringify(next, null, 2)}\n`);
-    cached = next;
-    cachedMtime = mtimeOf(file);
-    return next;
-  }
+  const { getConfig, update, file } = settings;
 
   /** 'ops' when the target is one of cluster.json's gateways, else 'offload'. */
   const keySource = () => (cluster && isClusterGateway(getConfig().target.url, cluster.getConfig()) ? 'ops' : 'offload');
@@ -99,7 +78,7 @@ export function createOffloadStore(home, { cluster = null } = {}) {
     const source = keySource();
     const leftover = source === 'ops' ? fold() : '';
     const k = keys.read(source);
-    return { key: k.key, file: k.name, problem: k.problem || leftover };
+    return { key: k.key, file: k.name, path: k.file, problem: k.problem || leftover };
   }
 
   const getKey = () => keyState().key;
@@ -107,5 +86,5 @@ export function createOffloadStore(home, { cluster = null } = {}) {
   /** '' removes the key — from the variable the target's key lives in. */
   const setKey = (key) => keys.write(keySource(), key);
 
-  return { getConfig, update, getKey, setKey, keyState, hasKey: () => Boolean(getKey()), file, keyFile: keys.file };
+  return { getConfig, update, getKey, setKey, keyState, hasKey: () => Boolean(getKey()), file, keyFile: keys.sharedFile, dir: settings.dir };
 }
