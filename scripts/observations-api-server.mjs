@@ -4220,11 +4220,10 @@ app.get('/api/coding/insights/:id/lineage', async (req, res) => {
     // synthesizedFrom edge points at it.
     const wanted = new Set(digestIds);
     const cold = new Map();
-    if (wanted.size) {
-      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      for (const r of ensureColdStore().readDigests({ from: '2000-01-01', to: tomorrow })) {
-        if (wanted.has(r.id)) cold.set(r.id, coldDigestToLegacy(r));
-      }
+    // By id, not by date range: the reader refuses ranges over a year, and
+    // a window that wide returned nothing, so every digest read as missing.
+    for (const r of ensureColdStore().readDigestsByIds(wanted)) {
+      cold.set(r.id, coldDigestToLegacy(r));
     }
     const digests = [];
     const missing = [];
