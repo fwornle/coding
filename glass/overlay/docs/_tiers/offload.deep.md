@@ -99,6 +99,21 @@ an agent's first turn with its tools (20–28k) in a cold prefill of under 10 s,
 the answer. The built-in defaults (3,000 / 8 s) suit a slower, shared or unknown server. With
 thinking on, the reasoning comes before the first byte and counts against **Answer within**.
 
+**A prompt that cannot prefill in time stays on the provider.** Before a turn's first call
+goes to the endpoint, glass predicts its cold prefill from the curve above (t ≈ 0.17·k +
+0.0043·k² seconds for k thousand tokens) times a speed it learns from the endpoint. When
+the prediction is over four fifths of the band's **Answer within**, the call is kept with
+the reason `too_slow` (routing telemetry) and goes to the provider at once, rather than
+waiting the whole budget for a timeout and going there anyway. With Max input tokens
+100,000 and Answer within 20 s, prompts above about 45,000 tokens are kept this way.
+
+The learned speed: a first streamed byte moves it towards what the endpoint showed, and a
+timeout on a prompt big enough for prefill to matter proves the endpoint at least that
+slow and raises it at once. A timeout on a small prompt (a busy or unreachable endpoint)
+teaches nothing. Calls inside an offloaded turn's tool loop are not gated: they reuse the
+turn's cache. The speed lives in the daemon and starts again from the curve when it
+restarts.
+
 ## In the UI and the rows
 
 Rows the endpoint answered carry its name as the account, `offloaded_from` = the provider
