@@ -86,6 +86,10 @@ test('helpers: cite round-trip, point id, uuidv7, source line', () => {
   assert.match(uuidv7(), /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(sourceOf(sym), 'ADR-1 — https://doc/1');
   assert.match(sourceOf(ins), /files: lib\/kb\/curation\.mjs/);
+  // lineage counts, from arrays or from JSON strings
+  assert.match(sourceOf({ metadata: { digest_ids: ['a', 'b'] } }), /from 2 digests/);
+  assert.match(sourceOf({ metadata: { observation_ids: '["o1"]' } }), /from 1 observation$/);
+  assert.equal(sourceOf({ metadata: { digest_ids: [] } }), 'unknown');
 });
 
 test('search: both KBs, kg_entities hits mapped back, duplicates and out-of-scope dropped, cited', async () => {

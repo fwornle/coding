@@ -1898,6 +1898,11 @@ export class ObservationWriter {
    *   dedup-checked via `kmStore.findRelations` before write (D-04 + D-05
    *   idempotency contract). Empty array / undefined / non-array silently
    *   skips the mentions loop.
+   * @param {string} [options.targetId]  km-core id of the insight this row
+   *   updates. The consolidator passes the entity its synthesis loop just
+   *   wrote: on a `merge` verdict that entity keeps its older topic, so the
+   *   topic key below cannot find it. With a targetId the row updates that
+   *   entity and leaves its name and topic as they are.
    * @returns {Promise<{legacyId: string, mintedId: string}>} legacyId is the
    *   stable system='A' surrogate (= row.id); mintedId is the freshly-minted
    *   km-core entity id (= return of internal kmStore.putEntity). The mintedId
@@ -1945,7 +1950,8 @@ export class ObservationWriter {
       // we no longer rely on it for display either, see insightToLegacy
       // override in observations-api-server.mjs.)
       let mintedId;
-      let existing = await kmStore.findByLegacyId({ system: 'A', id: row.id });
+      const targeted = options?.targetId ? await kmStore.getEntity(options.targetId) : null;
+      let existing = targeted || await kmStore.findByLegacyId({ system: 'A', id: row.id });
       if (!existing && row.topic) {
         const topic = String(row.topic);
         const proj = entity.metadata?.project ?? row.project ?? null;
@@ -1997,15 +2003,28 @@ export class ObservationWriter {
         // creation stamp; updatedAt above already carries "when it changed".
         const preservedCreatedAt =
           (existing.metadata && existing.metadata.createdAt) || existing.createdAt || ts;
+        // digest_ids is lineage: the union of every synthesis that fed this
+        // insight. A plain spread let a row carrying [] (or fewer ids) erase
+        // the list the canonical write had stored.
+        const prevMeta = existing.metadata || {};
+        const digestIds = [...new Set([
+          ...(Array.isArray(prevMeta.digest_ids) ? prevMeta.digest_ids : []),
+          ...(Array.isArray(entity.metadata?.digest_ids) ? entity.metadata.digest_ids : []),
+        ])];
         await kmStore.mergeAttributes(existing.id, {
-          name: entity.name,
+          name: targeted ? existing.name : entity.name,
           description: entity.description,
           ontologyClass: entity.ontologyClass,
           entityType: entity.entityType,
           updatedAt: ts,
           metadata: {
-            ...(existing.metadata || {}),
+            ...prevMeta,
             ...entity.metadata,
+            ...(targeted ? { topic: prevMeta.topic ?? existing.name } : {}),
+            digest_ids: digestIds,
+            // The mirror row carries no last_updated (the mapper maps it to
+            // null); do not let that blank the canonical's.
+            last_updated: entity.metadata?.last_updated ?? prevMeta.last_updated ?? null,
             createdAt: preservedCreatedAt,
           },
         });
