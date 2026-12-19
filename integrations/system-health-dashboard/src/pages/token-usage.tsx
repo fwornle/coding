@@ -36,6 +36,7 @@ import { fetchAccountSelection, type AccountSelection, type SourcesControl } fro
 import { RefreshButton } from '@/components/ui/refresh-button'
 import { usePageAttended } from '@/hooks/usePageAttended'
 import { PROXY_BASE } from '@/lib/llm-proxy'
+import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 /**
  * What every figure on the page is measured in. Tokens are what was consumed;
@@ -65,6 +66,12 @@ function linkedTab(tabs: TokenUsageTab[]): TokenUsageTab | null {
 }
 
 const REFRESH_INTERVAL = 30_000
+// Same budget and messages as the observations page: give up and say which
+// service did not answer. "All time" gets longer: measured 2026-12-19, its
+// summary takes ~13 s (5-6.6 MB) where every bounded window (up to 90 days)
+// answers in 0.6-4.2 s.
+const SUMMARY_TIMEOUT_MS = 10_000
+const ALL_TIME_TIMEOUT_MS = 30_000
 
 /** One Evolution bucket: `hour` plus a number per series key. */
 type EvoRow = Record<string, number | string>
@@ -626,21 +633,22 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
     setError(null)
     try {
       const mtdHours = evoAccumulate && hoursWindow !== 'all' ? monthToDateHours(Number(hoursWindow)) : 0
-      const [sumRes, recRes, setRes, accRes, mtdRes] = await Promise.all([
-        fetch(`${proxyBase}/api/token-usage/summary?hours=${encodeURIComponent(hoursWindow)}&scope=${scopeParam}${money ? '&cells=1' : ''}`),
-        fetch(`${proxyBase}/api/token-usage/recent?limit=50`),
+      const service = `The LLM proxy (${proxyBase || window.location.origin})`
+      const timeoutMs = hoursWindow === 'all' ? ALL_TIME_TIMEOUT_MS : SUMMARY_TIMEOUT_MS
+      const [sumData, recData, setRes, accRes, mtdRes] = await Promise.all([
+        fetchJsonWithTimeout<TokenSummary>(`${proxyBase}/api/token-usage/summary?hours=${encodeURIComponent(hoursWindow)}&scope=${scopeParam}${money ? '&cells=1' : ''}`, { service, timeoutMs }),
+        // Same budget as the summary: the proxy answers nothing else while it
+        // computes one, so this small read queues behind it.
+        fetchJsonWithTimeout<{ data?: RecentCall[] }>(`${proxyBase}/api/token-usage/recent?limit=50`, { service, timeoutMs }),
         money ? fetchCostSettings(proxyBase) : Promise.resolve(null),
         fetchAccountSelection(proxyBase),
         // Optional: without it the chart says it is a running total from the
         // window's edge rather than failing the page.
         mtdHours
-          ? fetch(`${proxyBase}/api/token-usage/summary?hours=${mtdHours}&bucketMinutes=60&scope=${scopeParam}${money ? '&cells=1' : ''}`)
-            .then(r => (r.ok ? r.json() as Promise<TokenSummary> : null)).catch(() => null)
+          ? fetchJsonWithTimeout<TokenSummary>(`${proxyBase}/api/token-usage/summary?hours=${mtdHours}&bucketMinutes=60&scope=${scopeParam}${money ? '&cells=1' : ''}`, { service, timeoutMs })
+            .catch(() => null)
           : Promise.resolve(null),
       ])
-      if (!sumRes.ok || !recRes.ok) throw new Error(`HTTP ${sumRes.status}/${recRes.status}`)
-      const sumData = await sumRes.json()
-      const recData = await recRes.json()
       if (setRes) setCostCfg(setRes.cfg)
       setLocalProviders(sumData.local_providers)
       setSummary(sumData)
@@ -648,7 +656,7 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
       setAccountSel(accRes)
       setRecent(recData.data || [])
     } catch (err) {
-      setError(`Failed to load token usage. Check that the LLM proxy is running at ${proxyBase || window.location.origin}.`)
+      setError(`Failed to load token usage — ${err instanceof ServiceFetchError ? err.message : String(err)}.`)
     } finally {
       setLoading(false)
     }
@@ -683,7 +691,10 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
     return (
       <div className="p-6">
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error}
+            <button type="button" className="ml-2 underline underline-offset-2" onClick={() => fetchData()}>Retry</button>
+          </AlertDescription>
         </Alert>
       </div>
     )
@@ -940,6 +951,15 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
 
   return (
     <div className="p-6 space-y-6">
+      {/* A failed refresh keeps the last numbers on screen, and says so. */}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {error} The figures below are from the last successful load.
+            <button type="button" className="ml-2 underline underline-offset-2" onClick={() => fetchData()}>Retry</button>
+          </AlertDescription>
+        </Alert>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
