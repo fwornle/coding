@@ -287,4 +287,76 @@ describe('ObservationWriter → km-core round-trip (Phase 44 Plan 12)', () => {
     expect(forTopic[0].description).toContain('second synthesis');
     expect(forTopic[0].metadata.confidence).toBe(0.9);
   });
+
+  test('writeInsight with targetId updates that insight, keeps its topic, merges digest_ids', async () => {
+    // The consolidator merges a synthesis into an existing insight whose
+    // topic differs, then mirrors the entry under the NEW wording. Without a
+    // target the topic lookup missed and a sibling was minted with no digests.
+    const canonical = await writer.writeInsight({
+      id: 'canon-uuid-1', topic: 'Canonical Older Topic', summary: 'first',
+      confidence: 0.8, digest_ids: ['dig-a'], last_updated: '2026-12-01T00:00:00Z',
+      created_at: '2026-12-01T00:00:00Z', project: 'coding',
+    });
+    const before = (await kmStore.findByOntologyClass('Insight')).length;
+
+    const mirror = await writer.writeInsight(
+      {
+        id: 'Reworded Topic From This Run', topic: 'Reworded Topic From This Run',
+        summary: 'second', confidence: 0.9, digest_ids: ['dig-b'],
+        created_at: '2026-12-02T00:00:00Z', project: 'coding',
+      },
+      { targetId: canonical.mintedId },
+    );
+
+    expect(mirror.mintedId).toBe(canonical.mintedId);
+    expect((await kmStore.findByOntologyClass('Insight')).length).toBe(before);
+    const e = await kmStore.getEntity(canonical.mintedId);
+    expect(e.name).toBe('Canonical Older Topic');
+    expect(e.metadata.topic).toBe('Canonical Older Topic');
+    expect(e.metadata.digest_ids).toEqual(['dig-a', 'dig-b']);
+    expect(e.metadata.last_updated).toBe('2026-12-01T00:00:00Z');
+    expect(e.description).toBe('second');
+  });
+
+  test('an upsert carrying no digest ids does not erase the stored ones', async () => {
+    const first = await writer.writeInsight({
+      id: 'keep-digests-uuid', topic: 'Keeps Its Digests', summary: 'x',
+      confidence: 0.8, digest_ids: ['dig-c', 'dig-d'], last_updated: '2026-12-01T00:00:00Z',
+      created_at: '2026-12-01T00:00:00Z', project: 'coding',
+    });
+    // Topic-keyed mirror write, as _pushInsightToKG made before it put
+    // digest_ids on the row: the mapper turns the missing field into [].
+    await writer.writeInsight({
+      id: 'Keeps Its Digests', topic: 'Keeps Its Digests', summary: 'y',
+      confidence: 0.8, created_at: '2026-12-02T00:00:00Z', project: 'coding',
+    });
+    const e = await kmStore.getEntity(first.mintedId);
+    expect(e.metadata.digest_ids).toEqual(['dig-c', 'dig-d']);
+  });
+
+  test('_linkInsightToDigests adds one synthesizedFrom edge per stored digest, idempotently', async () => {
+    const { ObservationConsolidator } = await import('../../src/live-logging/ObservationConsolidator.js');
+    const link = (id, ids) => ObservationConsolidator.prototype._linkInsightToDigests.call({}, kmStore, id, ids);
+    for (const id of ['lin-dig-1', 'lin-dig-2']) {
+      await writer.writeDigest({
+        id, date: '2026-12-01', theme: id, summary: id, observation_ids: [],
+        agents: [], files_touched: [], project: 'coding', quality: 'normal',
+        created_at: '2026-12-01T00:00:00Z',
+      });
+    }
+    const ins = await writer.writeInsight({
+      id: 'lin-insight', topic: 'Lineage Insight', summary: 'z', confidence: 0.8,
+      digest_ids: ['lin-dig-1', 'lin-dig-2', 'lin-dig-missing'],
+      created_at: '2026-12-01T00:00:00Z', project: 'coding',
+    });
+
+    // The missing digest is skipped; the duplicate id is written once.
+    expect(await link(ins.mintedId, ['lin-dig-1', 'lin-dig-2', 'lin-dig-1', 'lin-dig-missing'])).toBe(2);
+    expect(await link(ins.mintedId, ['lin-dig-1', 'lin-dig-2'])).toBe(0);
+
+    const edges = await kmStore.findRelations({ from: ins.mintedId, type: 'synthesizedFrom' });
+    const d1 = await kmStore.findByLegacyId({ system: 'A', id: 'lin-dig-1' });
+    const d2 = await kmStore.findByLegacyId({ system: 'A', id: 'lin-dig-2' });
+    expect(edges.map((r) => r.to).sort()).toEqual([d1.id, d2.id].sort());
+  });
 });

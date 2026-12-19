@@ -77,6 +77,7 @@ import {
 } from '@fwornle/km-core';
 import { changesetsEnabled, createCurationGate as createKbCurationGate, evidenceCounter, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
 import { changesetRetentionDays, pruneChangesets } from '../lib/kb/changeset-retention.mjs';
+import { digestIdsOf, linkAllInsightsToDigests } from '../lib/kb/insight-lineage.mjs';
 import { Router } from 'express';
 // Phase 44 Plan 14 — shared Artifacts-patch mutator used by both
 // `/patch-artifacts/recent` and `/patch-artifacts/historical`. Single
@@ -4023,6 +4024,35 @@ app.get('/api/coding/observations', async (_req, res) => {
   }
 });
 
+/**
+ * A cold-store digest row (ObservationExporter shape) in the dashboard's
+ * contract. Shared by /api/coding/digests and the insight lineage route.
+ */
+function coldDigestToLegacy(r) {
+  return {
+    id: r.id,
+    date: r.date,
+    theme: typeof r.theme === 'string' ? r.theme : '',
+    summary: typeof r.summary === 'string' ? r.summary : '',
+    // Prefer the first NON-EMPTY array among the three legal carriers.
+    // Pre-fix-7ab1f9cd8 exports stored only the nested `metadata.observation_ids`;
+    // those rows are now ghosts in digests.json whose top-level field is
+    // [] but whose metadata still has the original link list. Falling
+    // back to metadata.observation_ids prevents the dashboard from
+    // rendering them as "0 obs" while the eviction script catches up.
+    observationIds: (
+      (Array.isArray(r.observation_ids) && r.observation_ids.length > 0 ? r.observation_ids : null)
+      ?? (Array.isArray(r.observationIds) && r.observationIds.length > 0 ? r.observationIds : null)
+      ?? (r.metadata && Array.isArray(r.metadata.observation_ids) ? r.metadata.observation_ids : [])
+    ),
+    agents: Array.isArray(r.agents) ? r.agents : [],
+    filesTouched: Array.isArray(r.files_touched) ? r.files_touched : (Array.isArray(r.filesTouched) ? r.filesTouched : []),
+    quality: typeof r.quality === 'string' ? r.quality : 'normal',
+    createdAt: r.created_at || r.createdAt || '',
+    project: typeof r.project === 'string' ? r.project : 'unknown',
+  };
+}
+
 // /api/coding/digests — replaces SQLite /api/digests.
 // Query params preserved: date, from, to, q, project, limit, offset.
 //
@@ -4060,28 +4090,7 @@ app.get('/api/coding/digests', async (_req, res) => {
     //    quality, created_at, project}
     // Adapt to the legacy contract used by the dashboard.
     const rows = reader.readDigests({ from: readFrom, to: readTo });
-    const reshaped = rows.map((r) => ({
-      id: r.id,
-      date: r.date,
-      theme: typeof r.theme === 'string' ? r.theme : '',
-      summary: typeof r.summary === 'string' ? r.summary : '',
-      // Prefer the first NON-EMPTY array among the three legal carriers.
-      // Pre-fix-7ab1f9cd8 exports stored only the nested `metadata.observation_ids`;
-      // those rows are now ghosts in digests.json whose top-level field is
-      // [] but whose metadata still has the original link list. Falling
-      // back to metadata.observation_ids prevents the dashboard from
-      // rendering them as "0 obs" while the eviction script catches up.
-      observationIds: (
-        (Array.isArray(r.observation_ids) && r.observation_ids.length > 0 ? r.observation_ids : null)
-        ?? (Array.isArray(r.observationIds) && r.observationIds.length > 0 ? r.observationIds : null)
-        ?? (r.metadata && Array.isArray(r.metadata.observation_ids) ? r.metadata.observation_ids : [])
-      ),
-      agents: Array.isArray(r.agents) ? r.agents : [],
-      filesTouched: Array.isArray(r.files_touched) ? r.files_touched : (Array.isArray(r.filesTouched) ? r.filesTouched : []),
-      quality: typeof r.quality === 'string' ? r.quality : 'normal',
-      createdAt: r.created_at || r.createdAt || '',
-      project: typeof r.project === 'string' ? r.project : 'unknown',
-    }));
+    const reshaped = rows.map(coldDigestToLegacy);
 
     const qLower = q ? String(q).toLowerCase() : null;
 
@@ -4184,6 +4193,74 @@ app.get('/api/coding/insights', async (_req, res) => {
   } catch (err) {
     process.stderr.write(`[obs-api] /api/coding/insights error: ${err.message}\n`);
     res.status(500).json({ error: 'Failed to query insights' });
+  }
+});
+
+// /api/coding/insights/:id/lineage — what an insight was built from: its
+// digests (resolved from metadata.digest_ids) and, per digest, the
+// observation ids it consolidated. `:id` is the km-core id the list above
+// returns, or a legacy insight id. `missing` lists digest ids found in
+// neither the cold store nor the graph, so a short list is told apart from
+// a lost link.
+app.get('/api/coding/insights/:id/lineage', async (req, res) => {
+  try {
+    if (!_kmStoreReady || !_kmStore) {
+      return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    }
+    const id = String(req.params.id);
+    const insight = (await _kmStore.getEntity(id))
+      ?? (await _kmStore.findByLegacyId({ system: 'A', id }));
+    if (!insight || (insight.ontologyClass ?? insight.entityType) !== 'Insight') {
+      return res.status(404).json({ error: `no insight ${id}` });
+    }
+    const digestIds = digestIdsOf(insight);
+    // The graph keeps only recent digests; older ones live in the cold store
+    // alone (observation-export/digests.json), so look there first. `kmId`
+    // is set when the digest is still in the graph, where the insight's
+    // synthesizedFrom edge points at it.
+    const wanted = new Set(digestIds);
+    const cold = new Map();
+    if (wanted.size) {
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      for (const r of ensureColdStore().readDigests({ from: '2000-01-01', to: tomorrow })) {
+        if (wanted.has(r.id)) cold.set(r.id, coldDigestToLegacy(r));
+      }
+    }
+    const digests = [];
+    const missing = [];
+    for (const digestId of wanted) {
+      const inGraph = await _kmStore.findByLegacyId({ system: 'A', id: digestId });
+      const row = cold.get(digestId) ?? (inGraph ? digestToLegacy(inGraph) : null);
+      if (row) digests.push({ ...row, kmId: inGraph?.id ?? null });
+      else missing.push(digestId);
+    }
+    digests.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+    res.json({
+      insight: { id: insight.id, topic: insight.metadata?.topic ?? insight.name },
+      digests,
+      missing,
+      observationCount: new Set(digests.flatMap((d) => d.observationIds)).size,
+    });
+  } catch (err) {
+    process.stderr.write(`[obs-api] /api/coding/insights/:id/lineage error: ${err.message}\n`);
+    res.status(500).json({ error: 'Failed to read insight lineage' });
+  }
+});
+
+// POST /api/kb/insights/link-digests — backfill the synthesizedFrom edges
+// (Insight → Digest) for every insight, from its metadata.digest_ids. New
+// insights get them from the consolidator; this covers the ones written
+// before it did. Idempotent. Body: { dryRun?: boolean }. Thin client:
+// scripts/kb-link-insight-digests.mjs.
+app.post('/api/kb/insights/link-digests', express.json(), async (req, res) => {
+  try {
+    if (!_kmStoreReady || !_kmStore) {
+      return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    }
+    res.json(await linkAllInsightsToDigests(_kmStore, { dryRun: req.body?.dryRun === true }));
+  } catch (err) {
+    process.stderr.write(`[obs-api] /api/kb/insights/link-digests error: ${err.message}\n`);
+    res.status(500).json({ error: 'Failed to link insights to digests' });
   }
 });
 

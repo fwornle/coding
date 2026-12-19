@@ -678,6 +678,7 @@ class SystemHealthAPIServer {
         this.app.get('/api/insights', this.handleGetInsights.bind(this));
         this.app.get('/api/insights/projects', this.handleGetInsightProjects.bind(this));
         this.app.post('/api/insights/:id/resynthesize', this.handleResynthesizeInsight.bind(this));
+        this.app.get('/api/insights/:id/lineage', this.handleGetInsightLineage.bind(this));
         this.app.get('/api/projects/:project/coverage', this.handleGetProjectCoverage.bind(this));
         this.app.get('/api/projects', this.handleGetAllProjects.bind(this));
         this.app.get('/api/consolidation/status', this.handleGetConsolidationStatus.bind(this));
@@ -5363,6 +5364,14 @@ class SystemHealthAPIServer {
      */
     handleGetInsights(req, res) {
         return this._forwardObsApi(req, res, `/api/coding/insights${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`);
+    }
+
+    /**
+     * GET /api/insights/:id/lineage — the digests an insight was synthesized
+     * from, each with its observation ids. Forwards to obs-api.
+     */
+    handleGetInsightLineage(req, res) {
+        return this._forwardObsApi(req, res, `/api/coding/insights/${encodeURIComponent(req.params.id)}/lineage`);
     }
 
     /**
