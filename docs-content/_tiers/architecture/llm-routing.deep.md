@@ -423,6 +423,42 @@ A value below 1000 is refused at boot on the assumption it was meant as seconds:
 `timeout_ms: 20` would abort after 20ms and take the endpoint offline in a way
 that reads as "the endpoint is broken".
 
+## Request size limits
+
+GitHub Copilot's API takes at most **5 MiB** (5,242,880 bytes) per request and answers
+anything larger with `413 Request Entity Too Large`. Tokens are not the problem: images
+are. An agent that checks its own work by taking screenshots and reading them back
+(pi after a UI change, say) resends every one of them, as base64, on every turn. A
+screenshot is 0.2–1.3 MB, so after a dozen or so the request is over the limit, at
+perhaps 30 % of the context window, and every later turn fails the same way. The agent
+reports `Copilot API error (413)` and `Retry failed after 3 attempts`, and the session
+looks hung.
+
+So before a call goes to a provider with a known limit, the dispatcher
+(`dispatchCompletion` in `proxy-bridge/server.mjs`) fits it:
+
+- **Oldest images go first.** Each dropped image is replaced by a note, *image omitted:
+  an earlier image, dropped to keep the request under the provider's size limit*, so the
+  model still sees one was there. Images are dropped until the messages and tools fit,
+  with 64 KiB left for the provider's own framing, and no more.
+- **The images the model has not seen are kept.** Everything after its last reply (the
+  screenshot it just asked for) is sent whatever its size.
+- **A 413 is retried once.** If a provider still answers 413, the call goes once more
+  without any image the model has already seen. With nothing left to drop, the 413
+  reaches the agent as it came.
+
+The log names each trim:
+
+```text
+[llm-proxy] gh-copilot: request over 5242880 bytes — dropped 3 earlier image(s), now 4909231 bytes
+```
+
+The limits are `REQUEST_BYTE_LIMITS` in `server.mjs`; only `copilot` has one, measured
+against the API (5,240,000 bytes pass; 5,250,000 get 413). glass applies the same rule
+to the Copilot calls it forwards (`proxy-bridge/openai-passthrough.mjs`). A call
+offloaded to a text-only target is a separate case: there every image from an earlier
+turn is replaced, whatever the size, because the target cannot read any of them.
+
 ---
 
 ## What `total_tokens` counts

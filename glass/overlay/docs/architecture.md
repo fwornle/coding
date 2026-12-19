@@ -19,8 +19,9 @@ glass sits on the path and measures.
         S --> V[glass ui · status line]
     ```
 
-    The daemon forwards every call unchanged and reads the token usage from the
-    response. Only five model hosts are decrypted; all other traffic is tunnelled.
+    The daemon forwards every call as the agent sent it and reads the token usage
+    from the response. One change matters: a call over Copilot's 5 MiB limit (an
+    agent that reads many screenshots back) has its oldest images dropped first. Only five model hosts are decrypted; all other traffic is tunnelled.
     opencode's `github-copilot` and plain-HTTP providers, pi's plain-HTTP providers
     and copilot's plain-HTTP BYOK provider reach the daemon by configuration instead
     (a relay on 127.0.0.1), so their calls are not decrypted.

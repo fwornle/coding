@@ -54,6 +54,27 @@ and `x-project`, so another local proxy on that address files its own record of 
 under glass's session id. The relay forwards only to these: any other HTTPS host still
 goes through interception.
 
+## What the daemon changes in a request
+
+A call goes to its provider as the agent sent it, with two exceptions:
+
+- **Usage is asked for.** A streamed `chat/completions` call that did not ask for usage
+  gets `stream_options.include_usage = true`; without it the stream carries no token
+  counts. The agent then sees one extra final chunk with `choices: []`, which the OpenAI
+  wire defines for exactly this option.
+- **A call to Copilot stays under 5 MiB.** Copilot's API answers a larger request with
+  `413 Request Entity Too Large`. An agent that checks its work by reading screenshots
+  back resends every one of them on every turn, so after a dozen or so each turn fails
+  that way and the session looks hung. Over the limit, glass replaces the **oldest**
+  images with a note (*image omitted: an earlier image, dropped to keep the request
+  under the provider's size limit*) until the call fits. Images after the model's last
+  reply, the screenshot it just asked for, are always sent. If Copilot still answers 413,
+  the call goes once more without any image the model has already seen. The daemon log
+  names each trim: `request over 5242880 bytes — dropped 3 earlier image(s)`.
+
+Offload changes a call too, but only the copy that goes to your own endpoint: see
+[Offload Easy Calls](offload.md#what-the-endpoint-receives).
+
 ## Session lifecycle
 
 ```mermaid

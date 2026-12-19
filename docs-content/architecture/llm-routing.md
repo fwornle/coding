@@ -45,6 +45,10 @@ decide where it lands.
     Add `&tools=true` to apply the capability gate, or `&network=corporate` to evaluate the
     other network without moving the laptop.
 
+    An agent stuck on `Copilot API error (413)` sent more than Copilot's **5 MiB** per
+    request, usually many screenshots read back. The proxy drops the oldest images first to
+    stay under it; **Full → Request size limits** explains how.
+
     ## Change it safely
 
     **Token Usage → Settings** on the [dashboard](http://localhost:3032/token-usage), or edit
