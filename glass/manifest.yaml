@@ -129,6 +129,8 @@ select:
       - proxy-bridge/routing-trail.mjs
       # a tool-loop call inherits its turn's band (imported by offload.mjs)
       - proxy-bridge/turn-band.mjs
+      # the cold-prefill estimate that keeps a too-slow first call (imported by offload.mjs)
+      - proxy-bridge/prefill-estimate.mjs
       # errorDetail() for the forward / intercept error lines (imported by anthropic-forward.mjs)
       - proxy-bridge/log-format.mjs
       # job classes, opt-in (lib/glass/job-classes.mjs): the tagger and its read side
