@@ -108,6 +108,8 @@ select:
       - proxy-bridge/anthropic-headers.mjs
       - proxy-bridge/openai-passthrough.mjs
       - proxy-bridge/usage-api.mjs
+      # the summary off the daemon's thread; glass supplies its own worker (lib/glass/usage-summary-worker.mjs)
+      - proxy-bridge/usage-summary-runner.mjs
       - proxy-bridge/intercept.mjs
       - proxy-bridge/no-proxy.mjs
       - proxy-bridge/model-canonical.mjs
