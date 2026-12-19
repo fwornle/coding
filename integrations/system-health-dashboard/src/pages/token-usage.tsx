@@ -1239,6 +1239,10 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
                   {(priced
                     ? [...byModel].sort((a, b) => (costByAccountModel!.get(b.key) || 0) - (costByAccountModel!.get(a.key) || 0))
                     : byModel)
+                    // A provider/model that spent no tokens in the window (only failed
+                    // attempts, e.g. a retired model id) is not consumption; the calls
+                    // themselves stay visible under Recent Calls.
+                    .filter(m => allTokens(m) > 0)
                     .map(m => (
                       <div key={m.key} className="flex justify-between items-center text-sm py-1">
                         {/* The account is what determines cost, so it leads. The same
