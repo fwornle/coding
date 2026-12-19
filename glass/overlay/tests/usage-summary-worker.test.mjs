@@ -13,9 +13,17 @@ const { createSummaryRunner } = await import('../proxy/proxy-bridge/usage-summar
 
 const dirs = [];
 const runners = [];
-after(() => {
+const handles = [];
+after(async () => {
+  // Close every connection first: Windows refuses to delete an open file (EBUSY).
+  // The workers hold their own; closing a runner terminates its worker, which
+  // releases them once it has exited.
+  for (const h of handles) { try { h.db.close(); } catch { /* already closed */ } }
   for (const r of runners) r.close();
-  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  for (const d of dirs) {
+    try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* a temp dir; the OS cleans it */ }
+  }
 });
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-summary-worker-')); dirs.push(d); return d; };
 const now = Date.now();
@@ -23,6 +31,7 @@ const at = (minAgo) => new Date(now - minAgo * 60_000).toISOString();
 
 function seed(dir, rows) {
   const h = initTokenDb(dir);
+  handles.push(h);
   const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, agent)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   rows.forEach((r, i) => ins.run(i + 1, r.at, r.provider, 'm', r.process ?? 'p', r.input, 0, r.input, 'cladpt', r.task ?? '', r.agent ?? ''));
