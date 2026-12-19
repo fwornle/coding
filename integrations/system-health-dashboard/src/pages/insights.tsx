@@ -10,9 +10,12 @@ import { MarkdownText } from '@/components/markdown-text'
 import { ConsolidationProgress, type InflightInfo } from '@/components/consolidation-progress'
 import { ClipboardButton } from '@/components/clipboard-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
+import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
+const LIST_TIMEOUT_MS = 10_000
+const LIST_SERVICE = `The health API (localhost:${API_PORT})`
 
 interface StaleClaim {
   raw: string
@@ -520,8 +523,12 @@ export function InsightsPage() {
     } catch { /* ignore */ }
   }, [])
 
+  // Same budget and messages as the observations page: give up after 10 s and
+  // say which service did not answer; a failed reload keeps the last list.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const fetchInsights = useCallback(async (q = '', project = '') => {
     setLoading(true)
+    setLoadError(null)
     try {
       const qs = new URLSearchParams()
       if (q) qs.set('q', q)
@@ -535,12 +542,12 @@ export function InsightsPage() {
       // whole set so every deep-link resolves.
       qs.set('limit', '1000')
       const queryStr = qs.toString()
-      const res = await fetch(`${API_BASE_URL}/api/insights${queryStr ? `?${queryStr}` : ''}`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data: InsightResponse = await res.json()
+      const data = await fetchJsonWithTimeout<InsightResponse>(`${API_BASE_URL}/api/insights${queryStr ? `?${queryStr}` : ''}`, {
+        service: LIST_SERVICE, timeoutMs: LIST_TIMEOUT_MS,
+      })
       setInsights(data.data || [])
-    } catch {
-      setInsights([])
+    } catch (err) {
+      setLoadError(err instanceof ServiceFetchError ? err.message : `${LIST_SERVICE} failed: ${String(err)}`)
     }
     setLoading(false)
   }, [])
@@ -758,7 +765,14 @@ export function InsightsPage() {
         </div>
       )}
 
-      {insights.length === 0 && !loading && (
+      {loadError && (
+        <div className="mb-4 p-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive text-sm flex items-center gap-2">
+          <span>Failed to load insights — {loadError}. It reads from obs-api (127.0.0.1:12436).</span>
+          <Button variant="ghost" size="sm" onClick={() => fetchInsights(query, projectFilter)}>Retry</Button>
+        </div>
+      )}
+
+      {insights.length === 0 && !loading && !loadError && (
         <Card className="p-8 text-center text-muted-foreground">
           {query
             ? `No insights matching "${query}"`

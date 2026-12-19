@@ -8,9 +8,12 @@ import { MarkdownText, renderWithRedactionStyling } from '@/components/markdown-
 import { ConsolidationProgress, type InflightInfo, type ConsolidationStatusBase } from '@/components/consolidation-progress'
 import { ClipboardButton } from '@/components/clipboard-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
+import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
+const LIST_TIMEOUT_MS = 10_000
+const LIST_SERVICE = `The health API (localhost:${API_PORT})`
 
 interface Digest {
   id: string
@@ -128,19 +131,22 @@ export function DigestsPage() {
     } catch { /* ignore */ }
   }, [])
 
+  // Same budget and messages as the observations page: give up after 10 s and
+  // say which service did not answer; a failed reload keeps the last list.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const fetchDigests = useCallback(async (project: string = '') => {
     setLoading(true)
+    setLoadError(null)
     try {
       const qs = new URLSearchParams({ limit: '200' })
       if (project) qs.set('project', project)
-      const res = await fetch(`${API_BASE_URL}/api/digests?${qs.toString()}`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data: DigestResponse = await res.json()
+      const data = await fetchJsonWithTimeout<DigestResponse>(`${API_BASE_URL}/api/digests?${qs.toString()}`, {
+        service: LIST_SERVICE, timeoutMs: LIST_TIMEOUT_MS,
+      })
       setDigests(data.data || [])
       setTotal(data.total || 0)
-    } catch {
-      setDigests([])
-      setTotal(0)
+    } catch (err) {
+      setLoadError(err instanceof ServiceFetchError ? err.message : `${LIST_SERVICE} failed: ${String(err)}`)
     }
     setLoading(false)
   }, [])
@@ -315,7 +321,14 @@ export function DigestsPage() {
         </div>
       )}
 
-      {total === 0 && !loading && (
+      {loadError && (
+        <div className="mb-4 p-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive text-sm flex items-center gap-2">
+          <span>Failed to load digests — {loadError}. It reads from obs-api (127.0.0.1:12436).</span>
+          <Button variant="ghost" size="sm" onClick={() => fetchDigests(projectFilter)}>Retry</Button>
+        </div>
+      )}
+
+      {total === 0 && !loading && !loadError && (
         <Card className="p-8 text-center text-muted-foreground">
           No digests yet. Run <code className="px-1 py-0.5 bg-muted rounded text-xs">node scripts/consolidate-observations.js</code> to consolidate observations.
         </Card>
