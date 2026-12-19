@@ -184,6 +184,31 @@ test('commitLog lists commits newest first with per-diff-type entity counts', as
     'the filter applies before limit, across all committers');
 });
 
+test('commitLog lists added entities and the observations a digest derives from', async () => {
+  const obs = (id) => ({ key: id, attributes: { id, name: id, entityType: 'Observation', ontologyClass: 'Observation', createdBy: { agent: 'test' } } });
+  await doltDb.applyChanges({ upsertEntities: [obs('obs-1'), obs('obs-2')] });
+  await doltDb.commit('observations', 'test <t@km-core>');
+  const digest = { key: 'dig-1', attributes: { id: 'dig-1', name: 'Digest one', entityType: 'Digest', ontologyClass: 'Digest', createdBy: { agent: 'test' } } };
+  const rel = (to) => ({ from: 'dig-1', type: 'derivedFrom', to, attributes: { from: 'dig-1', to, type: 'derivedFrom' } });
+  await doltDb.applyChanges({ upsertEntities: [digest], upsertRelations: [rel('obs-1'), rel('obs-2')] });
+  await doltDb.commit('digest', 'test <t@km-core>');
+
+  const log = (await doltDb.commitLog(undefined, undefined, 100, false)).filter((e) => e.committer === 'test');
+  const d = log.find((e) => e.message === 'digest');
+  assert.deepEqual(d.added.map((a) => [a.id, a.ontologyClass]), [['dig-1', 'Digest']]);
+  assert.deepEqual([...d.added[0].derivedFrom].sort(), ['obs-1', 'obs-2']);
+  const o = log.find((e) => e.message === 'observations');
+  assert.deepEqual(o.added.map((a) => a.id).sort(), ['obs-1', 'obs-2']);
+  assert.equal(o.added[0].derivedFrom, undefined, 'only digests carry derivedFrom');
+
+  // Retention deletes the digest and its relations later; the commit that
+  // added it still reports its sources.
+  await doltDb.applyChanges({ deleteEntities: ['dig-1'] });
+  await doltDb.commit('retention', 'test <t@km-core>');
+  const after = (await doltDb.commitLog(undefined, undefined, 100, false)).find((e) => e.message === 'digest');
+  assert.deepEqual([...after.added[0].derivedFrom].sort(), ['obs-1', 'obs-2'], 'read from the commit, not the current table');
+});
+
 test('commitDetail returns the sanitized entity diff and the other tables counts', async () => {
   const log = (await doltDb.commitLog(undefined, undefined, 100, false)).filter((e) => e.committer === 'test');
   const second = log.find((e) => e.message === 'second write');
