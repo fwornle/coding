@@ -95,41 +95,48 @@ function listMonths(history) {
 export function listSessions(codingRoot, { project, limit = 100, months = 2 } = {}) {
   const projects = discoverProjects(codingRoot)
     .filter((p) => !project || p.project === project);
-  const rows = [];
 
+  // Choose the newest `limit` chains from their keys first (a key starts with
+  // the date and window, and the listing is ordered by key), and only then stat
+  // and read their parts. This used to read EVERY transcript of every project in
+  // the window in full and slice afterwards: 2-12 s of synchronous reads on the
+  // health API's one thread, which stalled every other route it serves.
+  const chains = [];
   for (const p of projects) {
     for (const { year, month } of listMonths(p.history).slice(0, months)) {
       const files = listTranscriptFiles(p.history, year, month);
       if (files.length === 0) continue;
-      for (const chain of groupChains(files).values()) {
-        const parts = chain.parts;
-        let bytes = 0;
-        let mtime = 0;
-        for (const part of parts) {
-          try {
-            const st = fs.statSync(part.path);
-            bytes += st.size;
-            mtime = Math.max(mtime, st.mtimeMs);
-          } catch { /* vanished mid-scan */ }
-        }
-        const format = parts.every((x) => x.path.endsWith('.jsonl')) ? 'pi'
-          : parts.some((x) => x.path.endsWith('.jsonl')) ? 'mixed' : 'markdown';
-        rows.push({
-          id: chainId(p.project, year, month, chain.key),
-          project: p.project,
-          key: chain.key,
-          ...describeKey(chain.key),
-          parts: parts.length,
-          format,
-          bytes,
-          mtime,
-          ...peekMeta(parts),
-        });
-      }
+      for (const chain of groupChains(files).values()) chains.push({ project: p.project, year, month, chain });
     }
   }
-  rows.sort((a, b) => b.key.localeCompare(a.key));
-  return rows.slice(0, limit);
+  chains.sort((a, b) => b.chain.key.localeCompare(a.chain.key));
+
+  return chains.slice(0, limit).map(({ project: proj, year, month, chain }) => {
+    const parts = chain.parts;
+    let bytes = 0;
+    let mtime = 0;
+    const stats = parts.map((part) => {
+      try {
+        const st = fs.statSync(part.path);
+        bytes += st.size;
+        mtime = Math.max(mtime, st.mtimeMs);
+        return st;
+      } catch { return null; /* vanished mid-scan */ }
+    });
+    const format = parts.every((x) => x.path.endsWith('.jsonl')) ? 'pi'
+      : parts.some((x) => x.path.endsWith('.jsonl')) ? 'mixed' : 'markdown';
+    return {
+      id: chainId(proj, year, month, chain.key),
+      project: proj,
+      key: chain.key,
+      ...describeKey(chain.key),
+      parts: parts.length,
+      format,
+      bytes,
+      mtime,
+      ...peekMeta(parts, stats),
+    };
+  });
 }
 
 /** Pull date/window/redirect out of the chain key without opening a file. */
@@ -155,28 +162,53 @@ function describeKey(key) {
  * Counting is done by scanning for markers rather than parsing, so it stays
  * proportional to bytes read and never builds an entry graph.
  */
-function peekMeta(parts) {
+function peekMeta(parts, stats = []) {
   let agent = null;
   let sets = 0;
-  for (const part of parts) {
-    let text;
-    try { text = fs.readFileSync(part.path, 'utf8'); } catch { continue; }
-    if (part.path.endsWith('.jsonl')) {
-      for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        // Cheap pre-filter — most lines are messages, not custom entries.
-        if (line.indexOf('"custom"') === -1) continue;
-        let e;
-        try { e = JSON.parse(line); } catch { continue; }
-        if (e.customType === 'lsl.tranche') agent = e.data?.agent ?? agent;
-        else if (e.customType === 'lsl.promptSet') sets++;
-      }
-    } else {
-      agent ??= text.match(/^\*\*Agent:\*\*\s*(.*)$/m)?.[1]?.trim() || null;
-      sets += (text.match(/<a name="ps_\d+"><\/a>/g) || []).length;
-    }
-  }
+  parts.forEach((part, i) => {
+    const m = partMeta(part.path, stats[i]);
+    if (!m) return;
+    // .jsonl: the last tranche header names the agent; .md: the first one does.
+    if (part.path.endsWith('.jsonl')) agent = m.agent ?? agent;
+    else agent ??= m.agent;
+    sets += m.sets;
+  });
   return { agent, promptSets: sets };
+}
+
+// One part's agent and prompt-set count, cached by path + size + mtime: a
+// 30-second refresh re-reads only the transcript still being written.
+const PART_META = new Map();
+const PART_META_MAX = 20_000;
+
+function partMeta(file, st) {
+  const key = st ? `${st.size}:${st.mtimeMs}` : null;
+  const hit = key && PART_META.get(file);
+  if (hit && hit.key === key) return hit;
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  let agent = null;
+  let sets = 0;
+  if (file.endsWith('.jsonl')) {
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      // Cheap pre-filter — most lines are messages, not custom entries.
+      if (line.indexOf('"custom"') === -1) continue;
+      let e;
+      try { e = JSON.parse(line); } catch { continue; }
+      if (e.customType === 'lsl.tranche') agent = e.data?.agent ?? agent;
+      else if (e.customType === 'lsl.promptSet') sets++;
+    }
+  } else {
+    agent = text.match(/^\*\*Agent:\*\*\s*(.*)$/m)?.[1]?.trim() || null;
+    sets = (text.match(/<a name="ps_\d+"><\/a>/g) || []).length;
+  }
+  const meta = { key, agent, sets };
+  if (key) {
+    if (PART_META.size >= PART_META_MAX) PART_META.clear();
+    PART_META.set(file, meta);
+  }
+  return meta;
 }
 
 /** Locate a chain's part files from its id. */

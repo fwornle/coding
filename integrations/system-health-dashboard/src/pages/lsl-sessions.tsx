@@ -4,10 +4,15 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { currentResolvedTheme, subscribeResolvedTheme } from '@/lib/theme'
 import { RefreshButton } from '@/components/ui/refresh-button'
+import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
 const REFRESH_INTERVAL = 30_000
+// Same budget and messages as the observations page: give up after 10 s and
+// say which service did not answer; a failed refresh keeps the last list.
+const LIST_TIMEOUT_MS = 10_000
+const LIST_SERVICE = `The health API (localhost:${API_PORT})`
 
 /**
  * One row is a CHAIN — an hourly tranche including its rotation parts — not a
@@ -71,13 +76,13 @@ export function LslSessionsPage() {
     try {
       const qs = new URLSearchParams({ limit: '200', months: '3' })
       if (project) qs.set('project', project)
-      const res = await fetch(`${API_BASE_URL}/api/lsl/sessions?${qs}`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
+      const json = await fetchJsonWithTimeout<{ sessions?: LslSession[] }>(`${API_BASE_URL}/api/lsl/sessions?${qs}`, {
+        service: LIST_SERVICE, timeoutMs: LIST_TIMEOUT_MS,
+      })
       setSessions(json.sessions ?? [])
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'failed to load sessions')
+      setError(e instanceof ServiceFetchError ? e.message : `${LIST_SERVICE} failed: ${String(e)}`)
     } finally {
       setLoading(false)
     }
@@ -143,11 +148,18 @@ export function LslSessionsPage() {
           </div>
         </div>
 
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Failed to load sessions — {error}.
+              <button type="button" className="ml-2 underline underline-offset-2" onClick={fetchSessions}>Retry</button>
+            </AlertDescription>
+          </Alert>
+        )}
 
         <ScrollArea className="flex-1 rounded border border-border">
           {loading && <div className="p-4 text-sm text-muted-foreground">Loading…</div>}
-          {!loading && sessions.length === 0 && (
+          {!loading && !error && sessions.length === 0 && (
             <div className="p-4 text-sm text-muted-foreground">No sessions found.</div>
           )}
           {Object.entries(grouped).map(([date, rows]) => (
