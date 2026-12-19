@@ -47,8 +47,8 @@ function fakeStore(entries) {
   const store = {
     versioned: true,
     lastArgs: null,
-    commitLog: async (from, to, limit) => {
-      store.lastArgs = { from, to, limit };
+    commitLog: async (from, to, limit, includeEmpty) => {
+      store.lastArgs = { from, to, limit, includeEmpty };
       return entries;
     },
     commitDetail: async (hash) => (hash === 'a'.repeat(32) ? { commit: hash, entities: [] } : null),
@@ -68,7 +68,8 @@ test('GET /history/events returns the success envelope and clamps the limit', as
     assert.equal(r.status, 200);
     assert.equal(r.body.success, true);
     assert.deepEqual(r.body.data, entries);
-    assert.deepEqual(r.body.meta, { returned: 2, limit: 100 });
+    assert.deepEqual(r.body.meta, { returned: 2, limit: 100, includeEmpty: false });
+    assert.equal(store.lastArgs.includeEmpty, false, 'empty housekeeping commits are filtered by default');
     assert.equal(store.lastArgs.limit, 100, 'default limit is 100');
 
     const big = await get('/history/events?limit=5000');
@@ -77,8 +78,12 @@ test('GET /history/events returns the success envelope and clamps the limit', as
     assert.equal(tiny.body.meta.limit, 1, 'limit clamps to 1');
 
     const ranged = await get('/history/events?from=2026-12-19T00:00:00Z&to=2026-12-19T08:00:00Z');
-    assert.deepEqual(store.lastArgs, { from: '2026-12-19T00:00:00Z', to: '2026-12-19T08:00:00Z', limit: 100 });
+    assert.deepEqual(store.lastArgs, { from: '2026-12-19T00:00:00Z', to: '2026-12-19T08:00:00Z', limit: 100, includeEmpty: false });
     assert.equal(ranged.body.success, true);
+
+    const full = await get('/history/events?includeEmpty=1');
+    assert.equal(full.body.meta.includeEmpty, true, 'includeEmpty=1 requests the full log');
+    assert.equal(store.lastArgs.includeEmpty, true);
   } finally {
     server.close();
   }
@@ -166,12 +171,24 @@ test('commitLog lists commits newest first with per-diff-type entity counts', as
   const ranged = await doltDb.commitLog(log[1].date, undefined, 10);
   assert.deepEqual(ranged.filter((e) => e.committer === 'test').map((e) => e.message), ['third write', 'second write'], 'from= bounds the range at that commit (inclusive); newest first');
   assert.equal((await doltDb.commitLog(log[2].date, log[0].date, 10)).filter((e) => e.committer === 'test').length, 3);
+
+  // An empty commit (no pending changes) is part of the full log but
+  // filtered out by default.
+  await doltDb.query("CALL DOLT_COMMIT('--allow-empty', '-m', 'empty housekeeping', '--author', 'test <t@km-core>')");
+  const full = (await doltDb.commitLog(undefined, undefined, 100)).filter((e) => e.committer === 'test');
+  assert.equal(full.length, 4, 'the empty commit is in the full log');
+  const filtered = (await doltDb.commitLog(undefined, undefined, 100, false)).filter((e) => e.committer === 'test');
+  assert.deepEqual(filtered.map((e) => e.message), ['third write', 'second write', 'first write'], 'includeEmpty=false drops commits with no entity diff');
+  assert.equal((await doltDb.commitLog(undefined, undefined, 100, false)).length,
+    full.filter((e) => e.entitiesAdded + e.entitiesModified + e.entitiesRemoved > 0).length,
+    'the filter applies before limit, across all committers');
 });
 
 test('commitDetail returns the sanitized entity diff and the other tables counts', async () => {
-  const log = (await doltDb.commitLog(undefined, undefined, 100)).filter((e) => e.committer === 'test');
-  const detail = await doltDb.commitDetail(log[1].commit);
-  assert.equal(detail.commit, log[1].commit);
+  const log = (await doltDb.commitLog(undefined, undefined, 100, false)).filter((e) => e.committer === 'test');
+  const second = log.find((e) => e.message === 'second write');
+  const detail = await doltDb.commitDetail(second.commit);
+  assert.equal(detail.commit, second.commit);
   assert.equal(detail.committer, 'test');
   assert.deepEqual(detail.entities.map((e) => e.id).sort(), ['ent-a', 'ent-b']);
   const a = detail.entities.find((e) => e.id === 'ent-a');
@@ -182,7 +199,7 @@ test('commitDetail returns the sanitized entity diff and the other tables counts
   assert.equal(detail.relationsChanged, 0);
   assert.equal(detail.recordsChanged, 0);
 
-  const removed = await doltDb.commitDetail(log[0].commit);
+  const removed = await doltDb.commitDetail(log.find((e) => e.message === 'third write').commit);
   assert.deepEqual(removed.entities, [
     { id: 'ent-b', name: 'Beta', change: 'removed', ontologyClass: null, description: 'new', info: {} },
   ]);
