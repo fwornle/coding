@@ -45,6 +45,7 @@ import { createMeasurement } from '../../proxy/proxy-bridge/measurement.mjs';
 import { handleAnthropicMessages, parseRequestJson, readRequestBody } from '../../proxy/proxy-bridge/anthropic-forward.mjs';
 import { handleOpenAIPassthrough, forwardPlain, openAIWireOf } from '../../proxy/proxy-bridge/openai-passthrough.mjs';
 import { createUsageApi } from '../../proxy/proxy-bridge/usage-api.mjs';
+import { createSummaryRunner } from '../../proxy/proxy-bridge/usage-summary-runner.mjs';
 import { listTrials, readTrial, readSamples, effectiveStatus, summarize } from '../../proxy/proxy-bridge/model-trials.mjs';
 import { attachIntercept } from '../../proxy/proxy-bridge/intercept.mjs';
 import { loadRawBodyRedactionPatterns, makeRedactRawBody } from '../../proxy/proxy-bridge/raw-bodies.mjs';
@@ -265,8 +266,23 @@ export async function startDaemon({
   });
   // The account selection lives in ~/.glass/cost.json (cost.mjs) and filters
   // every usage read, as coding's proxy does with its cost settings.
+  // The summary runs on a worker thread (usage-summary-worker.mjs builds the
+  // same union as usageSource): computed inline, an `hours=all` summary held
+  // this one thread — and every agent call it forwards — for seconds.
+  const usageSummary = createSummaryRunner({
+    dbPath: resolveTokenDbPath(p.data),
+    workerUrl: new URL('./usage-summary-worker.mjs', import.meta.url),
+  });
+  const summarizeUsage = (opts) => {
+    const st = usageSource.state();
+    return usageSummary({
+      ...opts,
+      source: { coding: st.included ? st.path : null, vscode: loadCostDefaults(home).includeVscode !== false },
+    });
+  };
   const usageRead = createUsageApi({
     tokenDb: () => usageSource.handle(),
+    summarize: summarizeUsage,
     measurement,
     accounts: {
       excluded: () => loadCostDefaults(home).excludeAccounts ?? [],
@@ -815,6 +831,7 @@ export async function startDaemon({
       if (lock.pid === process.pid) fs.rmSync(p.lock, { force: true });
     } catch { /* no lock */ }
     usageSource.close();
+    usageSummary.close();
     try { tokenDb.db.close(); } catch { /* already closed */ }
     resolveClosed();
   }
