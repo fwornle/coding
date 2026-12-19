@@ -164,6 +164,37 @@ describe('offload-gates mirrors the proxy', () => {
     assert.equal(gates.rungOfReason(high.reason), 2);
   });
 
+  test('a per-band scope refuses at the scope rung, in the proxy\'s words', async (t) => {
+    if (!reachable) return t.skip('proxy not reachable on :12435');
+    // Added 2026-12-19. `offload_bands: {small: [fg, bg], medium: [fg]}` arrives
+    // as offloadBands + bandScopes; the mirror read only the target's `scope`,
+    // so it offloaded medium background work the proxy keeps (18 routes on
+    // corporate) and could not classify the proxy's reason for keeping it.
+    const policy = {
+      enabled: true,
+      offloadBands: ['small', 'medium'],
+      targets: [{
+        provider: 'qwen-local', requireNetwork: 'corporate', enabled: true,
+        scope: ['fg', 'bg'], offloadBands: ['small', 'medium'],
+        bandScopes: { small: ['fg', 'bg'], medium: ['fg'] },
+      }],
+    };
+    const never = () => false;
+    const bg = { provider: 'claude-code-max', complexity: 'medium' };
+
+    const mediumBg = gates.evaluateOffload(policy, bg, 'bg-okm-default', 'medium', 'corporate', never);
+    assert.equal(mediumBg.rung, 5);
+    assert.equal(mediumBg.reason,
+      'target "qwen-local" serves medium work for scope [fg] and this is bg work (bg-okm-default)');
+    assert.equal(gates.rungOfReason(mediumBg.reason), 5);
+
+    const smallBg = gates.evaluateOffload(policy, { ...bg, complexity: 'small' }, 'bg-okm-default', 'small', 'corporate', never);
+    assert.equal(smallBg.rung, gates.RUNG_OFFLOADED);
+
+    const mediumFg = gates.evaluateOffload(policy, { provider: 'gh-copilot', complexity: 'from-caller' }, 'fg-chat/pi', 'medium', 'corporate', never);
+    assert.equal(mediumFg.rung, gates.RUNG_OFFLOADED);
+  });
+
   test('every classifier note the proxy is emitting is a string the panel can draw', async (t) => {
     if (!reachable) return t.skip('proxy not reachable on :12435');
     const r = await fetch(`${BASE}/api/llm/routing/behaviour?hours=168`);

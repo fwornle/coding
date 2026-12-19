@@ -48,7 +48,7 @@ interface WireSemanticRouting {
   enabled: boolean
   targets: Array<{
     provider: string; requireNetwork: string | null; enabled: boolean;
-    scope?: string[]; offloadBands?: string[] | null;
+    scope?: string[]; offloadBands?: string[] | null; bandScopes?: Record<string, string[]> | null;
   }>
   offloadBands: string[]
 }
@@ -92,6 +92,30 @@ export interface OffloadPolicyDraft {
   error: string | null
 }
 
+/**
+ * The `semanticRouting` half of a PATCH, minus each target's band fields.
+ *
+ * GET returns the EFFECTIVE policy — the team file merged with this machine's
+ * `llm-routing.machine.yaml` — and flattens `offload_bands` to a list, with the
+ * per-band scopes split out into `bandScopes`. PATCH writes the TEAM file, and
+ * on its same-targets path writes any `offloadBands` list it is sent over the
+ * target's `offload_bands`. Echoing it back therefore replaced the team file's
+ * `{small: [fg, bg]}` with the machine's `[small, medium]` on any unrelated
+ * toggle: medium background work moved to the cluster, and the per-band scope
+ * was gone. Neither UI edits a target's bands, and the proxy leaves an omitted
+ * field alone (and restores it from the loaded config on the reorder path), so
+ * not sending them is the whole fix.
+ */
+export function semanticRoutingForPatch<T extends { targets: object[] }>(sr: T): T {
+  return {
+    ...sr,
+    targets: sr.targets.map((t) => {
+      const { offloadBands: _bands, bandScopes: _scopes, ...rest } = t as Record<string, unknown>
+      return rest
+    }),
+  } as T
+}
+
 function toPolicy(sr: WireSemanticRouting | null | undefined): OffloadPolicy | null {
   if (!sr) return null
   return {
@@ -106,13 +130,14 @@ function toPolicy(sr: WireSemanticRouting | null | undefined): OffloadPolicy | n
       requireNetwork: t.requireNetwork ?? null,
       enabled: t.enabled === true,
       scope: t.scope ? [...t.scope] : undefined,
-      // Carried through untouched. Nothing in the UI edits a target's band
+      // Carried for the LADDER only. Nothing in the UI edits a target's band
       // narrowing — it is a statement about what the BOX can do, not a policy
-      // knob — but the ladder must see it or it would render the laptop as
-      // taking medium work it refuses, and `save()` echoes the working copy
-      // back, so dropping it here would delete it from the YAML on the next
-      // unrelated toggle.
+      // knob — but without it the ladder would render the laptop as taking
+      // medium work it refuses. It is never sent back: see semanticRoutingForPatch.
       offloadBands: t.offloadBands ? [...t.offloadBands] : null,
+      // The per-band half of the same YAML key (`offload_bands: {medium: [fg]}`).
+      // Without it the ladder offloads medium background work the proxy keeps.
+      bandScopes: t.bandScopes ? structuredClone(t.bandScopes) : null,
     })),
   }
 }
@@ -224,7 +249,7 @@ export function useOffloadPolicyDraft(proxyBase: string, onSaved?: () => void): 
         // Both halves in one PATCH, so a rejected classifier cannot leave the
         // offload half written: the proxy validates the whole candidate document
         // before either file is touched.
-        body: JSON.stringify({ semanticRouting: working, ...(workingCls ? { classifier: workingCls } : {}) }),
+        body: JSON.stringify({ semanticRouting: semanticRoutingForPatch(working), ...(workingCls ? { classifier: workingCls } : {}) }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok || body?.error) throw new Error(body?.error || `save failed (HTTP ${res.status})`)

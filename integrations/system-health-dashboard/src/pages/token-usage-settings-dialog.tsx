@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select'
 import { FlowTab } from './token-usage-flow-tab'
 import { MachineOffloadSection } from './machine-offload-settings'
+import { semanticRoutingForPatch } from '@/components/llm-routing/use-offload-policy-draft'
 import {
   machineEditBody,
   EMPTY_MACHINE_DRAFT,
@@ -400,7 +401,9 @@ export function TokenUsageSettingsDialog({ open, onOpenChange, proxyBase, hours 
           ...(Object.keys(changedRoutes).length ? { routes: changedRoutes } : {}),
           ...(Object.keys(changedDefaults).length ? { defaults: changedDefaults } : {}),
           ...(fallbackChanged ? { fallback: fallbackDraft } : {}),
-          ...(semanticChanged ? { semanticRouting: semanticDraft } : {}),
+          // Without the targets' band fields: they are this machine's merged
+          // view, and PATCH writes the team file (see semanticRoutingForPatch).
+          ...(semanticChanged && semanticDraft ? { semanticRouting: semanticRoutingForPatch(semanticDraft) } : {}),
         }),
       })
       if (!res.ok) {
