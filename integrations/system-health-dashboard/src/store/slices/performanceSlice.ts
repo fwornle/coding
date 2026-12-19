@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk, createSelector, PayloadAction } from '@reduxjs/toolkit'
+import { fetchJsonWithTimeout } from '@/lib/fetch-with-timeout'
 import type { RootState } from '../index'
 import { normalizeModel } from '@/components/performance/models'
 import { roleForProcess, type Role } from '@/components/performance/roles'
@@ -741,6 +742,13 @@ export const DEFAULT_OVERRIDDEN_BY = 'dashboard-operator'
 // (NOT host:port). Mirrors initializeWorkflowConfig's rejectWithValue idiom.
 // ---------------------------------------------------------------------------
 
+// Same budget and messages as the observations and token-usage pages: give up
+// after 10 s and say which service did not answer. The runs list answers in
+// ~0.3 s (5.2 MB, measured 2026-12-19), so 10 s only trips on a real stall.
+// The dashboard server forwards /api/experiments to obs-api on the host.
+const EXPERIMENTS_TIMEOUT_MS = 10_000
+const EXPERIMENTS_SERVICE = 'The experiment API (obs-api, 127.0.0.1:12436)'
+
 export const fetchRuns = createAsyncThunk(
   'performance/fetchRuns',
   // Optional override: pass a boolean to force include/exclude quarantined runs.
@@ -757,11 +765,10 @@ export const fetchRuns = createAsyncThunk(
       // for call-site compatibility but no longer selects the URL.
       void includePending
       void getState
-      const response = await fetch('/api/experiments/runs?includePending=true')
-      if (!response.ok) {
-        throw new Error(`API returned ${response.status}`)
-      }
-      const data = await response.json()
+      const data = await fetchJsonWithTimeout<{ rows?: Run[]; runs?: Run[] }>(
+        '/api/experiments/runs?includePending=true',
+        { service: EXPERIMENTS_SERVICE, timeoutMs: EXPERIMENTS_TIMEOUT_MS },
+      )
       // Plan 74-04 contract: handler returns `{ rows }`. Tolerate `{ runs }`
       // as a defensive fallback so a future endpoint rename doesn't silently
       // blank the table.
@@ -1355,9 +1362,12 @@ export const fetchActiveRun = createAsyncThunk<
   'performance/fetchActiveRun',
   async (_arg, { rejectWithValue }) => {
     try {
-      const response = await fetch('/api/experiments/active-run')
-      if (!response.ok) throw new Error(`API returned ${response.status}`)
-      const data = await response.json()
+      // Polled every 5 s: without a budget a stalled obs-api piles up one hung
+      // request per tick.
+      const data = await fetchJsonWithTimeout<{ runId?: string | null; overall?: string | null; execution_mode?: string | null }>(
+        '/api/experiments/active-run',
+        { service: EXPERIMENTS_SERVICE, timeoutMs: EXPERIMENTS_TIMEOUT_MS },
+      )
       return { runId: data?.runId ?? null, overall: data?.overall ?? null, execution_mode: data?.execution_mode ?? null }
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : 'Unknown error')

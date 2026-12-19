@@ -228,7 +228,8 @@ export function PerformancePage() {
       <div className="p-6">
         <Alert variant="destructive">
           <AlertDescription>
-            Failed to load performance data. Check that the experiment API (vkb-server) is reachable.
+            Failed to load performance data — {error}.
+            <button type="button" className="ml-2 underline underline-offset-2" onClick={() => dispatch(fetchRuns())}>Retry</button>
           </AlertDescription>
         </Alert>
       </div>
@@ -237,6 +238,15 @@ export function PerformancePage() {
 
   return (
     <div className="space-y-6 p-6">
+      {/* A failed refresh keeps the last runs on screen, and says so. */}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Failed to refresh performance data — {error}. The runs below are from the last successful load.
+            <button type="button" className="ml-2 underline underline-offset-2" onClick={() => dispatch(fetchRuns())}>Retry</button>
+          </AlertDescription>
+        </Alert>
+      )}
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold">Performance</h1>
