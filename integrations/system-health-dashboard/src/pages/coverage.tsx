@@ -5,9 +5,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { RefreshButton } from '@/components/ui/refresh-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
+import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
+// Same budget and messages as the observations page: each request gives up
+// after 10 s and says which service did not answer.
+const LIST_TIMEOUT_MS = 10_000
+const LIST_SERVICE = `The health API (localhost:${API_PORT})`
+const failureText = (err: unknown) => err instanceof ServiceFetchError ? err.message : `${LIST_SERVICE} failed: ${String(err)}`
 
 type VerificationState = 'pending' | 'unverifiable' | 'verified'
 type Provenance = 'historical' | 'hallucinated' | 'mixed' | null
@@ -239,24 +245,35 @@ export function CoveragePage() {
   const [projects, setProjects] = useState<string[]>([])
   const [data, setData] = useState<Record<string, CoverageResponse>>({})
   const [loading, setLoading] = useState(true)
+  // The project list failing is a page error (nothing to show); a project's own
+  // coverage failing is counted, so a tile that is missing is not mistaken for a
+  // project with no insights. A failed reload keeps what was shown before.
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [projectFailures, setProjectFailures] = useState<{ count: number; of: number; first: string } | null>(null)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
-      const r = await fetch(`${API_BASE_URL}/api/insights/projects`)
-      const list: string[] = r.ok ? await r.json() : []
-      setProjects(list)
+      const list = await fetchJsonWithTimeout<string[]>(`${API_BASE_URL}/api/insights/projects`, {
+        service: LIST_SERVICE, timeoutMs: LIST_TIMEOUT_MS,
+      })
       const collected: Record<string, CoverageResponse> = {}
+      const failed: string[] = []
       await Promise.all(list.map(async p => {
         try {
-          const cr = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(p)}/coverage`)
-          if (cr.ok) collected[p] = await cr.json()
-        } catch { /* skip on failure */ }
+          collected[p] = await fetchJsonWithTimeout<CoverageResponse>(`${API_BASE_URL}/api/projects/${encodeURIComponent(p)}/coverage`, {
+            service: LIST_SERVICE, timeoutMs: LIST_TIMEOUT_MS,
+          })
+        } catch (err) {
+          failed.push(`${p}: ${failureText(err)}`)
+        }
       }))
+      setProjects(list)
       setData(collected)
-    } catch {
-      setProjects([])
-      setData({})
+      setProjectFailures(failed.length ? { count: failed.length, of: list.length, first: failed[0] } : null)
+    } catch (err) {
+      setLoadError(failureText(err))
     }
     setLoading(false)
   }, [])
@@ -360,11 +377,27 @@ export function CoveragePage() {
         </div>
       )}
 
+      {loadError && (
+        <div className="p-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive text-sm flex items-center gap-2">
+          <span>Failed to load coverage — {loadError}. It reads from obs-api (127.0.0.1:12436).</span>
+          <button type="button" className="underline underline-offset-2" onClick={loadAll}>Retry</button>
+        </div>
+      )}
+      {projectFailures && (
+        <div className="p-3 rounded-md bg-status-warning-subtle border border-status-warning-line text-status-warning text-sm flex items-center gap-2">
+          <span>
+            Coverage for {projectFailures.count} of {projectFailures.of} projects failed to load, so their tiles are missing.
+            First: {projectFailures.first}.
+          </span>
+          <button type="button" className="underline underline-offset-2" onClick={loadAll}>Retry</button>
+        </div>
+      )}
+
       {loading && ordered.length === 0 && (
         <Card className="p-8 text-center text-muted-foreground">Loading project coverage…</Card>
       )}
 
-      {!loading && ordered.length === 0 && (
+      {!loading && !loadError && ordered.length === 0 && (
         <Card className="p-8 text-center text-muted-foreground">
           No projects found. Run the verifier first:{' '}
           <code className="px-1 py-0.5 bg-muted rounded text-xs">node scripts/verify-insight-claims.mjs</code>
