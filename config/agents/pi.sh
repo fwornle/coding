@@ -238,9 +238,24 @@ _pi_link_skills() {
 # provider/model in settings.json, the session-transcript dir and the PI_* env —
 # is lib/agents/proxy-routing.mjs (preLaunchWiring); it also sets _pi_cfg_dir and
 # _pi_scope for the installers below.
+# Start every session on proxy-auto — a resumed one too. pi restores the model a
+# session last used (sdk.js: only when no --model was given), so a pick made with
+# Ctrl+P or /model in an earlier run silently stayed in force on every resume, and
+# the proxy honours a picked model: no standard model, no demotion (2026-12-20:
+# 276 turns on a resumed opus pick). A pick inside the session still works for
+# that run. A --model or --provider of your own wins.
+_pi_auto_model_args() {
+  local a
+  for a in ${AGENT_USER_ARGS[@]+"${AGENT_USER_ARGS[@]}"}; do
+    case "$a" in --model|--model=*|--provider|--provider=*) return 0 ;; esac
+  done
+  AGENT_COMMAND_ARGS+=(--model "rapid-proxy-pi/proxy-auto")
+}
+
 agent_pre_launch() {
   local _pi_cfg_dir _pi_scope
   _coding_wiring pre-launch pi
+  _pi_auto_model_args
 
   _pi_install_extensions "$_pi_cfg_dir"
   _pi_install_session_log_prompt "$_pi_cfg_dir" "$_pi_scope"

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useOffload } from './offload'
+import { RoutingDecisions } from '@/components/llm-routing/routing-decisions'
 
 /**
  * The routing history: what glass's offload router decided, call by call — the
@@ -518,13 +519,19 @@ export function RoutingPage() {
       <div>
         <h1 className="text-2xl font-bold">Routing</h1>
         <p className="text-sm text-muted-foreground max-w-3xl">
-          Every call the offload router looked at: whether your endpoint answered it, why it stayed with the
-          agent&apos;s own provider, or how the endpoint failed before the call fell back. The totals say who served
-          the window&apos;s calls, how often a call fell back and why, and how much of the prompt came from cache.
-          Click a row for its trail.
+          Was a call demoted to your endpoint, and if not, why not — one verdict and one reason per call, the
+          same view coding&apos;s dashboard shows. Click a row for its trail.
         </p>
       </div>
-      <RoutingHistory hours={hours} onHours={setHours} view={view} error={error} />
+      <RoutingDecisions endpoint="/api/token-usage/decisions" hours={hours} />
+      <details className="rounded-md border" data-testid="routing-history-details">
+        <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium">
+          Endpoint call log <span className="font-normal text-muted-foreground">— which host served each call, fallbacks, cache</span>
+        </summary>
+        <div className="p-3 pt-0">
+          <RoutingHistory hours={hours} onHours={setHours} view={view} error={error} />
+        </div>
+      </details>
     </div>
   )
 }

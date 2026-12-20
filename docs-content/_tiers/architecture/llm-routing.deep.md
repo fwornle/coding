@@ -218,8 +218,8 @@ feeds it to every agent:
 
 | Agent | Picker | Default |
 |---|---|---|
-| pi | `rapid-proxy-pi/*` — the `coding-model-discovery` extension reads `/v1/models` at each start and `/reload` | `rapid-proxy-pi/proxy-auto` |
-| opencode | `rapid-proxy/*` — read at launch into `OPENCODE_CONFIG_CONTENT` | your `opencode.json`; pick `rapid-proxy/proxy-auto` for band routing |
+| pi | `rapid-proxy-pi/*` — the `coding-model-discovery` extension reads `/v1/models` at each start and `/reload` | `rapid-proxy-pi/proxy-auto`, passed as `--model` on every launch so a resumed session does not restore an earlier pick (your own `--model` wins) |
+| opencode | `rapid-proxy/*` — read at launch into `OPENCODE_CONFIG_CONTENT` | `rapid-proxy/proxy-auto`, set in `OPENCODE_CONFIG_CONTENT` over your `opencode.json` (`CODING_OPENCODE_MODEL` overrides) |
 | copilot | BYOK shows one model; `/model <id>` switches to any listed id | `COPILOT_MODEL=proxy-auto`, token limits of the routed model (`COPILOT_PROVIDER_MODEL_ID`) |
 | claude | `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`; the proxy forwards its Anthropic-wire `/v1/models` to Anthropic | Claude Code's own |
 
@@ -230,6 +230,27 @@ unchanged, and only an Anthropic-wire provider can answer it — the cluster can
 same live catalogues, and the offload's skip reason reads `caller chose model "<id>"`. A pick of
 a cluster model carries `offloaded_from` on its row, as an offload does. This replaced opencode's Sol-only `model_profiles` entry: any
 listed model is now a choice, at every band.
+
+### The standard model: `proxy_auto`
+
+A turn an agent sends as `proxy-auto` ends one of two ways: the offload **demotes** it to the
+cluster, or ONE **standard model** answers it, whatever band it declared:
+
+```yaml
+proxy_auto:
+  standard_model: claude-opus-5.5
+```
+
+The band still decides whether a turn may be demoted; it no longer picks between haiku,
+sonnet and opus on the paid account. A picked model answers as picked (above); background
+routes and `fg-chat/claude` keep their band models; a fallback hop takes its provider's band
+model. The model must be served by the provider of every route with `honor_model_choice`, or
+the config is refused at boot. Without the block the band table answers, as before.
+
+Per machine, the dashboard overrides it: **Token Usage → Settings → Offload → Standard model**
+(the same form glass shows) writes `standardModel` into `~/.config/llm-offload/offload.json`
+through `PATCH /api/llm/offload`, which refuses a model the provider does not list. A bad
+override in the file costs only itself; the rest of the file still applies.
 
 ### The prompt classifier (`classifier:`, ships OFF)
 
@@ -777,6 +798,27 @@ The proxy logs the same string on every request:
    in the log say exactly why the chain advanced.
 
 ### After the fact: what routing actually did
+
+**Was it demoted, and if not, why not?** One verdict and one reason per call, computed by
+the proxy's `routing-decision.mjs` from the row — the dashboards never re-read the trail:
+
+| Verdict | Meaning |
+|---|---|
+| Demoted | served by the cluster |
+| Standard | not demoted; the standard model (or the route's own model) answered |
+| Picked | a model picked in the agent — never demoted |
+| Fallback | meant for the cluster, which could not serve it |
+| Failed | nothing answered |
+
+The reason is one of a fixed set — model picked, has images, prompt too large, too slow to
+prefill, cluster busy, band not demoted, scope, route opts out, no cluster on this network,
+tool-loop call, cluster unreachable or erroring, Claude Code wire — with its numbers
+(`~110305 > 100000 tokens`). `GET /api/token-usage/decisions?hours=&agent=&verdict=&kind=fg|bg|all&except=`
+serves it with per-agent totals; it lives in the shared `usage-api.mjs`, so glass's daemon
+serves the same answer at the same path. **Token Usage → Routing** opens with it (the same
+component glass's Routing page shows), and Recent Calls has a Verdict column.
+
+The rest of this section is the record that verdict is read from.
 
 `/resolve` answers what routing *would* do. For what it *did*, every `token_usage` row
 carries the decision that produced it — `route_key`, `route_band`, `route_step`,

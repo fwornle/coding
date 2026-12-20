@@ -66,7 +66,7 @@ import { createCopilotQuota } from './copilot-quota.mjs';
 import { createGlassJobClasses } from './job-classes.mjs';
 import { createCluster, createClusterStore } from './cluster.mjs';
 import { createUpdateCheck, UPDATE_CHECK_MS } from './update.mjs';
-import { createOffloader, createTargetHealth, OFFLOAD_AGENTS, targetProviderId } from '../../proxy/proxy-bridge/offload.mjs';
+import { createOffloader, createTargetHealth, OFFLOAD_AGENTS } from '../../proxy/proxy-bridge/offload.mjs';
 
 const PKG = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'package.json'), 'utf8'));
 export const VERSION = PKG.version;
@@ -271,19 +271,13 @@ export async function startDaemon({
   });
   // Where coding is installed too, the usage views read its rows as well
   // (combined.mjs; cost.json includeCoding switches it off), and VS Code's
-  // estimated Copilot Chat rows unless includeVscode is false, and with the
-  // offload target under one name. Per-session views read glass's own DB.
-  // offloadStore is created further down; the target is read per request.
-  const offloadTarget = () => {
-    const { target } = offloadStore.getConfig();
-    return { provider: targetProviderId(target.name), url: target.url };
-  };
+  // estimated Copilot Chat rows unless includeVscode is false. Per-session views
+  // read glass's own DB.
   const usageSource = createUsageSource({
     own: () => tokenDb,
     glassDbPath: resolveTokenDbPath(p.data),
     wanted: () => loadCostDefaults(home).includeCoding !== false,
     vscodeWanted: () => loadCostDefaults(home).includeVscode !== false,
-    target: offloadTarget,
     log,
   });
   // The account selection lives in ~/.glass/cost.json (cost.mjs) and filters
@@ -299,13 +293,25 @@ export async function startDaemon({
     const st = usageSource.state();
     return usageSummary({
       ...opts,
-      source: { coding: st.included ? st.path : null, vscode: loadCostDefaults(home).includeVscode !== false, target: offloadTarget() },
+      source: { coding: st.included ? st.path : null, vscode: loadCostDefaults(home).includeVscode !== false },
     });
   };
   const usageRead = createUsageApi({
     tokenDb: () => usageSource.handle(),
     summarize: summarizeUsage,
     measurement,
+    // What /api/token-usage/decisions says glass's policy is: it offloads to its
+    // endpoint and keeps everything else on the agent's own model (no standard model).
+    policy: () => {
+      const c = offloadStore.getConfig();
+      return {
+        standardModel: null,
+        standardNote: 'the agent\u2019s own model',
+        offload: c.enabled && Boolean(c.target.url),
+        targets: c.enabled && c.target.url ? [{ provider: c.target.name || 'local', network: null }] : [],
+        network: null,
+      };
+    },
     accounts: {
       excluded: () => loadCostDefaults(home).excludeAccounts ?? [],
       setExcluded: (list) => saveExcludedAccounts(home, list),
