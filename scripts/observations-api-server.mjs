@@ -3550,9 +3550,30 @@ async function composeViewerStats(store) {
   };
 }
 
+/**
+ * composeViewerStats makes several full passes over the graph (live set,
+ * orphans, duplicate triples, anchors, hierarchy) — 0.1–0.9 s of synchronous
+ * work with the full observation history in the store. /api/v1/stats and
+ * every open /api/v1/stream client (one 10 s timer each) used to run it on
+ * their own; they now share one result for VIEWER_STATS_TTL_MS, recomputed
+ * at once when the node or edge count changes.
+ */
+const VIEWER_STATS_TTL_MS = 5_000;
+let _viewerStatsMemo = null;
+function sharedViewerStats(store) {
+  const g = store.graph;
+  const now = Date.now();
+  const m = _viewerStatsMemo;
+  if (m && now - m.at < VIEWER_STATS_TTL_MS && m.order === g.order && m.size === g.size) return m.promise;
+  const promise = composeViewerStats(store);
+  _viewerStatsMemo = { at: now, order: g.order, size: g.size, promise };
+  promise.catch(() => { if (_viewerStatsMemo?.promise === promise) _viewerStatsMemo = null; });
+  return promise;
+}
+
 kmRouter.get('/stats', async (_req, res) => {
   try {
-    const data = await composeViewerStats(_kmStore);
+    const data = await sharedViewerStats(_kmStore);
     res.json({ success: true, data });
   } catch (err) {
     process.stderr.write(`[obs-api] /api/v1/stats error: ${err.message}\n`);
@@ -3586,7 +3607,7 @@ kmRouter.get('/stream', async (req, res) => {
 
   const emit = async () => {
     try {
-      const data = await composeViewerStats(_kmStore);
+      const data = await sharedViewerStats(_kmStore);
       res.write(`data: ${JSON.stringify({ success: true, data })}\n\n`);
     } catch (err) {
       // Keep the connection alive on a transient compose failure — the next
