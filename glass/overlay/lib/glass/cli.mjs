@@ -14,7 +14,7 @@ import { glassHome, glassPort, glassPaths, PKG_ROOT } from './home.mjs';
 import { AGENTS, sessionEnv } from './wiring.mjs';
 import {
   ensureDaemon, health, openSession, closeSession, listSessions, recentRows, stopDaemon, statusline as fetchStatusline, contextTurns,
-  copilotQuotaView,
+  copilotQuotaView, keepDaemon,
 } from './client.mjs';
 import { ghDoctorLines, ghEnvIn, runGh } from './copilot-quota.mjs';
 import { runAgent, cmdLine } from './spawn.mjs';
@@ -50,7 +50,7 @@ const HELP = `glass ${VERSION} — token measurement and context insight for cod
   glass browser      the browser glass opens: edge, chrome or default (no argument: show it)
   glass status       daemon, live sessions, latest rows
   glass doctor       agent binaries, CA, egress, daemon, other local proxies
-  glass stop         stop the daemon; running sessions carry on with the next one
+  glass stop         stop the daemon; running sessions start the next one within seconds
                      (it also exits by itself when idle)
   glass update       install the latest release (needs gh; --check only reports)
   glass release-notes  what the last releases changed (-n N, default 5; needs gh)
@@ -237,7 +237,9 @@ async function runMeasured(agent, argv) {
   // pi takes its relays from glass's extension, for this run (wiring.mjs GLASS_PI_RELAYS).
   if (env.GLASS_PI_RELAYS) agentArgs = ['-e', PI_RELAY_EXTENSION, ...agentArgs];
   const started = Date.now();
+  const stopWatch = keepDaemon({ home, port, env: baseEnv });
   const code = await runAgent(bin, agentArgs, env);
+  stopWatch();
   await holdQuickExit({ agent, code, elapsedMs: Date.now() - started });
   restore();
   if (settings) fs.rmSync(settings, { force: true });
