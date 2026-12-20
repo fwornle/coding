@@ -151,7 +151,10 @@ describe('wiring', () => {
   test('runtime travels ETM metadata → export row → /api/coding/observations', () => {
     assert.match(read('scripts/enhanced-transcript-monitor.js'), /runtime: this\._observationRuntime\(exchanges, ctx\)/);
     assert.match(read('scripts/enhanced-transcript-monitor.js'), /sessionStartMs: this\._transcriptStartMs\(tp\)/);
-    assert.match(read('src/live-logging/ObservationExporter.js'), /runtime: m\.runtime \|\| null/);
+    // One row mapping for the export and the route (history-rows.js).
+    assert.match(read('src/live-logging/history-rows.js'), /runtime: m\.runtime \|\| null/);
+    assert.match(read('src/live-logging/ObservationExporter.js'), /\.map\(observationRow\)/);
+    assert.match(read('scripts/observations-api-server.mjs'), /entities\.map\(observationRow\)/);
     assert.match(read('scripts/observations-api-server.mjs'), /runtime: typeof r\.runtime === 'string' \? r\.runtime : null/);
     assert.match(read('integrations/system-health-dashboard/src/components/observation-card.tsx'), /<RuntimeBadge runtime=\{observation\.runtime\} \/>/);
   });
