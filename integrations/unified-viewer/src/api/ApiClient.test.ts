@@ -35,7 +35,7 @@ describe('ApiClient', () => {
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
     // The v1 branch carries the `?limit=1000000` clip opt-out (entities.js:64
     // default 1000-clip workaround — see listEntities doc comment).
-    expect(url).toBe('http://localhost:12436/api/v1/entities?limit=1000000')
+    expect(url).toBe('http://localhost:12436/api/v1/entities?limit=1000000&historyDays=14')
     expect((init.headers as Record<string, string>).Accept).toBe('application/json')
   })
 
@@ -113,7 +113,7 @@ describe('ApiClient', () => {
     const client = new ApiClient('http://localhost:8090')
     await client.listEntities()
     const [url] = fetchSpy.mock.calls[0] as [string]
-    expect(url).toBe('http://localhost:8090/api/v1/entities?limit=1000000')
+    expect(url).toBe('http://localhost:8090/api/v1/entities?limit=1000000&historyDays=14')
   })
 
   test('listRelations returns every edge, CORRELATED_WITH included; total = relations.length', async () => {
@@ -133,7 +133,7 @@ describe('ApiClient', () => {
     expect(relations).toHaveLength(3)
     expect(total).toBe(3)
     const [url] = fetchSpy.mock.calls[0] as [string]
-    expect(url).toBe('http://localhost:8090/api/v1/relations')
+    expect(url).toBe('http://localhost:8090/api/v1/relations?historyDays=14')
   })
 
   test('supportsSourceEnrichment comes from the constructor option (default true)', () => {

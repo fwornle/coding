@@ -15,6 +15,9 @@ import type { Digest, Insight, Observation, ConfidencePayload } from './schemas'
 import { ConfidencePayloadSchema } from './schemas'
 import { canonicalizeRelationType } from '@/graph/relation-types'
 
+/** Observation/Digest history the graph loads (see listEntities). */
+const HISTORY_DAYS = 14
+
 interface ApiSuccess<T> { success: true; data: T }
 interface ApiError { success: false; error: string }
 
@@ -508,7 +511,13 @@ export class ApiClient {
     // `hasCallerLimit = callerLimit > 0`, so 0 falls through to the default
     // clip. We pass an explicit large cap instead until km-core honors 0.
     // OKM HEAD accepts the same parameter.
-    return this.get<Entity[]>('/api/v1/entities?limit=1000000')
+    //
+    // historyDays: the coding store keeps the full observation/digest history.
+    // The graph draws neither class; it only maps a recent session's rows to
+    // their visible ancestors (LslTimelineStrip), so it asks for the recent
+    // window instead of downloading years of history. A backend that does not
+    // know the parameter ignores it.
+    return this.get<Entity[]>(`/api/v1/entities?limit=1000000&historyDays=${HISTORY_DAYS}`)
   }
 
   async listRelations(): Promise<RelationsResult> {
@@ -527,7 +536,7 @@ export class ApiClient {
       to?: string
       type?: string
       attributes?: { type?: string; metadata?: unknown; createdAt?: string }
-    }>>('/api/v1/relations')
+    }>>(`/api/v1/relations?historyDays=${HISTORY_DAYS}`)
     // OKM HEAD returns the byte-identical graphology edge shape km-core does.
     const mapped: Relation[] = raw.map((r) => ({
       from: r.source ?? r.from ?? '',

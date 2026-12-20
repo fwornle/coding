@@ -26,7 +26,14 @@ interface ObservationResponse {
   total: number
   limit: number
   offset: number
+  /** partial: obs-api answered from its recent window while older history
+   *  was still loading (progressive hydration); `total` counts that window. */
+  _metadata?: { partial?: boolean }
 }
+
+/** How soon to ask again after a partial answer: the history finishes
+ *  loading in the background within seconds of obs-api starting. */
+const PARTIAL_RETRY_MS = 2_000
 
 function buildQueryString(filters: FilterState, page: number): string {
   const params = new URLSearchParams()
@@ -81,6 +88,9 @@ export function ObservationsPage() {
       })
       setObservations(data.data || [])
       setTotal(data.total || 0)
+      if (data._metadata?.partial) {
+        setTimeout(() => { void fetchObservations(f, p, true) }, PARTIAL_RETRY_MS)
+      }
     } catch (err) {
       // The health API forwards to obs-api (:12436) on the host; a timeout or a
       // 502 there is usually obs-api busy or restarting, which its log names
