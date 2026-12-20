@@ -7,9 +7,8 @@
  * summary". The row reached the graph. Nothing could read it.
  *
  * `ObservationExporter` filtered out every `quality: 'low'` row, and
- * `/api/coding/observations` serves the dashboard from that export via
- * ColdStoreReader (`_metadata.source: 'observation-export'`) — not from the
- * graph. So the only consumer that could have shown the gap was reading a file
+ * `/api/coding/observations` then served the dashboard from that export (it
+ * reads the store now, through the same `keepObservation` rule). So the only consumer that could have shown the gap was reading a file
  * the row had been removed from. 26 turns went that way; 7 of them had no
  * successfully summarised counterpart and existed solely as a row nothing could
  * see, including `scripts/backfill-raw-observations.mjs`, whose entire job is to
@@ -107,6 +106,12 @@ function goodEntity(id, createdAt) {
   };
 }
 
+/** Run a full export and return what landed in observations.json. */
+function exported(exporter) {
+  exporter.exportAll();
+  return JSON.parse(fs.readFileSync(path.join(exporter.exportDir, 'observations.json'), 'utf-8'));
+}
+
 function newExporter(entities) {
   return new ObservationExporter({
     kmStore: fakeKmStore(entities),
@@ -118,7 +123,7 @@ describe('ObservationExporter — [Raw] fallback rows reach the export', () => {
   test('a proxy-failure receipt is exported despite quality:low', () => {
     const exporter = newExporter([rawFallbackEntity('raw-1', '2026-09-22T15:58:55.698Z')]);
 
-    const rows = exporter._exportObservations();
+    const rows = exported(exporter);
 
     expect(rows).toHaveLength(1);
     expect(isRawFallbackSummary(rows[0].summary)).toBe(true);
@@ -131,7 +136,7 @@ describe('ObservationExporter — [Raw] fallback rows reach the export', () => {
   test('NEGATIVE: a genuine "no actionable content" dud is still filtered out', () => {
     const exporter = newExporter([genuineDudEntity('dud-1', '2026-09-22T16:00:00.000Z')]);
 
-    expect(exporter._exportObservations()).toHaveLength(0);
+    expect(exported(exporter)).toHaveLength(0);
   });
 
   test('mixed set: the receipt and the real row survive, the dud does not', () => {
@@ -141,7 +146,7 @@ describe('ObservationExporter — [Raw] fallback rows reach the export', () => {
       genuineDudEntity('dud-1', '2026-09-22T16:00:00.000Z'),
     ]);
 
-    const ids = exporter._exportObservations().map((r) => r.id);
+    const ids = exported(exporter).map((r) => r.id);
 
     expect(ids).toEqual(['good-1', 'raw-1']);
   });
@@ -205,14 +210,16 @@ describe('ObservationExporter — [Raw] fallback rows reach the export', () => {
     expect(written.find((r) => r.id === 'raw-1').summary).not.toMatch(/^\[Raw\]/);
   });
 
-  test('NEGATIVE: a row the store genuinely lost is still preserved', () => {
-    // The merge exists for real data loss (a reset or half-hydrated store), and
-    // that must keep working — the exclusion above is narrow, not a repeal.
+  test('the export is exactly the store: a row only the previous file had is not carried over', () => {
+    // The store keeps the full history (nothing is pruned), so the file is a
+    // derived view. The old "store ∪ previous file" merge was a safety net for
+    // the 7-day retention window, and it also kept every row the store had
+    // deliberately deleted — deleted insights and purged stubs came back on
+    // every export.
     const exportDir = path.join(tmpDir, 'observation-export');
     fs.mkdirSync(exportDir, { recursive: true });
     fs.writeFileSync(path.join(exportDir, 'observations.json'), JSON.stringify([
-      { id: 'gone-1', summary: 'Intent: from a store that no longer has it.', quality: 'high', createdAt: '2026-09-01T00:00:00.000Z' },
-      { id: 'gone-2', summary: 'Intent: likewise.', quality: 'high', createdAt: '2026-09-01T01:00:00.000Z' },
+      { id: 'deleted-1', summary: 'Intent: purged from the store.', quality: 'high', createdAt: '2026-09-01T00:00:00.000Z' },
       { id: 'good-1', summary: 'Intent: still here.', quality: 'high', createdAt: '2026-09-22T15:00:00.000Z' },
     ]), 'utf-8');
 
@@ -220,10 +227,28 @@ describe('ObservationExporter — [Raw] fallback rows reach the export', () => {
       kmStore: fakeKmStore([goodEntity('good-1', '2026-09-22T15:00:00.000Z')]),
       exportDir,
     });
-    exporter.exportAll();
+    expect(exported(exporter).map((r) => r.id)).toEqual(['good-1']);
+  });
 
+  test('while the store is still hydrating, the export waits and then runs once', async () => {
+    let finish;
+    const hydrated = new Promise((resolve) => { finish = resolve; });
+    const store = fakeKmStore([goodEntity('good-1', '2026-09-22T15:00:00.000Z')]);
+    let stage = 'warm';
+    Object.defineProperty(store, 'hydration', { get: () => ({ stage }) });
+    store.whenHydrated = () => hydrated;
+    const exportDir = path.join(tmpDir, 'observation-export');
+    const exporter = new ObservationExporter({ kmStore: store, exportDir });
+
+    expect(exporter.exportAll()).toBe(false);
+    expect(exporter.exportAll()).toBe(false);
+    expect(fs.existsSync(path.join(exportDir, 'observations.json'))).toBe(false);
+
+    stage = 'complete';
+    finish();
+    await exporter._deferred;
     const written = JSON.parse(fs.readFileSync(path.join(exportDir, 'observations.json'), 'utf-8'));
-    expect(written.map((r) => r.id).sort()).toEqual(['gone-1', 'gone-2', 'good-1']);
+    expect(written.map((r) => r.id)).toEqual(['good-1']);
   });
 
   test('the legacy "[Raw] needs backfill" spelling counts too', () => {
@@ -234,6 +259,6 @@ describe('ObservationExporter — [Raw] fallback rows reach the export', () => {
     legacy.description = '[Raw] needs backfill';
     legacy.metadata.quality = 'low';
 
-    expect(newExporter([legacy])._exportObservations()).toHaveLength(1);
+    expect(exported(newExporter([legacy]))).toHaveLength(1);
   });
 });

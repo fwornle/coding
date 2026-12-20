@@ -78,10 +78,10 @@ All three knowledge streams persist through the same **`@fwornle/km-core`** libr
 1. **Capture**: ETM detects a completed prompt set; `ObservationApiClient` fires HTTP to the host obs-api (port 12436)
 2. **Summarize**: `ObservationWriter` calls the LLM proxy (Intent/Approach/Artifacts/Result)
 3. **Dedup**: content-hash + semantic keyword similarity (4h sliding window)
-4. **Store**: km-core `GraphKMStore` in the data home (`var/knowledge-graph/leveldb/`) — legacy SQLite (`.observations/observations.db`) was archived 2026-06-05 (Phase 44 Plan 18) and is no longer the runtime store
+4. **Store**: km-core `GraphKMStore`, persisted in Dolt (data home `var/dolt/knowledge`). It keeps the full observation/digest history (nothing is pruned) and loads it progressively at launch: the last 14 days first, older history in the background
 5. **REST**: obs-api (`:12436`) serves km-core's router at `/api/v1/` for entities / observations / digests / insights queries
 6. **Consolidate**: digests (daily) + insights (≥5 unsynthesized digests) via in-process LLM passes
-7. **Export**: git-tracked JSON to each repo's `.coding/kb/observation-export/`
+7. **Export**: git-tracked JSON to each repo's `.coding/kb/knowledge-graph/` — `<project>.json` plus `history/<project>/<YYYY-MM>.json` for observations and digests
 
 **System B — UKB / semantic-analysis Flow**:
 
@@ -130,9 +130,10 @@ Paths marked *data home* are under `~/.coding/data/<tenant>/` (inside the contai
 |--------|---------|--------|
 | LSL | `<repo>/.coding/history/YYYY/MM/` | JSONL (pi session format; older files Markdown) |
 | Classification | `<repo>/.coding/history/logs/classification/` | JSONL + MD |
-| Knowledge graph (observations, digests, insights, wave-analysis entities) | data home `var/knowledge-graph/leveldb/`, owned by obs-api (`:12436`), which also runs the workflows | km-core GraphKMStore (LevelDB), rebuilt from the exports |
+| Knowledge graph (observations, digests, insights, wave-analysis entities) | data home `var/dolt/knowledge`, owned by obs-api (`:12436`), which also runs the workflows | km-core GraphKMStore (Dolt), full history, rebuildable from the exports |
 | Knowledge exports | `<repo>/.coding/kb/knowledge-graph/<project>.json` (obs-api); data home `kb/knowledge-graph/exports/general.json` (container) | JSON, git-tracked |
-| Observation export | `<repo>/.coding/kb/observation-export/` | JSON (observations, digests, insights) |
+| Observation/digest history | `<repo>/.coding/kb/knowledge-graph/history/<project>/<YYYY-MM>.json` | JSON, one file per month, git-tracked |
+| Observation export (derived) | data home `kb/observation-export/` | JSON copy of the store, for scripts |
 | Insight documents | `<repo>/.coding/kb/insights/` | Markdown + PlantUML/PNG |
 | Vectors | Qdrant (`coding-qdrant`, `:6333`) | embeddings |
 | OKB | `.data/leveldb/` and `.data/exports/*.json` (in `operational-knowledge-management`) | km-core GraphKMStore (LevelDB) + JSON per domain |

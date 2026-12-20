@@ -33,8 +33,7 @@ import { ObservationWriter, subscribeObservationWritten } from '../src/live-logg
 import { ObservationConsolidator } from '../src/live-logging/ObservationConsolidator.js';
 import { RetrievalService } from '../src/retrieval/retrieval-service.js';
 import { appendCapture } from '../src/retrieval/capture-store.js';
-import { ObservationPruner } from '../src/live-logging/ObservationPruner.js';
-import { ColdStoreReader } from '../src/live-logging/ColdStoreReader.js';
+import { digestRow, keepObservation, observationIdIndex, observationRow } from '../src/live-logging/history-rows.js';
 import { ObservationExporter } from '../src/live-logging/ObservationExporter.js';
 import { LslObservationResolver } from '../src/live-logging/LslObservationResolver.js';
 // Plan 44-18 — the legacy SQLite handle is gone. ObservationPruner cut to
@@ -44,12 +43,11 @@ import { LslObservationResolver } from '../src/live-logging/LslObservationResolv
 // Phase 35 plan 35-04 - pure merge helpers extracted into a sibling module so
 // the Jest integration test can import them without dragging in RetrievalService
 // and its TS dist deps.  Re-exported below for backwards-compatible discovery.
-import { _computeRetentionBoundary, _mergeObservations, _mergeDigests } from './observations-api-merge.mjs';
 
 // config/teams/ read at runtime — the predefined team/project registry the
 // unified viewer's Teams / Views rail groups by. Served at GET /api/teams.
 import { loadRegistry } from '../lib/teams/registry.mjs';
-import { kbLayout } from '../lib/kb/layout.mjs';
+import { HISTORY_CLASSES, kbLayout } from '../lib/kb/layout.mjs';
 import { createIndexScheduler } from '../lib/kb/embed-index.mjs';
 import { removeDeletedEntityPoints } from '../lib/kb/vector-cleanup.mjs';
 import { recordEndpoint } from '../lib/kb/obs-api-endpoint.mjs';
@@ -68,8 +66,6 @@ const _teamsConfigT6 = _createRequireT6(import.meta.url)('../lib/teams/config.cj
 import {
   GraphKMStore,
   createKmCoreRouter,
-  observationToLegacy,
-  digestToLegacy,
   insightToLegacy,
   defaultOntologyDir,
   SnapshotManager,
@@ -147,12 +143,6 @@ const HEARTBEAT_PATH = path.join(REPO_ROOT, '.observations', 'consolidation-hear
 let _writer = null;
 let _writerInit = null; // pending init promise
 
-// Phase 35 plan 35-04 wiring — module-level state for the in-process pruner
-// (1h interval, per CONTEXT.md G3 option a) and the read-only cold-store reader
-// used by the range-merge handlers below.
-let _pruner = null;
-let _pruneInterval = null;
-const PRUNE_INTERVAL_MS = 60 * 60 * 1000;  // 1 hour
 // LSL observation resolver — runs IN-PROCESS on the single-owner km-core store
 // (the standalone launchd job was retired: obs-api is the knowledge graph's
 // single writer, so a separate resolver process must not write it). Cadence matches the old
@@ -161,7 +151,6 @@ let _lslResolver = null;
 let _lslResolverInterval = null;
 const LSL_RESOLVE_INTERVAL_MS = 30 * 60 * 1000;  // 30 minutes
 const HARD_CAP_LSL = 50;  // rows per sweep (matches LslObservationResolver.HARD_CAP)
-let _coldStore = null;
 
 // Plan 44-18 Task 5 — the legacy SQLite file `.observations/observations.db`
 // has been archived to `.observations/observations.db.archived.2026-06-05`.
@@ -229,39 +218,6 @@ function ensureRetrieval() {
   return _retrieval;
 }
 
-// Phase 35 plan 35-04 - pruner factory + 1h interval scheduler.
-// The pruner is constructed lazily after ensureWriter resolves (so the
-// writer's `retentionDays` is computed from its config-load). First prune
-// fires immediately on boot so an already-oversized graph shrinks without a 1h
-// wait. Errors are logged to stderr but never thrown - obs-api boot must
-// remain crash-free even if the pruner cannot run.
-//
-// Phase 44 Plan 18: pruner reads + deletes through km-core exclusively
-// (no more SQLite handle). `prune()` is async — `Promise.resolve().then`
-// wraps the call so the synchronous caller path stays unchanged while
-// errors still flow to the catch.
-async function ensurePruner() {
-  if (_pruner) return _pruner;
-  if (!_writer || !_writer.retentionDays) return null;
-  const kmStore = await ensureKMStore();
-  if (!kmStore) return null;
-  _pruner = new ObservationPruner({ kmStore: writeStore(kmStore, { source: 'observation', kind: 'delete', rationale: 'retention prune' }), retentionDays: _writer.retentionDays });
-  try {
-    const r = await _pruner.prune();
-    process.stderr.write(`[obs-api] initial prune: ${JSON.stringify(r)}\n`);
-  } catch (err) {
-    process.stderr.write(`[obs-api] initial prune failed: ${err.message}\n`);
-  }
-  _pruneInterval = setInterval(() => {
-    Promise.resolve()
-      .then(() => _loopWatch.activity('retention prune', () => _pruner.prune()))
-      .catch((err) => {
-        process.stderr.write(`[obs-api] periodic prune failed: ${err.message}\n`);
-      });
-  }, PRUNE_INTERVAL_MS);
-  _pruneInterval.unref?.();
-  return _pruner;
-}
 
 /**
  * Run one LSL-resolution sweep on the shared km-core store. Best-effort: the
@@ -286,7 +242,7 @@ async function runLslResolveSweep(opts = {}) {
 }
 
 /**
- * Lazy-init the in-process LSL resolver sweep. Mirrors ensurePruner(): run one
+ * Lazy-init the in-process LSL resolver sweep: run one
  * pass on boot (recovering whatever accumulated while obs-api was down), then
  * a 30-min interval. unref()'d so it never holds the event loop open.
  */
@@ -307,14 +263,6 @@ async function ensureLslResolver() {
   }, LSL_RESOLVE_INTERVAL_MS);
   _lslResolverInterval.unref?.();
   return _lslResolver;
-}
-
-// Phase 35 plan 35-04 - cold-store reader factory. Defaults to .data/observation-export
-// (the JSON files maintained by ObservationExporter on a 10s debounced cadence).
-function ensureColdStore() {
-  if (_coldStore) return _coldStore;
-  _coldStore = new ColdStoreReader({ exportDir: observationExportDir() });
-  return _coldStore;
 }
 
 // 2026-06-12: km-core-backed ObservationExporter wiring. Plan 44-18 archived
@@ -340,15 +288,7 @@ function ensureExporter() {
   // both. Only the running daemon exports.
   if (process.env.OBSERVATIONS_API_NO_AUTOSTART === '1') return null;
   if (!_kmStoreReady || !_kmStore) return null;
-  _exporter = new ObservationExporter({
-    kmStore: _kmStore,
-    projectRoot: REPO_ROOT,
-    // Explicit: the exporter's own default joins projectRoot with a relative
-    // DEFAULT_EXPORT_DIR, which would put the cold store back in the repo.
-    exportDir: observationExportDir(),
-    // T4: plus a per-project slice in each learning checkout.
-    projectKbDirs: () => KG_LAYOUT.describe(),
-  });
+  _exporter = new ObservationExporter({ kmStore: _kmStore, exportDir: observationExportDir() });
   return _exporter;
 }
 function scheduleExport() {
@@ -1045,6 +985,8 @@ app.get('/health', (_req, res) => {
     port: PORT,
     role: 'single-owner-rw',
     eventLoop: _loopWatch.stats(),
+    // stage 'warm' = serving, older history still loading in the background.
+    hydration: _kmStore ? _kmStore.hydration : null,
   });
 });
 
@@ -3043,6 +2985,9 @@ const KG_EXPORT_DIR = graphExportsDir();
 // that writes into repos. Hydrate merges every repo's file, so a teammate's
 // export that arrived by `git pull` is part of the graph.
 const KG_LAYOUT = kbLayout({ mode: 'owner', codingRoot: REPO_ROOT });
+// History newer than this is loaded before obs-api serves; the dashboard's
+// default views (last 7 days, newest first) are answered from it at once.
+const KG_HOT_DAYS = Number(process.env.KM_HOT_DAYS) > 0 ? Number(process.env.KM_HOT_DAYS) : 14;
 
 // Gap A (2026-06-19): the bundled defaultOntologyDir() carries ONLY the
 // LearningArtifact axis (LearningArtifact + Observation/Digest/Insight), so the
@@ -3119,6 +3064,24 @@ function redactUrlPassword(text) {
   return KG_DOLT.password ? masked.split(KG_DOLT.password).join('***') : masked;
 }
 
+/**
+ * `?historyDays=N` on GET /api/v1/entities and /relations: leave out the
+ * Observation/Digest entities older than N days (and their edges). The store
+ * keeps the full history; the VKB viewer draws neither class and only maps a
+ * recent session's rows to visible ancestors, so it asks for a window instead
+ * of downloading years of history on every load. Null = no such parameter.
+ */
+function historyCutoffOf(query) {
+  const days = Number(query?.historyDays);
+  return Number.isFinite(days) && days > 0 ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
+}
+
+/** A history-class entity created before `cutoff` (no createdAt → kept). */
+function isOlderHistory(e, cutoff) {
+  if (!HISTORY_CLASSES.includes(e.ontologyClass) && !HISTORY_CLASSES.includes(e.entityType)) return false;
+  return typeof e.createdAt === 'string' && e.createdAt < cutoff;
+}
+
 async function ensureKMStore() {
   if (_kmStore && _kmStoreReady) return _kmStore;
   if (_kmStoreInit) return _kmStoreInit;
@@ -3134,6 +3097,11 @@ async function ensureKMStore() {
         exportDir: KG_EXPORT_DIR,
         ontologyDir: KG_ONTOLOGY_DIR,
         layout: KG_LAYOUT,
+        // The store keeps the full observation/digest history (nothing is
+        // pruned). Everything else plus the last KG_HOT_DAYS of history loads
+        // before the first request is served; older history streams in
+        // behind it (km-core `progressive`).
+        progressive: { classes: HISTORY_CLASSES, hotDays: KG_HOT_DAYS },
       });
       await _kmStore.open();
       _curationGate = createCurationGate(_kmStore);
@@ -3314,7 +3282,22 @@ function mountKMRoutes(store) {
     // an API caller asking for a team gets that team's entities only.
     entityFilter: (query) => {
       const keep = teamsFilterOf({ query });
-      return keep ? (e) => keep(e.metadata) : null;
+      const cutoff = historyCutoffOf(query);
+      if (!keep && !cutoff) return null;
+      return (e) => (!keep || keep(e.metadata)) && !(cutoff && isOlderHistory(e, cutoff));
+    },
+    // ?historyDays=N on GET /relations too: the edges of the history the
+    // entity list left out, which a client could not draw anyway.
+    relationFilter: async (query) => {
+      const cutoff = historyCutoffOf(query);
+      if (!cutoff) return null;
+      const old = new Set();
+      for (const cls of HISTORY_CLASSES) {
+        for (const e of await store.findByOntologyClass(cls, { includeSuperseded: true })) {
+          if (isOlderHistory(e, cutoff)) old.add(e.id);
+        }
+      }
+      return (r) => !old.has(r.from) && !old.has(r.to);
     },
   });
   process.stderr.write(`[obs-api] km-core /api/v1 routes mounted\n`);
@@ -3567,9 +3550,30 @@ async function composeViewerStats(store) {
   };
 }
 
+/**
+ * composeViewerStats makes several full passes over the graph (live set,
+ * orphans, duplicate triples, anchors, hierarchy) — 0.1–0.9 s of synchronous
+ * work with the full observation history in the store. /api/v1/stats and
+ * every open /api/v1/stream client (one 10 s timer each) used to run it on
+ * their own; they now share one result for VIEWER_STATS_TTL_MS, recomputed
+ * at once when the node or edge count changes.
+ */
+const VIEWER_STATS_TTL_MS = 5_000;
+let _viewerStatsMemo = null;
+function sharedViewerStats(store) {
+  const g = store.graph;
+  const now = Date.now();
+  const m = _viewerStatsMemo;
+  if (m && now - m.at < VIEWER_STATS_TTL_MS && m.order === g.order && m.size === g.size) return m.promise;
+  const promise = composeViewerStats(store);
+  _viewerStatsMemo = { at: now, order: g.order, size: g.size, promise };
+  promise.catch(() => { if (_viewerStatsMemo?.promise === promise) _viewerStatsMemo = null; });
+  return promise;
+}
+
 kmRouter.get('/stats', async (_req, res) => {
   try {
-    const data = await composeViewerStats(_kmStore);
+    const data = await sharedViewerStats(_kmStore);
     res.json({ success: true, data });
   } catch (err) {
     process.stderr.write(`[obs-api] /api/v1/stats error: ${err.message}\n`);
@@ -3603,7 +3607,7 @@ kmRouter.get('/stream', async (req, res) => {
 
   const emit = async () => {
     try {
-      const data = await composeViewerStats(_kmStore);
+      const data = await sharedViewerStats(_kmStore);
       res.write(`data: ${JSON.stringify({ success: true, data })}\n\n`);
     } catch (err) {
       // Keep the connection alive on a transient compose failure — the next
@@ -3926,16 +3930,12 @@ async function collectByOntologyClass(cls) {
 // Query params preserved verbatim: agent, project, from, to, q, quality,
 // limit, offset (Pitfall 2 contract).
 //
-// 2026-06-11 cutover: this endpoint used to call collectByOntologyClass(
-// 'Observation') against km-core. We've separated the graph store (km-core,
-// for the VKB/unified-viewer hierarchy) from the time-series event log
-// (.data/observation-export/observations.json, written by ObservationExporter
-// on every consolidator pass). Observations and Digests no longer live as
-// graph nodes — they belong in the events list, read via ColdStoreReader.
-// Insights stay in km-core because they ARE graph-worthy (long-lived synthesis
-// of patterns across the codebase). See user request 2026-06-11:
-//   "you need to separate the vkb viewer content (insights only) from the
-//    tabs in the health monitoring board (observations, digests, insights)".
+// Reads the store, which keeps the full observation/digest history (2026-12:
+// the 7-day pruner is gone and the JSON archive was imported). From 2026-06
+// to 2026-12 these routes read the JSON export instead, because the store
+// only held the last 7 days. The VKB viewer still shows insights only (the
+// 2026-06-11 request); that separation lives in the viewer's queries, not in
+// where the rows are stored.
 /**
  * T6: `?teams=a,b` on a read route — keeps rows whose project (else legacy
  * team) belongs to one of the teams (lib/teams/scope.mjs; an id that is no
@@ -3946,29 +3946,57 @@ function teamsFilterOf(req) {
   return teamPredicate(parseTeams(req.query?.teams), { codingRoot: REPO_ROOT });
 }
 
+/**
+ * Rows of a history class (Observation / Digest) for a dashboard list.
+ *
+ * While the store is still loading older history in the background
+ * (progressive hydration, `hydration.stage === 'warm'`), a request whose page
+ * the hot window already fills — the dashboard's default: newest first, first
+ * page — is answered from it at once, `partial: true` (its `total` counts the
+ * hot window only). Anything else waits for the whole history.
+ *
+ * @param {string} cls
+ * @param {string|undefined} from - the request's lower bound (ISO or YYYY-MM-DD)
+ * @param {number} pageEnd - offset + limit
+ * @param {(rows: any[]) => any[]} narrow - the route's filters
+ * @param {(entities: any[], since?: string) => any[]|Promise<any[]>} [toRows]
+ */
+async function historyRows(cls, from, pageEnd, narrow, toRows = (es) => es) {
+  const h = _kmStore.hydration;
+  if (h.stage === 'warm' && h.cutoff && !(from && from >= h.cutoff)) {
+    const hot = narrow(await toRows(await _kmStore.findByOntologyClass(cls, { since: h.cutoff }), h.cutoff));
+    if (hot.length >= pageEnd) return { rows: hot, partial: true };
+  }
+  const since = from || undefined;
+  return { rows: narrow(await toRows(await _kmStore.findByOntologyClass(cls, since ? { since } : undefined), since)), partial: false };
+}
+
+/** `_metadata` of a history list: where it came from and whether it is whole. */
+function historyMetadata(partial) {
+  const h = _kmStore.hydration;
+  return {
+    fromColdStore: false,
+    source: 'km-core',
+    // true: served from the hot window while older history was still loading;
+    // `total` then counts that window only.
+    partial,
+    hydration: { stage: h.stage, cutoff: h.cutoff, loaded: h.loaded, history: h.history },
+  };
+}
+
 app.get('/api/coding/observations', async (_req, res) => {
   try {
     const req = _req;
     const { agent, project, from, to, q, quality, excludeKind } = req.query;
     const { limit, offset } = parseLimitOffset(req);
 
-    const reader = ensureColdStore();
-    // ColdStoreReader caps any single read at 366 days. The legacy contract
-    // accepts open-ended `from`/`to`; map missing bounds to the last 365 days
-    // (the longest window the reader will accept). Downstream filters still
-    // narrow on `from`/`to` after the read, so the response respects what the
-    // caller asked for. (2026-06-11 cutover.)
-    const nowIso = new Date().toISOString();
-    const yearAgoIso = new Date(Date.now() - 364 * 24 * 60 * 60 * 1000).toISOString();
-    const readFrom = from || yearAgoIso;
-    const readTo = to || nowIso;
-    // ColdStoreReader returns JSON rows verbatim — shape:
-    //   {id, summary, agent, project, quality, createdAt, digestedAt, llm, modifiedFiles}
-    // Adapt to the legacy /api/coding/observations contract used by the
-    // dashboard (Pitfall 2): keys are id, agent, project, content, timestamp,
-    // quality, artifacts.
-    const rows = reader.readObservations({ from: readFrom, to: readTo });
-    const reshaped = rows.map((r) => ({
+    if (!_kmStoreReady || !_kmStore) {
+      return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    }
+    // Store rows in the export's shape (history-rows.js), duds left out, then
+    // the dashboard contract (Pitfall 2): id, agent, project, content,
+    // timestamp, quality, artifacts.
+    const toRows = (entities) => entities.map(observationRow).filter(keepObservation).map((r) => ({
       id: r.id,
       agent: typeof r.agent === 'string' ? r.agent : 'unknown',
       project: typeof r.project === 'string' ? r.project : 'unknown',
@@ -3994,7 +4022,8 @@ app.get('/api/coding/observations', async (_req, res) => {
     const qLower = q ? String(q).toLowerCase() : null;
     const toExclusive = to && !String(to).includes('T') ? `${to}T23:59:59.999Z` : to;
 
-    let filtered = reshaped;
+    const narrow = (rows) => {
+    let filtered = rows;
     if (agentSet) filtered = filtered.filter((row) => agentSet.has(row.agent));
     if (project) filtered = filtered.filter((row) => row.project === project);
     const inTeams = teamsFilterOf(req);
@@ -4013,7 +4042,10 @@ app.get('/api/coding/observations', async (_req, res) => {
         typeof row.content === 'string' && row.content.toLowerCase().includes(qLower)
       );
     }
+    return filtered;
+    };
 
+    const { rows: filtered, partial } = await historyRows('Observation', from, offset + limit, (es) => narrow(toRows(es)));
     // Sort newest-first to match SQLite handler's `ORDER BY created_at DESC`.
     filtered.sort((a, b) => (b.timestamp ?? '').localeCompare(a.timestamp ?? ''));
     const total = filtered.length;
@@ -4024,7 +4056,7 @@ app.get('/api/coding/observations', async (_req, res) => {
       total,
       limit,
       offset,
-      _metadata: { fromColdStore: true, source: 'observation-export' },
+      _metadata: historyMetadata(partial),
     });
   } catch (err) {
     process.stderr.write(`[obs-api] /api/coding/observations error: ${err.message}\n`);
@@ -4064,45 +4096,21 @@ function coldDigestToLegacy(r) {
 // /api/coding/digests — replaces SQLite /api/digests.
 // Query params preserved: date, from, to, q, project, limit, offset.
 //
-// 2026-06-11 cutover: same separation as /api/coding/observations — Digests
-// are time-series events (one per day per theme) and belong in the dashboard
-// list, not as graph nodes. Read from .data/observation-export/digests.json
-// via ColdStoreReader.
+// Reads the store, like /api/coding/observations.
 app.get('/api/coding/digests', async (_req, res) => {
   try {
     const req = _req;
     const { date, from, to, q, project } = req.query;
     const { limit, offset } = parseLimitOffset(req);
 
-    const reader = ensureColdStore();
-    // Same 365-day window as /api/coding/observations — see that handler for
-    // rationale.
-    const nowDateStr = new Date().toISOString().slice(0, 10);
-    const yearAgoStr = new Date(Date.now() - 364 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const readFrom = from || yearAgoStr;
-    // ColdStoreReader uses a HALF-OPEN [from, to) window keyed on the digest's
-    // YYYY-MM-DD `date` (see ColdStoreReader._readRange: `k < to`). A date-only
-    // upper bound therefore excludes the entire bound day — most visibly TODAY,
-    // so freshly consolidated digests never surface until the next calendar day
-    // (the "no digest consolidation today?" symptom). The sibling
-    // /api/coding/observations handler dodges this by passing a full-ISO
-    // `to = now()`, but digests key on a date string that readDigests slices to
-    // 10 chars, so we instead advance the read bound by one day. The post-read
-    // inclusive `to` filter below still honours an explicit caller bound.
-    const effectiveTo = (to || nowDateStr).slice(0, 10);
-    const readTo = new Date(
-      new Date(`${effectiveTo}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000,
-    ).toISOString().slice(0, 10);
-    // Digest JSON shape from ObservationExporter:
-    //   {id, date, theme, summary, observation_ids[], agents[], files_touched[],
-    //    quality, created_at, project}
-    // Adapt to the legacy contract used by the dashboard.
-    const rows = reader.readDigests({ from: readFrom, to: readTo });
-    const reshaped = rows.map(coldDigestToLegacy);
+    if (!_kmStoreReady || !_kmStore) {
+      return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    }
 
     const qLower = q ? String(q).toLowerCase() : null;
 
-    let filtered = reshaped;
+    const narrow = (rows) => {
+    let filtered = rows;
     if (date) filtered = filtered.filter((row) => row.date === date);
     if (from) filtered = filtered.filter((row) => row.date && row.date >= from);
     if (to) filtered = filtered.filter((row) => row.date && row.date <= to);
@@ -4115,7 +4123,16 @@ app.get('/api/coding/digests', async (_req, res) => {
         (typeof row.summary === 'string' && row.summary.toLowerCase().includes(qLower))
       );
     }
+    return filtered;
+    };
 
+    // A digest lists its observations by graph id (history-rows.js), resolved
+    // against the observations in the same scope the digests came from.
+    const toRows = async (entities, since) => {
+      const obsIndex = observationIdIndex(await _kmStore.findByOntologyClass('Observation', since ? { since } : undefined));
+      return entities.map((e) => coldDigestToLegacy(digestRow(e, obsIndex)));
+    };
+    const { rows: filtered, partial } = await historyRows('Digest', from || date, offset + limit, narrow, toRows);
     // Newest-first by date — matches SQLite `ORDER BY date DESC, created_at DESC`.
     filtered.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
     const total = filtered.length;
@@ -4126,7 +4143,7 @@ app.get('/api/coding/digests', async (_req, res) => {
       total,
       limit,
       offset,
-      _metadata: { fromColdStore: true, source: 'observation-export' },
+      _metadata: historyMetadata(partial),
     });
   } catch (err) {
     process.stderr.write(`[obs-api] /api/coding/digests error: ${err.message}\n`);
@@ -4222,24 +4239,20 @@ app.get('/api/coding/insights/:id/lineage', async (req, res) => {
       return res.status(404).json({ error: `no insight ${id}` });
     }
     const digestIds = digestIdsOf(insight);
-    // The graph keeps only recent digests; older ones live in the cold store
-    // alone (observation-export/digests.json), so look there first. `kmId`
-    // is set when the digest is still in the graph, where the insight's
-    // synthesizedFrom edge points at it.
+    // The store holds every digest (nothing is pruned); insights name them by
+    // legacy id, newer ones possibly by graph id. `kmId` is the graph id the
+    // insight's synthesizedFrom edge points at.
     const wanted = new Set(digestIds);
-    const cold = new Map();
-    // By id, not by date range: the reader refuses ranges over a year, and
-    // a window that wide returned nothing, so every digest read as missing.
-    for (const r of ensureColdStore().readDigestsByIds(wanted)) {
-      cold.set(r.id, coldDigestToLegacy(r));
-    }
+    const obsIndex = observationIdIndex(await _kmStore.findByOntologyClass('Observation'));
     const digests = [];
     const missing = [];
     for (const digestId of wanted) {
-      const inGraph = await _kmStore.findByLegacyId({ system: 'A', id: digestId });
-      const row = cold.get(digestId) ?? (inGraph ? digestToLegacy(inGraph) : null);
-      if (row) digests.push({ ...row, kmId: inGraph?.id ?? null });
-      else missing.push(digestId);
+      const inGraph = (await _kmStore.findByLegacyId({ system: 'A', id: digestId })) ?? (await _kmStore.getEntity(digestId));
+      if (inGraph && (inGraph.ontologyClass ?? inGraph.entityType) === 'Digest') {
+        digests.push({ ...coldDigestToLegacy(digestRow(inGraph, obsIndex)), kmId: inGraph.id });
+      } else {
+        missing.push(digestId);
+      }
     }
     digests.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
     res.json({
@@ -4822,7 +4835,7 @@ const server = _autostart
       // retrieval (fastembed model + Qdrant client) so the first POST /retrieve
       // doesn't pay a multi-second cold start.
       ensureWriter()
-        .then(() => { ensureRetrieval(); ensurePruner(); ensureLslResolver(); scheduleParentSynthesis(); scheduleProjectUsage(); })
+        .then(() => { ensureRetrieval(); ensureLslResolver(); scheduleParentSynthesis(); scheduleProjectUsage(); })
         .catch((err) => {
           process.stderr.write(`[obs-api] startup init failed: ${err.message}\n`);
         });
@@ -4969,7 +4982,6 @@ async function shutdown(signal) {
       ]);
     }
   }
-  if (_pruneInterval) { clearInterval(_pruneInterval); _pruneInterval = null; }
   if (_lslResolverInterval) { clearInterval(_lslResolverInterval); _lslResolverInterval = null; }
   _clearHeartbeat();
   if (!server) {
@@ -5018,6 +5030,3 @@ if (_autostart) {
   process.on('SIGINT', () => { if (!_shuttingDown) armShutdownHardKill(); shutdown('SIGINT'); });
 }
 
-// Phase 35 plan 35-04 - re-export merge helpers for any caller that imports the
-// obs-api server module directly (back-compat with the original plan contract).
-export { _mergeObservations, _mergeDigests, _computeRetentionBoundary };

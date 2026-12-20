@@ -18,16 +18,20 @@ knowledge.
 
     ## Where it lives
 
-    The runtime store is km-core's graph store at `.data/knowledge-graph/`, with git-tracked JSON
-    exported to `.data/observation-export/` so knowledge travels with the repository.
+    The runtime store is the km-core graph store, persisted in Dolt (`<data home>/var/dolt/knowledge`).
+    It keeps the **full** observation and digest history; nothing prunes it. Each project's history
+    travels with its repo as one JSON file per month (`.coding/kb/knowledge-graph/history/<project>/`).
+    At launch obs-api serves the last 14 days at once and loads older history behind it in a few
+    seconds (progressive hydration, see [Health Monitoring](../architecture/health-monitoring.md)).
+    `<data home>/kb/observation-export/*.json` is a derived copy of the store, kept for scripts.
 
     The observations API is on **port 12436**.
 
     ## Historical note when reading the Full tier
 
     Sections describing SQLite, WAL mode and single-owner corruption recovery are **historical**.
-    All four writer, consolidator, pruner and retrieval surfaces are km-core-native now; that
-    prose is kept for context, not as current behaviour.
+    The writer, consolidator and retrieval surfaces are km-core-native now, and the retention
+    pruner is gone (2026-12-20). That prose is kept for context, not as current behaviour.
 
     ## Seeing it
 

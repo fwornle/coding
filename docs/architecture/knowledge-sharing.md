@@ -20,10 +20,14 @@ km-core's LevelDB); the repo is the unit of persistence and sharing.
 A repo that has a `.coding/` but was never launched since T3 does not ignore it
 yet, so it gets no file there (it would show up in the user's own `git status`).
 
-Observations, digests and insights are km-core entities, so they travel in the
-same file. `ObservationExporter` additionally writes a per-project slice of its
-cold archive to `<repo>/.coding/kb/observation-export/`; the combined files in
-the data home stay as they are (the dashboard's cold store reads them).
+Observations, digests and insights are km-core entities, so they travel the
+same way. The store keeps the full observation/digest history (nothing is pruned
+since 2026-12-20), so those two classes are filed by month instead of in the
+project's one file: `knowledge-graph/history/<project>/<YYYY-MM>.json`. A closed
+month never changes, so git stores it once, and an export after a write rewrites
+only the current month. Hydrate reads the month files like any other export.
+The per-project `kb/observation-export/` slices are no longer written; their rows
+were imported into the store (`scripts/migrate-cold-store-to-dolt.mjs`).
 
 Two layout modes:
 
@@ -75,7 +79,8 @@ git).
 Conflicts: each checkout registers a git merge driver for `kb/**/*.json`
 (`.gitattributes` + local `merge.coding-kb.driver` →
 `lib/kb/merge-driver.mjs`), which merges a graph file with the same rule as
-hydrate and an observation-export file by row id. Anything else that still
+hydrate (month files included; the driver decides by content) and an
+observation-export file by row id. Anything else that still
 conflicts aborts the merge, leaves the checkout as it was, and is reported.
 
 Shared clones are pull-only: local changes in them are discarded before a pull.
@@ -86,9 +91,8 @@ in `<data home>/var/obs-api.json` when it listens, and `coding sync` reads it
 installation on one machine never reloads the first one's
 (`lib/kb/obs-api-endpoint.mjs`).
 
-The slice in `kb/observation-export/` is merged with what is already in the
-repo, by row id, never replaced: a teammate's rows are in it and in no local
-store.
+A teammate's observation history reaches this store through their month files
+in the shared clone, like every other entity.
 
 ## Retrieval without a vector index
 

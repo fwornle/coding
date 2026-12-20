@@ -35,10 +35,17 @@ export function NavBar() {
   const features = useAppSelector(state => state.features.features)
 
   useEffect(() => {
-    fetch(`/api/observations?limit=0`)
+    let retry: ReturnType<typeof setTimeout> | undefined
+    // A partial answer (obs-api still loading older history) counts only the
+    // recent window; ask again shortly for the full count.
+    const loadObsCount = () => fetch(`/api/observations?limit=0`)
       .then(r => r.json())
-      .then(d => setObsCount(d.total ?? null))
+      .then(d => {
+        setObsCount(d.total ?? null)
+        if (d._metadata?.partial) retry = setTimeout(loadObsCount, 2_000)
+      })
       .catch(() => setObsCount(null))
+    loadObsCount()
 
     fetch(`/api/consolidation/status`)
       .then(r => r.json())
@@ -47,6 +54,7 @@ export function NavBar() {
         setInsightCount(d.totalInsights ?? null)
       })
       .catch(() => { setDigestCount(null); setInsightCount(null) })
+    return () => { if (retry) clearTimeout(retry) }
   }, [location.pathname])
 
   // Tabs for disabled features are OMITTED, not greyed. A greyed nav item that

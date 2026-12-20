@@ -2,9 +2,9 @@
 
 | Kept per **repo** (`X/.coding/`, shareable) | Kept per **machine** (`~/.coding/data/<scope>/var/`, never shared) |
 |---|---|
-| `history/` — live session logs (LSL, `.jsonl`) | the live knowledge store (LevelDB, owned by obs-api) |
+| `history/` — live session logs (LSL, `.jsonl`) | the live knowledge store (Dolt, owned by obs-api) |
 | `kb/knowledge-graph/X.json` — entities + relations of project X | the Qdrant vectors used for injection |
-| `kb/observation-export/` — observations, digests, insights of X | the proxy's token DB, raw measurements, run snapshots |
+| `kb/knowledge-graph/history/X/<YYYY-MM>.json` — X's observations and digests, by month | the proxy's token DB, raw measurements, run snapshots |
 | `kb/usage/<user_hash>.json` — token usage per day and per task | discovery cache, sync state, shared clones |
 
 The knowledge on the per-machine side is a cache: a fresh machine hydrates its store from
@@ -32,7 +32,8 @@ which is git-ignored.
 | `~/.coding/features.yaml` | `install.sh`, `coding-features`, Dashboard → Features | the installed tier / feature switches |
 | `<repo>/.coding/history/<yyyy>/<mm>/*.jsonl` | the session logger (ETM) | live session logs |
 | `<repo>/.coding/kb/knowledge-graph/<project>.json` | obs-api only (`lib/kb/layout.mjs`, mode `owner`) | the project's entities, relations, tombstones |
-| `<repo>/.coding/kb/observation-export/*.json` | obs-api (`ObservationExporter`) | per-project slice of the observation cold archive, merged by row id |
+| `<repo>/.coding/kb/knowledge-graph/history/<project>/<YYYY-MM>.json` | obs-api only (`lib/kb/layout.mjs`) | the project's observations and digests, one file per month (a closed month never changes) |
+| `<repo>/.coding/kb/observation-export/*.json` | nobody since 2026-12-20 | the old per-project slice of the observation archive; imported into the store, no longer written |
 | `<repo>/.coding/kb/usage/<user_hash>.json` | obs-api hourly (`lib/usage/project-usage.mjs`) | this user's token usage for the project, daily + per task |
 | `<data home>/var/projects.json` | `lib/teams/discover.mjs` | discovered repos (TTL 10 min) |
 | `<data home>/var/sync-state.json` | coordinator, `coding sync` | unpushed commits per checkout (the status line's `[P:n]`) |

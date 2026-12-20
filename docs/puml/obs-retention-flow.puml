@@ -1,61 +1,54 @@
 @startuml obs-retention-flow
 !include _standard-style.puml
 
-title Observation Retention — Two-tier read path (Phase 35)
+title Observation history — one store, progressive hydration
 
-actor "Dashboard user" as user
+top to bottom direction
+
+actor "Dashboard / viewer user" as user
 
 rectangle "system-health-dashboard\nport 3032/3033" as dash <<api>> {
-  component "_forwardObsApi" as forward
-  component "Observation card\n(snowflake icon)" as card
+  component "_forwardObsApi\n(bytes pass through)" as forward
 }
 
-rectangle "observations-api-server\nport 12436" as obsapi <<core>> {
-  component "Query handler\n(/api/observations)" as handler
-  component "SQLite writer\n+ retention boundary" as writer
-  component "ObservationPruner\n(1h interval)" as pruner
-  component "ColdStoreReader\n(read-only)" as reader
-  component "_mergeObservations\n(pure helper)" as merge
+rectangle "obs-api\nport 12436" as obsapi <<core>> {
+  component "/api/coding/observations\n/api/coding/digests\n(historyRows)" as routes
+  component "/api/v1/entities|relations\n?historyDays=14" as viewerapi
+  component "GraphKMStore\n(in-memory graph)" as store
+  component "ObservationExporter\n(derived view)" as exporter
 }
 
-database "observations.db\n(hot tier)" as sqlite <<storage>>
-folder ".data/observation-export/*.json\n(retention tier — git-trackable)" as retention <<storage>>
-file ".observations/observations.db.preswap.*\n(one-off snapshot)" as preswap <<storage>>
+database "Dolt  knowledge\nFULL observation / digest history\n(nothing is pruned)" as dolt <<storage>>
+folder "<repo>/.coding/kb/knowledge-graph/\n<project>.json\nhistory/<project>/<YYYY-MM>.json" as shards <<storage>>
+folder "<data home>/kb/observation-export/*.json\n(copy of the store, for scripts)" as json <<storage>>
 
-user --> card : scrolls back past\nretention window
-card --> forward : GET /api/observations?from=...
-forward --> handler : reverse-proxy
-handler --> writer : compute retentionBoundary
-handler --> sqlite : SELECT in-range rows\n(no LIMIT/OFFSET when retention in play)
-handler --> reader : readObservations({from, to})
-reader --> retention : read JSON snapshots
-handler --> merge : (sqliteRows, retentionRows, boundary, {limit, offset})
+user --> forward : observations, digests,\ninsight lineage
+forward --> routes : reverse-proxy
+user --> viewerapi : VKB viewer
+routes --> store : findByOntologyClass(cls, { since })
+viewerapi --> store : recent history only
 
-merge --> handler : { data, total, _metadata }\ndata = sorted DESC union slice\ntotal = full union size
+dolt -[#43A047,thickness=2]-> store : 1. hot part at open\n(all but Observation/Digest > 14 d)\n~0.4 s, then served
+dolt -[#43A047,dashed]-> store : 2. older history, newest first,\n2,000-row pages in the background\n(complete ~3 s)
+shards -[#FF9800]-> store : 3. union merge of the JSON exports\nafter the last page
+store -[#FF9800]-> shards : export per project;\nclosed months never change
+store -[#FF9800]-> exporter : once hydrated
+exporter -[#FF9800]-> json : rewrite (no merge with the old file)
 
-handler --> forward : { data, total, _metadata }
-forward -[#FF9800]-> forward : non-mutating tap on _metadata\n(log [Dashboard:ColdStore] line)
-forward --> card : exact bytes from upstream
-
-' Pruner side path
-pruner -[#F44336]-> sqlite : DELETE where created_at < boundary\n(every 1h, unref'd timer)
-pruner ..> preswap : (writer rolls DB occasionally,\nleaves preswap snapshot)
-
-note right of merge
-  Load-bearing Set dedup:
-  any retention row whose id is
-  already in SQLite is dropped
-  (boundary-straggler safety net).
-
-  Each row tagged with _origin:
-  'sqlite' | 'cold' so the frontend
-  can render the snowflake icon.
+note right of store
+  While stage 2 runs (hydration.stage = warm):
+  - a read the hot part answers completely is
+    served at once (a since inside the window,
+    any other class, a loaded id)
+  - every other read, every write, every export
+    and every reload waits for the full graph
+  /health reports hydration { stage, loaded, history }.
 end note
 
-note right of retention
-  Same JSON files we already commit
-  for cross-machine sync.
-  No separate retention-only artifact.
+note right of routes
+  A page the hot window already fills is answered
+  at once with _metadata.partial = true; the
+  dashboard asks again for the full count.
 end note
 
 @enduml
