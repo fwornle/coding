@@ -57,6 +57,36 @@ export async function ensureDaemon({ home, port, env, waitMs = 8000 }) {
   return null;
 }
 
+/**
+ * Bring the daemon back while a session is running. A running agent talks to the
+ * daemon's port directly, so a daemon that was stopped (`glass stop`) or died left
+ * every live session on "connection refused" until some NEW `glass` command
+ * happened to start one: `glass stop` promised the sessions "carry on with the next
+ * one", and nothing started it. Each `glass <agent>` now checks every few seconds
+ * and starts it when it does not answer; the new daemon re-adopts the sessions.
+ * Several sessions racing is safe: a daemon that loses the port exits before it
+ * touches them (daemon.mjs). A deleted home (`glass uninstall`) is left deleted.
+ *
+ * @returns {() => void} stops the watch
+ */
+export function keepDaemon({
+  home, port, env, intervalMs = 5000,
+  check = health, ensure = ensureDaemon, homeExists = () => fs.existsSync(home),
+}) {
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy || !homeExists()) return;
+    busy = true;
+    try {
+      if (!(await check(port))) await ensure({ home, port, env });
+    } catch { /* next tick tries again */ } finally {
+      busy = false;
+    }
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 export async function openSession(port, body) {
   const r = await call(port, 'POST', '/sessions', body);
   return r.ok ? r.data : null;
