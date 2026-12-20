@@ -46,7 +46,7 @@
  *   node scripts/migrate-cold-store-to-dolt.mjs --apply      # import (obs-api must be stopped)
  *
  * Flags:
- *   --apply                 write (tag `pre-cold-store-import-<ts>` first, one commit)
+ *   --apply                 write (snapshot tag `snapshot/pre-cold-store-import-<ts>` first, one commit)
  *   --out=<dir>             report directory (default <data home>/var/migrate-cold-store)
  *   --include-insights=<f>  JSON array of archive insight ids to import
  *   --database=<name>       target database (default knowledge)
@@ -322,8 +322,10 @@ export function planImport({ cold, live, history, includeInsights = new Set(), n
     if (!createdAt) continue;
     const legacy = r.id;
     const id = history.digestGraphOf.get(legacy) ?? (isV7(legacy) ? legacy : deterministicV7(createdAt, legacy));
-    if (present(id, legacy)) { report.digests.present++; continue; }
     const themeKey = `${r.date}|${r.theme}|${r.project}`;
+    // A digest the store has still claims its theme: its archive twin is a
+    // duplicate on a re-run too (idempotency).
+    if (present(id, legacy)) { report.digests.present++; themeSeen.add(themeKey); continue; }
     if (themeSeen.has(themeKey)) { report.digests.duplicates++; continue; }
     if (deliberate(id, createdAt)) { report.digests.deliberatelyDeleted.push({ id: legacy, date: r.date, theme: r.theme }); continue; }
     themeSeen.add(themeKey);
@@ -548,7 +550,9 @@ export async function main(argv = process.argv.slice(2)) {
   });
   try {
     await store.open();
-    const tag = `pre-cold-store-import-${now.slice(0, 19).replace(/[:T]/g, '-')}`;
+    // A snapshot tag (SNAPSHOT_ID_REGEX), so it is listed and restorable
+    // like any other snapshot.
+    const tag = `snapshot/pre-cold-store-import-${now.slice(0, 19).replace(/:/g, '-')}Z`;
     await store.createSnapshotTag(tag, 'before importing the observation-export archive');
     log(`tagged ${tag}`);
     await store.restore({ attributes: {}, options: { type: 'directed', multi: true, allowSelfLoops: true }, nodes: plan.nodes, edges: plan.edges });
