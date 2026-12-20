@@ -41,7 +41,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { targetProviderId } from '../../proxy/proxy-bridge/offload.mjs';
 
 const { openDb } = createRequire(import.meta.url)('../../proxy/proxy-bridge/db-open.cjs');
 
@@ -84,16 +83,18 @@ function nameTarget(db, columns, target) {
 }
 
 /**
- * The offload target as the usage views name it: `{ name, host }` from the
- * offload config's target, or null without a URL. `name` is the provider id
- * the offloader writes on its rows (targetProviderId: "Team Box" → team-box).
+ * The offload target as the usage views name it: `{ name, host }`, or null
+ * without a provider id or URL. `target.provider` is the id the offloader writes
+ * on its rows (offload.mjs targetProviderId: "Team Box" → team-box); the daemon
+ * supplies it, so this module, imported by the CLI too, does not load the
+ * offloader and its classifier.
  */
 export function offloadTargetOf(target) {
-  if (!target?.url) return null;
+  if (!target?.provider || !target?.url) return null;
   try {
     const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(target.url) ? target.url : `http://${target.url}`;
     const host = new URL(url).host;
-    return host ? { name: targetProviderId(target.name), host } : null;
+    return host ? { name: String(target.provider), host } : null;
   } catch { return null; }
 }
 
@@ -170,7 +171,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
  * @param {() => boolean} o.wanted         the includeCoding setting
  * @param {() => boolean} [o.vscodeWanted] the includeVscode setting
  * @param {() => string|null} [o.locate]   coding's DB path (codingTokenDb)
- * @param {() => object|null} [o.target]   the offload config's target ({ name, url })
+ * @param {() => object|null} [o.target]   the offload target ({ provider, url })
  * @returns {{ handle: () => object|null, state: () => { found: boolean, included: boolean, path: string|null }, close: () => void }}
  */
 export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () => true, locate = () => codingTokenDb(), target = () => null, recheckMs = 60_000, log = () => {} }) {

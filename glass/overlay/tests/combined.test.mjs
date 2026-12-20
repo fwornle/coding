@@ -273,10 +273,10 @@ test('the usage source names the offload target as the config does, also with co
   const h = initTokenDb(dir);
   h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, upstream)
     VALUES (1, ?, 'cluster', 'm', 'p', 5, 0, 5, 'cladpt', '10.0.0.5:8000')`).run(at(1));
-  let target = { name: 'local', url: 'http://10.0.0.5:8000/v1' };
+  let target = { provider: 'local', url: 'http://10.0.0.5:8000/v1' };
   const src = createUsageSource({ own: () => h, glassDbPath: resolveTokenDbPath(dir), wanted: () => false, target: () => target, recheckMs: 0 });
   assert.deepEqual(getSummary(src.handle(), { hours: 1 }).by_provider.map((p) => p.provider), ['local']);
-  target = { name: 'local', url: '' }; // no endpoint configured: glass's own live handle, names as recorded
+  target = { provider: 'local', url: '' }; // no endpoint configured: glass's own live handle, names as recorded
   assert.equal(src.handle(), h);
   assert.deepEqual(getSummary(src.handle(), { hours: 1 }).by_provider.map((p) => p.provider), ['cluster']);
   src.close();
@@ -285,10 +285,9 @@ test('the usage source names the offload target as the config does, also with co
 
 test('offloadTargetOf: the provider id the target\'s rows carry and its host, or null', () => {
   const { offloadTargetOf } = combinedMod;
-  assert.deepEqual(offloadTargetOf({ name: 'local', url: 'http://10.0.0.5:8000/v1' }), { name: 'local', host: '10.0.0.5:8000' });
-  assert.deepEqual(offloadTargetOf({ name: 'local', url: '10.0.0.5:8000' }), { name: 'local', host: '10.0.0.5:8000' });
-  assert.deepEqual(offloadTargetOf({ name: 'Team Box', url: 'http://h:1/v1' }), { name: 'team-box', host: 'h:1' }, 'the id its rows carry');
-  assert.deepEqual(offloadTargetOf({ url: 'http://h/v1' }), { name: 'local', host: 'h' });
-  assert.equal(offloadTargetOf({ name: 'local', url: '' }), null);
+  assert.deepEqual(offloadTargetOf({ provider: 'local', url: 'http://10.0.0.5:8000/v1' }), { name: 'local', host: '10.0.0.5:8000' });
+  assert.deepEqual(offloadTargetOf({ provider: 'team-box', url: '10.0.0.5:8000' }), { name: 'team-box', host: '10.0.0.5:8000' });
+  assert.equal(offloadTargetOf({ provider: 'local', url: '' }), null);
+  assert.equal(offloadTargetOf({ url: 'http://h/v1' }), null);
   assert.equal(offloadTargetOf(null), null);
 });
