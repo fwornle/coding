@@ -250,54 +250,43 @@ When sizes diverge, the verifier raises a `bind_mount_freshness` violation. Reme
 | `/api/health-verifier/report` | Checks for every card + the `violations` rows, from the same `buildViolations()` |
 | `/api/ukb/*` | UKB workflow control + history |
 
-## Observation cold storage (Phase 35)
+## Observation history (one store, progressive hydration)
 
-The observations DB is bounded — older-than-retention rows are pruned from SQLite by a 1-hour in-process job (`ObservationPruner`) so queries stay fast on a growing corpus. But the dashboard still needs to surface old rows when an operator scrolls back, so the JSON export (`.data/observation-export/*.json` — the same files we already commit for cross-machine sync) is the second tier of the same store. SQLite is the **hot tier**; the JSON snapshots are the **cold tier**; queries that span the boundary go through a pure merge helper.
+The Dolt `knowledge` store keeps the **full** observation and digest history. Nothing prunes it. Until 2026-12-20 a 1-hour job (`ObservationPruner`) deleted observations and digests older than 7 days, and `.data/observation-export/*.json` (the "cold store") was the only place older rows survived. The Dolt migration copied the pruned store, so history older than a week was left in JSON under ids the store no longer knew. `scripts/migrate-cold-store-to-dolt.mjs` imported that archive and the pruner was removed.
 
-![Two-tier observation store](../images/obs-retention-flow.png)
+Keeping the whole history in memory would slow every launch, so obs-api opens the store with km-core's **progressive hydration**:
+
+![Observation history — one store, progressive hydration](../images/obs-retention-flow.png)
+
+1. **Hot part.** Everything except observations and digests older than `KM_HOT_DAYS` (default 14) loads first. obs-api serves after about 0.4 s.
+2. **Older history** streams in newest-first, 2,000 rows a page, yielding the event loop between pages. Measured at about 3 s for 21k nodes and 52k edges.
+3. **JSON exports** are union-merged over the complete graph after the last page. That merge used to run before anything was served.
+
+While stage 2 runs, `/health` reports `hydration.stage: "warm"`; it reports `"complete"` when done. Reads the hot part answers completely are served at once: `findByOntologyClass(cls, { since })` with `since` inside the window, any other class, and an entity id that is already loaded. Every other read, every write, every export and every reload waits for the full graph, so nothing is ever computed from a partial one. Code that reads `store.graph` directly must `await store.whenHydrated()` first.
 
 ### Components
 
 | File | Role |
 |---|---|
-| `scripts/observations-api-server.mjs` | Hosts both tiers in-process: holds the SQLite writer, schedules the pruner, lazy-inits `ColdStoreReader` |
-| `ObservationPruner.prune()` | DELETEs rows where `created_at < now - retentionDays`. First prune fires immediately on init; subsequent prunes every 1 h via `setInterval(...).unref()` so the timer never holds the process open. |
-| `ColdStoreReader` | Read-only reader for `.data/observation-export/*.json`. Defaults to `<repo>/.data/observation-export`. |
-| `scripts/observations-api-merge.mjs` | Pure (side-effect-free) merge helpers — lives in its own file so the Jest integration test can import them without dragging in the obs-api server's transitive deps. |
-| `integrations/system-health-dashboard/server.js: _forwardObsApi` | Reverse-proxies obs-api requests on dashboard port 3033 and **non-mutatively** taps `_metadata.fromColdStore` on the response to emit a `[Dashboard:ColdStore]` stderr line. The response body is *not* re-stringified — bytes flow through unchanged. |
+| `lib/km-core` `GraphKMStore` (`progressive` option) | Two-stage `open()`, `hydration` status, `whenHydrated()`, `store:hydration` / `store:hydrated` events. The `ix_class_created (ontology_class, created_at)` index makes the hot read and every page a range scan. |
+| `scripts/observations-api-server.mjs` | Opens the store with `progressive: { classes: HISTORY_CLASSES, hotDays: KM_HOT_DAYS }`. `/api/coding/observations` and `/api/coding/digests` read the store through `historyRows`. |
+| `src/live-logging/history-rows.js` | Maps entities to the dashboard and export row shapes. Resolves a digest's legacy observation refs to graph ids. |
+| `src/live-logging/ObservationExporter.js` | Writes `observation-export/*.json` as a copy of the store, once hydrated. It no longer merges with the previous file. |
+| `lib/kb/layout.mjs` | Files history by month: `knowledge-graph/history/<project>/<YYYY-MM>.json`. A closed month is written and committed once. |
 
-### Retention boundary
+### Partial answers
 
-`_computeRetentionBoundary(db, retentionDays)` returns an ISO-8601 UTC cutoff. SQLite holds anything with `created_at >= boundary`; cold-store holds anything strictly older. The boundary is computed via `SELECT datetime('now', '-N days')` inside SQLite so it stays consistent with the DB's notion of "now," then normalized through `new Date(...).toISOString()` so byte-for-byte string comparison against cold-row `createdAt` (full ISO with ms + Z) lines up.
+A dashboard page the hot window already fills (the default view: newest first, first page) is answered at once with `_metadata.partial: true`. Its `total` then counts the hot window only, and the dashboard asks again two seconds later for the full count. A request whose `from` lies inside the hot window is always complete.
 
-### Full-union pagination (Phase 35-07)
+### The viewer
 
-When a query's `from` timestamp reaches past the retention boundary, the server:
-
-1. Fetches the **full** SQLite-in-range slice (no `LIMIT`/`OFFSET`)
-2. Reads the **full** cold-in-range rows from `ColdStoreReader`
-3. Hands both to `_mergeObservations(sqliteRows, coldRows, retentionBoundary, { limit, offset })`
-
-The merge helper then:
-
-- Filters cold rows to strictly `< retentionBoundary`
-- Builds a `Set` of SQLite ids — **load-bearing** safety net against any straggler from the cold tier whose `createdAt` happens to land on the boundary
-- Tags each row with `_origin: 'sqlite' | 'cold'` so the frontend can render a snowflake icon (see [Health Dashboard](../guides/health-dashboard.md))
-- Sorts the dedup'd union by `timestamp DESC`
-- Slices to `[offset, offset + limit)`
-- Returns `{ data, total: <union size>, _metadata: { fromColdStore, sqliteRows, coldRows, retentionBoundary } }`
-
-`total` is the size of the dedup'd union — pagination walks across both tiers, not just the hot one. Cold rows can appear on **any** page, not only the first. The `_metadata.coldOnFirstPageOnly` field is retained for back-compat with frontends that may still read it but is always `false` under this contract.
-
-### Why a separate merge module
-
-The merge helpers live in `observations-api-merge.mjs` rather than inside the server so the Jest integration tests (`tests/scripts/observations-api-server.merge.test.js`) can import them directly. The server module's transitive dependency graph includes `RetrievalService → embedding-service.js` (a TS dist file), which the Jest `moduleNameMapper` cannot resolve at test time.
+The VKB viewer draws neither observations nor digests. It only maps a recent session's rows to visible ancestors, so it requests `/api/v1/entities?historyDays=14` and `/api/v1/relations?historyDays=14` instead of the whole history (30 MB rather than 74 MB).
 
 ### Operator surface
 
-- `[Dashboard:ColdStore]` stderr line — one per request that served cold rows; reports `<path> served <coldRows> cold + <sqliteRows> sqlite (boundary=<ISO>)`
-- Snowflake icon (`lucide-react` `Snowflake`, sky-400/80) on every observation card and digest row whose `_origin === 'cold'`
-- Pre-swap snapshot — historical: when the writer rolled SQLite, it left `.observations/observations.db.preswap.<YYYYMMDD-HHMMSS>` as a one-off safety copy. As of 2026-06-05 (Phase 44 Plan 18), the SQLite file has been archived to `.observations/observations.db.archived.2026-06-05` and is no longer the runtime store; the writer is km-core-native and no longer produces pre-swap snapshots.
+- `curl -s localhost:12436/health | jq .hydration` shows `stage`, `cutoff`, `loaded`/`history`, `hotMs` and `completeMs`.
+- The obs-api log has one line per stage: `[km-core/store] hydrate (progressive): … served after N ms` and `… complete — N nodes, M edges after N ms`.
+- `/api/v1/stats` and every `/api/v1/stream` client share one stats computation for 5 s. It walks the whole graph several times.
 
 ## Auto-healing
 

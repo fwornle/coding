@@ -1,4 +1,4 @@
-import { Box, Snowflake } from 'lucide-react'
+import { Box } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { AgentBadge } from '@/components/agent-badge'
@@ -37,7 +37,6 @@ export interface Observation {
   /** Where the agent ran: the agent box ('box' / 'strict') or the host. null = not recorded. */
   runtime?: 'box' | 'strict' | 'host' | null
   /** Phase 35: 'cold' rows from JSON cold store, 'sqlite' from primary DB. */
-  _origin?: 'cold' | 'sqlite'
 }
 
 interface ObservationCardProps {
@@ -205,9 +204,6 @@ export function ObservationCard({ observation, isExpanded, onToggle, compact }: 
         {isSub && <SubAgentBadge />}
         {isProgress && <ProgressBadge />}
         <span className="text-[11px] text-muted-foreground whitespace-nowrap flex items-center gap-1">
-          {observation._origin === 'cold' && (
-            <Snowflake className="w-3 h-3 text-sky-400/80 shrink-0" aria-label="From cold storage"><title>Older than retention window — served from JSON cold store.</title></Snowflake>
-          )}
           {formatTimestamp(observation.timestamp, true)}
         </span>
         {observation.project && (
@@ -244,9 +240,6 @@ export function ObservationCard({ observation, isExpanded, onToggle, compact }: 
               {isSub && <SubAgentBadge />}
               {isProgress && <ProgressBadge />}
               <span className="text-xs text-muted-foreground flex items-center gap-1">
-                {observation._origin === 'cold' && (
-                  <Snowflake className="w-3.5 h-3.5 text-sky-400/80 shrink-0" aria-label="From cold storage"><title>Older than retention window — served from JSON cold store.</title></Snowflake>
-                )}
                 {formatTimestamp(observation.timestamp)}
               </span>
               {observation.project && (

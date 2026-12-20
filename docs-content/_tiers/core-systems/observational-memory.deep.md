@@ -16,7 +16,9 @@ Why a hierarchy rather than a log: raw observations are too numerous and too spe
 
 Each observation is structured rather than free text (Intent/Approach/Artifacts/Result), so that consolidation has fields to work with instead of prose to re-parse.
 
-The runtime store is the km-core graph store (`.data/knowledge-graph/`); the system exports git-tracked JSON to `.data/observation-export/` for cross-machine portability — mirroring the UKB knowledge-export pattern. The SQLite store (`.observations/observations.db`) that the Architecture, Database and Error Recovery sections below describe was archived once the writer, consolidator, pruner and retrieval paths all moved to km-core; that material is kept because it explains why several current design choices exist, not because it describes what runs today.
+> **2026-12-20 update:** the store keeps the **full** observation/digest history in Dolt. The 7-day `ObservationPruner` is gone, and the JSON archive that used to hold everything older was imported (`scripts/migrate-cold-store-to-dolt.mjs`). obs-api opens the store with progressive hydration, which serves the last 14 days at once and streams older history in behind. History travels with each repo as monthly files under `.coding/kb/knowledge-graph/history/`. `observation-export/*.json` (below) is now a derived copy of the store.
+
+The runtime store is the km-core graph store, persisted in Dolt; the system also exports JSON to `<data home>/kb/observation-export/` — mirroring the UKB knowledge-export pattern. The SQLite store (`.observations/observations.db`) that the Architecture, Database and Error Recovery sections below describe was archived once the writer, consolidator, pruner and retrieval paths all moved to km-core; that material is kept because it explains why several current design choices exist, not because it describes what runs today.
 
 The observations API (port 12436) also serves the shared km-core REST surface from `@fwornle/km-core` at `/api/v1/` — the API the knowledge viewer reads. The operational knowledge base answers the same API from its own server; see [Knowledge Bases](../knowledge-bases/index.md#two-knowledge-bases-one-library).
 
@@ -40,7 +42,7 @@ This eliminates the classic SQLite-on-Docker-Desktop-Mac corruption pattern wher
 | **ObservationWriter** | `src/live-logging/ObservationWriter.js` | Summarizes exchanges via LLM proxy, writes to SQLite with dedup. Runs inside the obs-api server |
 | **ObservationConsolidator** | `src/live-logging/ObservationConsolidator.js` | Consolidates observations into digests and insights via LLM. Runs in-process inside the obs-api server |
 | **RetrievalService** | `src/retrieval/retrieval-service.js` | Keyword + semantic + RRF retrieval. Runs in-process inside the obs-api server |
-| **ObservationExporter** | `src/live-logging/ObservationExporter.js` | Git-friendly JSON export to `.data/observation-export/` |
+| **ObservationExporter** | `src/live-logging/ObservationExporter.js` | JSON copy of the store in `<data home>/kb/observation-export/` (written once hydrated; no merge with the previous file) |
 | **ObservationApiClient** | `src/live-logging/ObservationApiClient.js` | Thin HTTP shim used by the transcript monitor (replaces direct SQLite access) |
 | **ETM Observation Tap** | `scripts/enhanced-transcript-monitor.js` | Fires observations per prompt-set via the API client (fire-and-forget) |
 | **Consolidation CLI** | `scripts/consolidate-observations.js` | Legacy stand-alone CLI/daemon. The dashboard's `POST /api/consolidation/run` no longer spawns it — consolidation runs in-process inside the obs-api server |

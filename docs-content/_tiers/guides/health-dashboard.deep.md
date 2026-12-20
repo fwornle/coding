@@ -187,15 +187,11 @@ vector-store availability, graph integrity — rather than one opaque verdict.
 - **Violation Tracking**: Detailed view of active system violations
 - **Recommendations**: Actionable suggestions for system health improvement
 
-### Observations and digests — cold-store rendering
+### Observations and digests — the full history
 
-Older rows that have been pruned from the live SQLite DB are served from the JSON cold tier (the same `.data/observation-export/*.json` files we commit for cross-machine sync). The dashboard tells you when this happens:
+Observations and digests are read from the knowledge store, which keeps the full history (nothing is pruned since 2026-12-20). There is no "cold tier" any more, and no snowflake badge: an observation from March is served like one from this morning. Setting **From** further back simply returns older rows.
 
-- **Snowflake icon** (sky-blue `Snowflake` from `lucide-react`) on every observation card and digest row whose `_origin === 'cold'`. Hover for the tooltip `Older than retention window — served from JSON cold store.`
-- The icon appears in two places per item — once on the card header and once inline next to the timestamp — so the cue is visible whichever way the operator is scanning.
-- Pagination walks across both tiers (Phase 35-07 full-union pagination). Cold rows can appear on **any** page, not just the first.
-
-If you see a sticky `Observations API unreachable` banner *and* a row of snowflake-tagged items, the banner is left over from a single transient 502 — it now self-clears on the next successful `/api/consolidation/status` poll (which happens every 2 s while the page is open). For the architectural side of this, see [Health Monitoring — Observation cold storage](../architecture/health-monitoring.md).
+Right after obs-api starts, older history loads in the background for a few seconds. A list whose page the recent 14 days already fill is answered at once, and the **Observations** count in the nav bar and the page count may briefly show only that window. Both correct themselves about two seconds later: the page asks again whenever the API marks an answer `_metadata.partial`. For the architecture, see [Health Monitoring — Observation history](../architecture/health-monitoring.md).
 
 ---
 
