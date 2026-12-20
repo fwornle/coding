@@ -27,6 +27,13 @@
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
 //
+// The offload target is one account under one name. Another router may send to
+// the same machine under its own: coding's proxy names the cluster by its
+// routing config, glass by the target's name, so the views showed it twice. A
+// provider with any row that reached the target's host is that endpoint (the
+// rule glass-ui's targetAliases uses), and all its rows are read as the target's
+// — also the ones sent to its earlier addresses.
+//
 // VS Code's Copilot Chat rows (agent `vscode`) are estimates read from its chat
 // history, not calls measured on a wire; `includeVscode: false` leaves them out
 // of the same views, with or without coding's figures.
@@ -34,6 +41,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { targetProviderId } from '../../proxy/proxy-bridge/offload.mjs';
 
 const { openDb } = createRequire(import.meta.url)('../../proxy/proxy-bridge/db-open.cjs');
 
@@ -63,19 +71,48 @@ const quoteSql = (s) => `'${String(s).replace(/'/g, "''")}'`;
 export const VSCODE_AGENT = 'vscode';
 
 /**
+ * `token_usage` over `usage_rows`, the target's aliases read under its name.
+ * Rows without an `upstream` column cannot say where they went: read as they are.
+ */
+function nameTarget(db, columns, target) {
+  const aliased = target && columns.includes('upstream') && columns.includes('provider');
+  const list = columns.map((c) => (aliased && c === 'provider'
+    ? `CASE WHEN provider IN (SELECT provider FROM temp.usage_rows WHERE upstream = ${quoteSql(target.host)})
+         THEN ${quoteSql(target.name)} ELSE provider END AS provider`
+    : `"${c}"`)).join(', ');
+  db.exec(`CREATE TEMP VIEW token_usage AS SELECT ${list} FROM temp.usage_rows`);
+}
+
+/**
+ * The offload target as the usage views name it: `{ name, host }` from the
+ * offload config's target, or null without a URL. `name` is the provider id
+ * the offloader writes on its rows (targetProviderId: "Team Box" → team-box).
+ */
+export function offloadTargetOf(target) {
+  if (!target?.url) return null;
+  try {
+    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(target.url) ? target.url : `http://${target.url}`;
+    const host = new URL(url).host;
+    return host ? { name: targetProviderId(target.name), host } : null;
+  } catch { return null; }
+}
+
+/**
  * A read-only handle ({ db }) whose `token_usage` is glass's rows plus coding's,
  * without coding's copies of glass sessions — glass's alone when `codingDbPath`
- * is null — and without VS Code's estimated rows when `vscode` is false. Throws
- * when either file cannot be opened.
+ * is null — and without VS Code's estimated rows when `vscode` is false. With an
+ * offload `target` ({ name, host }), every provider that reached its host reads
+ * as the target's name. Throws when either file cannot be opened.
  */
-export function openCombined(glassDbPath, codingDbPath, { vscode = true } = {}) {
+export function openCombined(glassDbPath, codingDbPath, { vscode = true, target = null } = {}) {
   const db = openDb(glassDbPath, { readonly: true, fileMustExist: true });
   try {
     if (!codingDbPath) {
       db.exec(`
-        CREATE TEMP VIEW token_usage AS
-          SELECT * FROM main.token_usage WHERE COALESCE(agent, '') <> ${quoteSql(VSCODE_AGENT)}
+        CREATE TEMP VIEW usage_rows AS
+          SELECT * FROM main.token_usage WHERE ${vscode ? '1' : `COALESCE(agent, '') <> ${quoteSql(VSCODE_AGENT)}`}
       `);
+      nameTarget(db, db.prepare('PRAGMA main.table_info(token_usage)').all().map((r) => r.name), target);
       return { db };
     }
     db.exec(`ATTACH DATABASE ${quoteSql(codingDbPath)} AS coding`);
@@ -104,7 +141,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true } = {}) 
     const cshared = shared.split(', ').map((c) => `c.${c}`).join(', ');
     const noVscode = (alias) => (!vscode && both('agent') ? `AND COALESCE(${alias}agent, '') <> ${quoteSql(VSCODE_AGENT)}` : '');
     db.exec(`
-      CREATE TEMP VIEW token_usage AS
+      CREATE TEMP VIEW usage_rows AS
         SELECT ${shared} FROM main.token_usage WHERE 1 ${noVscode('')}
         UNION ALL
         SELECT ${cshared} FROM coding.token_usage AS c
@@ -113,6 +150,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true } = {}) 
           ${rebuiltCopy}
           ${noVscode('c.')}
     `);
+    nameTarget(db, shared.split(', ').map((c) => c.slice(1, -1)), target);
   } catch (err) {
     try { db.close(); } catch { /* closing a failed open */ }
     throw err;
@@ -132,9 +170,10 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true } = {}) 
  * @param {() => boolean} o.wanted         the includeCoding setting
  * @param {() => boolean} [o.vscodeWanted] the includeVscode setting
  * @param {() => string|null} [o.locate]   coding's DB path (codingTokenDb)
+ * @param {() => object|null} [o.target]   the offload config's target ({ name, url })
  * @returns {{ handle: () => object|null, state: () => { found: boolean, included: boolean, path: string|null }, close: () => void }}
  */
-export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () => true, locate = () => codingTokenDb(), recheckMs = 60_000, log = () => {} }) {
+export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () => true, locate = () => codingTokenDb(), target = () => null, recheckMs = 60_000, log = () => {} }) {
   let current = null; // { key, handle }
   let checkedAt = 0;
   let found = null;
@@ -157,12 +196,13 @@ export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () 
       const vscode = vscodeWanted();
       if (wanted()) refresh();
       const coding = wanted() ? found : null;
-      if (!coding && vscode) { drop(); return own(); }
-      const key = `${coding || ''}|${vscode}`;
+      const tgt = offloadTargetOf(target());
+      if (!coding && vscode && !tgt) { drop(); return own(); }
+      const key = `${coding || ''}|${vscode}|${tgt ? `${tgt.name}@${tgt.host}` : ''}`;
       if (current && current.key !== key) drop();
       if (!current) {
         try {
-          current = { key, handle: openCombined(glassDbPath, coding, { vscode }) };
+          current = { key, handle: openCombined(glassDbPath, coding, { vscode, target: tgt }) };
           lastError = '';
           if (coding) log(`usage views include coding's token DB (${coding})`);
         } catch (err) {
