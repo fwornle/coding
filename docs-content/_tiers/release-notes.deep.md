@@ -24,6 +24,32 @@ full notes are on its GitHub release page.
 
 ---
 
+## Release 8.7.0 (2026-12-20)
+
+- **The knowledge store keeps the full observation and digest history.** Until now obs-api
+  deleted observations and digests older than 7 days (`ObservationPruner`), and the JSON
+  "cold store" (`observation-export/*.json`) was the only copy of anything older. The Dolt
+  migration copied the pruned store, so Dolt held one week. `scripts/migrate-cold-store-to-dolt.mjs`
+  imported the archive: on this machine that was 11,005 observations, 5,834 digests and about
+  26,000 lineage edges. Ids were recovered from Dolt and git history. Rows deleted on purpose,
+  and insights deleted earlier, were kept out and listed in a report. The pruner is gone.
+  `/api/coding/observations`, `/api/coding/digests` and insight lineage now read the store.
+  `observation-export/*.json` is a derived copy of the store, no longer merged with its previous
+  contents (that merge also kept deleted rows alive).
+- **Progressive hydration (km-core 0.2.6).** obs-api serves the last 14 days (`KM_HOT_DAYS`)
+  after about 0.4 s and loads older history in the background in about 3 s. `/health` reports
+  `hydration.stage` as `warm` or `complete`. Reads that need the older history, and all writes and
+  exports, wait for it.
+- **History exports by month.** Observations and digests go to
+  `.coding/kb/knowledge-graph/history/<project>/<YYYY-MM>.json`, so a closed month is committed
+  once. The per-repo `kb/observation-export/` slices are no longer written.
+- **What the import revealed:** every digest since the km-core cutover (June) had lost its
+  observation links in the export. Digests reference observations by legacy id, the export keyed
+  observations by graph id, and the mismatch was stripped as "dangling". The originals survived in
+  each digest's metadata, and the export now resolves them.
+- The VKB viewer requests `historyDays=14`, so it downloads 30 MB instead of 74 MB. Viewer stats
+  are computed once per 5 s for all clients. The dashboard's cold-store snowflake badge is gone.
+
 ## Release 8.3.0 (2026-12-05)
 
 - **`coding release-notes [-n N]`** prints what the newest N releases changed (default 5), the
