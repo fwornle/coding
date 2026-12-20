@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const { initTokenDb, resolveTokenDbPath, getSummary, getRecent } = await import('../proxy/dist/token-usage.js');
-const { codingTokenDb, openCombined, createUsageSource } = await import('../lib/glass/combined.mjs');
+const combinedMod = await import('../lib/glass/combined.mjs');
+const { codingTokenDb, openCombined, createUsageSource } = combinedMod;
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'glass-combined-'));
 const now = Date.now();
@@ -220,4 +221,73 @@ test("VS Code's estimated rows leave the views when switched off, with or withou
   assert.equal(src.handle(), h, 'nothing to filter: glass\'s live handle');
   assert.equal(openCombined(glass, null, { vscode: false }).db.prepare('SELECT COUNT(*) n FROM token_usage').get().n, 1);
   src.close(); h.db.close();
+});
+
+test('the offload target is one account: a router\'s name for the same host reads as the target, at every address it used', () => {
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, upstream)
+      VALUES (?, ?, ?, 'm', 'p', ?, 0, ?, 'cladpt', ?, ?)`);
+    list.forEach((r, i) => ins.run(i + 1, at(5), r.provider, r.input, r.input, r.task ?? '', r.upstream ?? ''));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  const glass = rows(tmp(), [
+    { provider: 'local', upstream: '10.0.0.5:8000', input: 1, task: 'glass-pi-1' },
+    // glass sent this one through coding's proxy, which answered under its own name.
+    { provider: 'cluster', upstream: '127.0.0.1:12435', input: 10, task: 'glass-pi-2' },
+  ]);
+  const coding = rows(tmp(), [
+    { provider: 'cluster', upstream: '10.0.0.5:8000', input: 100 },
+    { provider: 'cluster', upstream: '10.0.0.9:8000', input: 1000 }, // an earlier address of the same cluster
+    { provider: 'cluster', input: 10000 },                            // no upstream recorded
+    { provider: 'gh-copilot', upstream: 'api.githubcopilot.com', input: 100000 },
+  ]);
+  const target = { name: 'local', host: '10.0.0.5:8000' };
+  const byProvider = (h) => Object.fromEntries(getSummary(h, { hours: 1 }).by_provider.map((p) => [p.provider, p.input_tokens]));
+
+  const h = openCombined(glass, coding, { target });
+  assert.deepEqual(byProvider(h), { local: 11111, 'gh-copilot': 100000 });
+  assert.equal(getSummary(h, { hours: 1, exclude: ['local'] }).total_calls, 1, 'the account selection sees one account too');
+  h.db.close();
+
+  // glass's own figures alone: nothing there says the router's name reached the
+  // target's host (that row went to 127.0.0.1), so it stands as recorded.
+  const own = openCombined(glass, null, { target });
+  assert.deepEqual(byProvider(own), { local: 1, cluster: 10 });
+  own.db.close();
+
+  // Without a target, every name stands as recorded.
+  const plain = openCombined(glass, coding);
+  assert.deepEqual(byProvider(plain), { local: 1, cluster: 11110, 'gh-copilot': 100000 });
+  plain.db.close();
+
+  // A target on another host claims nobody else's rows.
+  const elsewhere = openCombined(glass, coding, { target: { name: 'local', host: '10.0.0.7:8000' } });
+  assert.deepEqual(byProvider(elsewhere), { local: 1, cluster: 11110, 'gh-copilot': 100000 });
+  elsewhere.db.close();
+});
+
+test('the usage source names the offload target as the config does, also with coding\'s figures off', () => {
+  const dir = tmp();
+  const h = initTokenDb(dir);
+  h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, upstream)
+    VALUES (1, ?, 'cluster', 'm', 'p', 5, 0, 5, 'cladpt', '10.0.0.5:8000')`).run(at(1));
+  let target = { provider: 'local', url: 'http://10.0.0.5:8000/v1' };
+  const src = createUsageSource({ own: () => h, glassDbPath: resolveTokenDbPath(dir), wanted: () => false, target: () => target, recheckMs: 0 });
+  assert.deepEqual(getSummary(src.handle(), { hours: 1 }).by_provider.map((p) => p.provider), ['local']);
+  target = { provider: 'local', url: '' }; // no endpoint configured: glass's own live handle, names as recorded
+  assert.equal(src.handle(), h);
+  assert.deepEqual(getSummary(src.handle(), { hours: 1 }).by_provider.map((p) => p.provider), ['cluster']);
+  src.close();
+  h.db.close();
+});
+
+test('offloadTargetOf: the provider id the target\'s rows carry and its host, or null', () => {
+  const { offloadTargetOf } = combinedMod;
+  assert.deepEqual(offloadTargetOf({ provider: 'local', url: 'http://10.0.0.5:8000/v1' }), { name: 'local', host: '10.0.0.5:8000' });
+  assert.deepEqual(offloadTargetOf({ provider: 'team-box', url: '10.0.0.5:8000' }), { name: 'team-box', host: '10.0.0.5:8000' });
+  assert.equal(offloadTargetOf({ provider: 'local', url: '' }), null);
+  assert.equal(offloadTargetOf({ url: 'http://h/v1' }), null);
+  assert.equal(offloadTargetOf(null), null);
 });

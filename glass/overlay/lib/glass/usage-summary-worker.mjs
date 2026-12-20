@@ -9,15 +9,17 @@
 // usage source builds (combined.mjs) — glass's DB, coding's when included, and
 // VS Code's estimated rows unless left out.
 //
-// Each request carries `opts.source = { coding, vscode }`: the coding DB path
-// to include (or null) and whether VS Code rows count. The handle is rebuilt
+// Each request carries `opts.source = { coding, vscode, target }`: the coding DB
+// path to include (or null), whether VS Code rows count, and the offload target
+// whose aliases read under its name (or null). The handle is rebuilt
 // only when that changes, exactly as createUsageSource().handle() would pick
-// it: glass's own table when nothing is combined and VS Code counts, otherwise
+// it: glass's own table when nothing is combined, VS Code counts and there is no
+// target, otherwise
 // openCombined, falling back to glass's own table if coding's cannot be read.
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import { getSummary } from '../../proxy/dist/token-usage.js';
-import { openCombined } from './combined.mjs';
+import { openCombined, offloadTargetOf } from './combined.mjs';
 
 const { openDb } = createRequire(import.meta.url)('../../proxy/proxy-bridge/db-open.cjs');
 // Only as a worker: imported on the main thread (the extract's build smoke
@@ -27,14 +29,15 @@ let current = null; // { key, handle }
 
 const ownHandle = () => ({ db: openDb(glassDbPath, { readonly: true, fileMustExist: true }) });
 
-function handleFor({ coding = null, vscode = true } = {}) {
-  const key = `${coding || ''}|${vscode}`;
+function handleFor({ coding = null, vscode = true, target = null } = {}) {
+  const tgt = offloadTargetOf(target);
+  const key = `${coding || ''}|${vscode}|${tgt ? `${tgt.name}@${tgt.host}` : ''}`;
   if (current?.key === key) return current.handle;
   if (current) { try { current.handle.db.close(); } catch { /* already closed */ } }
   let handle;
-  if (!coding && vscode) handle = ownHandle();
+  if (!coding && vscode && !tgt) handle = ownHandle();
   else {
-    try { handle = openCombined(glassDbPath, coding, { vscode }); } catch { handle = ownHandle(); }
+    try { handle = openCombined(glassDbPath, coding, { vscode, target: tgt }); } catch { handle = ownHandle(); }
   }
   current = { key, handle };
   return handle;

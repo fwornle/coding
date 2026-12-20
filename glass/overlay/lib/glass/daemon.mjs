@@ -66,7 +66,7 @@ import { createCopilotQuota } from './copilot-quota.mjs';
 import { createGlassJobClasses } from './job-classes.mjs';
 import { createCluster, createClusterStore } from './cluster.mjs';
 import { createUpdateCheck, UPDATE_CHECK_MS } from './update.mjs';
-import { createOffloader, createTargetHealth, OFFLOAD_AGENTS } from '../../proxy/proxy-bridge/offload.mjs';
+import { createOffloader, createTargetHealth, OFFLOAD_AGENTS, targetProviderId } from '../../proxy/proxy-bridge/offload.mjs';
 
 const PKG = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'package.json'), 'utf8'));
 export const VERSION = PKG.version;
@@ -271,13 +271,19 @@ export async function startDaemon({
   });
   // Where coding is installed too, the usage views read its rows as well
   // (combined.mjs; cost.json includeCoding switches it off), and VS Code's
-  // estimated Copilot Chat rows unless includeVscode is false. Per-session views
-  // read glass's own DB.
+  // estimated Copilot Chat rows unless includeVscode is false, and with the
+  // offload target under one name. Per-session views read glass's own DB.
+  // offloadStore is created further down; the target is read per request.
+  const offloadTarget = () => {
+    const { target } = offloadStore.getConfig();
+    return { provider: targetProviderId(target.name), url: target.url };
+  };
   const usageSource = createUsageSource({
     own: () => tokenDb,
     glassDbPath: resolveTokenDbPath(p.data),
     wanted: () => loadCostDefaults(home).includeCoding !== false,
     vscodeWanted: () => loadCostDefaults(home).includeVscode !== false,
+    target: offloadTarget,
     log,
   });
   // The account selection lives in ~/.glass/cost.json (cost.mjs) and filters
@@ -293,7 +299,7 @@ export async function startDaemon({
     const st = usageSource.state();
     return usageSummary({
       ...opts,
-      source: { coding: st.included ? st.path : null, vscode: loadCostDefaults(home).includeVscode !== false },
+      source: { coding: st.included ? st.path : null, vscode: loadCostDefaults(home).includeVscode !== false, target: offloadTarget() },
     });
   };
   const usageRead = createUsageApi({
