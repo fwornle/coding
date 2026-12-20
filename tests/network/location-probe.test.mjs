@@ -174,6 +174,35 @@ describe('probes', () => {
     assert.equal(await probeVpnConnected({ platform: 'darwin', spawn: fake('>> state: Disconnected\n'), timeoutMs: 50 }), false);
     assert.equal(await probeVpnConnected({ platform: 'aix', spawn: () => assert.fail('no spawn') }), false);
   });
+  it('VPN CLI that ignores SIGTERM: settles at the deadline from its output, then SIGKILL', async () => {
+    // 2026-12-19: `vpn state` ignored SIGTERM for 8 h and the probe, waiting for 'close', never resolved.
+    const stuck = (text) => {
+      const signals = [];
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.kill = (sig = 'SIGTERM') => { signals.push(sig); if (sig === 'SIGKILL') setImmediate(() => { child.emit('exit', null, sig); child.emit('close', null, sig); }); };
+      setImmediate(() => { if (text) child.stdout.emit('data', text); });
+      return { spawn: () => child, signals };
+    };
+    const a = stuck('>> state: Connected\n');
+    const t0 = Date.now();
+    assert.equal(await probeVpnConnected({ platform: 'darwin', spawn: a.spawn, timeoutMs: 30, killGraceMs: 20 }), true);
+    assert.ok(Date.now() - t0 < 1000, 'resolved at the deadline, not on exit');
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepEqual(a.signals, ['SIGTERM', 'SIGKILL']);
+    const b = stuck('');
+    assert.equal(await probeVpnConnected({ platform: 'darwin', spawn: b.spawn, timeoutMs: 30, killGraceMs: 20 }), false);
+  });
+  it('VPN CLI that exits on its own is not signalled', async () => {
+    const signals = [];
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.kill = (sig = 'SIGTERM') => { signals.push(sig); };
+    setImmediate(() => { child.stdout.emit('data', '>> state: Connected\n'); child.emit('exit', 0); child.emit('close', 0); });
+    assert.equal(await probeVpnConnected({ platform: 'darwin', spawn: () => child, timeoutMs: 30, killGraceMs: 20 }), true);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.deepEqual(signals, []);
+  });
   it('VPN CLI on WSL: the Windows host\'s client, through interop', async () => {
     const seen = [];
     const spy = (bin) => { seen.push(bin); const c = new EventEmitter(); c.stdout = new EventEmitter(); c.kill = () => {}; setImmediate(() => c.emit('close', 0)); return c; };
