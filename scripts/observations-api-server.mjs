@@ -74,6 +74,7 @@ import {
 import { changesetsEnabled, createCurationGate as createKbCurationGate, evidenceCounter, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
 import { changesetRetentionDays, pruneChangesets } from '../lib/kb/changeset-retention.mjs';
 import { digestIdsOf, linkAllInsightsToDigests } from '../lib/kb/insight-lineage.mjs';
+import { linkAllDigestsToObservations } from '../lib/kb/digest-lineage.mjs';
 import { Router } from 'express';
 // Phase 44 Plan 14 — shared Artifacts-patch mutator used by both
 // `/patch-artifacts/recent` and `/patch-artifacts/historical`. Single
@@ -4281,6 +4282,23 @@ app.post('/api/kb/insights/link-digests', express.json(), async (req, res) => {
   } catch (err) {
     process.stderr.write(`[obs-api] /api/kb/insights/link-digests error: ${err.message}\n`);
     res.status(500).json({ error: 'Failed to link insights to digests' });
+  }
+});
+
+// POST /api/kb/digests/link-observations — infer the derivedFrom edges
+// (Digest → Observation) that imported digests lost: their cited observation
+// ids were re-keyed. Matches by project, day and text; reports precision and
+// recall measured on the digests whose edges are known. Dry run unless
+// { dryRun: false }. Thin client: scripts/kb-link-digest-observations.mjs.
+app.post('/api/kb/digests/link-observations', express.json(), async (req, res) => {
+  try {
+    if (!_kmStoreReady || !_kmStore) {
+      return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    }
+    res.json(await linkAllDigestsToObservations(_kmStore, { dryRun: req.body?.dryRun !== false }));
+  } catch (err) {
+    process.stderr.write(`[obs-api] /api/kb/digests/link-observations error: ${err.message}\n`);
+    res.status(500).json({ error: 'Failed to link digests to observations' });
   }
 });
 
