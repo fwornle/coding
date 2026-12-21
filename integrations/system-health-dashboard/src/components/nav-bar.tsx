@@ -27,6 +27,39 @@ function ThemeToggle() {
 // static-server reverse-proxies /api/* to the Health API, so badge counts survive
 // behind a reverse proxy / non-local host instead of hardcoding http://localhost:3033.
 
+const DOCS_URL = 'https://fwornle.github.io/coding/'
+const RELEASE_NOTES_URL = 'https://fwornle.github.io/coding/release-notes/'
+
+/**
+ * "coding v8.8.0" at the left of the nav bar, as glass shows its own. The name
+ * opens the documentation; the version opens the release notes. The version is
+ * the installed one, read by the host coordinator at request time (/api/release
+ * → withLiveVersion), so a pull or an update shows without waiting for the next
+ * release check. Nothing is shown while it is unknown — a display that fails
+ * open must not invent a version.
+ */
+function Brand() {
+  const [rel, setRel] = useState<{ current?: string | null; channel?: string | null; available?: string | null }>({})
+  useEffect(() => {
+    let alive = true
+    fetch('/api/release').then((r) => (r.ok ? r.json() : {})).then((x) => { if (alive) setRel(x ?? {}) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+  return (
+    <div className="flex items-baseline gap-1.5 pr-2" data-testid="nav-brand">
+      <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" title="coding documentation"
+        className="text-sm font-semibold tracking-tight hover:underline underline-offset-4">coding</a>
+      {rel.current && (
+        <a href={RELEASE_NOTES_URL} target="_blank" rel="noopener noreferrer" data-testid="nav-version"
+          title={`${rel.channel === 'dev' ? 'dev checkout' : 'release'} ${rel.current}${rel.available ? ` — ${rel.available} is available` : ''} · release notes`}
+          className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-4">
+          v{rel.current}{rel.channel === 'dev' ? ' (dev)' : ''}
+        </a>
+      )}
+    </div>
+  )
+}
+
 export function NavBar() {
   const location = useLocation()
   const [obsCount, setObsCount] = useState<number | null>(null)
@@ -82,6 +115,7 @@ export function NavBar() {
   return (
     <nav className="border-b border-border px-6">
       <div className="flex items-center gap-6 h-12">
+        <Brand />
         {tabs.map(tab => {
           const isActive = location.pathname === tab.path ||
             (tab.path !== '/' && location.pathname.startsWith(tab.path))

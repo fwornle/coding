@@ -124,3 +124,18 @@ describe('starting an update', () => {
     assert.ok(fs.existsSync(updateLog(opts)));
   });
 });
+
+test('withLiveVersion: the installed version is read now, and an update already installed is no longer offered', async () => {
+  const { withLiveVersion } = await import('../../lib/install/release-check.mjs');
+  const cached = { channel: 'release', current: '8.7.0', latest: '8.8.0', available: '8.8.0' };
+  // `coding update` ran since the last check: 8.8.0 is installed.
+  assert.deepEqual(withLiveVersion(cached, { read: () => ({ version: '8.8.0' }) }),
+    { channel: 'release', current: '8.8.0', latest: '8.8.0', available: null });
+  // Still on 8.7.0: the offer stands.
+  assert.equal(withLiveVersion(cached, { read: () => ({ version: '8.7.0' }) }).available, '8.8.0');
+  // A dev checkout pulled past the last check.
+  assert.equal(withLiveVersion({ channel: 'dev', current: '8.7.0', available: null }, { read: () => ({ version: '8.8.0' }) }).current, '8.8.0');
+  // An unreadable record or no state: unchanged, never a throw.
+  assert.equal(withLiveVersion(cached, { read: () => { throw new Error('bad json'); } }), cached);
+  assert.equal(withLiveVersion(null), null);
+});

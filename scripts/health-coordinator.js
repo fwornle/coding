@@ -62,7 +62,7 @@ import { restart as restartDaemon } from '../lib/features/daemons.mjs';
 import { createRequire } from 'node:module';
 import { setFeatures, setProfile, setSettings } from '../lib/features/write.mjs';
 import { checkSnapshot } from '../lib/features/snapshot.cjs';
-import { createReleaseWatch, notes as releaseNotes, startUpdate, updateStatus } from '../lib/install/release-check.mjs';
+import { createReleaseWatch, notes as releaseNotes, startUpdate, updateStatus, withLiveVersion } from '../lib/install/release-check.mjs';
 import {
   reclassifyTimeoutAsUnknown, debounceDbStatus,
   classifyProxyHttpFailure, isProxyRestartActionable,
@@ -4705,7 +4705,7 @@ const releaseWatch = createReleaseWatch({ log: (m) => log(m) });
 
 app.get('/release', async (req, res) => {
   const state = req.query.refresh ? await releaseWatch.refresh({ force: true }) : (releaseWatch.state() ?? await releaseWatch.refresh());
-  res.json({ ok: true, ...state, update: updateStatus() });
+  res.json({ ok: true, ...withLiveVersion(state), update: updateStatus() });
 });
 
 app.get('/release/notes', async (_req, res) => {
