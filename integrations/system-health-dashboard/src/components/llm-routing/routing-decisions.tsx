@@ -248,7 +248,13 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
               <tbody>
                 {data.rows.map((r) => (
                   <Fragment key={r.id}>
-                    <tr className="cursor-pointer border-t border-border/50 hover:bg-muted/40" onClick={() => setOpen(open === r.id ? null : r.id)}
+                    <tr
+                      className={open === r.id
+                        ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
+                        : 'cursor-pointer border-t border-border/50 hover:bg-muted/40'}
+                      onClick={() => setOpen(open === r.id ? null : r.id)}
+                      title={open === r.id ? 'click to close the trail' : 'click for the trail'}
+                      aria-expanded={open === r.id}
                       data-testid="decisions-row">
                       <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground">{localClock(r.timestamp)}</td>
                       <td className="py-1 pr-2">{r.group}</td>
@@ -256,12 +262,18 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}
                       <td className="py-1 pr-2"><VerdictBadge verdict={r.verdict} /></td>
                       <td className="py-1 pr-2 font-mono whitespace-nowrap">{r.model}<span className="text-muted-foreground"> · {r.provider}</span></td>
-                      <td className="py-1 pr-2" data-testid="decisions-why">{r.reasonText || (r.verdict === 'demoted' ? '—' : '')}</td>
+                      <td className="py-1 pr-2" data-testid="decisions-why"
+                        title={r.reason === 'too_slow'
+                          ? "A turn's first call is kept when its cold prefill on the cluster would use more than 80% of the band's answer budget; the other 20% is left for the first tokens and the network, so the call cannot time out there and be forwarded anyway."
+                          : undefined}>
+                        {r.reasonText || (r.verdict === 'demoted' ? '—' : '')}
+                        {r.reason === 'too_slow' && <span className="ml-1 cursor-help text-muted-foreground" aria-label="why 80%">ⓘ</span>}
+                      </td>
                       {!compact && <td className="py-1 pr-2 text-right whitespace-nowrap">{fmtTokens(r.inputTokens + (r.cacheReadTokens || 0))} / {fmtTokens(r.outputTokens)}</td>}
                       {!compact && <td className="py-1 text-right whitespace-nowrap">{(r.latencyMs / 1000).toFixed(1)}s</td>}
                     </tr>
                     {open === r.id && (
-                      <tr className="bg-muted/30">
+                      <tr className="bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]">
                         <td colSpan={compact ? 5 : 9} className="px-2 py-1.5">
                           <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}</div>
                           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[11px]">{prettyTrail(r.trail)}</pre>
