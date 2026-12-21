@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { usePolledFetch } from '@/hooks/usePolledFetch'
-import { localClock, cn } from '@/lib/utils'
+import { localClock, localStamp, cn } from '@/lib/utils'
 
 /**
  * "Was this call demoted, and if not, why not?" — the ONE view of it, in coding's
@@ -256,7 +256,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       title={open === r.id ? 'click to close the trail' : 'click for the trail'}
                       aria-expanded={open === r.id}
                       data-testid="decisions-row">
-                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground">{localClock(r.timestamp)}</td>
+                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp)}</td>
                       <td className="py-1 pr-2">{r.group}</td>
                       {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}

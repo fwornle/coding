@@ -193,6 +193,28 @@ Observations and digests are read from the knowledge store, which keeps the full
 
 Right after obs-api starts, older history loads in the background for a few seconds. A list whose page the recent 14 days already fill is answered at once, and the **Observations** count in the nav bar and the page count may briefly show only that window. Both correct themselves about two seconds later: the page asks again whenever the API marks an answer `_metadata.partial`. For the architecture, see [Health Monitoring — Observation history](../architecture/health-monitoring.md).
 
+### Timeline
+
+The card-stack icon at the top right of the nav bar, beside Teams, opens the timeline app
+([fwornle/timeline](https://github.com/fwornle/timeline)) in a new tab on the knowledge base
+(`?source=dolt`): every observation, digest and insight as a card at its own date, digests
+linked to the observations they were built from. Clicking a card opens its details in a
+sidebar, and the view centres in the space the sidebar leaves free.
+
+The app is not part of the dashboard container. It runs from its own checkout with
+`npm run dev` and serves [localhost:3001](http://localhost:3001); its `/history/*` requests go
+to obs-api (`localhost:12436`, `lib/kb/history-routes.mjs`). The icon is hidden while
+`observations` is off.
+
+The link carries the dashboard's theme (`?theme=light|dark|system`, read when you click).
+Timeline adopts it as its own setting and drops it from the URL; from then on its own switch in
+the top bar (sun, moon, or half circle for System) steps through Light, Dark and System, and
+System follows the operating system's setting as it changes.
+
+![Timeline in light mode](../images/timeline-light.png)
+
+![Timeline in dark mode](../images/timeline-dark.png)
+
 ---
 
 ## Sessions tab
