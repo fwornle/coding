@@ -67,7 +67,7 @@ held** (`default: hold`).
 |---|---|---|
 | `source: [human, migration]` | apply | a person or a maintenance script acting on purpose; the changeset is the audit trail |
 | `source: observation`, kind `add`/`update`/`delete` | apply | raw observations and their retention pruning: high volume, low risk |
-| `source: consolidation`, kind `add`, `nearDuplicateAbove: 0.9` | **hold** | a new insight too similar to one already indexed |
+| `source: consolidation`, kind `add`, entity `Insight`, `evidenceBelow: 2` | **hold** | a new insight whose source digests span fewer than 2 days |
 | `source: consolidation`, kind `add`/`update` | apply | digests and insights from online learning |
 | `source: verifier`, kind `update` | apply | FRESH / PARTIAL / STALE stamps only |
 | kind `merge`/`supersede`/`delete` | **hold** | hard to undo |
@@ -75,9 +75,12 @@ held** (`default: hold`).
 | `source: wave-analysis` | apply | a run reads back what it wrote, so it applies as it goes, grouped per run for review |
 | `source: [agent, gap-miner]` | **hold** | untrusted proposers |
 
-The near-duplicate score comes from the writer, not from km-core: obs-api embeds the new
+Near-duplicate insights are not held any more (since 2026-12-21): the rule
+(`nearDuplicateAbove: 0.9`) held about 500 consolidation insights at similarity 0.91–0.93,
+and reviewers accepted them wholesale. The mechanism stays: a rule with `nearDuplicateAbove`
+holds again. Its score comes from the writer, not from km-core: obs-api embeds the new
 insight and asks the Qdrant `insights` collection for its best match. Without a score (index
-down) the rule is skipped, and the next rule applies the insight.
+down) the rule is skipped, and the next rule decides.
 
 Rule order matters. The `reclassify`/`ontology` rule sits **before** the wave-analysis rule:
 when it came after, a wave run's class proposal was applied unreviewed. A test now pins that
@@ -274,7 +277,8 @@ curl -s 'localhost:12436/api/v1/changesets?status=held&limit=1' | jq '.data[0] |
 }
 ```
 
-`rule: 2` is the third rule of the policy (counted from 0), the near-duplicate one. The
+`rule: 2` was the third rule of the policy (counted from 0), the near-duplicate one, removed
+since (the example dates from before). The
 consolidator then wrote the entry's `derivedFrom` edges; they named the held entity, so they
 joined it. Accept it, and the entry and its edges land together:
 

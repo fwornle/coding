@@ -151,7 +151,20 @@ describe('similarityScorer', () => {
     const s2 = new GraphKMStore({ dbPath: path.join(dir2, 'db'), exportDir: path.join(dir2, 'ex'), debounceMs: 0 });
     await s2.open();
     try {
-      const gate = createCurationGate(s2, { similarity: similarityScorer({ embed: async () => 1, search: async () => [{ id: 'old', score: 0.93 }] }) });
+      // The shipped policy no longer holds near-duplicates; a policy with the
+      // rule still does, and records what the insight duplicates.
+      const policyPath = path.join(dir2, 'policy.yaml');
+      fs.writeFileSync(policyPath, [
+        'kb: test',
+        'default: apply',
+        'rules:',
+        '  - source: consolidation',
+        '    kind: add',
+        '    nearDuplicateAbove: 0.9',
+        '    action: hold',
+        '    reason: near-duplicate of an existing insight',
+      ].join('\n'));
+      const gate = createCurationGate(s2, { policyPath, similarity: similarityScorer({ embed: async () => 1, search: async () => [{ id: 'old', score: 0.93 }] }) });
       const w = labelledStore(s2, gate, { source: 'consolidation' });
       const id = await w.putEntity({ name: 'same insight again', entityType: 'Insight' }, { skipOntologyCheck: true });
       assert.equal(await s2.getEntity(id), undefined);

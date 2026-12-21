@@ -36,8 +36,9 @@ be undone.
 
     Routine, high-volume writes apply (observations, consolidation, verifier stamps, people and
     migration scripts, wave-analysis runs). Held: merges, supersedes and deletes, class and
-    ontology changes, a consolidation insight that is a near-duplicate (similarity above 0.9) of
-    one already there, and anything an agent or the gap miner proposes. The policy is
+    ontology changes, a new consolidation insight with thin evidence (its sources span fewer
+    than 2 days), and anything an agent or the gap miner proposes. Near-duplicate insights
+    apply since 2026-12-21. The policy is
     `config/curation-policy.yaml`; the OKB has its own.
 
     ## The safety nets
