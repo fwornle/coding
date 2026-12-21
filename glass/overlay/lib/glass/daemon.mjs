@@ -206,6 +206,8 @@ export async function startDaemon({
   home, port, fetch, idleMs = 30 * 60_000, tickMs = 60_000, retentionDays = 7,
   log = (l) => process.stdout.write(`${new Date().toISOString()} ${l}\n`), network,
   gh, vscodeUserDirs, launchUpdate,
+  // coding's proxy on this machine, asked for its standard model (offload dialog).
+  codingProxyPort = Number(process.env.LLM_CLI_PROXY_PORT) || 12435,
 }) {
   const p = glassPaths(home);
   for (const d of [p.data, p.ca, p.logs]) fs.mkdirSync(d, { recursive: true });
@@ -347,6 +349,29 @@ export async function startDaemon({
   probeIfOn().catch(() => {});
   const offloadTimer = setInterval(() => { probeIfOn().catch(() => {}); }, 60_000);
   offloadTimer.unref();
+  // The standard model of coding's proxy, when one runs on this machine: it
+  // answers the proxy-auto turns of agents that reach that proxy (pi does, when
+  // coding is installed), so the offload dialog shows it beside the endpoint and
+  // writes it to the same shared offload.json. Asked over loopback with a short
+  // timeout and cached for 30 s; null (no field) when nothing answers — glass on
+  // its own passes the agent's own model through and has no standard model.
+  let standardCache = { at: 0, value: null };
+  async function codingStandard({ fresh = false } = {}) {
+    if (!fresh && Date.now() - standardCache.at < 30_000) return standardCache.value;
+    let value = null;
+    try {
+      const r = await direct(`http://127.0.0.1:${codingProxyPort}/api/llm/offload`, { signal: AbortSignal.timeout(1500) });
+      const j = r.ok ? await r.json() : null;
+      value = j?.standard && typeof j.standard === 'object' ? j.standard : null;
+    } catch { /* no coding proxy here */ }
+    standardCache = { at: Date.now(), value };
+    return value;
+  }
+  const offloadViewWithStandard = async (opts) => {
+    const standard = await codingStandard(opts);
+    return standard ? { ...offloadView(), standard } : offloadView();
+  };
+
   const offloadView = () => {
     const cfg = offloadStore.getConfig();
     return {
@@ -660,7 +685,7 @@ export async function startDaemon({
       if (url.startsWith('/api/job-classes') && await jobClasses.handle(req, res, {
         json, readJson, writeAllowed: (r) => uiWriteAllowed(r, selfPort),
       })) return undefined;
-      if (url === '/api/offload' && req.method === 'GET') return json(res, 200, offloadView());
+      if (url === '/api/offload' && req.method === 'GET') return json(res, 200, await offloadViewWithStandard());
       if (url.split('?')[0] === '/api/cluster') {
         if (req.method !== 'GET') return json(res, 405, { error: 'the cluster is read-only here — cluster.json configures it' });
         return json(res, 200, /[?&]peek=1\b/.test(url) ? cluster.peek() : await cluster.read());
@@ -670,22 +695,32 @@ export async function startDaemon({
         const body = await readJson(req);
         if (!body) return json(res, 400, { error: 'body must be JSON' });
         if (url === '/api/offload' && req.method === 'PATCH') {
+          // A standard model must be one coding's proxy serves; without that proxy
+          // there is nothing it could apply to.
+          if (typeof body.standardModel === 'string' && body.standardModel.trim()) {
+            const standard = await codingStandard({ fresh: true });
+            if (!standard) return json(res, 400, { error: 'no coding proxy answers on this machine, so there is no standard model to set' });
+            if (standard.choices?.length && !standard.choices.includes(body.standardModel.trim())) {
+              return json(res, 400, { error: `standard model "${body.standardModel.trim()}" is not one of ${standard.choices.join(', ')}` });
+            }
+          }
           const before = offloadStore.getConfig();
           const next = offloadStore.update(body);
           log(`offload settings changed: ${next.enabled ? 'on' : 'off'} for ${OFFLOAD_AGENTS.filter((a) => next.agents[a]).join(', ') || 'no agent'}`);
           if (next.enabled && (!before.enabled || before.target.url !== next.target.url)) await probeIfOn();
-          return json(res, 200, offloadView());
+          // fresh: coding's proxy re-reads the file on its next load, so its view now says what is in force.
+          return json(res, 200, await offloadViewWithStandard({ fresh: 'standardModel' in body }));
         }
         if (url === '/api/offload/key' && req.method === 'PUT') {
           offloadStore.setKey(body.key);
           await probeIfOn();
-          return json(res, 200, offloadView());
+          return json(res, 200, await offloadViewWithStandard());
         }
         if (url === '/api/offload/test' && req.method === 'POST') {
           // An explicit test probes even while offload is off: it is how the user
           // checks an endpoint before switching it on.
           await offloadHealth.probe();
-          return json(res, 200, offloadView());
+          return json(res, 200, await offloadViewWithStandard());
         }
         return json(res, 404, { error: `no route for ${req.method} ${url}` });
       }
