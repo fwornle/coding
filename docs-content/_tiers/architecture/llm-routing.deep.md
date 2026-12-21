@@ -530,13 +530,14 @@ chains:
     - provider: claude-code-max
       when: { network: [public] }   # claude-code is firewall-blocked inside corporate/CN
     - provider: groq
-    - provider: openai
       when: { traffic: [fg] }       # paid keys: foreground jobs only
+    - provider: openai
+      when: { traffic: [fg] }
 ```
 
 - A candidate whose **guard** doesn't hold is skipped — not an error, the chain continues.
   Two guards exist: `network` (`public` | `corporate`) and `traffic` (`fg` | `bg`; an `fg-`
-  job is `fg`, every other job is `bg`). `openai` and `anthropic-api` are guarded
+  job is `fg`, every other job is `bg`). `groq`, `openai` and `anthropic-api` are guarded
   `traffic: [fg]`: a background job nobody is waiting on fails rather than spending money.
 - Chains are **flat, not recursive**: falling back from A to B does not then consult B's own
   chain. One route means one visible list of at most a few attempts, not a graph to trace.
@@ -766,7 +767,7 @@ Ask the proxy. It answers with the same decision the request path makes:
 
 ```bash
 curl -s 'localhost:12435/api/llm/routing/resolve?job=bg-observation-writer' | jq -r .summary
-# bg-observation-writer (step 2) -> gh-copilot/claude-haiku-4.5 > claude-code-max/claude-haiku-4.5 > groq/llama-3.1-8b-instant > openai/gpt-4o-mini
+# bg-observation-writer (step 2) -> gh-copilot/claude-haiku-5.5 > claude-code-max/claude-haiku-5.5
 ```
 
 Useful parameters:
