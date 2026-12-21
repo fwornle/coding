@@ -1,8 +1,9 @@
 ## What is on the axis
 
-The axis runs from the oldest knowledge to today. Every card sits at its own date, not at the
-date of the commit that stored it, so knowledge imported in bulk still lands where it was
-learned.
+The axis runs from the oldest knowledge to today. In the default view it goes from the top left
+(earlier) towards you at the bottom right (later), with the camera on the left of the axis. Every
+card sits at its own date, not at the date of the commit that stored it, so knowledge imported in
+bulk still lands where it was learned.
 
 | Card | Lane | Date used |
 |---|---|---|
@@ -38,8 +39,9 @@ were never stored, so there is nothing to draw them from.
 ## The sidebar
 
 Clicking a card selects it and opens its details on the left. The camera does not move, so the
-card stays under the pointer. The 3D view is always centred in the area right of the sidebar,
-whether the sidebar is open or not, so opening and closing it moves nothing.
+card stays under the pointer. The 3D view is always shifted right by a quarter of the sidebar's
+width, whether the sidebar is open or not, so opening and closing it moves nothing and the cards
+clear the sidebar.
 
 | Card | The sidebar shows |
 |---|---|
@@ -72,8 +74,11 @@ drag the marker along the axis to move through time.
 ## Metrics strip
 
 Move the pointer to the top of the view and the strip above the 3D view opens. On the knowledge
-base it plots entity changes rather than code: changes per interval, cumulative changes and the
-number of KB commits. Weekends are shaded and public holidays hatched.
+base it plots the knowledge rather than code: **Knowledge** is the cumulative number of
+observations, digests and insights, **Per interval** the new ones per interval, and **Other
+commits** the KB commits that add none of them. The header gives both counts at the **Current**
+marker. Weekends are shaded and public holidays hatched; the legend buttons hide or show a
+series.
 
 ![The metrics strip opened above the 3D view](../images/timeline-metrics.png)
 
