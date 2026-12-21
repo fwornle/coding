@@ -234,7 +234,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
             <table className="w-full text-xs" data-testid="decisions-table">
               <thead>
                 <tr className="text-left text-[11px] text-muted-foreground">
-                  <th className="py-1 pr-2 font-normal">Time</th>
+                  <th className="py-1 pl-2 pr-2 font-normal">Time</th>
                   <th className="py-1 pr-2 font-normal">Agent</th>
                   {!compact && <th className="py-1 pr-2 font-normal" title="auto = proxy-auto; picked = a model chosen in the agent">Asked</th>}
                   {!compact && <th className="py-1 pr-2 font-normal" title="the band, and who decided it">Band</th>}
@@ -256,7 +256,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       title={open === r.id ? 'click to close the trail' : 'click for the trail'}
                       aria-expanded={open === r.id}
                       data-testid="decisions-row">
-                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp)}</td>
+                      <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp)}</td>
                       <td className="py-1 pr-2">{r.group}</td>
                       {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}
