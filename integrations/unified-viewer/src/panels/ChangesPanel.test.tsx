@@ -66,6 +66,19 @@ describe('ChangesPanel', () => {
     expect(screen.getByTestId('changes-filter-held').textContent).toBe('Held (2)')
   })
 
+  test('the held queue loads whole, beyond the 200 a history filter shows', async () => {
+    const held = Array.from({ length: 537 }, (_, i) => cs({ id: `0193-h${i}` }))
+    const calls = mockFetch({
+      '/api/v1/changesets/summary': () => ({ body: { success: true, data: { ...SUMMARY, held: 537 } } }),
+      '/api/v1/changesets?': () => ({ body: { success: true, data: held } }),
+    })
+    renderPanel()
+    await waitFor(() => expect(screen.getAllByTestId('changeset-card')).toHaveLength(537))
+    const limits = calls.filter((c) => c.url.includes('/changesets?')).map((c) => Number(new URL(c.url).searchParams.get('limit')))
+    expect(Math.max(...limits)).toBeGreaterThanOrEqual(537)
+    expect(screen.queryByTestId('changes-truncated')).toBeNull()
+  })
+
   test('opening a changeset shows its ops and evidence', async () => {
     mockFetch({
       '/api/v1/changesets/summary': () => ({ body: { success: true, data: SUMMARY } }),

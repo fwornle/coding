@@ -560,6 +560,10 @@ type BulkState = 'queued' | 'working' | 'accepted' | 'failed'
 
 /** How many changesets one accept-bulk request carries: small enough to show progress often. */
 const BULK_CHUNK = 5
+/** Changesets a history filter loads (newest first). */
+const LIST_LIMIT = 200
+/** Upper bound for loading the whole held queue. */
+const HELD_LIMIT = 5000
 
 const BULK_CARD_STYLE: Record<BulkState | 'idle', string> = {
   idle: 'border-border',
@@ -876,9 +880,14 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
     refetchInterval: 30_000,
     retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
   })
+  // Held is a work queue: load all of it (the summary says how many), so
+  // "Select all" covers every held changeset. The history filters show the
+  // newest LIST_LIMIT.
+  const heldTotal = summaryQ.data?.held ?? 0
+  const listLimit = filter === 'held' ? Math.min(Math.max(heldTotal + 50, LIST_LIMIT), HELD_LIMIT) : LIST_LIMIT
   const listQ = useQuery({
-    queryKey: ['changesets', system, 'list', filter, scope],
-    queryFn: () => apiClient.listChangesets({ status: statuses, limit: 200, ...(scope === 'sources' ? { source: 'source-alignment' } : {}) }),
+    queryKey: ['changesets', system, 'list', filter, scope, listLimit],
+    queryFn: () => apiClient.listChangesets({ status: statuses, limit: listLimit, ...(scope === 'sources' ? { source: 'source-alignment' } : {}) }),
     refetchInterval: 30_000,
     enabled: !(summaryQ.error instanceof ChangesetsUnavailableError),
     retry: (n, err) => !(err instanceof ChangesetsUnavailableError) && n < 2,
@@ -1153,6 +1162,11 @@ export function ChangesPanel({ apiClient, system }: { apiClient: ApiClient; syst
         {!listQ.isLoading && !listQ.error && items.length === 0 && (
           <p className="text-sm text-muted-foreground" data-testid="changes-empty">
             {filter === 'held' ? 'Nothing is waiting for review.' : 'No changesets in this view.'}
+          </p>
+        )}
+        {(listQ.data?.length ?? 0) >= listLimit && (
+          <p className="mb-2 text-xs text-muted-foreground" data-testid="changes-truncated">
+            Showing the newest {listLimit}.
           </p>
         )}
         <ul className="space-y-2">

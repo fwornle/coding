@@ -43,11 +43,9 @@ rules:
     action: apply
     reason: observations are high volume, low risk, already deduped
 
-  - source: consolidation
-    kind: add
-    nearDuplicateAbove: 0.9
-    action: hold
-    reason: near-duplicate of an existing insight
+  # No near-duplicate hold for consolidation adds (removed 2026-12-21): it
+  # held ~500 insights at similarity 0.91-0.93 that reviewers accepted
+  # wholesale. A rule with `nearDuplicateAbove` still works if wanted back.
   # A NEW insight whose source digests all come from one day is one episode
   # (typically one session's bug fix), not a pattern yet. Held for review;
   # unknown evidence (no digest ids) skips the rule. Merges into an existing
