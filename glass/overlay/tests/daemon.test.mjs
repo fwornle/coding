@@ -104,6 +104,8 @@ function respond(req, body, res) {
 }
 
 // Upstream fetch for the in-process daemon: https://<host>/… → the stub, host in a header.
+let codingProxy;
+let codingProxyDown = false;
 const stubFetch = (url, init = {}) => {
   const u = new URL(url);
   if (u.protocol === 'http:') return fetch(url, init);
@@ -122,12 +124,21 @@ before(async () => {
   });
   await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
   upPort = upstream.address().port;
-  daemon = await startDaemon({ home, port: 0, fetch: stubFetch, log: () => {}, network: stubNetwork, ...observers });
+  // A fake coding proxy: its offload view carries the standard model glass's
+  // dialog shows. Never this machine's real one on 12435.
+  codingProxy = http.createServer((req, res) => {
+    if (codingProxyDown || req.url !== '/api/llm/offload') { res.writeHead(503); return res.end('{}'); }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ standard: { model: 'claude-opus-5.5', fileDefault: 'claude-opus-5.5', override: '', provider: 'gh-copilot', agents: ['opencode', 'pi', 'copilot'], choices: ['claude-sonnet-5.5', 'claude-opus-5.5'] } }));
+  });
+  await new Promise((r) => codingProxy.listen(0, '127.0.0.1', r));
+  daemon = await startDaemon({ home, port: 0, fetch: stubFetch, log: () => {}, network: stubNetwork, codingProxyPort: codingProxy.address().port, ...observers });
 });
 
 after(async () => {
   await daemon?.close();
   await new Promise((r) => upstream.close(r));
+  await new Promise((r) => codingProxy.close(r));
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(vscodeUser, { recursive: true, force: true });
 });
@@ -503,6 +514,27 @@ const uiWrite = async (method, route, body, headers = {}) => {
   });
   return { status: res.status, body: await res.json() };
 };
+
+test('offload settings: the standard model of coding\u2019s proxy is shown and written through the shared file', async () => {
+  const v = (await api('GET', '/api/offload')).body;
+  assert.equal(v.standard?.model, 'claude-opus-5.5', 'coding\u2019s proxy answers: its standard model is in the view');
+  assert.deepEqual(v.standard.choices, ['claude-sonnet-5.5', 'claude-opus-5.5']);
+  const bad = await uiWrite('PATCH', '/api/offload', { standardModel: 'gpt-4o' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /not one of claude-sonnet-5\.5, claude-opus-5\.5/);
+  const ok = await uiWrite('PATCH', '/api/offload', { standardModel: 'claude-sonnet-5.5' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.config.standardModel, 'claude-sonnet-5.5', 'stored in the shared offload.json');
+  assert.equal((await uiWrite('PATCH', '/api/offload', { standardModel: '' })).body.config.standardModel, '', 'cleared again');
+  // No coding proxy: no field, and nothing to set.
+  codingProxyDown = true;
+  try {
+    const off = await uiWrite('PATCH', '/api/offload', { standardModel: 'claude-sonnet-5.5' });
+    assert.equal(off.status, 400);
+    assert.match(off.body.error, /no coding proxy/);
+    assert.equal(off.body.standard, undefined);
+  } finally { codingProxyDown = false; }
+});
 
 test('offload settings: off by default; writes only from the UI; the key is stored apart and never read back', async () => {
   const v = (await api('GET', '/api/offload')).body;

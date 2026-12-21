@@ -404,6 +404,9 @@ export function OffloadForm({ editor, view, variant, coding }: {
           What answers a <span className="font-mono">proxy-auto</span> turn of {view.standard.agents.join(', ') || 'the agents'} that
           is <em>not</em> demoted to the endpoint below — one model, whatever band the agent declared. A model picked in the
           agent answers as picked and is never demoted.
+          {variant === 'glass' && <> This is coding&apos;s proxy on this machine: it applies to the agents that reach it
+            (pi does when coding is installed); a call glass passes straight to the agent&apos;s provider keeps the agent&apos;s
+            own model.</>}
         </>}>
           <div className="grid grid-cols-[110px_1fr] items-center gap-2 text-sm">
             <span className="text-muted-foreground">Model</span>
