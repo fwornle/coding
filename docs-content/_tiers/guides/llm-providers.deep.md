@@ -159,7 +159,8 @@ The pool ships with safe defaults — most operators never need to touch it. Tun
 
 ### Groq
 
-Provider id `groq`. The first metered fallback after the subscriptions in `gh-copilot`'s chain.
+Provider id `groq`. The first metered fallback after the subscriptions in `gh-copilot`'s chain,
+for foreground calls only.
 
 ```env
 # .env
@@ -324,17 +325,17 @@ When the chosen provider fails with one of `quota_exhausted`, `provider_unavaila
 
 | Provider | Falls back to, in order |
 |----------|-------------------------|
-| `gh-copilot` | `claude-code-max` (public network only) → `groq` → `openai` (foreground only) → `anthropic-api` (foreground only) |
+| `gh-copilot` | `claude-code-max` (public network only) → `groq` (foreground only) → `openai` (foreground only) → `anthropic-api` (foreground only) |
 | `claude-code-max` | `gh-copilot` |
 | `anthropic-api` | `claude-code-max` (public network only) → `gh-copilot` |
 | `groq` | `openai` (foreground only) |
-| `openai` | `groq` |
+| `openai` | `groq` (foreground only) |
 | `qwen-local` | `gh-copilot` → `claude-code-max` (public network only) |
 
-The paid API keys (`openai`, `anthropic-api`) serve only foreground calls (`fg-` jobs). A
-background job that Copilot and the subscription cannot serve fails and runs again on its
-next trigger. It never reaches a metered key, and it does not wait out two more providers'
-timeouts first.
+The paid API keys (`groq`, `openai`, `anthropic-api`) serve only foreground calls (`fg-`
+jobs). A background job that Copilot and the subscription cannot serve fails and runs again
+on its next trigger. It never reaches a metered key, and it does not wait out three more
+providers' timeouts first.
 
 A request that carries tools only lands on a provider that can serve tool calls
 (`enforce_capabilities`), so `claude-code-max`, whose CLI runs without tools, is skipped for it.
