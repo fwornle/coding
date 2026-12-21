@@ -27,6 +27,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { scanSource, stripComments, resolveRelative } from './import-graph.mjs';
 
+/** This script's directory: vite-build.mjs sits beside it. */
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEFAULT_MANIFEST = path.join(REPO, 'glass', 'manifest.yaml');
@@ -274,25 +277,49 @@ function overlay(from, out, manifestDir) {
 /**
  * Browser bundles (Vite), built with the source checkout's own node_modules into
  * `<out>/<to>`. Their output is for the browser: verify and the smoke skip it.
+ * Returns, per source, the files (relative to its root) the bundles were made
+ * from — see vite-build.mjs; the release notes count commits touching them.
  */
 function build(manifest, roots, out) {
   const errors = [];
-  for (const step of manifest.build) {
-    const dir = path.join(roots[step.source] || '', step.dir);
-    const vite = path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js');
-    if (!fs.existsSync(vite)) { errors.push(`build: ${step.source}:${step.dir} has no node_modules/vite — install its dependencies first`); continue; }
-    const dest = path.join(out, step.to);
-    const r = spawnSync(process.execPath, [vite, 'build', '--config', step.config, '--outDir', dest, '--emptyOutDir', '--logLevel', 'error'], {
-      cwd: dir, encoding: 'utf8', timeout: 600_000, env: { ...process.env, NODE_ENV: 'production', BROWSERSLIST_IGNORE_OLD_DATA: '1' },
-    });
-    if (r.status !== 0) { errors.push(`build: ${step.config} failed:\n${r.stdout || ''}${r.stderr || ''}`); continue; }
-    const page = path.join(dest, 'index.html');
-    if (!fs.existsSync(page)) { errors.push(`build: ${step.to}/index.html missing`); continue; }
-    for (const [, ref] of fs.readFileSync(page, 'utf8').matchAll(/(?:src|href)="\.\/([^"]+)"/g)) {
-      if (!fs.existsSync(path.join(dest, ref))) errors.push(`build: ${step.to}/index.html references ${ref}, which was not built`);
+  const sources = {};
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-build-'));
+  try {
+    for (const step of manifest.build) {
+      const root = roots[step.source] || '';
+      const dir = path.join(root, step.dir);
+      const vite = path.join(dir, 'node_modules', 'vite');
+      if (!fs.existsSync(path.join(vite, 'package.json'))) { errors.push(`build: ${step.source}:${step.dir} has no node_modules/vite — install its dependencies first`); continue; }
+      const dest = path.join(out, step.to);
+      const list = path.join(tmp, `${posix(step.to).replace(/\W+/g, '-')}.json`);
+      const r = spawnSync(process.execPath, [path.join(HERE, 'vite-build.mjs'), vite, step.config, dest, list], {
+        cwd: dir, encoding: 'utf8', timeout: 600_000, env: { ...process.env, NODE_ENV: 'production', BROWSERSLIST_IGNORE_OLD_DATA: '1' },
+      });
+      if (r.status !== 0) { errors.push(`build: ${step.config} failed:\n${r.stdout || ''}${r.stderr || ''}`); continue; }
+      if (fs.existsSync(list)) {
+        const real = fs.realpathSync(root);
+        const files = (sources[step.source] ??= new Set());
+        for (const f of JSON.parse(fs.readFileSync(list, 'utf8'))) {
+          const rel = path.relative(real, fs.existsSync(f) ? fs.realpathSync(f) : f);
+          if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) files.add(posix(rel));
+        }
+      }
+      buildChecks(step, dest, errors);
     }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
   if (errors.length) throw new ExtractError(errors);
+  return Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, [...v].sort()]));
+}
+
+/** A built page exists and every file its index.html references was built. */
+function buildChecks(step, dest, errors) {
+  const page = path.join(dest, 'index.html');
+  if (!fs.existsSync(page)) { errors.push(`build: ${step.to}/index.html missing`); return; }
+  for (const [, ref] of fs.readFileSync(page, 'utf8').matchAll(/(?:src|href)="\.\/([^"]+)"/g)) {
+    if (!fs.existsSync(path.join(dest, ref))) errors.push(`build: ${step.to}/index.html references ${ref}, which was not built`);
+  }
 }
 
 /** Paths under a build step's output — browser code, not node modules. */
@@ -539,9 +566,10 @@ export function extract({ out, manifestFile = DEFAULT_MANIFEST, roots = defaultR
     }
     rewrite(target.rewrite, out);
   }
-  build(manifest, roots, out);
+  const builtSources = build(manifest, roots, out);
   const prov = provenance(out, roots, manifestFile, target);
   const { errors, report } = verify(out, manifest);
+  report.builtSources = builtSources;
   errors.push(...denyScan(out, target));
   if (errors.length) throw new ExtractError(errors);
   if (!skipSmoke) {
@@ -640,15 +668,18 @@ export function compareVersions(a, b) {
 
 /**
  * coding's paths whose history is glass's history: what the manifest selects from
- * coding, the UI bundle's entry, and glass/ (manifest, overlays) plus this script.
+ * coding, each UI bundle's config dir, the files those bundles were built from
+ * (`built`, from build() — shared dashboard code outside the config dir ships
+ * too), and glass/ (manifest, overlays) plus this script.
  */
-export function codingPaths(manifest) {
+export function codingPaths(manifest, built = []) {
   const paths = new Set(['glass', 'scripts/glass']);
   for (const s of manifest.select || []) if (s.source === 'coding') for (const f of s.files || []) paths.add(f);
   for (const c of manifest.copy || []) paths.add(c.from);
   for (const b of manifest.build || []) {
     if (b.source === 'coding') paths.add(posix(path.join(b.dir, path.dirname(b.config || '.'))));
   }
+  for (const f of built) paths.add(f);
   return [...paths];
 }
 
@@ -720,7 +751,7 @@ export function releaseChanges({ codingRoot, root = codingRoot, since, until, pa
  * is no earlier release to count from. The proxy's part is left out, with
  * `proxySkipped` saying why, when its history cannot be read.
  */
-export function addReleaseNotes(tree, glassDir, { codingRoot, proxyRoot = null, manifest, target }) {
+export function addReleaseNotes(tree, glassDir, { codingRoot, proxyRoot = null, manifest, target, builtSources = {} }) {
   const provFile = path.join(tree, PROVENANCE);
   const prov = JSON.parse(fs.readFileSync(provFile, 'utf8'));
   const { version } = JSON.parse(fs.readFileSync(path.join(tree, 'package.json'), 'utf8'));
@@ -740,7 +771,7 @@ export function addReleaseNotes(tree, glassDir, { codingRoot, proxyRoot = null, 
   let notes;
   try {
     notes = releaseChanges({
-      root: codingRoot, since, until: prov.sources.coding.sha, paths: codingPaths(manifest), version,
+      root: codingRoot, since, until: prov.sources.coding.sha, paths: codingPaths(manifest, builtSources.coding), version,
       repo: gh?.host === 'github.com' ? gh.repo : null,
     });
   } catch (e) {
@@ -870,7 +901,7 @@ function main() {
     if (report.childProcess.length) say(`child_process (reported, allowed): ${report.childProcess.join(', ')}`);
     const manifest = loadManifest(manifestFile);
     const roots = defaultRoots();
-    const notesFrom = { codingRoot: roots.coding, proxyRoot: roots.proxy, manifest, target: targetOf(manifest, args.target) };
+    const notesFrom = { codingRoot: roots.coding, proxyRoot: roots.proxy, manifest, target: targetOf(manifest, args.target), builtSources: report.builtSources };
     const sayNotes = (n) => say(n.skipped ? `release notes: none (${n.skipped})`
       : `release notes ${n.version} since ${n.since.version}: ${n.changes.length} change(s)${n.dropped ? `, ${n.dropped} left out by the deny scan` : ''}${n.proxySkipped ? ` (proxy left out: ${n.proxySkipped})` : ''}`);
     if (args.check) {

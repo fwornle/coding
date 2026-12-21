@@ -395,6 +395,39 @@ test('release notes: merged PRs and direct commits since the previous release ta
   fs.rmSync(base, { recursive: true, force: true });
 });
 
+test('release notes: a UI build counts the shared files it bundled, not the rest of its app', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-notes-built-'));
+  const g = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  const coding = path.join(base, 'coding');
+  for (const d of ['glass', 'app/ui', 'app/src']) fs.mkdirSync(path.join(coding, d), { recursive: true });
+  g(base, 'init', '--quiet', '--initial-branch=main', coding);
+  g(coding, 'remote', 'add', 'origin', 'git@github.com:o/coding.git');
+  const commit = (file, msg) => { fs.appendFileSync(path.join(coding, file), `${msg}\n`); g(coding, 'add', '-A'); g(coding, 'commit', '--quiet', '-m', msg); return g(coding, 'rev-parse', 'HEAD'); };
+  const released = commit('glass/a', 'glass 0.1.1: first');
+  commit('app/ui/entry.tsx', 'ui: the glass entry changes');
+  commit('app/src/shared.tsx', 'app: a shared table glass bundles');
+  commit('app/src/nav.tsx', 'app: the dashboard nav glass never bundles');
+  const head = g(coding, 'rev-parse', 'HEAD');
+
+  const glass = path.join(base, 'glass');
+  fs.mkdirSync(glass);
+  g(base, 'init', '--quiet', '--initial-branch=main', glass);
+  fs.writeFileSync(path.join(glass, 'EXTRACTED.json'), JSON.stringify({ sources: { coding: { sha: released } } }));
+  g(glass, 'add', '-A'); g(glass, 'commit', '--quiet', '-m', 'extract'); g(glass, 'tag', 'v0.1.1');
+  const tree = path.join(base, 'tree');
+  fs.mkdirSync(tree);
+  fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ version: '0.1.2' }));
+  const titles = (builtSources) => {
+    fs.writeFileSync(path.join(tree, 'EXTRACTED.json'), JSON.stringify({ sources: { coding: { sha: head } } }));
+    const manifest = { select: [], build: [{ source: 'coding', dir: 'app', config: 'ui/vite.config.ts', to: 'ui' }] };
+    return addReleaseNotes(tree, glass, { codingRoot: coding, manifest, target: null, builtSources }).changes.map((c) => c.title);
+  };
+  assert.deepEqual(titles({ coding: ['app/src/shared.tsx', 'app/ui/entry.tsx'] }), ['ui: the glass entry changes', 'app: a shared table glass bundles']);
+  // Without the build's list only the config dir counts.
+  assert.deepEqual(titles(undefined), ['ui: the glass entry changes']);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
 test('release notes: work merged without a PR, and the proxy, are listed', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-notes-merged-'));
   const g = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
