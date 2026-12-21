@@ -32,7 +32,7 @@ Where to look when something is unhealthy, and the supervision design that decid
     The card-stack icon at the top right (beside Teams) opens the **Timeline**: the knowledge base in 3D,
     each observation, digest and insight at its own date, in the dashboard's theme. It is the
     separate timeline app, so it opens only while that app runs (`npm run dev` in its
-    checkout, at [localhost:3001](http://localhost:3001)).
+    checkout, at [localhost:3001](http://localhost:3001)). See [Knowledge Timeline](../knowledge-bases/timeline.md).
 
     ## The one idea behind the design
 

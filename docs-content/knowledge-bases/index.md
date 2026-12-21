@@ -43,6 +43,8 @@ sources and are served by different servers.
       ingestion
     - [Building the Knowledge](../guides/knowledge-workflows.md): how the coding knowledge is
       made, gap mining and weekly snapshots
+    - [Knowledge Timeline](timeline.md): observations, digests and insights in 3D at their
+      dates, with arrows to what each was built from
     - [Curation & Review](curation.md): changesets, the curation policy, the review queue and
       undo
     - [Source Alignment](source-alignment.md): where Confluence, knowledge packs and the code
