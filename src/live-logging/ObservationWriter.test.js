@@ -103,6 +103,9 @@ function createMockKmStore(overrides = {}) {
       entities.set(id, { ...entity, id });
       return id;
     },
+    async getEntity(id) {
+      return entities.get(id) ?? null;
+    },
     async addRelation(rel) {
       // Allow per-target failure injection (Test 6).
       if (overrides.addRelationFn) {
@@ -301,6 +304,22 @@ describe('ObservationWriter.writeInsight — anchor idempotency (Test 3b)', () =
     const anchors = kmStore._relations.filter((r) => r.type === 'capturedBy');
     assert.equal(anchors.length, 1, 'dedup must not suppress the FIRST anchor');
     assert.equal(anchors[0].metadata.source, 'observation-writer');
+  });
+});
+
+describe('ObservationWriter.writeInsight — target held by the curation gate', () => {
+  it('adds no twin: the edges go to the held id (where the gate joins them)', async () => {
+    const kmStore = createMockKmStore();
+    const writer = createWriter(kmStore);
+    const before = kmStore._entities.size;
+
+    const out = await writer.writeInsight(buildRow(), { mentionsTargetIds: ['t-1'], targetId: 'held-insight-1' });
+
+    assert.deepEqual(out, { legacyId: buildRow().id, mintedId: 'held-insight-1', held: true });
+    assert.equal(kmStore._entities.size, before, 'no new insight entity');
+    assert.equal(kmStore.callLog.filter((c) => c.op === 'putEntity' || c.op === 'mergeAttributes').length, 0);
+    const edges = kmStore._relations.filter((r) => r.from === 'held-insight-1').map((r) => r.type).sort();
+    assert.deepEqual(edges, ['capturedBy', 'mentions']);
   });
 });
 
