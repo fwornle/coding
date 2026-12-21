@@ -29,6 +29,11 @@ Where to look when something is unhealthy, and the supervision design that decid
     title to switch the family. Dependencies are honoured and nothing is saved until
     **Save & apply**. See [Composing What Runs](features.md).
 
+    The card-stack icon at the top right (beside Teams) opens the **Timeline**: the knowledge base in 3D,
+    each observation, digest and insight at its own date, in the dashboard's theme. It is the
+    separate timeline app, so it opens only while that app runs (`npm run dev` in its
+    checkout, at [localhost:3001](http://localhost:3001)).
+
     ## The one idea behind the design
 
     **Every layer assumes the one below it might be lying.** A process that exists is not a

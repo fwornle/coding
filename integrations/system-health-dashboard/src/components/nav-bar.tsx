@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { useEffect, useState } from 'react'
-import { Sun, Moon, Monitor, SlidersHorizontal, Users } from 'lucide-react'
+import { Sun, Moon, Monitor, SlidersHorizontal, Users, GalleryHorizontalEnd } from 'lucide-react'
 import { type Theme, getStoredTheme, cycleTheme } from '@/lib/theme'
 import { useAppSelector } from '@/store'
 import type { FeatureId } from '@/store/slices/featuresSlice'
@@ -21,6 +21,21 @@ function ThemeToggle() {
       <Icon className="h-4 w-4" />
     </button>
   )
+}
+
+/**
+ * The timeline app (github.com/fwornle/timeline, `npm run dev` in its checkout)
+ * shows the knowledge base in 3D, each observation, digest and insight at its
+ * own date. It is opened with this dashboard's theme, read at click time, so
+ * the two look the same; timeline keeps it as its own setting from there.
+ */
+const TIMELINE_URL = 'http://localhost:3001'
+
+function timelineHref(): string {
+  const url = new URL(TIMELINE_URL)
+  url.searchParams.set('source', 'dolt')
+  url.searchParams.set('theme', getStoredTheme())
+  return url.toString()
 }
 
 // Same-origin /api/* — matches the performanceSlice thunks (WR-05). The dashboard's
@@ -154,6 +169,20 @@ export function NavBar() {
             >
               <Users className="h-4 w-4" />
             </Link>
+          )}
+          {features.observations?.enabled !== false && (
+            <a
+              href={timelineHref()}
+              onClick={(e) => { e.currentTarget.href = timelineHref() }}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="timeline-link"
+              title="Timeline — the knowledge base in 3D, opened in this theme"
+              aria-label="Timeline"
+              className="flex items-center justify-center h-8 w-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            >
+              <GalleryHorizontalEnd className="h-4 w-4" />
+            </a>
           )}
           <Link
             to="/features"
