@@ -24,6 +24,34 @@ full notes are on its GitHub release page.
 
 ---
 
+## Release 8.8.0 (2026-12-21)
+
+- **Agent turns are demoted to the cluster or answered by one standard model.** pi, opencode
+  and copilot start on `proxy-auto`, which leaves the choice to the proxy. A model picked in
+  the agent is honoured and never demoted, and two launches had turned every turn into a pick
+  without anyone choosing one. pi restored the model a resumed session last used: 269 of
+  335 pi calls in one day ran on an Opus pick from an earlier run. opencode took its
+  `opencode.json` default (`rapid-proxy/claude-sonnet-5`), about 1,600 calls in December, none
+  of them demotable. Every pi launch now passes `--model rapid-proxy-pi/proxy-auto`; your own
+  `--model` still wins. opencode's session config sets `rapid-proxy/proxy-auto`;
+  `CODING_OPENCODE_MODEL` still overrides it. A turn that is not demoted is answered by
+  `proxy_auto.standard_model` (rapid-llm-proxy `llm-routing.yaml`, default `claude-opus-5.5`),
+  whatever band it declared. Background services keep the models their routes configure. Per
+  machine, **Token Usage → Settings → Offload → Standard model** overrides it. glass shows the
+  same field.
+- **One view of "was it demoted, and why not".** The proxy turns each call into one verdict
+  (demoted, standard, picked, fallback, failed) and one plain reason with its numbers, such as
+  "has images (cluster is text-only)", "cluster busy — 1 in flight, limit 1" or
+  "~110305 > 100000 tokens". It serves them from `GET /api/token-usage/decisions` in the shared
+  `usage-api.mjs`, so coding's proxy and glass's daemon answer the same way at the same path.
+  Before, the coding and glass dashboards each parsed `attempt_trail` themselves, differently.
+  **Token Usage → Routing** now opens with one line per agent and the calls under it. The policy
+  ladder, flow and per-route cards are folded under "How the policy works". glass's Routing page
+  shows the same component, and Recent Calls has a Verdict column.
+- **glass sessions restart a stopped daemon.** `glass stop`, or a crashed daemon, left every
+  running session on "connection refused" until a new `glass` command happened to start one.
+  Each `glass <agent>` now checks every 5 s and starts the daemon when it does not answer.
+
 ## Release 8.7.0 (2026-12-20)
 
 - **The knowledge store keeps the full observation and digest history.** Until now obs-api

@@ -33,6 +33,17 @@ decide where it lands.
 
     The same form is used in the proxy logs, in `token_usage.provider`, and on the dashboard.
 
+    ## Demoted, or the standard model
+
+    pi, opencode and copilot start on `proxy-auto`, which leaves the choice to the proxy. Each
+    such turn is either **demoted** to the local cluster or answered by ONE **standard model**
+    (`proxy_auto.standard_model`, default `claude-opus-5.5`; per machine under **Token Usage →
+    Settings → Offload**). A model you pick in the agent answers as picked and is never demoted.
+
+    **Token Usage → Routing** opens with one line per agent — demoted, standard, picked — and
+    the reason calls stayed off the cluster most often, then every call with its verdict and
+    one plain reason. glass's Routing page shows the same view.
+
     ## Why did this call go there?
 
     Ask the proxy. It replays the decision the request path makes:

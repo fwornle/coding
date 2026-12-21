@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
+import { VerdictBadge, type Verdict } from '@/components/llm-routing/routing-decisions'
 import { RefreshCw, Zap, TrendingUp, Clock, ArrowUpDown, Settings } from 'lucide-react'
 import { normalizeProvider, getProviderColor, accountLabel } from '@/lib/providers'
 import { Button } from '@/components/ui/button'
@@ -299,6 +300,9 @@ interface TokenSummary {
 interface RecentCall {
   id: number
   timestamp: string
+  /** Was it demoted, and why not (rapid-llm-proxy routing-decision.mjs); absent from older servers. */
+  verdict?: Verdict
+  verdict_reason?: string
   provider: string
   model: string
   process: string
@@ -1626,6 +1630,7 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
                     <TableHead>Process</TableHead>
                     <TableHead>Provider</TableHead>
                     <TableHead>Model</TableHead>
+                    <TableHead title="demoted to the cluster, answered by the standard model, a model picked in the agent, a fallback, or failed — hover for why">Verdict</TableHead>
                     <TableHead className="text-right">In</TableHead>
                     <TableHead className="text-right">Out</TableHead>
                     {priced && <TableHead className="text-right">Cost</TableHead>}
@@ -1654,6 +1659,9 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
                         </span>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">{call.model}</TableCell>
+                      <TableCell className="text-xs" title={call.verdict_reason || undefined}>
+                        {call.verdict ? <VerdictBadge verdict={call.verdict} className="text-[10px]" /> : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
                       <TableCell className="text-right font-mono text-xs text-blue-400">{formatTokens(call.input_tokens)}</TableCell>
                       <TableCell className="text-right font-mono text-xs text-emerald-400">{formatTokens(call.output_tokens)}</TableCell>
                       {priced && (

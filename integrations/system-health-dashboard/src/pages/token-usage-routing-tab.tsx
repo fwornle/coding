@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { normalizeProvider } from '@/lib/providers'
 import { localClock } from '@/lib/utils'
 import { OffloadDecision } from '@/components/llm-routing/offload-decision'
+import { RoutingDecisions } from '@/components/llm-routing/routing-decisions'
 import { groupIntoTurns, describeBandSource } from '@/components/llm-routing/turn-grouping'
 import type { Turn } from '@/components/llm-routing/turn-grouping'
 import type { RecentCall } from '@/components/llm-routing/recent-call'
@@ -506,6 +507,22 @@ export function TokenUsageRoutingTab({ proxyBase, hours }: Props) {
         </div>
       )}
 
+      {/* ── Demotion decisions ──
+          First, because it is the question people open this tab with: was my
+          call demoted, and if not, why not. One verdict and one reason per call,
+          computed by the proxy (routing-decision.mjs) — the same component glass
+          shows, so the two dashboards can no longer read one trail two ways. */}
+      <RoutingDecisions endpoint={`${proxyBase}/api/token-usage/decisions`} hours={hours} />
+
+      {/* ── How the policy works ──
+          The configuration, the gate ladder, per-route traffic and the raw call
+          log: what you read to change the policy, not to see what it did. */}
+      <details className="group rounded-md border" data-testid="routing-policy-details">
+        <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium">
+          How the policy works <span className="font-normal text-muted-foreground">— configuration, the gates, traffic per route, the raw call log</span>
+        </summary>
+        <div className="space-y-4 p-3 pt-0">
+
       {/* ── Configured ── */}
       <Card>
         <CardHeader className="pb-2">
@@ -961,6 +978,9 @@ export function TokenUsageRoutingTab({ proxyBase, hours }: Props) {
           </div>
         </CardContent>
       </Card>
+
+        </div>
+      </details>
 
     </div>
   )

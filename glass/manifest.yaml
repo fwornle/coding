@@ -127,6 +127,7 @@ select:
       - proxy-bridge/offload-settings.mjs
       - proxy-bridge/prompt-classifier.mjs
       - proxy-bridge/routing-trail.mjs
+      - proxy-bridge/routing-decision.mjs
       # a tool-loop call inherits its turn's band (imported by offload.mjs)
       - proxy-bridge/turn-band.mjs
       # the cold-prefill estimate that keeps a too-slow first call (imported by offload.mjs)

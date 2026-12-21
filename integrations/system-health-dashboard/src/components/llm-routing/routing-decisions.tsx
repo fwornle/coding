@@ -1,0 +1,283 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { usePolledFetch } from '@/hooks/usePolledFetch'
+import { localClock, cn } from '@/lib/utils'
+
+/**
+ * "Was this call demoted, and if not, why not?" — the ONE view of it, in coding's
+ * dashboard and in glass alike (glass builds this file, it does not copy it).
+ *
+ * The verdict and the reason are computed by the server (rapid-llm-proxy
+ * routing-decision.mjs, served as /api/token-usage/decisions by the shared
+ * usage-api.mjs — coding's proxy and glass's daemon alike), never re-derived here from attempt_trail: two readings of one
+ * trail are how the coding and glass views came to disagree.
+ *
+ * Top to bottom: what the policy is (standard model, where demoted work goes),
+ * one line per agent (how many calls went where, and the largest reason calls
+ * stayed), then the calls themselves with one plain reason each. The raw trail
+ * is one click away on every row.
+ */
+
+export type Verdict = 'demoted' | 'standard' | 'picked' | 'fallback' | 'failed'
+
+export interface DecisionRow {
+  id: number
+  timestamp: string
+  group: string
+  process: string
+  routeKey: string
+  band: string
+  bandSource: string
+  provider: string
+  model: string
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  latencyMs: number
+  verdict: Verdict
+  reason: string
+  reasonText: string
+  detail: string
+  requested: 'auto' | 'picked' | ''
+  foreground: boolean
+  trail: string
+}
+
+export interface DecisionGroup {
+  key: string
+  foreground: boolean
+  calls: number
+  verdicts: Record<Verdict, number>
+  topReasons: { code: string; text: string; n: number }[]
+}
+
+export interface DecisionsResponse {
+  window: { hours: number; since: string }
+  /** standardNote: what answers instead when there is no standard model (glass: the agent's own model). */
+  policy: { standardModel: string | null; standardNote?: string; offload: boolean; targets: { provider: string; network: string | null }[]; network: string | null } | null
+  summary: DecisionGroup[]
+  total: number
+  rows: DecisionRow[]
+}
+
+export const VERDICT_ORDER: Verdict[] = ['demoted', 'standard', 'picked', 'fallback', 'failed']
+
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  demoted: 'Demoted',
+  standard: 'Standard',
+  picked: 'Picked',
+  fallback: 'Fallback',
+  failed: 'Failed',
+}
+
+export const VERDICT_HELP: Record<Verdict, string> = {
+  demoted: 'sent to the local cluster',
+  standard: 'answered by the standard model (or the route\u2019s own model)',
+  picked: 'a model picked in the agent — never demoted',
+  fallback: 'meant for the cluster, which could not serve it',
+  failed: 'nothing answered',
+}
+
+/** Bar and badge colours per verdict (bar fill, badge classes). */
+export const VERDICT_STYLE: Record<Verdict, { bar: string; badge: string }> = {
+  demoted: { bar: 'bg-emerald-500', badge: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  standard: { bar: 'bg-slate-400 dark:bg-slate-500', badge: 'border-slate-400/40 bg-slate-500/10 text-slate-700 dark:text-slate-300' },
+  picked: { bar: 'bg-sky-500', badge: 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300' },
+  fallback: { bar: 'bg-amber-500', badge: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+  failed: { bar: 'bg-rose-500', badge: 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
+}
+
+export function VerdictBadge({ verdict, className }: { verdict: Verdict; className?: string }) {
+  return (
+    <Badge variant="outline" title={VERDICT_HELP[verdict]} data-testid={`verdict-${verdict}`}
+      className={cn('font-normal', VERDICT_STYLE[verdict].badge, className)}>
+      {VERDICT_LABEL[verdict]}
+    </Badge>
+  )
+}
+
+/** One agent's calls as a stacked bar, in verdict order. */
+function VerdictBar({ g }: { g: DecisionGroup }) {
+  return (
+    <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" title={VERDICT_ORDER.map((v) => `${VERDICT_LABEL[v]} ${g.verdicts[v] || 0}`).join(' · ')}>
+      {VERDICT_ORDER.map((v) => (g.verdicts[v] ? (
+        <div key={v} className={VERDICT_STYLE[v].bar} style={{ width: `${(100 * g.verdicts[v]) / g.calls}%` }} />
+      ) : null))}
+    </div>
+  )
+}
+
+/** The sentence a summary line ends with: what most often kept this agent's calls off the cluster. */
+export function topBlocker(g: DecisionGroup): string {
+  const r = g.topReasons[0]
+  if (!r) return g.verdicts.demoted ? 'every candidate call was demoted' : ''
+  return `${r.text} (${r.n})`
+}
+
+/** The trail, indented; as stored when it is not JSON. */
+const prettyTrail = (t: string) => {
+  if (!t) return 'no trail: the first provider answered and nothing was skipped'
+  try { return JSON.stringify(JSON.parse(t), null, 2) } catch { return t }
+}
+
+const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n || 0))
+
+export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decisions', compact = false }: {
+  /** The decisions API: `${proxyBase}/api/token-usage/decisions` (coding) or `/api/token-usage/decisions` (glass). */
+  endpoint: string
+  hours?: number | string
+  title?: string
+  /** A side panel: summary lines and the last few calls only. */
+  compact?: boolean
+}) {
+  const [data, setData] = useState<DecisionsResponse | null>(null)
+  const [err, setErr] = useState('')
+  const [agent, setAgent] = useState('')
+  const [verdict, setVerdict] = useState<Verdict | ''>('')
+  const [kind, setKind] = useState<'fg' | 'bg' | 'all'>('fg')
+  const [open, setOpen] = useState<number | null>(null)
+
+  const hoursNum = hours === 'all' ? 24 * 90 : Number(hours) || 24
+  const fetcher = useCallback(async () => {
+    const q = new URLSearchParams({ hours: String(hoursNum), limit: compact ? '12' : '200', kind })
+    if (agent) q.set('agent', agent)
+    if (verdict) q.set('verdict', verdict)
+    // Claude Code turns can never be demoted: one summary line says so, and they
+    // stay out of the call list unless that line is clicked.
+    if (agent !== 'claude') q.set('except', 'transport')
+    try {
+      const r = await fetch(`${endpoint}?${q}`)
+      const j = await r.json()
+      if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`)
+      setData(j); setErr('')
+    } catch (e) {
+      setErr(String((e as Error).message || e))
+    }
+  }, [endpoint, hoursNum, agent, verdict, kind, compact])
+  // At once on mount and on every filter change (the fetcher changes with them);
+  // the poll only refreshes after that.
+  useEffect(() => { void fetcher() }, [fetcher])
+  usePolledFetch(fetcher, { intervalMs: 30_000 })
+
+  const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
+  const p = data?.policy
+
+  return (
+    <Card data-testid="routing-decisions">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base">
+          <span>{title}</span>
+          <span className="text-xs font-normal text-muted-foreground">last {hoursNum >= 24 * 90 ? '90d' : `${hoursNum}h`}</span>
+        </CardTitle>
+        {p && (
+          <p className="text-xs text-muted-foreground" data-testid="decisions-policy">
+            Not demoted → {p.standardModel
+              ? <>standard model <span className="font-mono text-foreground">{p.standardModel}</span></>
+              : <span className="text-foreground">{p.standardNote || 'the route\u2019s band model'}</span>}
+            {' · '}demotes to{' '}
+            {p.offload && p.targets.length
+              ? p.targets.map((t, i) => (
+                <Fragment key={t.provider}>{i > 0 && ', '}<span className="font-mono text-foreground">{t.provider}</span>{t.network && ` (${t.network})`}</Fragment>
+              ))
+              : <span className="text-foreground">nothing — offload off</span>}
+            {p.network && <> · this machine: {p.network}</>}
+          </p>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {err && <div className="text-xs text-amber-600 dark:text-amber-400" data-testid="decisions-error">decisions unavailable — {err}</div>}
+
+        {!compact && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {(['fg', 'bg', 'all'] as const).map((k) => (
+              <button key={k} type="button" onClick={() => setKind(k)} data-testid={`decisions-kind-${k}`}
+                className={cn('rounded-md border px-2 py-0.5', kind === k ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                {k === 'fg' ? 'Agent turns' : k === 'bg' ? 'Background' : 'All'}
+              </button>
+            ))}
+            <span className="mx-1 h-4 w-px bg-border" />
+            {VERDICT_ORDER.map((v) => (
+              <button key={v} type="button" onClick={() => setVerdict(verdict === v ? '' : v)} title={VERDICT_HELP[v]}
+                className={cn('rounded-md border px-2 py-0.5', verdict === v ? VERDICT_STYLE[v].badge : 'hover:bg-muted')}>
+                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', VERDICT_STYLE[v].bar)} />{VERDICT_LABEL[v]}
+              </button>
+            ))}
+            {(agent || verdict) && (
+              <button type="button" className="text-muted-foreground underline" onClick={() => { setAgent(''); setVerdict('') }}>clear</button>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-2" data-testid="decisions-summary">
+          {groups.length === 0 && data && <div className="text-xs text-muted-foreground">No calls in this window.</div>}
+          {groups.map((g) => (
+            <button key={g.key} type="button" data-testid={`decisions-group-${g.key}`}
+              onClick={() => setAgent(agent === g.key ? '' : g.key)}
+              className={cn('grid w-full grid-cols-[90px_1fr] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/60',
+                agent === g.key && 'bg-muted')}>
+              <span className="font-medium">{g.key}</span>
+              <VerdictBar g={g} />
+              <span className="text-muted-foreground">{g.calls} calls</span>
+              <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+                {VERDICT_ORDER.filter((v) => g.verdicts[v]).map((v) => (
+                  <span key={v}><span className={cn('mr-1 inline-block h-2 w-2 rounded-full', VERDICT_STYLE[v].bar)} />{g.verdicts[v]} {VERDICT_LABEL[v].toLowerCase()}</span>
+                ))}
+                {topBlocker(g) && <span className="text-muted-foreground" data-testid={`decisions-blocker-${g.key}`}>· top reason not demoted: {topBlocker(g)}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {data && data.rows.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs" data-testid="decisions-table">
+              <thead>
+                <tr className="text-left text-[11px] text-muted-foreground">
+                  <th className="py-1 pr-2 font-normal">Time</th>
+                  <th className="py-1 pr-2 font-normal">Agent</th>
+                  {!compact && <th className="py-1 pr-2 font-normal" title="auto = proxy-auto; picked = a model chosen in the agent">Asked</th>}
+                  {!compact && <th className="py-1 pr-2 font-normal" title="the band, and who decided it">Band</th>}
+                  <th className="py-1 pr-2 font-normal">Verdict</th>
+                  <th className="py-1 pr-2 font-normal">Answered by</th>
+                  <th className="py-1 pr-2 font-normal">Why</th>
+                  {!compact && <th className="py-1 pr-2 text-right font-normal">In / out</th>}
+                  {!compact && <th className="py-1 text-right font-normal">Time</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((r) => (
+                  <Fragment key={r.id}>
+                    <tr className="cursor-pointer border-t border-border/50 hover:bg-muted/40" onClick={() => setOpen(open === r.id ? null : r.id)}
+                      data-testid="decisions-row">
+                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground">{localClock(r.timestamp)}</td>
+                      <td className="py-1 pr-2">{r.group}</td>
+                      {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
+                      {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}
+                      <td className="py-1 pr-2"><VerdictBadge verdict={r.verdict} /></td>
+                      <td className="py-1 pr-2 font-mono whitespace-nowrap">{r.model}<span className="text-muted-foreground"> · {r.provider}</span></td>
+                      <td className="py-1 pr-2" data-testid="decisions-why">{r.reasonText || (r.verdict === 'demoted' ? '—' : '')}</td>
+                      {!compact && <td className="py-1 pr-2 text-right whitespace-nowrap">{fmtTokens(r.inputTokens + (r.cacheReadTokens || 0))} / {fmtTokens(r.outputTokens)}</td>}
+                      {!compact && <td className="py-1 text-right whitespace-nowrap">{(r.latencyMs / 1000).toFixed(1)}s</td>}
+                    </tr>
+                    {open === r.id && (
+                      <tr className="bg-muted/30">
+                        <td colSpan={compact ? 5 : 9} className="px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}</div>
+                          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[11px]">{prettyTrail(r.trail)}</pre>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+            {data.total > data.rows.length && (
+              <div className="pt-1 text-[11px] text-muted-foreground">newest {data.rows.length} of {data.total}</div>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

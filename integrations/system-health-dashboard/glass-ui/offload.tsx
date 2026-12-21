@@ -45,6 +45,25 @@ export interface OffloadConfig {
   maxInFlight: number
   /** Per band: no answer within this, and the agent's provider answers. */
   timeoutMs: Record<Band, number>
+  /**
+   * The standard model: what answers a proxy-auto turn that is not demoted. '' =
+   * the routing file's proxy_auto.standard_model. Optional: older servers send none.
+   */
+  standardModel?: string
+}
+
+/** coding's proxy only: the standard model in force and what it may be set to. */
+export interface StandardModelView {
+  /** In force now (file default or this machine's override). */
+  model: string
+  /** llm-routing.yaml proxy_auto.standard_model. */
+  fileDefault: string
+  /** offload.json standardModel ('' = none). */
+  override: string
+  /** The provider that serves it, and the agents whose proxy-auto turns get it. */
+  provider: string
+  agents: string[]
+  choices: string[]
 }
 
 export interface OffloadView {
@@ -61,6 +80,8 @@ export interface OffloadView {
   inFlight?: number
   /** The shared settings file; from coding's proxy also whether it applied to its routing. */
   settings?: { file: string; envFile: string; exists?: boolean; provider?: string; applied?: boolean; error?: string | null }
+  /** Present when the server routes proxy-auto turns (coding's proxy, or glass with it). */
+  standard?: StandardModelView
 }
 
 /** Where a dashboard reads and writes the settings. */
@@ -376,6 +397,27 @@ export function OffloadForm({ editor, view, variant, coding }: {
             ? 'coding: semantic offload is switched off team-wide (Routing tab) — these settings take effect once it is on.'
             : `coding: ${coding.provider} answers only on the ${coding.requireNetwork} network; this machine is on ${coding.network}, so coding offloads nothing here now.`}
         </div>
+      )}
+
+      {view.standard && (
+        <Section title="Standard model" aside={<span className="font-mono">{view.standard.provider}</span>} note={<>
+          What answers a <span className="font-mono">proxy-auto</span> turn of {view.standard.agents.join(', ') || 'the agents'} that
+          is <em>not</em> demoted to the endpoint below — one model, whatever band the agent declared. A model picked in the
+          agent answers as picked and is never demoted.
+        </>}>
+          <div className="grid grid-cols-[110px_1fr] items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Model</span>
+            <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" data-testid="offload-standard-model"
+              value={draft.standardModel || ''} onChange={(e) => set({ standardModel: e.target.value })}>
+              <option value="">{view.standard.fileDefault ? `routing file default — ${view.standard.fileDefault}` : 'routing file default — band table'}</option>
+              {[...new Set([draft.standardModel, ...view.standard.choices].filter(Boolean) as string[])].map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </div>
+          <p className="text-[11px] text-muted-foreground" data-testid="offload-standard-in-force">
+            In force: <span className="font-mono">{view.standard.model || 'band table'}</span>
+            {view.standard.override ? ' (this machine)' : ' (routing file)'}
+          </p>
+        </Section>
       )}
 
       <Section title="Endpoint" aside={variant === 'coding' && coding ? <>coding routes it as <span className="font-mono">{coding.provider}</span></> : undefined}>

@@ -673,6 +673,9 @@ launch_agent() {
   if ! declare -p AGENT_COMMAND_ARGS >/dev/null 2>&1; then
     AGENT_COMMAND_ARGS=()
   fi
+  # What the user typed after the agent name, for hooks that add a flag only
+  # when the user did not give one (pi.sh: --model).
+  AGENT_USER_ARGS=("$@")
 
   # Override the log function so agent-common-setup.sh messages also use our prefix
   log() {

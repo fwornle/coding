@@ -142,7 +142,9 @@ test('opencode.sh: OPENCODE_ANTHROPIC_NATIVE unset → a provider block with ban
   // the plugins case. The empty-object branch of _oc_splice_config is still
   // exercised — it is the branch this very splice takes first.
   const parsed = JSON.parse(renderOpenCodeConfigContent({ INSIDE_CN: 'false' }));
-  assert.deepEqual(Object.keys(parsed).sort(), ['command', 'enabled_providers', 'provider']);
+  assert.deepEqual(Object.keys(parsed).sort(), ['command', 'enabled_providers', 'model', 'provider']);
+  // No model named: the session starts on proxy-auto, whatever opencode.json says.
+  assert.equal(parsed.model, 'rapid-proxy/proxy-auto');
   assert.deepEqual(parsed.enabled_providers, ['rapid-proxy', 'github-copilot']);
   assert.deepEqual(Object.keys(parsed.provider), ['rapid-proxy', 'github-copilot']);
   assert.equal(parsed.provider['github-copilot'].options.baseURL, 'http://127.0.0.1:12435/v1/opencode');
@@ -261,7 +263,7 @@ test('opencode.sh: OPENCODE_ANTHROPIC_NATIVE=1 on the bare {} → no trailing co
   });
   assert.doesNotThrow(() => JSON.parse(rendered),
     `splicing onto the bare {} must not emit a trailing comma; got: ${rendered}`);
-  assert.deepEqual(Object.keys(JSON.parse(rendered)).sort(), ['command', 'enabled_providers', 'provider']);
+  assert.deepEqual(Object.keys(JSON.parse(rendered)).sort(), ['command', 'enabled_providers', 'model', 'provider']);
 });
 
 test('opencode.sh: OPENCODE_ANTHROPIC_NATIVE=1 → CODING_OPENCODE_MODEL survives the splice', () => {
