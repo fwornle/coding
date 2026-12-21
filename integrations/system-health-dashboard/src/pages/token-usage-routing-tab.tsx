@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { normalizeProvider } from '@/lib/providers'
-import { localClock } from '@/lib/utils'
+import { localClock, localStamp } from '@/lib/utils'
 import { OffloadDecision } from '@/components/llm-routing/offload-decision'
 import { RoutingDecisions } from '@/components/llm-routing/routing-decisions'
 import { groupIntoTurns, describeBandSource } from '@/components/llm-routing/turn-grouping'
@@ -903,7 +903,7 @@ export function TokenUsageRoutingTab({ proxyBase, hours }: Props) {
                       onClick={() => clickable && setExpanded(expanded === id ? null : id)}
                       className={`border-b last:border-b-0 align-top ${clickable ? 'cursor-pointer hover:bg-muted/40' : ''}`}
                     >
-                      <td className="px-3 py-1.5 font-mono text-muted-foreground whitespace-nowrap">
+                      <td className="px-3 py-1.5 font-mono text-muted-foreground whitespace-nowrap" title={localStamp(r.timestamp)}>
                         {localClock(r.timestamp)}
                       </td>
                       <td className="px-3 py-1.5 font-mono">
@@ -1026,7 +1026,7 @@ function TurnRows({ turns, open, onToggle }: {
               onClick={() => onToggle(turn.id)}
               className="border-b cursor-pointer hover:bg-muted/40 align-top"
             >
-              <td className="px-3 py-1.5 font-mono text-muted-foreground whitespace-nowrap">
+              <td className="px-3 py-1.5 font-mono text-muted-foreground whitespace-nowrap" title={turn.recorded ? localStamp(turn.startedAt) : undefined}>
                 <span className="inline-block w-3">{isOpen ? '▾' : '▸'}</span>{' '}
                 {turn.recorded ? localClock(turn.startedAt) : '—'}
               </td>

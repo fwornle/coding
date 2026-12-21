@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { usePolledFetch } from '@/hooks/usePolledFetch'
-import { localClock, cn } from '@/lib/utils'
+import { localClock, localStamp, cn } from '@/lib/utils'
 
 /**
  * "Was this call demoted, and if not, why not?" — the ONE view of it, in coding's
@@ -250,7 +250,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                   <Fragment key={r.id}>
                     <tr className="cursor-pointer border-t border-border/50 hover:bg-muted/40" onClick={() => setOpen(open === r.id ? null : r.id)}
                       data-testid="decisions-row">
-                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground">{localClock(r.timestamp)}</td>
+                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp)}</td>
                       <td className="py-1 pr-2">{r.group}</td>
                       {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}
