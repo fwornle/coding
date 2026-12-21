@@ -52,9 +52,46 @@ function fakeStore(entries) {
       return entries;
     },
     commitDetail: async (hash) => (hash === 'a'.repeat(32) ? { commit: hash, entities: [] } : null),
+    knowledgeTimeline: async (opts) => {
+      store.lastTimeline = opts;
+      return { items: [{ id: 'o1', kind: 'Observation' }], totals: { Observation: 1, Digest: 0, Insight: 0 } };
+    },
+    knowledgeTimelineDetail: async (id) => (id === KNOWN_ID ? { id, kind: 'Digest', sources: [], usedBy: [] } : null),
   };
   return store;
 }
+
+const KNOWN_ID = '01a28cf4-282e-74b7-a63a-293d12c98f84';
+
+test('GET /history/knowledge passes from/to/kinds/limit and returns totals', async () => {
+  const store = fakeStore([]);
+  const { server, get } = await listen(appWith(store));
+  try {
+    const r = await get('/history/knowledge?from=2026-01-01&to=2026-02-01&kinds=Digest,Bogus,Observation&limit=5');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.success, true);
+    assert.equal(r.body.data.length, 1);
+    assert.deepEqual(r.body.meta.totals, { Observation: 1, Digest: 0, Insight: 0 });
+    assert.deepEqual(store.lastTimeline, { from: '2026-01-01', to: '2026-02-01', kinds: ['Digest', 'Observation'], limit: 5 }, 'unknown kinds are dropped');
+    await get('/history/knowledge');
+    assert.deepEqual(store.lastTimeline, { from: undefined, to: undefined, kinds: undefined, limit: undefined }, 'default: everything');
+  } finally {
+    server.close();
+  }
+});
+
+test('GET /history/entity/:id returns the entity, 400 on a bad id, 404 when unknown', async () => {
+  const { server, get } = await listen(appWith(fakeStore([])));
+  try {
+    const ok = await get(`/history/entity/${KNOWN_ID}`);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.data.id, KNOWN_ID);
+    assert.equal((await get('/history/entity/not-an-id')).status, 400);
+    assert.equal((await get('/history/entity/01a28cf4-282e-74b7-a63a-000000000000')).status, 404);
+  } finally {
+    server.close();
+  }
+});
 
 test('GET /history/events returns the success envelope and clamps the limit', async () => {
   const entries = [
@@ -212,6 +249,47 @@ test('commitLog lists added entities and the observations a digest derives from'
   await doltDb.commit('retention', 'test <t@km-core>');
   const after = (await doltDb.commitLog(undefined, undefined, 100, false)).find((e) => e.message === 'digest');
   assert.deepEqual([...after.added[0].derivedFrom].sort(), ['obs-1', 'obs-2'], 'read from the commit, not the current table');
+});
+
+test('knowledgeTimeline lists observations, digests and insights at their own dates with sources', async () => {
+  const ent = (id, cls, createdAt, extra = {}) => ({
+    key: id,
+    attributes: { id, name: extra.name ?? id, entityType: cls, ontologyClass: cls, createdAt, createdBy: { agent: 'test' }, ...extra },
+  });
+  const rel = (from, type, to) => ({ from, type, to, attributes: { from, to, type } });
+  await doltDb.applyChanges({
+    upsertEntities: [
+      ent('t-obs', 'Observation', '2026-03-01T10:00:00.000Z', { description: 'Intent: Fix the parser\nApproach: x', metadata: { agent: 'claude', project: 'p', messages: ['secret'] } }),
+      ent('t-dig', 'Digest', '2026-03-01T18:00:00.000Z', { name: 'Parser work', metadata: { theme: 'Parser hardening', agents: ['pi'] } }),
+      ent('t-ins', 'Insight', '2026-03-05T09:00:00.000Z', { name: 'Parsers need fuzzing' }),
+    ],
+    upsertRelations: [rel('t-dig', 'derivedFrom', 't-obs'), rel('t-ins', 'synthesizedFrom', 't-dig')],
+  });
+  await doltDb.commit('timeline fixtures', 'test <t@km-core>');
+
+  const { items, totals } = await doltDb.knowledgeTimeline({ from: '2026-03-01', to: '2026-03-31' });
+  assert.deepEqual(items.map((i) => [i.id, i.kind, i.date]), [
+    ['t-obs', 'Observation', '2026-03-01T10:00:00.000Z'],
+    ['t-dig', 'Digest', '2026-03-01T18:00:00.000Z'],
+    ['t-ins', 'Insight', '2026-03-05T09:00:00.000Z'],
+  ], 'entity dates, oldest first — not the commit date');
+  assert.deepEqual(totals, { Observation: 1, Digest: 1, Insight: 1 });
+  const [o, d, i] = items;
+  assert.equal(o.title, 'Fix the parser', 'an observation is titled by its Intent line');
+  assert.equal(o.agent, 'claude');
+  assert.equal(d.title, 'Parser hardening', 'a digest by its theme');
+  assert.equal(d.agent, 'pi');
+  assert.deepEqual(d.sources, ['t-obs']);
+  assert.deepEqual(i.sources, ['t-dig']);
+  assert.ok(!JSON.stringify(items).includes('secret'), 'messages never leave');
+
+  assert.deepEqual((await doltDb.knowledgeTimeline({ from: '2026-03-01', to: '2026-03-31', kinds: ['Digest'] })).items.map((x) => x.id), ['t-dig']);
+  assert.deepEqual((await doltDb.knowledgeTimeline({ from: '2026-03-01', to: '2026-03-31', limit: 1 })).items.map((x) => x.id), ['t-ins'], 'limit keeps the newest');
+
+  const detail = await doltDb.knowledgeTimelineDetail('t-obs');
+  assert.deepEqual(detail.usedBy.map((u) => [u.id, u.kind, u.title]), [['t-dig', 'Digest', 'Parser hardening']]);
+  assert.ok(!JSON.stringify(detail).includes('secret'));
+  assert.equal(await doltDb.knowledgeTimelineDetail('missing'), null);
 });
 
 test('commitDetail returns the sanitized entity diff and the other tables counts', async () => {
