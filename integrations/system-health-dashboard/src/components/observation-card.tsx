@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { AgentBadge } from '@/components/agent-badge'
 import { renderWithRedactionStyling } from '@/components/markdown-text'
 import { ClipboardButton } from '@/components/clipboard-button'
+import { TimelineButton } from '@/components/timeline-link'
 
 const AGENT_BORDER_COLORS: Record<string, string> = {
   claude: 'border-l-blue-500',
@@ -219,6 +220,7 @@ export function ObservationCard({ observation, isExpanded, onToggle, compact }: 
             {llmTag}
           </span>
         )}
+        <TimelineButton id={observation.id} />
       </div>
     )
   }
@@ -252,6 +254,7 @@ export function ObservationCard({ observation, isExpanded, onToggle, compact }: 
                   {llmTag}
                 </span>
               )}
+              <TimelineButton id={observation.id} className={llmTag ? '' : 'ml-auto'} />
               {isExpanded && (
                 <ClipboardButton
                   text={observation.content}

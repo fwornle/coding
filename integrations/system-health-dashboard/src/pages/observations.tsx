@@ -10,6 +10,7 @@ import type { FilterState } from '@/components/observation-filters'
 import { PaginationBar } from '@/components/pagination-bar'
 import { RefreshButton } from '@/components/ui/refresh-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
+import { TimelineHeaderButton } from '@/components/timeline-link'
 import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
@@ -192,6 +193,7 @@ export function ObservationsPage() {
         <h1 className="text-xl font-semibold">Observations</h1>
         <div className="flex items-center gap-2">
           <KnowledgeViewerButton />
+          <TimelineHeaderButton />
           <Button
             variant="ghost"
             size="sm"

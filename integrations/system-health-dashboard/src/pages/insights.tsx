@@ -11,6 +11,7 @@ import { ConsolidationProgress, type InflightInfo } from '@/components/consolida
 import { ClipboardButton } from '@/components/clipboard-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
 import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
+import { TimelineButton, TimelineHeaderButton } from '@/components/timeline-link'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
@@ -561,6 +562,7 @@ function InsightCard({
             <FreshnessBadge cv={cv} />
             <ConfidenceBadge confidence={insight.confidence} decay={insight.metadata?.decayBreakdown} />
             <UpdateButton insightId={insight.id} onUpdated={onUpdated} />
+            <TimelineButton id={insight.id} />
             <ClipboardButton text={clipboardText} title="Copy insight" />
           </div>
         </div>
@@ -772,6 +774,7 @@ export function InsightsPage() {
         </div>
         <div className="flex items-center gap-3">
           <KnowledgeViewerButton />
+          <TimelineHeaderButton />
           {projects.length > 0 && (
             <select
               value={projectFilter}

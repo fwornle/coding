@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { useEffect, useState } from 'react'
 import { Sun, Moon, Monitor, SlidersHorizontal, Users, GalleryHorizontalEnd } from 'lucide-react'
 import { type Theme, getStoredTheme, cycleTheme } from '@/lib/theme'
+import { timelineHref } from '@/components/timeline-link'
 import { useAppSelector } from '@/store'
 import type { FeatureId } from '@/store/slices/featuresSlice'
 
@@ -21,21 +22,6 @@ function ThemeToggle() {
       <Icon className="h-4 w-4" />
     </button>
   )
-}
-
-/**
- * The timeline app (github.com/fwornle/timeline, `npm run dev` in its checkout)
- * shows the knowledge base in 3D, each observation, digest and insight at its
- * own date. It is opened with this dashboard's theme, read at click time, so
- * the two look the same; timeline keeps it as its own setting from there.
- */
-const TIMELINE_URL = 'http://localhost:3001'
-
-function timelineHref(): string {
-  const url = new URL(TIMELINE_URL)
-  url.searchParams.set('source', 'dolt')
-  url.searchParams.set('theme', getStoredTheme())
-  return url.toString()
 }
 
 // Same-origin /api/* — matches the performanceSlice thunks (WR-05). The dashboard's
