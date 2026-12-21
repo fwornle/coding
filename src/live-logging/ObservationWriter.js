@@ -1937,6 +1937,22 @@ export class ObservationWriter {
       // override in observations-api-server.mjs.)
       let mintedId;
       const targeted = options?.targetId ? await kmStore.getEntity(options.targetId) : null;
+      // The consolidator names the insight it just wrote, and it is not in
+      // the graph: the curation gate held it (e.g. thin evidence). Creating
+      // a new entity here made a digest-less twin that applied at once,
+      // and accepting the held one later left two copies. Instead, put this
+      // write's edges on the held id: the gate folds writes that name a held
+      // entity into its changeset, so they land together on accept. No
+      // attribute merge: it would land after the held put and could replace
+      // the held insight's metadata (its digest_ids) with this row's.
+      if (options?.targetId && !targeted) {
+        await this._emitMentionsEdges(kmStore, options.targetId, mentionsTargetIds);
+        await this._anchorEntity(kmStore, options.targetId, 'capturedBy', 'insight');
+        process.stderr.write(
+          `[ObservationWriter] insight "${String(entity.name).slice(0, 60)}" is held as ${options.targetId}; its edges join that changeset\n`,
+        );
+        return { legacyId: row.id, mintedId: options.targetId, held: true };
+      }
       let existing = targeted || await kmStore.findByLegacyId({ system: 'A', id: row.id });
       if (!existing && row.topic) {
         const topic = String(row.topic);
