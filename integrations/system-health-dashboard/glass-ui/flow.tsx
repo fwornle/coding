@@ -41,6 +41,8 @@ export interface FlowGroup {
   provider: string
   upstream: string
   call_kind: string
+  /** 1 when nothing answered (every hop of the chain failed) */
+  failed?: number
   calls: number
   input: number
   output: number
@@ -67,7 +69,7 @@ interface Props {
   groups: FlowGroup[]
   offload?: FlowOffload
   /** The account's display name — the Models table's "Answered by". */
-  answeredBy: (provider: string, upstream?: string) => string
+  answeredBy: (provider: string, upstream?: string, failed?: number) => string
   /** The agent's display name — the Models table's "Agent". */
   agentLabel: (agent: string) => string
 }
@@ -84,6 +86,14 @@ const NODE_H = 36
 const TOP = 56
 
 const OFFLOADED = getOutcomeColor('offloaded', false)
+const FAILED = getOutcomeColor('failed', false)
+
+/**
+ * The account node of calls nothing answered: the router walked its whole chain
+ * and every hop failed. Such a row is stored under the last provider it tried,
+ * so naming that account would claim it answered (and, for a metered key, billed).
+ */
+export const NOTHING_ANSWERED = 'Nothing answered'
 // Faint card washes: which kind of caller a node is.
 const WASH = { fg: '#0ea5e9', bg: '#a855f7', none: '#64748b' }
 const WASH_OPACITY = 0.08
@@ -213,10 +223,10 @@ export function ModelFlow({ groups, answeredBy, agentLabel, offload }: Props) {
       const model = folded(vendor) ? vendorId(vendor) : `m:${modelName}`
       // By the account that answered, not the provider spelling: rows say both
       // `github-copilot` and `gh-copilot` for one Copilot login.
-      const acct = `p:${answeredBy(r.provider, r.upstream) || '—'}`
+      const acct = `p:${answeredBy(r.provider, r.upstream, r.failed) || '—'}`
       const side = r.call_kind === 'side'
       // The endpoint's calls take coding's "offloaded" colour, not a grey unknown account.
-      const color = offload && acct === `p:${offload.label}` ? OFFLOADED : getProviderColor(r.provider)
+      const color = r.failed ? FAILED : offload && acct === `p:${offload.label}` ? OFFLOADED : getProviderColor(r.provider)
       addTo(agentTok, agent, t)
       addTo(agentCalls, agent, r.calls)
       addTo(modelTok, model, t)
@@ -303,8 +313,8 @@ export function ModelFlow({ groups, answeredBy, agentLabel, offload }: Props) {
       }
     }
     const acctColor = new Map(groups.map((r) => {
-      const id = `p:${answeredBy(r.provider, r.upstream) || '—'}`
-      return [id, offload && id === `p:${offload.label}` ? OFFLOADED : getProviderColor(r.provider)]
+      const id = `p:${answeredBy(r.provider, r.upstream, r.failed) || '—'}`
+      return [id, r.failed ? FAILED : offload && id === `p:${offload.label}` ? OFFLOADED : getProviderColor(r.provider)]
     }))
     // The endpoint's node, when another router sent there too, says who sent what:
     // the switch moves glass's share only.
@@ -319,7 +329,8 @@ export function ModelFlow({ groups, answeredBy, agentLabel, offload }: Props) {
       label: id.slice(2),
       hosts: [...(acctHosts.get(id) ?? [])].join(', '),
       split: Boolean(senders(id)),
-      sub: senders(id) || [...(acctHosts.get(id) ?? [])].join(', ') || 'host not recorded',
+      sub: id === `p:${NOTHING_ANSWERED}` ? 'every account it tried failed'
+        : senders(id) || [...(acctHosts.get(id) ?? [])].join(', ') || 'host not recorded',
       tokens: acctTok.get(id) ?? 0,
       color: acctColor.get(id) ?? getProviderColor(''),
       ghost: Boolean(offload && id.slice(2) === offload.label && !offload.enabled),

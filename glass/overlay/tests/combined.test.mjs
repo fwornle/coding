@@ -88,6 +88,34 @@ test("coding's rebuild of a glass session from the agent's own files is dropped;
   }
 });
 
+test('the model mix marks calls nothing answered, rather than crediting the last provider tried', async () => {
+  const { modelMix } = await import('../lib/glass/ui-api.mjs');
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, agent, attempt_trail)
+      VALUES (?, ?, ?, 'claude-haiku-5.5', 'kb-relevance-judge', ?, 0, ?, 'u', '', '', ?)`);
+    list.forEach((r, i) => ins.run(i + 1, at(5), r.provider, r.input, r.input, r.trail));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  const exhausted = JSON.stringify({ attempts: [{ provider: 'gh-copilot', error: 'timeout' }, { provider: 'anthropic-api', error: 'network_error' }], finalStatus: 'chain_exhausted' });
+  const glass = rows(tmp(), []);
+  const coding = rows(tmp(), [
+    { provider: 'anthropic-api', input: 0, trail: exhausted },
+    { provider: 'anthropic-api', input: 0, trail: exhausted },
+    // Answered by the metered key after copilot failed: a real answer, not a failure.
+    { provider: 'anthropic-api', input: 40, trail: JSON.stringify({ attempts: [{ provider: 'gh-copilot', error: 'timeout' }] }) },
+    { provider: 'gh-copilot', input: 30, trail: '' },
+  ]);
+  const c = openCombined(glass, coding);
+  try {
+    const got = modelMix(c.db, { hours: 1 }).groups.map((g) => [g.provider, g.failed, g.calls]);
+    assert.deepEqual(got.sort(), [['anthropic-api', 0, 1], ['anthropic-api', 1, 2], ['gh-copilot', 0, 1]].sort());
+  } finally {
+    c.db.close();
+  }
+});
+
 test("the model mix names coding's background jobs by process; an unbound glass call stays agentless", async () => {
   const { modelMix } = await import('../lib/glass/ui-api.mjs');
   const rows = (dir, list) => {

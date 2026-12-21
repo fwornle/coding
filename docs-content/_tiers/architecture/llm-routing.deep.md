@@ -531,9 +531,13 @@ chains:
       when: { network: [public] }   # claude-code is firewall-blocked inside corporate/CN
     - provider: groq
     - provider: openai
+      when: { traffic: [fg] }       # paid keys: foreground jobs only
 ```
 
 - A candidate whose **guard** doesn't hold is skipped — not an error, the chain continues.
+  Two guards exist: `network` (`public` | `corporate`) and `traffic` (`fg` | `bg`; an `fg-`
+  job is `fg`, every other job is `bg`). `openai` and `anthropic-api` are guarded
+  `traffic: [fg]`: a background job nobody is waiting on fails rather than spending money.
 - Chains are **flat, not recursive**: falling back from A to B does not then consult B's own
   chain. One route means one visible list of at most a few attempts, not a graph to trace.
 - Only the failure classes listed in `retry_on` advance the chain. A 400 for a malformed

@@ -15,7 +15,7 @@ agent's own loop rather than side requests.
     | Column | Meaning |
     |---|---|
     | Kind | **main** — the agent's loop (the call carried tool definitions); **side** — a call without tools: a session title, a summary, an intent check; **subagent** — a Claude Code sub-agent |
-    | Answered by | The account that served the call (GitHub Copilot, Anthropic, OpenAI, or the account an LLM proxy names) |
+    | Answered by | The account that served the call (GitHub Copilot, Anthropic, OpenAI, or the account an LLM proxy names); **Nothing answered** when a router tried every account in its fallback chain and each one failed |
     | Via | The host the call went to — the agent's own API host, or a proxy it is configured to use |
 
     The page counts the same accounts as Token Usage. An account switched off there is left
