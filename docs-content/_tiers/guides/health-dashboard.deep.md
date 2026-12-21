@@ -196,24 +196,16 @@ Right after obs-api starts, older history loads in the background for a few seco
 ### Timeline
 
 The card-stack icon at the top right of the nav bar, beside Teams, opens the timeline app
-([fwornle/timeline](https://github.com/fwornle/timeline)) in a new tab on the knowledge base
-(`?source=dolt`): every observation, digest and insight as a card at its own date, digests
-linked to the observations they were built from. Clicking a card opens its details in a
-sidebar, and the view centres in the space the sidebar leaves free.
+([fwornle/timeline](https://github.com/fwornle/timeline)) in a new tab on the knowledge base:
+every observation, digest and insight as a card at its own date, linked by arrows to what it
+was built from. **Open in timeline** on the Observations, Digests and Insights pages and on each
+card opens it at that card. The link passes the dashboard's theme.
 
 The app is not part of the dashboard container. It runs from its own checkout with
-`npm run dev` and serves [localhost:3001](http://localhost:3001); its `/history/*` requests go
-to obs-api (`localhost:12436`, `lib/kb/history-routes.mjs`). The icon is hidden while
-`observations` is off.
-
-The link carries the dashboard's theme (`?theme=light|dark|system`, read when you click).
-Timeline adopts it as its own setting and drops it from the URL; from then on its own switch in
-the top bar (sun, moon, or half circle for System) steps through Light, Dark and System, and
-System follows the operating system's setting as it changes.
+`npm run dev` at [localhost:3001](http://localhost:3001), and the icon is hidden while
+`observations` is off. How to read and drive it: [Knowledge Timeline](../knowledge-bases/timeline.md).
 
 ![Timeline in light mode](../images/timeline-light.png)
-
-![Timeline in dark mode](../images/timeline-dark.png)
 
 ---
 
