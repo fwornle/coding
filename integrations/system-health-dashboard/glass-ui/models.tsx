@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { normalizeModel } from '@/components/performance/models'
 import { accountLabel } from '@/lib/providers'
 import { cn } from '@/lib/utils'
-import { ModelFlow } from './flow'
+import { ModelFlow, NOTHING_ANSWERED } from './flow'
 import { OFFLOAD_AGENTS, offloadStatus, targetAliases, targetProviderId, useOffload, useTargetLabel } from './offload'
 
 const POLL_MS = 10_000
@@ -20,6 +20,8 @@ interface Group {
   provider: string
   upstream: string
   call_kind: CallKind
+  /** 1 when nothing answered: every hop of the chain failed (ui-api factColumns) */
+  failed?: number
   calls: number
   input: number
   output: number
@@ -33,6 +35,7 @@ interface Call {
   provider: string
   upstream: string
   call_kind: CallKind
+  failed?: number
   input: number
   output: number
   cache_read: number
@@ -68,11 +71,14 @@ const answeredBy = (provider: string) =>
 /**
  * answeredBy, plus the offload endpoint's own name for the rows it answered —
  * `aliases` (targetAliases) extends that to every row of a router id that
- * reached the endpoint.
+ * reached the endpoint. A call nothing answered names no account: it is stored
+ * under the last provider it tried, which did not answer either.
  */
 function useAnsweredBy(aliases?: Set<string>) {
   const target = useTargetLabel(aliases)
-  return useCallback((provider: string, upstream?: string) => target(provider, upstream) ?? answeredBy(provider), [target])
+  return useCallback((provider: string, upstream?: string, failed?: number) => (failed
+    ? NOTHING_ANSWERED
+    : target(provider, upstream) ?? answeredBy(provider)), [target])
 }
 const agentLabel = (agent: string) => (!agent || agent === 'unknown' ? 'no session' : agent)
 // A background job of coding's (combined.mjs) has no agent either, but names
@@ -169,10 +175,10 @@ export function SessionModels({ taskId }: { taskId: string }) {
             </TableHeader>
             <TableBody>
               {groups.map((g) => (
-                <TableRow key={`${g.model}|${g.provider}|${g.upstream}|${g.call_kind}`} data-kind={g.call_kind || 'unrecorded'}>
+                <TableRow key={`${g.model}|${g.provider}|${g.upstream}|${g.call_kind}|${g.failed ?? 0}`} data-kind={g.call_kind || 'unrecorded'}>
                   <TableCell className="font-mono text-xs">{normalizeModel(g.model)}</TableCell>
                   <TableCell><KindBadge kind={g.call_kind} /></TableCell>
-                  <TableCell className="text-xs">{answered(g.provider, g.upstream)}</TableCell>
+                  <TableCell className="text-xs">{answered(g.provider, g.upstream, g.failed)}</TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">{g.upstream || '—'}</TableCell>
                   <TableCell className="text-right font-mono text-xs">{g.calls}</TableCell>
                   <TableCell className="text-right font-mono text-xs">{fmtTokens(g.input)}</TableCell>
@@ -206,7 +212,7 @@ export function SessionModels({ taskId }: { taskId: string }) {
                     <TableCell className="text-xs whitespace-nowrap">{new Date(c.timestamp).toLocaleTimeString()}</TableCell>
                     <TableCell className="font-mono text-xs">{normalizeModel(c.model)}</TableCell>
                     <TableCell><KindBadge kind={c.call_kind} /></TableCell>
-                    <TableCell className="text-xs">{answered(c.provider, c.upstream)}</TableCell>
+                    <TableCell className="text-xs">{answered(c.provider, c.upstream, c.failed)}</TableCell>
                     <TableCell className="text-right font-mono text-xs">{fmtTokens(tokensOf(c))}</TableCell>
                     <TableCell className="text-right font-mono text-xs">{c.latency_ms ? `${(c.latency_ms / 1000).toFixed(1)} s` : '—'}</TableCell>
                   </TableRow>
@@ -429,11 +435,11 @@ export function ModelsPage({ sources, writeHeaders }: {
               </TableHeader>
               <TableBody>
                 {rows.map((g) => (
-                  <TableRow key={`${g.agent}|${g.model}|${g.provider}|${g.upstream}|${g.call_kind}`} data-kind={g.call_kind || 'unrecorded'}>
+                  <TableRow key={`${g.agent}|${g.model}|${g.provider}|${g.upstream}|${g.call_kind}|${g.failed ?? 0}`} data-kind={g.call_kind || 'unrecorded'}>
                     <TableCell><Badge variant="secondary" className="text-xs" title={rowTitle(g)}>{agentLabel(g.agent)}</Badge></TableCell>
                     <TableCell className="font-mono text-xs">{normalizeModel(g.model)}</TableCell>
                     <TableCell><KindBadge kind={g.call_kind} /></TableCell>
-                    <TableCell className="text-xs">{answered(g.provider, g.upstream)}</TableCell>
+                    <TableCell className="text-xs">{answered(g.provider, g.upstream, g.failed)}</TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{g.upstream || '—'}</TableCell>
                     <TableCell className="text-right font-mono text-xs">{g.sessions || '—'}</TableCell>
                     <TableCell className="text-right font-mono text-xs">{g.calls}</TableCell>

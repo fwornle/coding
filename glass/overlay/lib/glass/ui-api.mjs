@@ -61,10 +61,16 @@ export function totalsByTask(db, taskIds) {
 
 // upstream / call_kind (rapid-llm-proxy token_usage): '' on rows written before them.
 function factColumns(db) {
-  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('token_usage') WHERE name IN ('upstream','call_kind')").all().map((r) => r.name));
+  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('token_usage') WHERE name IN ('upstream','call_kind','attempt_trail')").all().map((r) => r.name));
   return {
     upstream: have.has('upstream') ? 'upstream' : "''",
     callKind: have.has('call_kind') ? 'call_kind' : "''",
+    // 1 when nothing answered: the router walked its whole chain and every hop
+    // failed. Such a row is stored under the LAST provider it tried, so without
+    // this it reads as answered by that account — a metered key, typically.
+    // Its trail carries `finalStatus` (proxy routing-trail.mjs), the same mark
+    // the Routing tab's "Failed" verdict reads.
+    failed: have.has('attempt_trail') ? `(CASE WHEN COALESCE(attempt_trail, '') LIKE '%"finalStatus":%' THEN 1 ELSE 0 END)` : '0',
   };
 }
 
@@ -80,14 +86,14 @@ export function sessionModels(db, taskId, { limit = 200 } = {}) {
   const cr = cache ? 'COALESCE(cache_read_tokens,0)' : '0';
   const cw = cache ? 'COALESCE(cache_write_tokens,0)' : '0';
   const groups = db.prepare(`
-    SELECT model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind, COUNT(*) AS calls,
+    SELECT model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind, ${f.failed} AS failed, COUNT(*) AS calls,
            SUM(input_tokens) AS input, SUM(output_tokens) AS output,
            SUM(${cr}) AS cache_read, SUM(${cw}) AS cache_write
     FROM token_usage WHERE task_id = ?
-    GROUP BY model, provider, upstream, call_kind ORDER BY calls DESC, model
+    GROUP BY model, provider, upstream, call_kind, failed ORDER BY calls DESC, model
   `).all(taskId);
   const calls = db.prepare(`
-    SELECT timestamp, model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind,
+    SELECT timestamp, model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind, ${f.failed} AS failed,
            input_tokens AS input, output_tokens AS output, ${cr} AS cache_read, ${cw} AS cache_write, latency_ms
     FROM token_usage WHERE task_id = ? ORDER BY timestamp DESC LIMIT ?
   `).all(taskId, limit);
@@ -123,7 +129,7 @@ export function modelMix(db, { hours = 24, accounts = { sql: '', params: [] } } 
   // A kgbench cell's calls name an agent but no session of yours: the benchmark
   // ran that agent. They are its job, kgbench-<agent>, beside kgbench-judge.
   const groups = db.prepare(`
-    SELECT agent, job AS process, model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind, COUNT(*) AS calls,
+    SELECT agent, job AS process, model, provider, ${f.upstream} AS upstream, ${f.callKind} AS call_kind, ${f.failed} AS failed, COUNT(*) AS calls,
            COUNT(DISTINCT NULLIF(task_id, '')) AS sessions,
            SUM(input_tokens) AS input, SUM(output_tokens) AS output,
            SUM(${cr}) AS cache_read, SUM(${cw}) AS cache_write
@@ -131,7 +137,7 @@ export function modelMix(db, { hours = 24, accounts = { sql: '', params: [] } } 
                          WHEN COALESCE(agent, '') IN ('', 'unknown') AND COALESCE(process, '') <> ''
                            AND process NOT LIKE 'token-adapter%' THEN process ELSE '' END AS job
           FROM token_usage) WHERE timestamp >= ?${ac.sql}
-    GROUP BY agent, job, model, provider, upstream, call_kind ORDER BY calls DESC, agent, model
+    GROUP BY agent, job, model, provider, upstream, call_kind, failed ORDER BY calls DESC, agent, model
   `).all(since, ...ac.params);
   return { hours, groups };
 }

@@ -44,6 +44,10 @@ The **Flow** card on the Models tab draws the same rows as the table, in three c
   the per-agent split is in the table.
 - Accounts are merged by who answered, not by spelling: `github-copilot` and `gh-copilot`
   rows are one Copilot node.
+- **Nothing answered** (red) collects the calls a router could not get answered anywhere:
+  it walked its whole fallback chain and every account failed. The router records such a
+  call under the last account it tried, but that account did not answer it, and no tokens
+  were billed. The Routing tab lists each one as **Failed**, with its trail.
 - One machine is one account node. Your [offload](offload.md) endpoint's node also takes
   the calls another router — coding's LLM proxy, say — sent to the same host under its own
   name, and every call under that name, even from before the host's address changed. Its
