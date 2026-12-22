@@ -492,6 +492,12 @@ function _clearHeartbeat() {
  */
 function runConsolidation(options = {}) {
   if (_consolidationPromise) return _consolidationPromise;
+  // The relation-vocabulary route refuses to start beside a consolidation; this
+  // is the other half, so the coordinator's auto-trigger cannot start one beside
+  // a running migration either.
+  if (_vocabJob?.state === 'running') {
+    return Promise.reject(new Error('relation-vocabulary migration in flight — consolidation deferred'));
+  }
 
   const args = options.date
     ? ['--date', options.date]
@@ -2769,6 +2775,9 @@ app.post('/api/consolidation/run', (req, res) => {
   // with the job id; the frontend polls /api/consolidation/status to detect
   // completion + read the result. runConsolidation() coalesces concurrent
   // triggers, so a second click during an in-flight run just attaches.
+  if (_vocabJob?.state === 'running' && !_consolidationPromise) {
+    return res.status(409).json({ error: 'relation-vocabulary migration in flight — consolidation deferred', job: _vocabJob });
+  }
   const attached = !!_consolidationPromise;
   // Kick off (or attach to) the run. Swallow the rejection here — the error
   // lands in _lastConsolidationError where the status endpoint surfaces it.
@@ -2901,6 +2910,10 @@ app.post('/api/kb/relation-vocabulary', async (req, res) => {
     if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
     const plan = await planVocabulary(store);
     if (req.body?.apply !== true) return res.json({ apply: false, stats: plan.stats });
+    // Planning awaits the store; a consolidation may have started meanwhile.
+    if (_consolidationPromise || _compactionPromise || _rollUpPromise) {
+      return res.status(409).json({ error: 'Consolidation, compaction or roll-up started while planning — refusing to run concurrently' });
+    }
     _vocabJob = { state: 'running', startedAt: new Date().toISOString(), stats: plan.stats, progress: null, result: null, error: null };
     res.status(202).json({ apply: true, accepted: true, job: _vocabJob });
     applyVocabularyMigration(store, plan, {

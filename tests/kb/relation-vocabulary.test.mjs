@@ -19,6 +19,7 @@ function fixture() {
   const entities = [
     E('sys', 'System'), E('proj', 'Project', {}, 'Coding'),
     E('lls', 'Component', {}, 'LiveLoggingSystem'),
+    E('lls-dup', 'Component', {}, 'LiveLoggingSystem'),
     E('sub', 'SubComponent'), E('det', 'Detail'),
     E('obs', 'Observation', { project: 'coding' }), E('dig', 'Digest', { project: 'coding' }),
     E('key', 'Insight', { keyInsight: true, project: 'coding', area: 'Session capture' }),
@@ -46,6 +47,7 @@ function fixture() {
     R('det', 'implemented in', 'proj'),
     R('sub', 'SUPERSEDED_BY', 'sub2-gone'),
     R('lls-old-copy', 'SUPERSEDED_BY', 'lls'),
+    R('lls-dup', 'SUPERSEDED_BY', 'lls'),
   ]
   let n = 0
   return planVocabularyMigration({ entities, relations, trees: new Map([['coding', tree]]), mintId: () => `area-${++n}` })
@@ -108,7 +110,7 @@ test('a one-area tree makes no area', () => {
 test('a retired Component: its edges move to the mapped area, and it is deleted', () => {
   const r = fixture()
   const session = r.putEntities.find((e) => e.name === 'SessionCapture').id
-  assert.deepEqual(r.deleteEntities, ['lls'])
+  assert.deepEqual(r.deleteEntities, ['lls', 'lls-dup'])
   assert.ok(has(r, session, 'contains', 'sub'))
   assert.ok(has(r, 'proj', 'contains', session))
   assert.ok(has(r, 'ev', 'mentions', session))
@@ -141,6 +143,13 @@ test('bookkeeping onto a retired legacy component follows it to the area instead
   assert.equal(p.new.type, 'SUPERSEDED_BY')
   assert.notEqual(p.new.to, 'lls')
   assert.ok(!after(r).some((e) => r.deleteEntities.includes(e.from) || r.deleteEntities.includes(e.to)), 'no planned edge touches a deleted node')
+})
+
+test('bookkeeping between two copies of one legacy component is dropped, never a self-loop', () => {
+  const r = fixture()
+  assert.ok(r.deleteEntities.includes('lls-dup'), 'fixture: the second LiveLoggingSystem copy is legacy too')
+  assert.equal(r.plan.find((x) => x.old.from === 'lls-dup').action, 'delete')
+  assert.ok(!after(r).some((e) => e.from === e.to), 'no planned self-loop')
 })
 
 test('class repairs: an unclassed entity takes its entityType', () => {
