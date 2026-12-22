@@ -58,6 +58,7 @@ import { createEgressFetch, upstreamProxy, proxyEnvOf, noProxyOf, egressEnvFor }
 import { createUiApi, abTagOf } from './ui-api.mjs';
 import { createLeakScanner } from './ab-leak.mjs';
 import { statuslineData, renderReport, TAGS } from './statusline.mjs';
+import { createContextTail } from './context-tail.mjs';
 import { createUsageSource, codingTokenDb, VSCODE_AGENT } from './combined.mjs';
 import { loadCostDefaults, saveExcludedAccounts, saveSources } from './cost.mjs';
 import { createNetworkMonitor } from './network.mjs';
@@ -590,8 +591,10 @@ export async function startDaemon({
   let resolveClosed;
   const closed = new Promise((r) => { resolveClosed = r; });
 
+  // Parses only what each session's context log gained since the last refresh.
+  const contextTail = createContextTail({ root: path.join(p.data, 'measurements') });
   const lineData = (session) => statuslineData({
-    session, db: tokenDb?.db, costDb: usageSource.handle()?.db, measurement, egress: upstreamProxy(egressEnv, selfPort), network: netMonitor.facts(), glass: VERSION,
+    session, db: tokenDb?.db, costDb: usageSource.handle()?.db, measurement, contextTail, egress: upstreamProxy(egressEnv, selfPort), network: netMonitor.facts(), glass: VERSION,
     refusal: lastRefusal, offload: { config: offloadStore.getConfig(), reachable: offloadHealth.usable(offloadStore.getConfig()) },
     costCfg: loadCostDefaults(home), update: updateCheck.available(),
   });
