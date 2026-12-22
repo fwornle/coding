@@ -110,28 +110,37 @@ team's choice); this machine's choice goes to the proxy's gitignored
 (`{enabled: true|false|null}`, null = follow the team). Live: the tagger re-reads its
 config every turn. A proxy without that endpoint shows "update rapid-llm-proxy".
 
-## Learning off for one project
+## Learning or logging off for one project
 
 A repo whose sessions must never become knowledge (a staff-records repo, a
 personal vault) switches `observations` off for itself in
-`~/.coding/features.yaml`:
+`~/.coding/features.yaml`; one whose sessions must not even be logged switches
+`lsl` off:
 
 ```yaml
 projects:
   rec:
-    observations: off
+    observations: off   # no knowledge from it
+    lsl: off            # no session log either (implies observations: off)
 ```
 
-- Only `observations` can be set per project. A project can switch it off,
-  never on: when the machine has `observations` off, every project has it off.
+- `observations` and `lsl` can be set per project. A project can switch them
+  off, never on: when the machine has a feature off, every project has it off.
+- Like machine-wide, `observations` needs `lsl`: a project with `lsl: off`
+  learns nothing either.
 - The project id is the one `projectIdFor` (`lib/teams/config.cjs`) gives the
   repo: the `id` of its `repos:` entry, otherwise the directory name.
-- `ObservationWriter` skips such a turn before the summary call, and again after
-  routing, so a turn whose files all sit in the opted-out repo is not kept
-  either. Nothing reaches digests, insights or injection.
-- The status line shows `[📚●]` with a grey dot in that project's panes.
-- Everything else (LSL transcripts, skills, proxy, constraints) runs as usual.
-- Knowledge already learned from the project is not removed by the switch.
+- `observations: off` — `ObservationWriter` skips such a turn before the summary
+  call, and again after routing, so a turn whose files all sit in the opted-out
+  repo is not kept either. Nothing reaches digests, insights or injection.
+- `lsl: off` — no transcript monitor runs for the project: the ETM exits at
+  start, and the health coordinator does not spawn one. Nothing of it is
+  logged to its history repo, nor redirected into another project's.
+- The status line shows `[📚●]` and, with `lsl` off, `[LSL●]` with a grey dot
+  in that project's panes.
+- Everything else (skills, proxy, constraints) runs as usual.
+- What was already logged or learned from the project is not removed by the
+  switch.
 - `isEnabledFor(id, project)` and `projectsWithout(id)` in
   `lib/features/resolve.cjs` answer the question for any other surface.
 

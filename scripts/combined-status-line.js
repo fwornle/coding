@@ -2435,8 +2435,22 @@ class CombinedStatusLine {
     // LSL (Live Session Logging) — compact per-pane health badge.
     // Hidden when healthy to keep the line tight; the per-project labels
     // (rendered above as Sessions Display) already show per-project status.
-    const lslStatus = f.lsl ? await this.getLSLHealthStatus() : 'healthy';
-    if (lslStatus === 'down') {
+    // Session logging switched off for THIS pane's project (`projects: { <id>:
+    // { lsl: off } }`): a grey dot, not the red "ETM missing" alarm.
+    const paneProjectLsl = (() => {
+      try {
+        const paneDir = process.env.TMUX_PANE_PATH || process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd();
+        const req = createRequire(import.meta.url);
+        const id = req('../lib/teams/config.cjs').projectIdFor(paneDir);
+        return req('../lib/features/resolve.cjs').isEnabledFor('lsl', id);
+      } catch {
+        return true; // a display surface fails open
+      }
+    })();
+    const lslStatus = !f.lsl ? 'healthy' : (paneProjectLsl ? await this.getLSLHealthStatus() : 'project-off');
+    if (lslStatus === 'project-off') {
+      parts.push(`[LSL${STATE_DOTS.IDLE}]`);
+    } else if (lslStatus === 'down') {
       parts.push(`[LSL${ALARM_DOTS.CRIT}]`);
       overallColor = 'red';
     } else if (lslStatus === 'stale') {

@@ -51,3 +51,12 @@ test('only project-scoped features are accepted', () => {
   // The hot path never throws: a broken config resolves closed.
   assert.equal(isEnabledFor('observations', 'rec', opts()), false);
 });
+
+test('a project can switch its session log off, and then learns nothing either', () => {
+  home('projects:\n  rec:\n    lsl: off\n');
+  assert.equal(isEnabledFor('lsl', 'rec', opts()), false);
+  assert.equal(isEnabledFor('observations', 'rec', opts()), false, 'observations need lsl, per project too');
+  assert.equal(isEnabledFor('lsl', 'coding', opts()), true);
+  assert.deepEqual(projectsWithout('lsl', opts()), ['rec']);
+  assert.deepEqual(projectsWithout('observations', opts()), ['rec']);
+});
