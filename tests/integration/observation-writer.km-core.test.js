@@ -334,7 +334,7 @@ describe('ObservationWriter → km-core round-trip (Phase 44 Plan 12)', () => {
     expect(e.metadata.digest_ids).toEqual(['dig-c', 'dig-d']);
   });
 
-  test('_linkInsightToDigests adds one synthesizedFrom edge per stored digest, idempotently', async () => {
+  test('_linkInsightToDigests adds one derived_from edge per stored digest, idempotently', async () => {
     const { ObservationConsolidator } = await import('../../src/live-logging/ObservationConsolidator.js');
     const link = (id, ids) => ObservationConsolidator.prototype._linkInsightToDigests.call({}, kmStore, id, ids);
     for (const id of ['lin-dig-1', 'lin-dig-2']) {
@@ -354,7 +354,7 @@ describe('ObservationWriter → km-core round-trip (Phase 44 Plan 12)', () => {
     expect(await link(ins.mintedId, ['lin-dig-1', 'lin-dig-2', 'lin-dig-1', 'lin-dig-missing'])).toBe(2);
     expect(await link(ins.mintedId, ['lin-dig-1', 'lin-dig-2'])).toBe(0);
 
-    const edges = await kmStore.findRelations({ from: ins.mintedId, type: 'synthesizedFrom' });
+    const edges = await kmStore.findRelations({ from: ins.mintedId, type: 'derived_from' });
     const d1 = await kmStore.findByLegacyId({ system: 'A', id: 'lin-dig-1' });
     const d2 = await kmStore.findByLegacyId({ system: 'A', id: 'lin-dig-2' });
     expect(edges.map((r) => r.to).sort()).toEqual([d1.id, d2.id].sort());
