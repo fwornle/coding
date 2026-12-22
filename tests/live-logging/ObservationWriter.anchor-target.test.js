@@ -1,17 +1,16 @@
 /**
- * ObservationWriter — which subsystem a `capturedBy` edge points at.
+ * ObservationWriter — where a written row is homed in the graph.
  *
- * Until 2026-09-21 every one of the 1,244 `capturedBy` edges terminated on the
- * single `LiveLoggingSystem` Component. One distinct target means the edge
- * answered nothing: "captured by" was a provenance name on what is really an
- * anti-orphan tether. The writer now picks the subsystem that actually wrote
- * the row, and the repoint script moved the history to match.
+ * Every Observation/Digest/Insight gets ONE `about` edge to the Project its
+ * metadata names (lib/kb/graph-anchors.mjs). That edge is what keeps a new row
+ * from landing as an orphan. Who wrote the row is provenance
+ * (metadata.provenance), not an edge: the `capturedBy` edge this replaced
+ * pointed every observation at the writer and every insight at the
+ * consolidator.
  *
- * The negative cases are the important half. The tether exists because the
- * 2026-06-15 drift orphaned 22 Insights when a lookup raced obs-api's boot and
- * every later write skipped anchoring permanently — so a MISSING subsystem
- * anchor must cost precision and never the edge, and a miss must never be
- * cached.
+ * The negative cases matter as much: a failure to home must never fail the
+ * write, and a row that already has a home (the key-insight build homes some
+ * insights in a subsystem area) keeps it.
  */
 
 import { jest } from '@jest/globals';
@@ -22,103 +21,70 @@ beforeAll(async () => {
   ({ ObservationWriter } = await import('../../src/live-logging/ObservationWriter.js'));
 });
 
-const ROOT = { id: 'id-root', name: 'LiveLoggingSystem' };
-const WRITER = { id: 'id-writer', name: 'ObservationWriter' };
-const CONSOLIDATOR = { id: 'id-consolidator', name: 'ObservationConsolidator' };
+const CODING = { id: 'id-coding', name: 'Coding' };
 
-/** Minimal store: Components and SubComponents by ontology class. */
-function storeWith({ components = [ROOT], subComponents = [] } = {}) {
+/** Minimal store: Projects by ontology class, the row itself, its edges. */
+function storeWith({ projects = [CODING], row = { metadata: { project: 'coding' } }, homes = [] } = {}) {
   return {
-    calls: 0,
-    findByOntologyClass: jest.fn(async function (cls) {
-      this.calls += 1;
-      if (cls === 'Component') return components;
-      if (cls === 'SubComponent') return subComponents;
-      return [];
-    }),
-    findRelations: jest.fn(async () => []),
+    getEntity: jest.fn(async () => row),
+    findByOntologyClass: jest.fn(async (cls) => (cls === 'Project' ? projects : [])),
+    findRelations: jest.fn(async ({ type }) => (type === 'about' ? homes : [])),
     addRelation: jest.fn(async () => {}),
+    putEntity: jest.fn(async () => 'id-new-project'),
   };
 }
 
 const writer = () => new ObservationWriter({});
 
-describe('capturedBy anchor target', () => {
-  test('an Observation is captured by ObservationWriter', async () => {
-    const w = writer();
-    const store = storeWith({ subComponents: [WRITER, CONSOLIDATOR] });
-    await w._anchorEntity(store, 'row-1', 'capturedBy', 'observation');
+describe('home edge', () => {
+  test('a row is homed by one `about` edge in the Project its metadata names', async () => {
+    const store = storeWith();
+    await writer()._anchorEntity(store, 'row-1');
     expect(store.addRelation).toHaveBeenCalledTimes(1);
-    expect(store.addRelation.mock.calls[0][0]).toMatchObject({
-      from: 'row-1', to: WRITER.id, type: 'capturedBy',
-    });
+    expect(store.addRelation.mock.calls[0][0]).toMatchObject({ from: 'row-1', to: CODING.id, type: 'about' });
   });
 
-  test('an Insight and a Digest are captured by ObservationConsolidator', async () => {
-    for (const kind of ['insight', 'digest']) {
-      const w = writer();
-      const store = storeWith({ subComponents: [WRITER, CONSOLIDATOR] });
-      await w._anchorEntity(store, 'row-1', 'capturedBy', kind);
-      expect(store.addRelation.mock.calls[0][0]).toMatchObject({ to: CONSOLIDATOR.id });
-    }
+  test('no `capturedBy` edge is written', async () => {
+    const store = storeWith();
+    await writer()._anchorEntity(store, 'row-1');
+    expect(store.addRelation.mock.calls.map(([r]) => r.type)).not.toContain('capturedBy');
   });
 
-  test('the two kinds do not share a target — the point of the repoint', async () => {
-    const w = writer();
-    const store = storeWith({ subComponents: [WRITER, CONSOLIDATOR] });
-    await w._anchorEntity(store, 'obs-1', 'capturedBy', 'observation');
-    await w._anchorEntity(store, 'ins-1', 'capturedBy', 'insight');
-    const targets = store.addRelation.mock.calls.map((c) => c[0].to);
-    expect(new Set(targets).size).toBe(2);
+  test('the stored row\'s project wins; the caller\'s is the fallback', async () => {
+    const store = storeWith({ projects: [CODING, { id: 'id-glass', name: 'Glass' }], row: { metadata: { project: 'glass' } } });
+    await writer()._anchorEntity(store, 'row-1', 'coding');
+    expect(store.addRelation.mock.calls[0][0]).toMatchObject({ to: 'id-glass' });
+
+    const held = storeWith({ row: null });
+    await writer()._anchorEntity(held, 'row-2', 'coding');
+    expect(held.addRelation.mock.calls[0][0]).toMatchObject({ from: 'row-2', to: CODING.id, type: 'about' });
   });
 
-  // ---- the tether guarantee ----
-
-  test('a missing subsystem anchor falls back to the root, it does not drop the edge', async () => {
-    const w = writer();
-    const store = storeWith({ subComponents: [] }); // never minted
-    await w._anchorEntity(store, 'row-1', 'capturedBy', 'insight');
-    expect(store.addRelation).toHaveBeenCalledTimes(1);
-    expect(store.addRelation.mock.calls[0][0]).toMatchObject({ to: ROOT.id });
+  test('a missing Project is created, then homes the row', async () => {
+    const store = storeWith({ projects: [] });
+    await writer()._anchorEntity(store, 'row-1');
+    expect(store.putEntity).toHaveBeenCalledTimes(1);
+    expect(store.putEntity.mock.calls[0][0]).toMatchObject({ name: 'Coding', ontologyClass: 'Project' });
+    expect(store.addRelation.mock.calls[0][0]).toMatchObject({ from: 'row-1', to: 'id-new-project', type: 'about' });
   });
 
-  test('a missing anchor is NOT cached — the next write retries', async () => {
-    const w = writer();
-    // First write: the subsystem node does not exist yet.
-    const absent = storeWith({ subComponents: [] });
-    await w._anchorEntity(absent, 'row-1', 'capturedBy', 'insight');
-    expect(absent.addRelation.mock.calls[0][0].to).toBe(ROOT.id);
-    // It is minted between the two writes (exactly what the repoint script does
-    // to a running obs-api). Caching the miss is the 2026-06-15 drift bug.
-    const present = storeWith({ subComponents: [CONSOLIDATOR] });
-    await w._anchorEntity(present, 'row-2', 'capturedBy', 'insight');
-    expect(present.addRelation.mock.calls[0][0].to).toBe(CONSOLIDATOR.id);
-  });
-
-  test('a resolved anchor IS cached — no repeat lookup per write', async () => {
-    const w = writer();
-    const store = storeWith({ subComponents: [WRITER] });
-    await w._anchorEntity(store, 'row-1', 'capturedBy', 'observation');
-    const after = store.findByOntologyClass.mock.calls.length;
-    await w._anchorEntity(store, 'row-2', 'capturedBy', 'observation');
-    expect(store.findByOntologyClass.mock.calls.length).toBe(after);
-  });
-
-  test('an unknown kind still anchors, at the root', async () => {
-    const w = writer();
-    const store = storeWith({ subComponents: [WRITER, CONSOLIDATOR] });
-    await w._anchorEntity(store, 'row-1', 'capturedBy', 'something-new');
-    expect(store.addRelation.mock.calls[0][0]).toMatchObject({ to: ROOT.id });
-  });
-
-  test('the existing dedup probe still runs, against the NEW target', async () => {
-    const w = writer();
-    const store = storeWith({ subComponents: [WRITER] });
-    store.findRelations = jest.fn(async () => [{ id: 'already-there' }]);
-    await w._anchorEntity(store, 'row-1', 'capturedBy', 'observation');
-    expect(store.findRelations.mock.calls[0][0]).toMatchObject({
-      from: 'row-1', to: WRITER.id, type: 'capturedBy',
-    });
+  test('a row that already has a home keeps it', async () => {
+    const store = storeWith({ homes: [{ from: 'row-1', to: 'id-area', type: 'about' }] });
+    await writer()._anchorEntity(store, 'row-1');
     expect(store.addRelation).not.toHaveBeenCalled();
+  });
+
+  test('a row with no project stays unhomed', async () => {
+    const store = storeWith({ row: { metadata: {} } });
+    await writer()._anchorEntity(store, 'row-1');
+    expect(store.addRelation).not.toHaveBeenCalled();
+  });
+
+  test('a store failure never fails the write', async () => {
+    const store = storeWith();
+    store.findRelations.mockRejectedValue(new Error('obs-api down'));
+    const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    await expect(writer()._anchorEntity(store, 'row-1')).resolves.toBeUndefined();
+    err.mockRestore();
   });
 });
