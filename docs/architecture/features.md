@@ -110,6 +110,31 @@ team's choice); this machine's choice goes to the proxy's gitignored
 (`{enabled: true|false|null}`, null = follow the team). Live: the tagger re-reads its
 config every turn. A proxy without that endpoint shows "update rapid-llm-proxy".
 
+## Learning off for one project
+
+A repo whose sessions must never become knowledge (a staff-records repo, a
+personal vault) switches `observations` off for itself in
+`~/.coding/features.yaml`:
+
+```yaml
+projects:
+  rec:
+    observations: off
+```
+
+- Only `observations` can be set per project. A project can switch it off,
+  never on: when the machine has `observations` off, every project has it off.
+- The project id is the one `projectIdFor` (`lib/teams/config.cjs`) gives the
+  repo: the `id` of its `repos:` entry, otherwise the directory name.
+- `ObservationWriter` skips such a turn before the summary call, and again after
+  routing, so a turn whose files all sit in the opted-out repo is not kept
+  either. Nothing reaches digests, insights or injection.
+- The status line shows `[📚●]` with a grey dot in that project's panes.
+- Everything else (LSL transcripts, skills, proxy, constraints) runs as usual.
+- Knowledge already learned from the project is not removed by the switch.
+- `isEnabledFor(id, project)` and `projectsWithout(id)` in
+  `lib/features/resolve.cjs` answer the question for any other surface.
+
 ## Settings: where agents run, which agents are offered
 
 Two choices live in the same layered files as the features (and are edited from

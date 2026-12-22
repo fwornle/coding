@@ -38,6 +38,7 @@ import Redis from 'ioredis';
 import ConfigurableRedactor from './ConfigurableRedactor.js';
 import { getLSLWindow } from '../../lib/lsl/window.mjs';
 import { routeFromArtifacts } from '../../lib/attribution/repo-router.mjs';
+import { createRequire } from 'node:module';
 import { RAW_FALLBACK_PREFIX, isRawFallbackSummary } from './raw-fallback.js';
 // Phase 75 (OBS-01 / D-09): the shared single-span task_id reader. ETM stamps
 // metadata.task_id at the fire site; this is the best-effort fallback so direct
@@ -205,6 +206,25 @@ function loadConfig(configPath) {
         observation: { messageTokens: 20000, bufferTokens: 0.2 },
       },
     };
+  }
+}
+
+/**
+ * Whether sessions of this project may become knowledge. A project can switch
+ * `observations` off in ~/.coding/features.yaml (`projects: { rec: { observations: off } }`)
+ * — a staff-records repo or a personal vault, whose sessions produce artifacts the
+ * owner keeps elsewhere but must never be observed, digested or injected.
+ * A broken config resolves to "off" (lib/features/resolve.cjs), like the feature itself.
+ */
+const _requireCjs = createRequire(import.meta.url);
+let _features = null;
+export function learningEnabledFor(project) {
+  if (!project) return true;
+  try {
+    _features ??= _requireCjs('../../lib/features/resolve.cjs');
+    return _features.isEnabledFor('observations', project);
+  } catch {
+    return false;
   }
 }
 
@@ -1623,6 +1643,15 @@ export class ObservationWriter {
     // value and the evidence, so it is auditable and reversible.
     metadata = this._routeProject(metadata);
 
+    // Learning off for the project the turn was filed under (or routed to by its
+    // files): the observation is not written. Checked after routing too, so a turn
+    // from another repo that only touched an opted-out repo's files is not kept.
+    const routedFrom = metadata.attribution?.previousTeam;
+    if (!learningEnabledFor(metadata.project) || (routedFrom && !learningEnabledFor(routedFrom))) {
+      process.stderr.write(`[ObservationWriter] Not writing: learning is off for project ${metadata.project}\n`);
+      return null;
+    }
+
     // Content-based dedup. Hash inputs: session id + user-message content +
     // first 500 chars of each assistant message. Including assistant content
     // is required because identical user prompts (e.g. "Continue") produce
@@ -2320,6 +2349,12 @@ export class ObservationWriter {
       typeof m.content === 'string' && m.content.trim().length > 0);
     if (!hasUserMessage) {
       process.stderr.write(`[ObservationWriter] Skipping: prompt has no user-message-bearing content (${messages.length} messages)\n`);
+      return { observations: 0, errors: 0 };
+    }
+
+    // A project with learning switched off: no summary call, nothing written.
+    if (metadata.project && !learningEnabledFor(metadata.project)) {
+      process.stderr.write(`[ObservationWriter] Skipping: learning is off for project ${metadata.project}\n`);
       return { observations: 0, errors: 0 };
     }
 
