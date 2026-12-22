@@ -2510,7 +2510,23 @@ class CombinedStatusLine {
        if (obsAgeMs < 24 * 60 * 60_000) return LIFECYCLE_ICONS.INACTIVE;
        return LIFECYCLE_ICONS.SLEEPING;
      })();
-     switch (f.observations ? knowledge.status : '__disabled__') {
+     // Learning switched off for THIS pane's project (~/.coding/features.yaml
+     // `projects: { <id>: { observations: off } }`): a grey dot, whatever the
+     // pipeline is doing for other projects — nothing typed here is learned.
+     const paneProjectLearning = (() => {
+       try {
+         const paneDir = process.env.TMUX_PANE_PATH || process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd();
+         const req = createRequire(import.meta.url);
+         const id = req('../lib/teams/config.cjs').projectIdFor(paneDir);
+         return req('../lib/features/resolve.cjs').isEnabledFor('observations', id) || !f.observations;
+       } catch {
+         return true; // a display surface fails open
+       }
+     })();
+     switch (!f.observations ? '__disabled__' : (paneProjectLearning ? knowledge.status : '__project_off__')) {
+       case '__project_off__':
+         parts.push(`[📚${STATE_DOTS.IDLE}]`);
+         break;
        case '__disabled__':
          break;
        case 'healthy':
