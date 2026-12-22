@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 
 import { glassHome, glassPort, glassPaths, PKG_ROOT } from './home.mjs';
 import { AGENTS, sessionEnv } from './wiring.mjs';
-import { ensurePiCompaction } from './pi-settings.mjs';
+import { ensurePiCompaction, removePiCompaction } from './pi-settings.mjs';
 import {
   ensureDaemon, health, openSession, closeSession, listSessions, recentRows, stopDaemon, statusline as fetchStatusline, contextTurns,
   copilotQuotaView, keepDaemon,
@@ -86,7 +86,7 @@ export function projectOf(cwd) {
 /** pi's proxy-auto compaction reserve (pi-settings.mjs); a failure never stops the run. */
 function piCompaction(env, err) {
   try {
-    const r = ensurePiCompaction({ env });
+    const r = ensurePiCompaction({ env, glassHome: glassHome(env) });
     if (r.written) err(`glass: pi compacts proxy-auto sessions early now (${r.file})`);
     else if (r.reason !== 'already set' && process.env.GLASS_VERBOSE) err(`glass: ${r.file} left alone — ${r.reason}`);
   } catch (e) {
@@ -574,6 +574,8 @@ async function uninstall(argv) {
     rl.close();
     if (!/^y(es)?$/i.test(answer.trim())) { out('kept'); return 1; }
   }
+  // What glass wrote into pi's settings.json comes out first: its receipt is in the home.
+  for (const r of removePiCompaction({ glassHome: home })) if (r.result !== 'gone') out(`${r.file}: ${r.result}`);
   // Retries: on Windows an antivirus scan or a just-exited process can hold a file briefly.
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   // The skill links point into the package, which `npm rm -g glass` removes next.
