@@ -721,6 +721,32 @@ test('routing history: the offloaded call above is a decision on /api/routing, w
   assert.equal(s.fallback.events, 0);
 });
 
+test('usage views: coding\'s name for the offload target\'s endpoint reads as the target, so one server is one account', async () => {
+  // coding's router calls the same endpoint by its own provider id; glass by the
+  // target's name. Both the summary (worker) and the row reads must fold them.
+  const { initTokenDb, resolveTokenDbPath } = await import('../proxy/dist/token-usage.js');
+  const { url } = (await api('GET', '/api/offload')).body.config.target;
+  const host = new URL(url).host;
+  const dir = path.join(home, 'alias-coding-data');
+  const c = initTokenDb(dir);
+  c.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, total_tokens, user_hash, task_id, upstream)
+    VALUES (1, ?, 'site-box', 'm-small', 'bg-site-offload', 7, 7, 'abc123', '', ?)`).run(new Date().toISOString(), host);
+  c.db.close();
+  process.env.GLASS_CODING_TOKEN_DB = resolveTokenDbPath(dir);
+  try {
+    await uiWrite('PUT', '/api/glass/sources', { coding: true });
+    const row = (await recent()).find((r) => r.process === 'bg-site-offload');
+    assert.equal(row?.provider, 'team-box', 'Recent Calls: coding\'s row under the target\'s id');
+    const s = (await api('GET', '/api/token-usage/summary?hours=1&scope=both')).body;
+    const ids = s.by_provider.map((p) => p.provider);
+    assert.ok(ids.includes('team-box'), 'summary: the target\'s id');
+    assert.ok(!ids.includes('site-box'), 'summary: no second account for the same server');
+  } finally {
+    process.env.GLASS_CODING_TOKEN_DB = path.join(home, 'no-coding', 'token-usage.db');
+    await uiWrite('PUT', '/api/glass/sources', { coding: true }); // forget the test DB
+  }
+});
+
 test('cluster: hidden without cluster.json; with it, nodes read over HTTP, each key only to its own service and never in the answer', async () => {
   assert.deepEqual((await api('GET', '/api/cluster')).body, { configured: false });
   assert.deepEqual((await api('GET', '/api/cluster?peek=1')).body, { configured: false });
