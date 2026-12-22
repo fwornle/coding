@@ -204,6 +204,13 @@ test('health, sessions open with a task id + token + the CA', async () => {
   assert.equal((await api('POST', '/sessions', { agent: 'codex' })).status, 400);
 });
 
+test('a session inside glass tmux starts its task id with the tmux name', async () => {
+  assert.match((await open('claude', { tmux: 'glass-claude-0688' })).taskId, /^glass-claude-0688-\d{8}-\d{6}-[0-9a-f]{6}$/);
+  // Another agent's or a foreign session name is not adopted.
+  assert.match((await open('claude', { tmux: 'glass-pi-a05b' })).taskId, /^glass-claude-\d{8}-\d{6}-[0-9a-f]{6}$/);
+  assert.match((await open('pi', { tmux: 'coding-pi-1234' })).taskId, /^glass-pi-\d{8}-\d{6}-[0-9a-f]{6}$/);
+});
+
 test('claude via the base URL: forwarded, row + context turn under the session task', async () => {
   const s = await open('claude');
   const res = await fetch(`${daemon.url}/v1/messages`, {

@@ -26,6 +26,9 @@ export interface DecisionRow {
   id: number
   timestamp: string
   group: string
+  /** The session the call came from as the user sees it (glass-claude-0688); '' when unknown. */
+  session?: string
+  taskId?: string
   process: string
   routeKey: string
   band: string
@@ -311,7 +314,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       aria-expanded={open === r.id}
                       data-testid="decisions-row">
                       <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp, { date: true })}</td>
-                      <td className="py-1 pr-2">{r.group}</td>
+                      <td className="py-1 pr-2 whitespace-nowrap" data-testid="decisions-agent">{r.group}{r.session && <span className="text-muted-foreground" title={r.taskId}> · {r.session}</span>}</td>
                       {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}
                       <td className="py-1 pr-2"><VerdictBadge verdict={r.verdict} /></td>
@@ -329,7 +332,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                     {open === r.id && (
                       <tr className="bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]">
                         <td colSpan={compact ? 5 : 9} className="px-2 py-1.5">
-                          <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}</div>
+                          <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}{r.taskId && <> · task <span className="font-mono">{r.taskId}</span></>}</div>
                           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[11px]">{prettyTrail(r.trail)}</pre>
                         </td>
                       </tr>
