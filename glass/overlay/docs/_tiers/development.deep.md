@@ -50,11 +50,12 @@ git push -u origin glass-<ver>
 gh pr create --title 'glass <ver>: <summary>'   # the title becomes the release summary
 ```
 
-Merge it once every check is green, then publish both targets from that worktree:
+Merge it once every check is green, then publish every target from that worktree —
+`--target` names a registered publish destination (run without a target to list them):
 
 ```sh
-node scripts/glass/extract.mjs --target bmw    --publish <glass checkout>
 node scripts/glass/extract.mjs --target public --publish github.com/fwornle/glass
+# the corporate target takes the path of its glass checkout as --publish
 ```
 
 Merging the two extract pull requests creates the `v<ver>` releases. Never commit the
