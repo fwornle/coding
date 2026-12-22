@@ -550,3 +550,36 @@ describe('isEntityVisible — hierarchy spine: which of the two trees is on scre
     ).toBe(true)
   })
 })
+
+describe('isEntityVisible — Summary folds key insights into their Project', () => {
+  const key = { id: 'k1', name: 'Key', ontologyClass: 'Insight',
+    metadata: { keyInsight: true } } as unknown as Entity
+  const parents = new Map([['k1', 'proj-coding']])
+  const f = (o: Partial<VisibilityFilters> = {}) =>
+    baseFilters({ aggregatesOnly: true, foldKeyInsights: true, hierarchyParents: parents, ...o })
+
+  it('hides a key insight while its Project is closed', () => {
+    expect(isEntityVisible(key, f({ expandedProjectIds: new Set() }))).toBe(false)
+  })
+
+  it('shows it once its Project is opened', () => {
+    expect(isEntityVisible(key, f({ expandedProjectIds: new Set(['proj-coding']) }))).toBe(true)
+  })
+
+  it('opening another Project does not open this one', () => {
+    expect(isEntityVisible(key, f({ expandedProjectIds: new Set(['proj-other']) }))).toBe(false)
+  })
+
+  it('a key insight with no resolvable Project stays hidden — nothing could open it', () => {
+    expect(isEntityVisible(key, f({ hierarchyParents: new Map(), expandedProjectIds: new Set(['proj-coding']) }))).toBe(false)
+  })
+
+  it('keeps the Project itself', () => {
+    const proj = { id: 'proj-coding', name: 'Coding', ontologyClass: 'Project', metadata: {} } as unknown as Entity
+    expect(isEntityVisible(proj, f({ selectedClasses: new Set(['Project']) }))).toBe(true)
+  })
+
+  it('OFF (Overview) leaves key insights unfolded', () => {
+    expect(isEntityVisible(key, baseFilters({ foldKeyInsights: false, hierarchyParents: parents }))).toBe(true)
+  })
+})

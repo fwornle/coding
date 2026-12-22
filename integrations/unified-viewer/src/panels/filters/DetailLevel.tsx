@@ -53,8 +53,8 @@ const LEVELS: ReadonlyArray<{
   {
     value: 'summary',
     label: 'Summary',
-    sub: 'key only',
-    hint: 'Key insights and roll-up parents plus the architecture backbone only.',
+    sub: 'projects',
+    hint: 'The project map: projects and components, each project holding its key insights. Open a project from its detail panel to show them.',
   },
 ]
 
@@ -85,7 +85,8 @@ export function DetailLevel({ visibleCount, unanchoredCount, levelCounts }: Deta
   // Derived, never stored. A stored copy would go stale the moment someone
   // moved one of the three flags in Advanced, and the control would then claim
   // a level the canvas is not showing.
-  const level = deriveDetailLevel({ hideRolledUp, collapseSubComponents, aggregatesOnly })
+  const foldKeyInsights = useViewerStore((s) => s.foldKeyInsights)
+  const level = deriveDetailLevel({ hideRolledUp, collapseSubComponents, aggregatesOnly, foldKeyInsights })
 
   return (
     <div className="space-y-1.5" data-testid="detail-level">

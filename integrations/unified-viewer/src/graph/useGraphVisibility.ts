@@ -107,6 +107,8 @@ function useVisibilityFilters(): VisibilityFilters {
   // cannot do itself, so the resolved map rides along with the flags.
   const collapseSubComponents = useViewerStore((s) => s.collapseSubComponents)
   const expandedComponentIds = useViewerStore((s) => s.expandedComponentIds)
+  const foldKeyInsights = useViewerStore((s) => s.foldKeyInsights)
+  const expandedProjectIds = useViewerStore((s) => s.expandedProjectIds)
   const hierarchyParents = useViewerStore((s) => s.hierarchyParents)
   // Ancestor class lookup for the transitive collapse. Memoised on the map
   // itself so `isVisible` keeps the reference stability the canvas viewport
@@ -138,6 +140,8 @@ function useVisibilityFilters(): VisibilityFilters {
       aggregatesOnly,
       collapseSubComponents,
       expandedComponentIds,
+      foldKeyInsights,
+      expandedProjectIds,
       hierarchyParents,
       hierarchyClassOf,
       hierarchySpine,
@@ -162,6 +166,8 @@ function useVisibilityFilters(): VisibilityFilters {
     aggregatesOnly,
     collapseSubComponents,
     expandedComponentIds,
+    foldKeyInsights,
+    expandedProjectIds,
     hierarchyParents,
     hierarchySpine,
     // Both: `hierarchyClassOf` is what the predicate takes, `hierarchyClasses`

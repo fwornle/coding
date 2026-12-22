@@ -51,9 +51,12 @@ export type DetailLevel = 'full' | 'overview' | 'summary' | 'custom'
  * against it, so the control can never disagree with the flags it set.
  */
 export const DETAIL_LEVEL_FLAGS = {
-  full:     { hideRolledUp: false, collapseSubComponents: false, aggregatesOnly: false },
-  overview: { hideRolledUp: true,  collapseSubComponents: true,  aggregatesOnly: false },
-  summary:  { hideRolledUp: true,  collapseSubComponents: true,  aggregatesOnly: true  },
+  full:     { hideRolledUp: false, collapseSubComponents: false, aggregatesOnly: false, foldKeyInsights: false },
+  overview: { hideRolledUp: true,  collapseSubComponents: true,  aggregatesOnly: false, foldKeyInsights: false },
+  // Summary is the project map: key insights fold into their Project until the
+  // operator opens it (`expandedProjectIds`). Without the fold it differed from
+  // Overview by one node once every subsystem had a key insight.
+  summary:  { hideRolledUp: true,  collapseSubComponents: true,  aggregatesOnly: true,  foldKeyInsights: true  },
 } as const
 
 /**
@@ -64,12 +67,15 @@ export function deriveDetailLevel(f: {
   hideRolledUp: boolean
   collapseSubComponents: boolean
   aggregatesOnly: boolean
+  /** Optional so a caller predating the fold still derives (as unfolded). */
+  foldKeyInsights?: boolean
 }): DetailLevel {
   for (const [name, preset] of Object.entries(DETAIL_LEVEL_FLAGS)) {
     if (
       preset.hideRolledUp === f.hideRolledUp &&
       preset.collapseSubComponents === f.collapseSubComponents &&
-      preset.aggregatesOnly === f.aggregatesOnly
+      preset.aggregatesOnly === f.aggregatesOnly &&
+      preset.foldKeyInsights === (f.foldKeyInsights ?? false)
     ) {
       return name as DetailLevel
     }
@@ -480,6 +486,11 @@ export interface ViewerState {
   /** Components the operator has opened. Independent of SELECTION on purpose —
    * see the note on toggleComponentExpanded. */
   expandedComponentIds: ReadonlySet<string>
+  /** Fold key insights into their Project (the Summary level). */
+  foldKeyInsights: boolean
+  /** Projects whose key insights the operator opened while folded. Like
+   * `expandedComponentIds`, set by an explicit action, never by selection. */
+  expandedProjectIds: ReadonlySet<string>
   /**
    * child id -> parent id over the hierarchy classes, from
    * `graph/hierarchy-parents.deriveParents`. Derived data, kept in the store so
@@ -553,6 +564,7 @@ export interface ViewerState {
   toggleCollapseSubComponents: () => void
   toggleComponentExpanded: (id: string) => void
   collapseAllComponents: () => void
+  toggleProjectExpanded: (id: string) => void
   setHierarchyParents: (
     parents: ReadonlyMap<string, string>,
     summary: readonly { id: string; name: string; childCount: number }[],
@@ -1228,6 +1240,8 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   // ON by default — this is the point of the collapse.
   collapseSubComponents: true,
   expandedComponentIds: new Set<string>(),
+  foldKeyInsights: false,
+  expandedProjectIds: new Set<string>(),
   hierarchyParents: new Map<string, string>(),
   hierarchyClasses: new Map<string, string>(),
   componentSummary: [],
@@ -1405,6 +1419,13 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
       return { expandedComponentIds: next }
     }),
   collapseAllComponents: () => set({ expandedComponentIds: new Set<string>() }),
+  toggleProjectExpanded: (id) =>
+    set((s) => {
+      const next = new Set(s.expandedProjectIds)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return { expandedProjectIds: next }
+    }),
   setHierarchyParents: (parents, summary, classes) =>
     set({
       hierarchyParents: parents,

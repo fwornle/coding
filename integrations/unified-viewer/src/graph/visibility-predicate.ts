@@ -90,6 +90,13 @@ export interface VisibilityFilters {
    */
   hiddenNodeTypes?: ReadonlySet<string>
   /**
+   * Summary level: a key insight renders only while the Project it hangs off
+   * (its parent in `hierarchyParents`) is in `expandedProjectIds`. Optional;
+   * absent = unfolded.
+   */
+  foldKeyInsights?: boolean
+  expandedProjectIds?: ReadonlySet<string>
+  /**
    * Aggregates-only view: render ONLY roll-up parents plus the structural
    * backbone (System/Project/Component).
    *
@@ -317,6 +324,13 @@ export function isEntityVisible(e: Entity, filters: VisibilityFilters): boolean 
       const rollUpOf = (meta as { rollUpOf?: unknown }).rollUpOf
       if (!Array.isArray(rollUpOf) || rollUpOf.length === 0) return false
     }
+  }
+
+  // Folded key insight — shown once its Project is opened. A key insight whose
+  // parent cannot be resolved stays hidden: nothing could open it.
+  if (filters.foldKeyInsights === true && meta.keyInsight === true) {
+    const parent = filters.hierarchyParents?.get(e.id)
+    if (!parent || !filters.expandedProjectIds?.has(parent)) return false
   }
 
   // Evidence — a topic insight folded into a key insight (`evidenceFor`). It

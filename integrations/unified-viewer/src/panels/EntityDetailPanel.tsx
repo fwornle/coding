@@ -716,6 +716,20 @@ export function EntityDetailPanel({ apiClient, system }: EntityDetailPanelProps)
   // collapses by — see graph/hierarchy-identity.ts for why these are derived
   // rather than read off the entity.
   const hierarchyParents = useViewerStore((s) => s.hierarchyParents)
+  // Summary folds key insights into their Project; this panel is where a
+  // Project is opened (an explicit action — selection never resizes the canvas).
+  const foldKeyInsights = useViewerStore((s) => s.foldKeyInsights)
+  const expandedProjectIds = useViewerStore((s) => s.expandedProjectIds)
+  const toggleProjectExpanded = useViewerStore((s) => s.toggleProjectExpanded)
+  const keyInsightCount = useMemo(() => {
+    if (!selectedNodeId) return 0
+    let n = 0
+    for (const e of entities) {
+      if ((e.metadata as { keyInsight?: boolean } | undefined)?.keyInsight === true
+        && hierarchyParents.get(e.id) === selectedNodeId) n++
+    }
+    return n
+  }, [entities, hierarchyParents, selectedNodeId])
   const nameOf = useMemo(() => nameLookup(entities), [entities])
   const hierarchyIdentity = useMemo(
     () =>
@@ -911,6 +925,20 @@ export function EntityDetailPanel({ apiClient, system }: EntityDetailPanelProps)
     <div data-testid="entity-detail-panel" className="space-y-6 py-2">
       {/* Phase 55 — shared identity header (Task 1) */}
       <EntityIdentityHeader entity={entity} theme={theme} entities={entities} />
+
+      {foldKeyInsights && keyInsightCount > 0 && selectedNodeId && (
+        <button
+          type="button"
+          onClick={() => toggleProjectExpanded(selectedNodeId)}
+          data-testid="toggle-project-key-insights"
+          aria-pressed={expandedProjectIds.has(selectedNodeId)}
+          className="flex items-center gap-2 rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm text-violet-900 hover:bg-violet-100 transition-colors dark:bg-violet-900/20 dark:border-violet-800 dark:text-violet-200 dark:hover:bg-violet-900/30 w-full"
+        >
+          {expandedProjectIds.has(selectedNodeId)
+            ? `Fold its ${keyInsightCount} key insight${keyInsightCount === 1 ? '' : 's'} back in`
+            : `Show its ${keyInsightCount} key insight${keyInsightCount === 1 ? '' : 's'}`}
+        </button>
+      )}
 
       {/* 2026-06-11: VKB-style "View Insight Document" card. Opens an
           in-app modal that fetches the .md from VKB and renders it with

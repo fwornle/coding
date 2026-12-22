@@ -18,6 +18,7 @@ function flags() {
     hideRolledUp: s.hideRolledUp,
     collapseSubComponents: s.collapseSubComponents,
     aggregatesOnly: s.aggregatesOnly,
+    foldKeyInsights: s.foldKeyInsights,
   }
 }
 
@@ -43,6 +44,12 @@ describe('DetailLevel', () => {
 
     fireEvent.click(screen.getByTestId('detail-level-overview'))
     expect(flags()).toEqual(DETAIL_LEVEL_FLAGS.overview)
+  })
+
+  test('summary is the only preset that folds key insights into their Project', () => {
+    expect(DETAIL_LEVEL_FLAGS.full.foldKeyInsights).toBe(false)
+    expect(DETAIL_LEVEL_FLAGS.overview.foldKeyInsights).toBe(false)
+    expect(DETAIL_LEVEL_FLAGS.summary.foldKeyInsights).toBe(true)
   })
 
   test('summary is the only preset that turns aggregatesOnly on', () => {
