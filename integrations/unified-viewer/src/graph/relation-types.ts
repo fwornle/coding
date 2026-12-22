@@ -82,3 +82,14 @@ export function parentEdgeOf(
 // ApiClient.listRelations's OKB cap is the one place edges actually go away,
 // and that one reports its own pre-cap total for exactly this reason.
 export const PROVENANCE_RELATION_TYPES: readonly string[] = ['derived_from', 'mentions']
+
+// km-core's own bookkeeping, not part of the relation vocabulary: entity
+// merges and re-ingests close the old node and point it at its survivor with
+// SUPERSEDED_BY (lib/km-core/src/maintenance/mergeEntities.ts). Upper-case by
+// km-core's convention for store-internal edges (lib/kb/relation-vocabulary.mjs
+// SYSTEM_RELATION_TYPES). Hidden by default like provenance, and listed after
+// the content types in the Legend, marked as system.
+export const SYSTEM_RELATION_TYPES: readonly string[] = ['SUPERSEDED_BY']
+
+/** Relation types the viewer hides until a viewer turns them on. */
+export const DEFAULT_HIDDEN_RELATION_TYPES: readonly string[] = [...PROVENANCE_RELATION_TYPES, ...SYSTEM_RELATION_TYPES]

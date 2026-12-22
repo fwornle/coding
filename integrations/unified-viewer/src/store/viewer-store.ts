@@ -36,7 +36,7 @@ import type { TeamRegistry } from '@/api/ApiClient'
 import { readPersistedThemeMode, resolveTheme } from '@/lib/theme-mode'
 import { create } from 'zustand'
 import type { Observation } from '@/api/schemas'
-import { PROVENANCE_RELATION_TYPES } from '@/graph/relation-types'
+import { DEFAULT_HIDDEN_RELATION_TYPES } from '@/graph/relation-types'
 
 export type Level = 0 | 1 | 2 | 3
 
@@ -527,7 +527,8 @@ export interface ViewerState {
   // 2026-09-08: `hiddenRelationTypes` no longer starts EMPTY. It is seeded with
   // PROVENANCE_RELATION_TYPES — the reference edges (mentions, derived_from)
   // that fan out across the tree and rendered the canvas unreadable — see the
-  // note on that constant. Resetting
+  // note on that constant. Since 2026-12-22 also SYSTEM_RELATION_TYPES (km-core's
+  // SUPERSEDED_BY bookkeeping); both via DEFAULT_HIDDEN_RELATION_TYPES. Resetting
   // on page load therefore means resetting to "structure only", not to "all".
   hiddenRelationTypes: ReadonlySet<string>
   hiddenNodeTypes: ReadonlySet<string>
@@ -1254,7 +1255,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   // Structure first. The Legend's RELATIONSHIPS "all" link clears this, which
   // is how provenance comes back — one click, and the rows are visible-but-
   // dimmed in the meantime rather than absent.
-  hiddenRelationTypes: new Set<string>(PROVENANCE_RELATION_TYPES),
+  hiddenRelationTypes: new Set<string>(DEFAULT_HIDDEN_RELATION_TYPES),
   hiddenNodeTypes: new Set<string>(),
 
   toggleLayer: (layer) =>

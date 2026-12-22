@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canonicalizeRelationType, parentEdgeOf, PARENT_EDGE_TYPES, PROVENANCE_RELATION_TYPES } from './relation-types'
+import { canonicalizeRelationType, DEFAULT_HIDDEN_RELATION_TYPES, parentEdgeOf, PARENT_EDGE_TYPES, PROVENANCE_RELATION_TYPES, SYSTEM_RELATION_TYPES } from './relation-types'
 
 describe('canonicalizeRelationType', () => {
   it('folds space-separated LLM phrases into snake_case', () => {
@@ -52,6 +52,17 @@ describe('PROVENANCE_RELATION_TYPES', () => {
     for (const t of PROVENANCE_RELATION_TYPES) {
       expect(canonicalizeRelationType(t)).toBe(t)
     }
+  })
+})
+
+describe('SYSTEM_RELATION_TYPES', () => {
+  it('is km-core bookkeeping, hidden by default beside provenance', () => {
+    expect([...SYSTEM_RELATION_TYPES]).toEqual(['SUPERSEDED_BY'])
+    expect([...DEFAULT_HIDDEN_RELATION_TYPES].sort()).toEqual(['SUPERSEDED_BY', 'derived_from', 'mentions'])
+  })
+
+  it('survives canonicalization, or hiding it would hide nothing', () => {
+    for (const t of SYSTEM_RELATION_TYPES) expect(canonicalizeRelationType(t)).toBe(t)
   })
 })
 

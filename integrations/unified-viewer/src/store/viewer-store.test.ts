@@ -1290,11 +1290,12 @@ describe('useViewerStore — legend select all/none (2026-06-19)', () => {
 })
 
 describe('hiddenRelationTypes default (2026-09-08)', () => {
-  it('starts with the provenance edge types hidden, not empty', () => {
+  it('starts with the provenance and system edge types hidden, not empty', () => {
     // Structure-first default. The reference edges (mentions, derived_from)
-    // fan out across the tree and render the canvas an unreadable grey wall.
+    // fan out across the tree and render the canvas an unreadable grey wall;
+    // SUPERSEDED_BY is km-core bookkeeping, not knowledge.
     const fresh = useViewerStore.getInitialState().hiddenRelationTypes
-    expect([...fresh].sort()).toEqual(['derived_from', 'mentions'])
+    expect([...fresh].sort()).toEqual(['SUPERSEDED_BY', 'derived_from', 'mentions'])
   })
 
   it('the Legend "all" link can still bring provenance back', () => {

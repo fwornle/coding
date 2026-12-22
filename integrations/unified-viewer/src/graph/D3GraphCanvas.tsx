@@ -68,6 +68,7 @@ import { computeAncestryPath, type AncestryPathResult } from './ancestry'
 // without forcing the strip to subscribe to all 10 store fields the
 // memo here depends on. Predicate is bit-identical to the prior inline
 // body — G1-G5 + G9-G13 source-grep gates continue to pass.
+import { sameRelation, useStableArray } from './useStableArray'
 import { useGraphVisibility } from './useGraphVisibility'
 import { buildRehomeEdges } from './rehome-edges'
 import { explicitPlacementEdges } from './hierarchy-parents'
@@ -297,10 +298,12 @@ export function D3GraphCanvas({ apiClient, system }: D3GraphCanvasProps) {
   // when one of the eleven filter fields changes, so viewport stability
   // (G9 + G13 source-grep gates, which lock the MAIN effect's dep list)
   // is preserved.
-  const visibleEntities = useMemo<Entity[]>(
+  // Stable while the visible set is unchanged: a live refetch that only adds
+  // rows nobody can see must not rebuild the canvas (useStableArray.ts).
+  const visibleEntities = useStableArray(useMemo<Entity[]>(
     () => entities.filter(isVisible),
     [entities, isVisible],
-  )
+  ))
 
   const visibleIds = useMemo(() => {
     const s = new Set<string>()
@@ -317,7 +320,7 @@ export function D3GraphCanvas({ apiClient, system }: D3GraphCanvasProps) {
     [relations, entities],
   )
 
-  const visibleRelations = useMemo<Relation[]>(() => {
+  const visibleRelationsFresh = useMemo<Relation[]>(() => {
     const real = relations.filter((r) =>
       visibleIds.has(r.from) && visibleIds.has(r.to) && !hiddenRelationTypes.has(r.type))
 
@@ -343,6 +346,7 @@ export function D3GraphCanvas({ apiClient, system }: D3GraphCanvasProps) {
     const rehomed = buildRehomeEdges(visibleIds, real, anchorLadder)
     return rehomed.length === 0 ? real : [...real, ...(rehomed as unknown as Relation[])]
   }, [anchorLadder, relations, visibleIds, hiddenRelationTypes])
+  const visibleRelations = useStableArray(visibleRelationsFresh, sameRelation)
 
   // Dimensions — watch the container, no Redux involvement.
   useLayoutEffect(() => {

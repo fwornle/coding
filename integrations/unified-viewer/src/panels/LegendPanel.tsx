@@ -20,6 +20,7 @@ import { useMemo } from 'react'
 import { isOnlineLearned } from '@/graph/learning-source'
 import { useViewerStore } from '@/store/viewer-store'
 import { EDGE_STYLES, LAYER_BADGE_CLASS } from '@/graph/vokb-palette'
+import { SYSTEM_RELATION_TYPES } from '@/graph/relation-types'
 import {
   nodeFillColor,
   nodeShapeFor,
@@ -284,7 +285,8 @@ export function LegendPanel({
     return out
   }, [entities])
 
-  // RELATIONSHIPS: distinct truthy relation.type values.
+  // RELATIONSHIPS: distinct truthy relation.type values, store bookkeeping
+  // (SYSTEM_RELATION_TYPES) last so it never sits among the content types.
   const relTypes = useMemo<readonly string[]>(() => {
     const seen = new Set<string>()
     const out: string[] = []
@@ -295,7 +297,8 @@ export function LegendPanel({
         out.push(t)
       }
     }
-    return out
+    const isSystem = (t: string) => SYSTEM_RELATION_TYPES.includes(t)
+    return [...out.filter((t) => !isSystem(t)), ...out.filter(isSystem)]
   }, [relations])
 
   return (
@@ -436,6 +439,11 @@ export function LegendPanel({
                     />
                   </svg>
                   <span>{type}</span>
+                  {SYSTEM_RELATION_TYPES.includes(type) && (
+                    <span className="text-[10px] text-muted-foreground" title="km-core bookkeeping: an old entity points at the one that replaced it">
+                      (system)
+                    </span>
+                  )}
                 </button>
               )
             })}
