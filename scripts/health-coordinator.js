@@ -420,6 +420,17 @@ let RULES = loadRules();
  * system, and silently skipping every feature-tagged check because a YAML file
  * was briefly unreadable would turn a config typo into a monitoring blackout.
  */
+/** Is session logging on for the project at this path? Fails open, like currentFeatures. */
+function lslOnFor(projectPath) {
+  try {
+    const req = createRequire(import.meta.url);
+    const id = req('../lib/teams/config.cjs').projectIdFor(projectPath);
+    return loadFeatures().projects?.[id]?.lsl?.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
 function currentFeatures() {
   try {
     const resolved = loadFeatures();
@@ -2876,6 +2887,11 @@ function ensureEtmForActiveProjects(opts = {}) {
   for (const projectPath of candidates) {
     const projectName = path.basename(projectPath);
     if (coveredProjects.has(projectName)) continue;
+    // Session logging off for this one project: its ETM would exit at once.
+    if (!lslOnFor(projectPath)) {
+      etmTrace(() => `spawn: skipped ${projectName} — lsl is off for this project`);
+      continue;
+    }
 
     // Claude transcript freshness. Absence of the ~/.claude/projects dir is
     // NON-FATAL: OpenCode-only projects (e.g. rapid-automations) never have one

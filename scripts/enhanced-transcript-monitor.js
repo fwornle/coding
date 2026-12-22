@@ -46,7 +46,7 @@ const HOST_CODING_PATH = resolveHostCodingPath();
 // tools-DEVELOPER feature. For anyone else it is data loss from their own
 // project's point of view, so `lsl-redirect` gates it and this is the consumer.
 const { isToolsRepo, samePath } = require('../lib/scope/resolve.cjs');
-const { isEnabled: featureEnabled } = require('../lib/features/resolve.cjs');
+const { isEnabled: featureEnabled, isEnabledFor: featureEnabledFor } = require('../lib/features/resolve.cjs');
 const { projectIdFor } = require('../lib/teams/config.cjs');
 const { opencodeDbs, hostOpencodeDb, boxOpencodeDb } = require('../lib/lsl/opencode-dbs.cjs');
 const { runtimeOf, transcriptStartMs } = require('../lib/agents/box-sessions.cjs');
@@ -6190,6 +6190,14 @@ async function main() {
     const config = { debug: true };
     if (projectPath) {
       config.projectPath = projectPath;
+    }
+    // Session logging switched off for this one project (~/.coding/features.yaml
+    // `projects: { <id>: { lsl: off } }`): no ETM at all — nothing of it is logged,
+    // redirected or learned. The coordinator skips it too, so this does not loop.
+    const ownProject = projectIdFor(projectPath || process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd());
+    if (!featureEnabledFor('lsl', ownProject)) {
+      console.error(`[LSL] session logging is off for project ${ownProject} — not monitoring`);
+      process.exit(0);
     }
     const monitor = new EnhancedTranscriptMonitor(config);
     await monitor.start();
