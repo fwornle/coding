@@ -1,0 +1,326 @@
+# Key-insight tree for project `coding`.
+# One key insight per node: how that subsystem works NOW. Topic insights,
+# incidents and release notes are evidence filed under the node they concern.
+# `match` assigns existing insights by title (first matching node wins, in file
+# order, so specific nodes come before broad ones).
+project: coding
+maxNodes: 75
+areas:
+  - name: Session capture
+    nodes:
+      - id: etm
+        name: Enhanced Transcript Monitor (ETM)
+        scope: [scripts/enhanced-transcript-monitor.js, lib/live-logging]
+        purpose: Daemon that tails agent transcripts, detects finished prompt sets and emits observations.
+        match: '\bETM\b|EtmDaemon|Transcript Monitor|Live Logging Observation Turn'
+      - id: lsl
+        name: Live Session Logs (LSL) storage and redirect
+        scope: [lib/lsl, .coding/history]
+        purpose: Verbatim per-repo session transcripts, their location, redirect and cleanup.
+        match: '\bLSL\b|LiveLoggingSystem|Session Log Discovery|specstory|Specstory|History Directory Path|Centralized History Resolver|transcript-formats'
+      - id: session-continuity
+        name: Session continuity (/sl) and handoff
+        scope: [.claude/commands/sl.md]
+        purpose: Restoring context across sessions from LSL, summaries and scratchpad handoffs.
+        match: 'Session Continuity|/sl\b|\(/sl\)|Cross-Session Handoff|Session Context Reuse|Session Image|Session Idle'
+  - name: Knowledge pipeline
+    nodes:
+      - id: observation-writer
+        name: ObservationWriter (capture, dedup, redaction, attribution)
+        scope: [src/live-logging/ObservationWriter.js, lib/attribution]
+        purpose: Writes observations with semantic dedup, triviality gate, path redaction and project routing.
+        match: 'ObservationWriter|Observation Path Redaction|Redaction Pattern|Observation (Log )?Deduplication|Observation Export|Raw Observation Backfill|Observation Pipeline|Observations Database|Observation Store|Transcript Monitor Project|Worktree sessions record'
+      - id: consolidation
+        name: Consolidation (digests, insight synthesis, roll-up)
+        scope: [src/live-logging/ObservationConsolidator.js, scripts/rollup-insights.mjs]
+        purpose: Turns observations into daily digests and digests into insights; roll-up, compaction, mentions and parent placement.
+        match: 'Consolidat|Roll-?up|Rollup|Mentions Classifier|writeInsight|Insight Entity Persistence|Metadata Merge Bug|SubComponent Mention|Backfill-Insight-Parents|Prompt Tuning for Observation|Insight Generation|Lineage'
+      - id: obs-api
+        name: obs-api (Observations API server)
+        scope: [scripts/observations-api-server.mjs]
+        purpose: The KB's single writer and HTTP API — hydration, routes, workers, shutdown and indexing.
+        match: 'obs-api|Observations API|Project Usage Worker|Typed-Views'
+      - id: km-core-release
+        name: km-core package and releases
+        scope: [lib/km-core]
+        purpose: km-core as a shared package — submodule structure, releases and rollout to dependent repos.
+        match: 'km-core Release|km-core Submodule|km-core Source Alignment'
+      - id: entity-resolution
+        name: Entity resolution and embeddings
+        scope: [lib/km-core/src/resolution, lib/km-core/src/embedding]
+        purpose: Matching new knowledge to existing entities — embeddings (fastembed), thresholds, vector cleanup.
+        match: 'Entity Resolution|Fastembed|Embedding|Vector Cleanup|Entity Delete'
+      - id: km-core-store
+        name: km-core store and Dolt persistence
+        scope: [lib/km-core/src/store, lib/kb/dolt-probe.mjs]
+        purpose: GraphKMStore on Dolt — persistence, hydration, LevelDB retirement, graph integrity.
+        match: 'km-core|Dolt|LevelDB|GraphKMStore|LEVEL_NOT_FOUND|Knowledge Graph Entity|Knowledge Graph Edge|Knowledge-Graph Exports|graph-sync|Memory Store'
+      - id: kb-retrieval
+        name: Retrieval and knowledge injection
+        scope: [src/retrieval, src/hooks/knowledge-injection-hook.js]
+        purpose: Per-prompt hybrid retrieval, trust rerank, relevance judge, working memory and the injection hooks.
+        match: 'Injection|Retrieval|UserPromptSubmit'
+      - id: kb-curation
+        name: Curation, trust and changesets
+        scope: [lib/kb/curation.mjs, lib/kb/trust.mjs, lib/kb/changeset-retention.mjs]
+        purpose: Curation gate, held changesets and review, trust scoring and code verification of insights.
+        match: 'Changeset|Curation|Trust|Verif.*Claim|Evidence Verifier|Coverage Metric|Dashboard Coverage|Coverage Page'
+      - id: kb-sharing
+        name: KB sharing and sync (per-repo .coding/kb)
+        scope: [lib/kb/layout.mjs, lib/kb/merge-driver.mjs, scripts/sync.mjs]
+        purpose: Per-project KB exports shared by git — sync push, merge driver, snapshot tags, pre-commit guards.
+        match: 'Sync|Snapshot Tag|Learning Repo|Merge-Driver|Pre-commit KB|Pre-commit OKB|Knowledge-Sharing|Gated Artifact Commit|Auto-Publish'
+      - id: structural-anchors
+        name: Structural anchors and graph hygiene
+        scope: [lib/knowledge/structural-anchors.mjs, scripts/anchor-unstructured-entities.mjs]
+        purpose: Every row anchored to the hierarchy — anchor tooling, orphan repair, project purge and retag.
+        match: 'Structural Anchor|Orphan|Unanchored|isolated node|Repoint Refactoring|Team-Attribution Repair|Graph Node Archival|Worktree sessions record'
+      - id: kb-ontology
+        name: Ontology and intent spine
+        scope: [integrations/semantic-analysis/ontology, config/intent-taxonomy.json]
+        purpose: Ontology classes, the Component/SubComponent tree and the intent spine above insights.
+        match: 'Ontology|Intent Spine|Intent Taxonomy|Taxonomy Stability|Knowledge Base Taxonomy|Intent/Code|Code Spine'
+      - id: kb-eval
+        name: KB evaluation and gap analysis
+        scope: [lib/kb-eval, lib/kb-gaps, scripts/kb-eval.mjs]
+        purpose: KB evaluation harness, regression gate and architecture gap analyses.
+        match: 'KB Evaluation|KB Architecture Audit|Knowledge Base Architecture|Gap Analysis|KB Research'
+  - name: Semantic analysis (UKB)
+    nodes:
+      - id: ukb
+        name: UKB wave-analysis workflow
+        scope: [integrations/semantic-analysis]
+        purpose: The wave-analysis workflow that builds the code tree — agents, waves, persistence, monitoring.
+        match: 'UKB|Wave|wave|Semantic-Analysis|semantic-analysis|PlantUML Diagram Generation|CLI/UKB'
+  - name: Viewers
+    nodes:
+      - id: viewer-panels
+        name: Viewer panels (changes, history, quality, details)
+        scope: [integrations/unified-viewer/src/panels]
+        purpose: Side panels — held changes with diff and revert, entity history and timeline strip, quality panel, insight modal.
+        match: 'Changes Panel|History Panel|History Sidebar|Timeline Strip|Quality Panel|GraphQuality|Detail Panel|Insight Document Modal|Entity Detail|Subtree Filter'
+      - id: viewer-canvas
+        name: Viewer canvas, hierarchy and filters
+        scope: [integrations/unified-viewer/src/graph]
+        purpose: Canvas rendering, node budget and density, hierarchy collapse, intent/code spines, detail levels, filters.
+        match: 'Canvas|Hierarchy|Graph Density|Node-Budget|Node Color|Graph Rendering|Edge|Spine|Detail Level|Detail Slider|Filter|visibleCount|Orphan|Anchoring|Connectivity|Documentation Visibility|Documentation Node|Intent-to-Code|Node Coloring|Ontology Categories|Ontology Display|Keyboard'
+      - id: viewer
+        name: Unified viewer (VKB/VOKB) architecture and data contract
+        scope: [integrations/unified-viewer, lib/vkb-server]
+        purpose: One viewer for KB and OKB — system profiles, hosting, data sourcing, SSE and tests.
+        match: 'Graph Viewer|VKB|VOKB|vokb|Unified Viewer|Unified-Viewer|UnifiedViewer|Universal Viewer|Viewer Data Contract|Knowledge-Management (Document )?Viewer'
+  - name: Code graph
+    nodes:
+      - id: codegraph
+        name: Code graph (graphify) and MCP backend
+        scope: [integrations/graphify, lib/code-graph]
+        purpose: Graphify indexing, backend registry and the code-graph MCP endpoint.
+        match: 'CodeGraph|Graphify|graphify|Serena'
+  - name: Guardrails
+    nodes:
+      - id: constraint-monitor
+        name: Constraint monitor (rules engine and service)
+        scope: [integrations/constraint-monitor]
+        purpose: PreToolUse rules — AST engine, config layers, rule set, dashboard and service lifecycle.
+        match: 'Constraint|constraint-monitor'
+      - id: host-guard
+        name: Host guard and approvals
+        scope: [lib/guard]
+        purpose: Out-of-band approval of overrides (WebAuthn, phone, key) and port/launch guards.
+        match: 'Guard Approval|Guard/Sandboxing Override|OVERRIDE_CONSTRAINT|LaunchAgent Guard|Guardrail Hardening'
+      - id: agent-box
+        name: Agent box (sealed container sandbox)
+        scope: [lib/sealed-box, docker]
+        purpose: Running agents in a sealed container — protection levels, egress sealing, VCS proxy, image and skills.
+        match: 'Agent Box|Agent-Box|Box-in-glass|Boxed|Box-Mode|Box-by-Default|Docker Socket Boundary|Phase 1 Agent Box|Sealed-Box|AB\) Test'
+      - id: red-team
+        name: Red-team harness
+        scope: [lib/redteam]
+        purpose: Automated red-team matrix runs against the box and guard.
+        match: 'Red-Team|Red Team'
+      - id: secret-hygiene
+        name: Secret and sensitive-data hygiene
+        scope: [.gitguardian.yaml]
+        purpose: Keeping tokens, billing data and user ids out of repos and history; scanning and remediation.
+        match: 'Token Leak|GitGuardian|Scrubbing|Sanitization|Wiz|Vulnerability|Security Review|Network/Service Security'
+  - name: Glass
+    nodes:
+      - id: glass-architecture
+        name: Glass overlay and extraction
+        scope: [glass/manifest.yaml, glass/overlay]
+        purpose: How glass is built from coding — overlay, manifest, public/internal topology and extraction.
+        match: 'Glass Extraction|Glass Project Source|Glass Public|Glass — Standalone|Glass/Coding Coexistence|glass-private|Glass Overlay Worktree|Glass Dependency Version'
+      - id: glass-daemon
+        name: Glass daemon, offload and relays
+        scope: [glass/overlay]
+        purpose: The glass daemon, offload routing and the Copilot/OpenCode relays.
+        match: 'Glass Daemon|Glass Offload|Glass GitHub Copilot Relay|Glass Demotion|Glass On-Prem|Shared Offload|Glass Network|Glass Overlay Egress|Glass A/B|Glass Pi CLI'
+      - id: glass-ui
+        name: Glass UI
+        scope: [glass/overlay/ui]
+        purpose: The glass web UI — pages, flow view, models, sessions, cluster, trials.
+        match: 'Glass UI|Glass-UI|Glass Flow|Glass Models|Glass Sessions|Glass Cluster|Glass Team Box|Glass Copilot Quota|Glass Token-Usage|Glass Statusline|Glass-Scope|Glass Dashboard'
+      - id: glass-update
+        name: Glass update and version checks
+        scope: [glass/overlay]
+        purpose: How an installed glass learns of, fetches and verifies a new version (update notice, CLI update, doctor).
+        match: 'Glass.*Update|Update.*Glass|Glass CLI|Glass doctor|Glass Version|Local Checkout|Glass Statusbar Release'
+      - id: glass-release
+        name: Glass release and publishing
+        scope: [glass, .github/workflows]
+        purpose: Releasing glass — extraction PRs to internal/public targets, CI gating, merge order and release notes.
+        match: 'Glass Release|Glass PR|AIMAAD/glass CI|Glass Public PR|Multi-Repo Git Coordination — Glass|Glass Overlay Release|Glass Repo History|Glass Project Deployment|Glass gh CLI|Glass Node.js|WSL2 Setup|Glass CI|Glass Main Branch|Glass Multi-Repo|Glass Publish|Glass Branch|Glass Box Mode PR|Glass Overlay Package|Glass Repo Admin|Glass GitHub Actions|Glass Windows|Glass Test Suite'
+      - id: glass-docs
+        name: Glass docs and decks
+        scope: [glass/docs]
+        purpose: The glass documentation site and slide decks.
+        match: 'Glass'
+  - name: Agents and launch
+    nodes:
+      - id: launcher
+        name: coding launcher and CLI
+        scope: [bin/coding, scripts/launch-agent-common.sh]
+        purpose: Starting a coding session — agent selection, service startup, hooks, PID reaping, CLI surface.
+        match: 'Launcher|launcher|coding CLI|Coding CLI|Service Startup|Startup|Hook Manager|Stale Hook|Settings Permission|Settings Hygiene|Installer and Pre-commit Hook'
+      - id: agent-adapters
+        name: Agent adapters (claude, copilot, opencode, pi)
+        scope: [lib/adapters, lib/agents]
+        purpose: Per-agent integration — config, skills linking, telemetry, quirks of each agent.
+        match: 'Agent|Copilot Session|Copilot BYOK|Opencode|OpenCode|opencode|\bpi\b|Pi Agent|Clipboard|Skills Linking|Telemetry Pipeline'
+      - id: job-classes
+        name: Job classes (taxonomy, measurement, class floor)
+        scope: [lib/job-classes]
+        purpose: Classifying background LLM jobs, measuring them and enforcing a class floor in the proxy.
+        match: 'Job[- ]Class|job-class|bg-job-class|Background-Job-Classifier'
+  - name: LLM proxy and cost
+    nodes:
+      - id: llm-offload
+        name: Offload to local and cluster models
+        scope: [lib/proxy, ~/.config/llm-offload]
+        purpose: When and how calls are offloaded to local or cluster models — config, demotion, health of targets.
+        match: 'Offload|offload|Demotion|Qwen-Local|Semantic Router'
+      - id: llm-proxy-service
+        name: LLM proxy service lifecycle
+        scope: [launchd, lib/proxy]
+        purpose: Running rapid-llm-proxy for coding — launchd service, restarts, env sync, failure modes, port 12435 dependency.
+        match: '(?:[Pp]roxy|LLM|llm).*(?:Service|service|Lifecycle|Restart|Daemon|Deployment|Failure|Fail-Closed|launchd)|Egress/Upstream|VPN-Related API'
+      - id: llm-routing
+        name: LLM routing (tiers, per-process routes, models)
+        scope: [lib/proxy, config]
+        purpose: Which provider and model answers a call — routing tiers, per-process routes, model mapping, in-flight limits.
+        match: 'LLM Proxy|llm-proxy|LLM CLI Proxy|Rapid[- ]LLM[- ]Proxy|rapid-llm-proxy|RapidLlmProxy|Routing|routing|Proxy Model Tier|Per-Process LLM|Judge Routing'
+      - id: token-usage
+        name: Token usage accounting
+        scope: [lib/usage]
+        purpose: token-usage.db, adapters per agent, reconciliation and double-count prevention.
+        match: 'Token Usage|Token Measurement|Token-Usage|Usage Attribution|Synthetic Model Entry'
+      - id: cost-model
+        name: Cost model, pricing and billing
+        scope: [lib/cost]
+        purpose: Prices, budgets and billing data per provider, including Copilot quota reconciliation.
+        match: 'Cost|Pricing|Billing|Prices|Copilot Usage'
+      - id: network
+        name: Corporate network, VPN and egress
+        scope: [lib/network]
+        purpose: Detecting VPN/PAC/proxy state, healing proxydetox, egress selection and SSO outages.
+        match: 'VPN|Network|Proxy Environment|Loopback Proxy|Egress|Kerberos|Corporate'
+  - name: Health and UI
+    nodes:
+      - id: health-coordinator
+        name: Health coordinator and self-healing
+        scope: [scripts/health-coordinator.js, lib/health]
+        purpose: Checks, auto-healing, notifications and daemon supervision via launchd.
+        match: 'Health Coordinator|Health Check|Session Monitors|Daemon Health|Health Monitoring|Release Notification|Dolt Availability'
+      - id: dashboard
+        name: System health dashboard
+        scope: [integrations/system-health-dashboard]
+        purpose: The :3032 dashboard — build, pages (flow, coverage, job classes, token usage), data contracts.
+        match: 'Dashboard|dashboard|HealthDashboard|RefreshButton|Feature Map|Flow View|Recent Calls|Sync Status Table'
+      - id: statusline
+        name: Status line and tmux integration
+        scope: [lib/statusline]
+        purpose: tmux status line rendering, badges, click handling, mouse/clipboard configuration.
+        match: 'Statusline|StatusLine|tmux|Tmux|Terminal.app'
+  - name: Runtime
+    nodes:
+      - id: coding-services
+        name: coding-services container
+        scope: [docker, bin/coding-compose]
+        purpose: The Docker stack — image build, compose, health verification, restarts and mounts.
+        match: 'Docker|docker|Coding-Services|Coding Services|coding-services|DockerizedServices|Container|GPU Passthrough|Torch'
+      - id: features
+        name: Feature modularity
+        scope: [lib/features, config/features.yaml]
+        purpose: The feature catalogue, resolver, profiles and apply tiers.
+        match: 'Feature Gating|Feature/Tier|Modularization|Module Distribution'
+      - id: teams-tenancy
+        name: Teams, per-repo tenancy and scope
+        scope: [lib/teams, lib/scope, lib/paths]
+        purpose: Repos as teams, project ids, scope resolution for reads and writes, data home.
+        match: 'Tenan|Team|Scope|Data-Home|Multi-Repo Per-Repo'
+      - id: cluster
+        name: On-prem cluster integration
+        scope: [lib/cluster]
+        purpose: The GPU cluster — access, credentials, models (Qwen), status and the cluster tab.
+        match: 'Cluster|cluster|G8 Spike|Qwen|Llama Server|Turing'
+  - name: Performance
+    nodes:
+      - id: kgbench
+        name: kgbench benchmark
+        scope: [lib/kgbench]
+        purpose: The coding-v1 retrieval benchmark — sandbox, run tree, grading, regrades and publication.
+        match: 'kgbench|BenchmarkHarness|coding-v1|Benchmark'
+      - id: experiments
+        name: Experiments and model trials
+        scope: [lib/experiments, lib/measurement]
+        purpose: KB A/B experiments, model shadow trials, trials tab and per-task measurement.
+        match: 'Experiment|Trial|Model Switch|Model Version|RDiff|Measurement|Replay'
+  - name: Delivery
+    nodes:
+      - id: installer
+        name: Installer and platforms
+        scope: [install.sh, lib/install]
+        purpose: install.sh tiers, update flow, Linux/WSL/Windows support and clean-room tests.
+        match: 'Install|install|Linux|WSL|Windows|Clean-Room|Fresh-Machine|Cleanroom|Multi-Tenancy for Coding System|Cross-Platform'
+      - id: release
+        name: coding release process
+        scope: [lib/release, .github/workflows]
+        purpose: Version bumps, release notes, CI retry and coding update.
+        match: 'Release|release'
+      - id: ci
+        name: CI and test suites
+        scope: [.github/workflows, tests]
+        purpose: CI workflows, test-suite ownership, flake triage and pre-merge validation.
+        match: 'CI\b|Test Suite|Test Inventory|test-coding|Test Daemon|Integration Test|E2E|Lint|actionlint|Pre-Merge|Result-Check'
+  - name: Docs and ways of working
+    nodes:
+      - id: docs
+        name: Documentation site and style
+        scope: [docs-content, mkdocs.yml, docs/puml]
+        purpose: MkDocs site, tiers, PlantUML, screenshots and style rules.
+        match: 'Doc|doc|MkDocs|PlantUML|PUML|README|GitHub Pages|Presentation|Screenshot|Image Cropping'
+      - id: git-workflow
+        name: Git and multi-repo workflow
+        scope: []
+        purpose: Branching, worktrees, submodules, multi-repo PR sequencing and GHE/GitHub mirrors.
+        match: 'Git|git|Branch|Merge|Mirror|Submodule|Worktree|PR\b|Push|Commit|Cross-Repo|Repo History'
+      - id: gsd
+        name: GSD planning workflow
+        scope: [.planning]
+        purpose: Milestones, phases and planning documents.
+        match: 'GSD|Gsd|Planning|Roadmap|Plan\b|Staged Plan|Workflow Progress'
+      - id: browser-automation
+        name: Browser automation (gsd-browser)
+        scope: [integrations/gsd-browser, bin/gsd-browser]
+        purpose: gsd-browser wrapper, auto-heal and verification of rendered pages.
+        match: 'gsd-browser|Browser|Chrome'
+      - id: external-knowledge
+        name: OKM / OKB and Confluence integration
+        scope: [lib/align]
+        purpose: How coding works with the operational KB and Confluence — align, ingest, stdio MCP.
+        match: 'OKM|OKB|Okb|Confluence|align|Align|KPI-FW|operational-knowledge'
+      - id: agent-conventions
+        name: Agent working conventions
+        scope: [CLAUDE.md]
+        purpose: Rules agents follow here — verification, risky commands, memory, background tasks.
+        match: '.'

@@ -1,0 +1,21 @@
+# Shared by every project except coding: items about the coding tooling that
+# was used in the repo are filed under coding's nodes (cross-project evidence).
+cross:
+  - { to: 'coding:session-continuity', match: '/sl\b|\(/sl\)|Session Continuity|Session History Command|Project Continuity|LSL Review|Continuity' }
+  - { to: 'coding:lsl', match: '\bLSL\b|LiveLoggingSystem|Live Session Log' }
+  - { to: 'coding:statusline', match: 'Status ?[Ll]ine|Statusbar|tmux|Tmux|Terminal' }
+  - { to: 'coding:browser-automation', match: 'gsd-browser|Browser Automation|chromiumoxide|Playwright|Screenshot Automation' }
+  - { to: 'coding:glass-release', match: 'Glass .*(Release|Publish|PR|CI)|glass Release' }
+  - { to: 'coding:glass-ui', match: 'Glass (UI|Cluster Page|Statusline|Models)' }
+  - { to: 'coding:glass-architecture', match: 'Glass|glass' }
+  - { to: 'coding:health-coordinator', match: 'Health Coordinator|Health Monitoring Dashboard' }
+  - { to: 'coding:agent-box', match: 'Agent Box|Sandbox Box|Box Mode' }
+  - { to: 'coding:job-classes', match: 'Job-Class|Job Class|Class Floor|Gate Pool|Coding Job-Class' }
+  - { to: 'coding:git-workflow', match: '^coding Repo|^Coding Repo|^Coding Project|Multi-Session Git|Git Worktree Hygiene|Worktree Cleanup|Coding Worktree' }
+  - { to: 'coding:secret-hygiene', match: 'Wiz|Secret Leak|Credential Audit|Semgrep' }
+  - { to: 'coding:kgbench', match: 'kgbench' }
+  - { to: 'coding:llm-routing', match: 'Judge Routing|Model Routing|Cross-Agent Routing' }
+  - { to: 'coding:cluster', match: 'Cluster Key|Cluster Credentials|Cluster Offload|Turing Cluster|Dashboard Cluster' }
+  - { to: 'coding:launcher', match: 'Coding Update|coding update|Coding Dashboard|Coding Guard Service' }
+  - { to: 'coding:agent-conventions', match: 'Project Memory|Scratchpad Directory|Retry/Idempotent' }
+  - { to: 'rapid-llm-proxy:routing', match: 'rapid-llm-proxy|RapidLlmProxy|LLM Proxy —|LLM Proxy Service' }
