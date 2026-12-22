@@ -10,7 +10,8 @@ the agent's own provider, and the reason is recorded on the call's row:
 | It is a chat call (`/chat/completions`) | The Responses API is not translated. |
 | The turn carries no tool results yet | A turn inside a tool loop can look trivial and is not. |
 | Its **band** is ticked and has a model | small / medium / high, from the call's reasoning effort, else the model the agent picked: mini / nano / haiku / flash → small, opus / pro → high, anything else → medium. |
-| It is small enough | At most its band's **Max input tokens** (default 3,000 for every band): an agent's first turn with all its tools is 20–28k tokens, which a shared server takes long to start on. The answer must start within the band's **Answer within** (default 8 s), else the agent's provider answers. |
+| Its images, if any, have a model | A text model answers a request carrying an image with an error. A turn whose current part carries images goes to the **Image model** — the endpoint's model that also reads images, as a rule the same weights with a vision encoder on a smaller context — and stays on the provider when none is set (`has_images`), when it carries more than **Max images** (`too_many_images`), or when the endpoint lists that model as not loaded (a fallback). Images from earlier turns are not a reason to stay: a text model gets each as a line of text, the image model gets them up to **Max images** and, past that, the earlier ones as text. |
+| It is small enough | At most its band's **Max input tokens**, and for a turn with images also the image model's own **Max input tokens** (default 3,000 for every band): an agent's first turn with all its tools is 20–28k tokens, which a shared server takes long to start on. The answer must start within the band's **Answer within** (default 8 s), else the agent's provider answers. |
 | The endpoint is not busy | At most **Calls at once** (default 1) in flight; another call goes to its provider instead of queueing. |
 
 With **Ask the endpoint…** on, a first turn whose model suggests medium or high is shown to
@@ -44,8 +45,8 @@ error.
 
 ## What the endpoint receives
 
-The request body the agent sent, with the model replaced by the one you chose for its band,
-plus your endpoint key. If the band has a **thinking** setting, glass also sets
+The request body the agent sent, with the model replaced by the one you chose for its band
+— the image model when the turn carries images — plus your endpoint key. If the band has a **thinking** setting, glass also sets
 `chat_template_kwargs.enable_thinking` to that value. Any other `chat_template_kwargs` the
 agent sent are kept; for `enable_thinking`, your setting wins. A band without a setting goes
 out unchanged, so the model's default applies. None of the agent's headers are copied — no login, no organisation
@@ -72,7 +73,8 @@ model hosts.
     "name": "gpu-box",
     "url": "http://gpu-box.example:8000/v1",
     "models": { "small": "qwen3.8-27b", "medium": "qwen3.8-27b", "high": "" },
-    "thinking": { "small": false }
+    "thinking": { "small": false },
+    "vision": { "model": "qwen3.8-27b-vl", "maxInputTokens": 48000, "maxImages": 8 }
   },
   "bands": ["small"],
   "classifier": false,
@@ -86,8 +88,16 @@ model hosts.
 longer than a title's. A single number (an older file) applies to every band; a `PATCH`
 merges a map per band.
 
+`target.vision` names the image model and its own limits: `maxInputTokens` (default
+48,000 — its context less room for the answer; the band's limit applies as well) and
+`maxImages` (default 8). An empty `model` means the endpoint takes text only. Before an
+image turn goes out, the model list the endpoint's `/v1/models` gives is checked: a model
+marked `"loaded": false` is not serving, and the call goes to the provider at once instead
+of waiting out the band's time.
+
 `target.thinking` is set per band. Only `true` or `false` counts; a band left out keeps the
-model's default. A `PATCH /api/offload` merges `target.models` and `target.thinking` per band,
+model's default. A `PATCH /api/offload` merges `target.models` and `target.thinking` per band
+and `target.vision` per key,
 and `null` for a band's thinking clears it. Any other unknown key is dropped, and numbers are
 kept within bounds.
 
@@ -194,6 +204,7 @@ so a call it might have lowered into a ticked band counts as kept by policy.
 |---|---|
 | `offload_off`, `agent_off`, `agent_not_offloadable`, `no_endpoint`, `wire_unsupported`, `request_unreadable` | offload does not apply to this call |
 | `band_not_offloaded`, `no_model`, `too_large` | the call is not one to offload |
+| `has_images`, `too_many_images` | the turn carries images, and no image model is set or it carries more than **Max images** |
 | `session_promoted`, `turn_unknown`, `turn_kept` | an earlier decision of the session or turn stands |
 
 Coding's chain records the same: a call a self-hosted model served has `target` `local`; a
