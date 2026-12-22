@@ -429,7 +429,10 @@ export async function startDaemon({
 
   function openSession(body) {
     const agent = String(body.agent || '');
-    const taskId = sanitizeTaskId(`glass-${agent}-${stamp()}-${crypto.randomBytes(3).toString('hex')}`);
+    // Inside glass's tmux session the id starts with its name (glass-claude-0688), so
+    // the routing view can show which session a call came from (sessionLabelOf).
+    const tmuxName = typeof body.tmux === 'string' && body.tmux.startsWith(`glass-${agent}-`) && /^glass-[a-z0-9]+-[0-9a-f]{4}$/.test(body.tmux) ? body.tmux : `glass-${agent}`;
+    const taskId = sanitizeTaskId(`${tmuxName}-${stamp()}-${crypto.randomBytes(3).toString('hex')}`);
     const token = crypto.randomBytes(18).toString('base64url');
     const s = {
       token, taskId, agent, intercept: body.intercept !== false,

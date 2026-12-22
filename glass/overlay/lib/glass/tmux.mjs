@@ -70,7 +70,7 @@ export function launchInTmux({ agent, args, env = process.env, cwd = process.cwd
   const rows = process.stdout.rows || 50;
   const created = tmux([
     'new-session', '-d', '-s', name, '-c', cwd, '-x', String(cols), '-y', String(rows),
-    ...innerEnv({ ...env, GLASS_TMUX_EXIT_FILE: exitFile, GLASS_TMUX_OWNED: '1' }),
+    ...innerEnv({ ...env, GLASS_TMUX_EXIT_FILE: exitFile, GLASS_TMUX_OWNED: '1', GLASS_TMUX_NAME: name }),
     '--', node, bin, agent, ...args,
   ]);
   if (created.status !== 0) {
