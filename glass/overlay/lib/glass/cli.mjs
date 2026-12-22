@@ -203,6 +203,9 @@ async function runMeasured(agent, argv) {
   if (up?.update) err(`glass ${up.update} is available (this is ${VERSION}) — glass update, or click ⬆ on the status line`);
   const session = up ? await openSession(port, {
     agent, intercept, cwd: process.cwd(), project: projectOf(process.cwd()), pid: process.pid, relays,
+    // The tmux session this run is in: the daemon starts the task id with it, so
+    // every call's row names the session the user sees (glass-claude-0688).
+    tmux: baseEnv.GLASS_TMUX_NAME,
     // This shell's proxy settings: the daemon adopts them if they differ from
     // its own (it may have been started from another shell, on another network).
     proxyEnv: proxyEnvOf(baseEnv),
@@ -285,7 +288,7 @@ async function envCmd(argv) {
   const up = await daemonFor({ home, port, env: baseEnv });
   const project = baseEnv.GLASS_PROJECT || projectOf(process.cwd());
   const session = up ? await openSession(port, {
-    agent, intercept, cwd: process.cwd(), project, pid, relays, proxyEnv: proxyEnvOf(baseEnv),
+    agent, intercept, cwd: process.cwd(), project, pid, relays, proxyEnv: proxyEnvOf(baseEnv), tmux: baseEnv.GLASS_TMUX_NAME,
   }) : null;
   if (!session) {
     err(`glass: daemon not reachable on 127.0.0.1:${port} — running ${agent} unmeasured (log: ${path.join(glassPaths(home).logs, 'daemon.log')})`);
