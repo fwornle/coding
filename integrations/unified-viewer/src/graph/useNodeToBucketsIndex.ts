@@ -30,7 +30,7 @@ import type { ApiClient } from '@/api/ApiClient'
 import type { System } from '@/config/system-endpoints'
 import { useGraphData } from './useGraphData'
 import { useVisibleEntityIds } from './useVisibleEntityIds'
-import { NOISE_ANCESTOR_NAMES, pickAllResolvable } from './ancestry'
+import { noiseAncestorIds, pickAllResolvable } from './ancestry'
 import { useLslSessions } from '@/panels/coding/useLslSessions'
 import { Logger } from '@/lib/logging'
 
@@ -88,14 +88,11 @@ export function useNodeToBucketsIndex(
   // derived set comes out empty when `entities.length > 0`, emit a
   // Logger.warn — that's the canary for "name lookup matched nothing".
   const noiseAncestors = useMemo<ReadonlySet<string>>(() => {
-    const out = new Set<string>()
-    for (const e of entities) {
-      if (NOISE_ANCESTOR_NAMES.has(e.name)) out.add(e.id)
-    }
+    const out = noiseAncestorIds(entities)
     if (entities.length > 0 && out.size === 0) {
       Logger.warn(
         Logger.Categories.PANELS,
-        `useNodeToBucketsIndex: noiseAncestors empty — NOISE_ANCESTOR_NAMES did not match any entity (entities.length=${entities.length}). Suspect an ontology rename.`,
+        `useNodeToBucketsIndex: noiseAncestors empty — no System/Project or named hub among ${entities.length} entities. Suspect an ontology rename.`,
       )
     }
     return out

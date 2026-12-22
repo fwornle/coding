@@ -31,10 +31,21 @@ const insight = (id: string, name: string): IntentSpineEntity => ({
   ontologyClass: 'Insight',
   metadata: {},
 })
-const agg = (from: string, to: string): IntentSpineEdge => ({ from, to, type: INTENT_EDGE })
+// insight -[serves]-> intent. Arguments stay (intent, insight) so each case
+// reads top-down like the tree it builds.
+const agg = (intentId: string, insightId: string): IntentSpineEdge => ({ from: insightId, to: intentId, type: INTENT_EDGE })
 
 describe('buildIntentSpine', () => {
-  it('Test 1: aggregates edges build Intent -> Insight', () => {
+  it('Test 0: the spine is read from `serves`, insight -> intent', () => {
+    expect(INTENT_EDGE).toBe('serves')
+    const ents = [intent('i1', 'Goal'), insight('n1', 'lesson')]
+    const spine = buildIntentSpine(ents, [{ from: 'n1', to: 'i1', type: 'serves' }])
+    expect(spine[0].children.map((c) => c.id)).toEqual(['n1'])
+    // The pre-vocabulary direction (intent -> insight) is not a spine edge.
+    expect(buildIntentSpine(ents, [{ from: 'i1', to: 'n1', type: 'serves' }])[0].descendantCount).toBe(0)
+  })
+
+  it('Test 1: serves edges build Intent -> Insight', () => {
     const spine = buildIntentSpine(
       [intent('i1', 'Keep services reachable'), insight('n1', 'proxy pin went stale')],
       [agg('i1', 'n1')],

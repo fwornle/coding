@@ -40,6 +40,34 @@ describe('resolveToVisibleAncestor — round-4 phantom-id resolution', () => {
     expect(resolveToVisibleAncestor('child', visible, relations)).toBe('parent')
   })
 
+  test('walks UP an `about` edge — the home is the edge TARGET', () => {
+    // insight -[about]-> project -[contains]<- system. `about` points child ->
+    // parent, the opposite of `contains`; read the wrong way the Insight
+    // would be the Project's parent and the walk would find nothing.
+    const relations: Relation[] = [
+      { from: 'insight', to: 'project', type: 'about' },
+      { from: 'system', to: 'project', type: 'contains' },
+    ]
+    expect(resolveToVisibleAncestor('insight', new Set(['system']), relations)).toBe('system')
+    const path = computeAncestryPath('insight', relations)
+    expect(path.nodeDepths.get('project')).toBe(1)
+    expect(path.nodeDepths.get('system')).toBe(2)
+    // …and the Project does not acquire the Insight as an ancestor.
+    expect(computeAncestryPath('project', relations).nodeDepths.has('insight')).toBe(false)
+  })
+
+  test('reference edges are not ancestry', () => {
+    // (With no home at all the 1-hop visual fallback would light them up;
+    // with a home they are not on the path.)
+    const relations: Relation[] = [
+      { from: 'insight', to: 'project', type: 'about' },
+      { from: 'insight', to: 'detail', type: 'mentions' },
+      { from: 'insight', to: 'digest', type: 'derived_from' },
+    ]
+    const path = computeAncestryPath('insight', relations)
+    expect([...path.nodeDepths.keys()].sort()).toEqual(['insight', 'project'])
+  })
+
   test('walks multiple hops up — picks the deepest (closest) visible ancestor', () => {
     // Chain: root ← mid ← leaf. visible = {root, mid} — both ancestors
     // are visible. Must pick `mid` (closer) NOT `root`.
@@ -167,7 +195,7 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
   describe('noiseAncestors suppression (Plan 06 Decision C — LLS)', () => {
     test('drops a noise ancestor from the result when the unsuppressed result has size >= 2', () => {
       const relations: Relation[] = [
-        makeRel('lls', 'obs-1', 'capturedBy'), // Plan 06 — capturedBy direction
+        makeRel('obs-1', 'lls', 'about'), // artifact -> hub home (about)
         makeRel('insight-1', 'obs-1', 'contains'),
       ]
       const visible = new Set<string>(['lls', 'insight-1'])
@@ -175,12 +203,12 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
       // BFS-up from obs-1 via `contains` reaches insight-1. The fallback may
       // also reach lls (depending on whether BFS-up reached anything visible;
       // the WR-02 BFS now records every parent so lls also resolves via the
-      // capturedBy edge when treated as a forward HIERARCHY edge). Both end
+      // about edge, read child -> parent). Both end
       // up in the result either way.
       expect(unsuppressed.size).toBeGreaterThanOrEqual(1)
       // With LLS in noiseAncestors AND unsuppressed.size >= 2, LLS is dropped.
       const relationsMulti: Relation[] = [
-        makeRel('lls', 'obs-1', 'capturedBy'),
+        makeRel('obs-1', 'lls', 'about'),
         makeRel('insight-1', 'obs-2', 'contains'),
       ]
       const visibleMulti = new Set<string>(['lls', 'insight-1'])
@@ -197,7 +225,7 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
 
     test('preserves a noise ancestor when it is the ONLY resolved id (LLS-only buckets per Q1 option iii)', () => {
       const relations: Relation[] = [
-        makeRel('lls', 'obs-1', 'capturedBy'),
+        makeRel('obs-1', 'lls', 'about'),
       ]
       const visible = new Set<string>(['lls'])
       const result = pickAllResolvable(
@@ -214,7 +242,7 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
 
     test('undefined noiseAncestors is a no-op (backward compat with pre-Decision-C callers)', () => {
       const relations: Relation[] = [
-        makeRel('lls', 'obs-1', 'capturedBy'),
+        makeRel('obs-1', 'lls', 'about'),
         makeRel('insight-1', 'obs-2', 'contains'),
       ]
       const visible = new Set<string>(['lls', 'insight-1'])
@@ -226,7 +254,7 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
 
     test('empty noiseAncestors set is also a no-op (size guard short-circuits)', () => {
       const relations: Relation[] = [
-        makeRel('lls', 'obs-1', 'capturedBy'),
+        makeRel('obs-1', 'lls', 'about'),
         makeRel('insight-1', 'obs-2', 'contains'),
       ]
       const visible = new Set<string>(['lls', 'insight-1'])
@@ -249,8 +277,8 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
       // whichever id was processed last). Post-WR-01-fix: precompute the
       // delete set, refuse the batch if survivors < 1, preserve as-is.
       const relations: Relation[] = [
-        makeRel('lls-a', 'obs-1', 'capturedBy'),
-        makeRel('lls-b', 'obs-2', 'capturedBy'),
+        makeRel('obs-1', 'lls-a', 'about'),
+        makeRel('obs-2', 'lls-b', 'about'),
       ]
       const visible = new Set<string>(['lls-a', 'lls-b'])
       const noise = new Set<string>(['lls-a', 'lls-b'])
@@ -269,9 +297,9 @@ describe('pickAllResolvable (Phase 56.1 D-2)', () => {
       // (whichever was processed LAST under the size-shrinking guard).
       // Post-WR-01-fix: BOTH noise members removed, only insight-c survives.
       const relations: Relation[] = [
-        makeRel('lls-a', 'obs-1', 'capturedBy'),
-        makeRel('lls-b', 'obs-2', 'capturedBy'),
-        makeRel('insight-c', 'obs-3', 'has_insight'),
+        makeRel('obs-1', 'lls-a', 'about'),
+        makeRel('obs-2', 'lls-b', 'about'),
+        makeRel('obs-3', 'insight-c', 'about'),
       ]
       const visible = new Set<string>(['lls-a', 'lls-b', 'insight-c'])
       const noise = new Set<string>(['lls-a', 'lls-b'])

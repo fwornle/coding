@@ -19,7 +19,7 @@
 // ONE CORRECTION, 2026-09-25. That paragraph was read as "everything counted
 // here is an unplaced row", and for 19 of the 36 it was wrong. They were
 // `Intent` rows — the other tree's ROOTS, with 4 to 87 outbound `aggregates`
-// each and, by design, zero inbound anything. Nothing about them needed
+// each (inbound `serves` since 2026-12-22) and, by design, no home. Nothing about them needed
 // placing: the canvas was rendering two trees at once, and Overview collapses
 // the Insight layer that joins them, so the intent tree's roots were left with
 // every child hidden. 12 had no drawn edge at all. They are gated on the rail's

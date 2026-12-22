@@ -212,11 +212,11 @@ describe('useNodeToBucketsIndex (Phase 56.1 D-3 + Contract #7)', () => {
       ],
       visibleIds: new Set(['lls', 'insight-A', 'insight-B']),
       relations: [
-        // obs-A1 only resolves to LLS (capturedBy 1-hop fallback).
-        { from: 'lls', to: 'obs-A1', type: 'capturedBy' },
+        // obs-A1 only resolves to LLS (its home, via about).
+        { from: 'obs-A1', to: 'lls', type: 'about' },
         // obs-A2 only resolves to insight-A.
         { from: 'insight-A', to: 'obs-A2', type: 'contains' },
-        { from: 'lls', to: 'obs-B1', type: 'capturedBy' },
+        { from: 'obs-B1', to: 'lls', type: 'about' },
         { from: 'insight-B', to: 'obs-B2', type: 'contains' },
       ],
       entities: [{ id: 'lls', name: 'LiveLoggingSystem' }],
@@ -233,7 +233,7 @@ describe('useNodeToBucketsIndex (Phase 56.1 D-3 + Contract #7)', () => {
 
   test('Test 7 [Plan 06 Decision C — Q1 option iii]: LLS-only bucket (no other resolved ancestor) keeps LLS in the reverse index so graph-click on LLS still lights up these buckets', () => {
     // The seed has 49+ LLS-only buckets — every Observation resolves to LLS
-    // via the capturedBy 1-hop fallback, and there's no other ancestor.
+    // via its about home, and there's no other ancestor.
     // Suppressing LLS for these too would mean LLS-only buckets vanish
     // from BOTH forward and reverse views — operator loses observability
     // into ~65% of timeline activity. Q1 option iii: suppress only when
@@ -244,7 +244,7 @@ describe('useNodeToBucketsIndex (Phase 56.1 D-3 + Contract #7)', () => {
       ],
       visibleIds: new Set(['lls']),
       relations: [
-        { from: 'lls', to: 'obs-X', type: 'capturedBy' },
+        { from: 'obs-X', to: 'lls', type: 'about' },
       ],
       entities: [{ id: 'lls', name: 'LiveLoggingSystem' }],
     })

@@ -45,6 +45,34 @@ describe('event handlers', () => {
     expect(call.selectedNodeIds.has('a')).toBe(true)
   })
 
+  test('handleClickNode traces the path up through about (out-edge) and contains (in-edge)', () => {
+    // insight -[about]-> project <-[contains]- system. The home is the TARGET
+    // of the Insight's out-edge; the System is the SOURCE of the Project's
+    // in-edge. A mentions edge must not be taken for a parent.
+    const ents: Entity[] = [
+      { id: 'sys', name: 'System', ontologyClass: 'System' },
+      { id: 'proj', name: 'Project', ontologyClass: 'Project' },
+      { id: 'ins', name: 'Insight', ontologyClass: 'Insight' },
+      { id: 'det', name: 'Detail', ontologyClass: 'Detail' },
+    ]
+    const rels: Relation[] = [
+      { from: 'ins', to: 'proj', type: 'about' },
+      { from: 'sys', to: 'proj', type: 'contains' },
+      { from: 'ins', to: 'det', type: 'mentions' },
+    ]
+    const setStore = vi.fn()
+    const h = makeEventHandlers({
+      graph: buildGraph(ents, rels, [{ name: 'System' }, { name: 'Project' }, { name: 'Insight' }, { name: 'Detail' }], 'dark'),
+      getLoadedRelations: () => rels,
+      setStore,
+      setHoveredNode: vi.fn(),
+      onGraphMutated: vi.fn(),
+    })
+    h.handleClickNode('ins')
+    const call = setStore.mock.calls[0][0] as { pathToSelected: Set<string> }
+    expect([...call.pathToSelected].sort()).toEqual(['ins', 'proj', 'sys'])
+  })
+
   test('handleClickStage clears focalNodeId + selectedNodeIds (Phase 56.1 multi-set)', () => {
     const d = makeDeps()
     const h = makeEventHandlers(d)

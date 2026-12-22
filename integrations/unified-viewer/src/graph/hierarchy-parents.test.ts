@@ -27,23 +27,23 @@ const ENTITIES: Entity[] = [
 describe('deriveParents', () => {
   test('System is a hierarchy class, so Projects are not roots', () => {
     expect(HIERARCHY_CLASSES.has('System')).toBe(true)
-    const parents = deriveParents(ENTITIES, [rel('sys', 'coding', 'includes')])
+    const parents = deriveParents(ENTITIES, [rel('sys', 'coding', 'contains')])
     expect(parents.get('coding')).toBe('sys')
   })
 
   test('prefers the parent exactly one level up over a same-level container', () => {
-    // The real SemanticAnalysis case: `contains`ed by a sibling Component and
-    // `parent-child`ed by the Project above it. The Project must win.
+    // `contains`ed by a sibling Component and by the Project above it. The
+    // Project must win, whatever the edge order.
     const parents = deriveParents(ENTITIES, [
       rel('km', 'sa', 'contains'),
-      rel('coding', 'sa', 'parent-child'),
+      rel('coding', 'sa', 'contains'),
     ])
     expect(parents.get('sa')).toBe('coding')
   })
 
   test('level adjacency beats edge rank', () => {
     // km is one level up (Component→Component is not, but Component→Detail is);
-    // even with the weaker `contains` edge it beats a distant parent-child.
+    // neither candidate is adjacent here.
     const parents = deriveParents(ENTITIES, [
       rel('km', 'detail', 'contains'), // Component -> Detail: 2 levels apart
       rel('sa', 'detail', 'contains'),
@@ -52,10 +52,23 @@ describe('deriveParents', () => {
     expect(['km', 'sa']).toContain(parents.get('detail'))
   })
 
-  test('with equal adjacency, parent-child beats contains beats includes', () => {
-    const es = [ent('p1', 'Component', 'Bbb'), ent('p2', 'Component', 'Aaa'), ent('c', 'SubComponent')]
-    expect(deriveParents(es, [rel('p1', 'c', 'parent-child'), rel('p2', 'c', 'contains')]).get('c')).toBe('p1')
-    expect(deriveParents(es, [rel('p1', 'c', 'contains'), rel('p2', 'c', 'includes')]).get('c')).toBe('p1')
+  test('with equal adjacency, contains beats about', () => {
+    const es = [ent('p1', 'Project', 'Bbb'), ent('p2', 'Project', 'Aaa'), ent('i', 'Insight')]
+    // p2 would win the name tie-break; the edge rank decides first.
+    expect(deriveParents(es, [rel('p1', 'i', 'contains'), rel('i', 'p2', 'about')]).get('i')).toBe('p1')
+  })
+
+  test('about places an Insight under its home — the edge points child -> parent', () => {
+    const parents = deriveParents(ENTITIES, [rel('insight', 'coding', 'about')])
+    expect(parents.get('insight')).toBe('coding')
+    // Read the wrong way round, the Project would land under the Insight.
+    expect(parents.has('coding')).toBe(false)
+  })
+
+  test('about onto a non-artifact places nothing', () => {
+    // A Component is structure; only `contains` may place it.
+    const parents = deriveParents(ENTITIES, [rel('sa', 'coding', 'about')])
+    expect(parents.has('sa')).toBe(false)
   })
 
   test('final tie-break is parent name, so the result is stable across edge order', () => {
@@ -69,7 +82,8 @@ describe('deriveParents', () => {
   test('non-containment edge types are not parent edges', () => {
     const parents = deriveParents(ENTITIES, [
       rel('coding', 'sa', 'related_to'),
-      rel('coding', 'sa', 'has_insight'),
+      rel('coding', 'sa', 'derived_from'),
+      rel('coding', 'sa', 'serves'),
       rel('coding', 'sa', 'mentions'),
     ])
     expect(parents.has('sa')).toBe(false)
@@ -92,8 +106,8 @@ describe('deriveParents', () => {
     const entities = ENTITIES.map((e) =>
       e.id === 'insight' ? { ...e, metadata: { parentId: 'sa' } } : e,
     )
-    // has_insight is its only edge, and that is ownership, not position.
-    const parents = deriveParents(entities, [rel('coding', 'insight', 'has_insight')])
+    // its home (`about` the Project) is its only edge, and that is not a position.
+    const parents = deriveParents(entities, [rel('insight', 'coding', 'about')])
     expect(parents.get('insight')).toBe('sa')
   })
 
@@ -154,9 +168,9 @@ describe('deriveParents', () => {
 
   test('builds the real shape: System > Project > Component > Detail', () => {
     const parents = deriveParents(ENTITIES, [
-      rel('sys', 'coding', 'includes'),
-      rel('sys', 'kgbench', 'includes'),
-      rel('coding', 'km', 'parent-child'),
+      rel('sys', 'coding', 'contains'),
+      rel('sys', 'kgbench', 'contains'),
+      rel('coding', 'km', 'contains'),
       rel('km', 'detail', 'contains'),
     ])
     expect(parents.get('coding')).toBe('sys')

@@ -11,8 +11,8 @@
 //     CopiCliWrapper have degree 1 apiece and still float. 13 components in
 //     the full view: one of 1408 and twelve strays.
 //  3. A single-parent map is the wrong ladder. Four strays had no entry in
-//     deriveParents at all (their anchor is `has_insight` from a Project,
-//     which that map ignores) and three more had a parent whose own chain was
+//     deriveParents at all (their anchor was their Project's claim on them,
+//     now `about` artifact -> Project, which that map did not read) and three more had a parent whose own chain was
 //     entirely hidden. The real structural edges are the ladder.
 
 import { describe, it, expect } from 'vitest'
@@ -41,9 +41,9 @@ describe('buildRehomeEdges', () => {
     expect(edges[0]).toMatchObject({ from: 'comp', to: 'a' })
   })
 
-  it('follows has_insight — the Project anchor a hierarchy map ignores', () => {
+  it('follows about — an artifact names its home in `to`', () => {
     // This is the exact shape of the four strays deriveParents could not map.
-    const anchors = [e('project', 'other'), e('project', 'stray', 'has_insight')]
+    const anchors = [e('project', 'other'), e('stray', 'project', 'about')]
     const edges = buildRehomeEdges(set('project', 'other', 'stray'), [e('project', 'other')], anchors)
     expect(edges[0]).toMatchObject({ from: 'project', to: 'stray', hops: 1 })
   })
@@ -51,7 +51,7 @@ describe('buildRehomeEdges', () => {
   it('takes a DIFFERENT branch when one ancestor chain dead-ends hidden', () => {
     // stray -> deadSub (hidden, no parent) and stray -> project (visible).
     // A single-parent walk that picked deadSub would find nothing.
-    const anchors = [e('project', 'other'), e('deadSub', 'stray'), e('project', 'stray', 'has_insight')]
+    const anchors = [e('project', 'other'), e('deadSub', 'stray'), e('stray', 'project', 'about')]
     const edges = buildRehomeEdges(set('project', 'other', 'stray'), [e('project', 'other')], anchors)
     expect(edges[0]).toMatchObject({ from: 'project', to: 'stray' })
   })
@@ -62,9 +62,9 @@ describe('buildRehomeEdges', () => {
     expect(edges[0]).toMatchObject({ from: 'root', to: 'detail', hops: 4 })
   })
 
-  it('ignores provenance edges — they say nothing about containment', () => {
+  it('ignores reference edges — they say nothing about containment', () => {
     expect(ANCHOR_EDGE_TYPES.has('mentions')).toBe(false)
-    expect(ANCHOR_EDGE_TYPES.has('capturedBy')).toBe(false)
+    expect(ANCHOR_EDGE_TYPES.has('derived_from')).toBe(false)
     const anchors = [e('main1', 'main2'), e('main1', 'stray', 'mentions')]
     expect(buildRehomeEdges(set('main1', 'main2', 'stray'), [e('main1', 'main2')], anchors)).toHaveLength(0)
   })
@@ -91,13 +91,13 @@ describe('buildRehomeEdges', () => {
   })
 
   it('attaches several independent islands', () => {
-    const anchors = [e('p', 'main'), e('p', 'i1', 'has_insight'), e('p', 'i2', 'has_insight')]
+    const anchors = [e('p', 'main'), e('i1', 'p', 'about'), e('i2', 'p', 'about')]
     const edges = buildRehomeEdges(set('p', 'main', 'i1', 'i2'), [e('p', 'main')], anchors)
     expect(edges.map((x) => x.to).sort()).toEqual(['i1', 'i2'])
   })
 
   it('is deterministic regardless of input order', () => {
-    const anchors = [e('p', 'main'), e('p', 'a', 'has_insight'), e('p', 'b', 'has_insight')]
+    const anchors = [e('p', 'main'), e('a', 'p', 'about'), e('b', 'p', 'about')]
     const first = buildRehomeEdges(set('p', 'main', 'a', 'b'), [e('p', 'main')], anchors)
     const again = buildRehomeEdges(set('b', 'a', 'main', 'p'), [e('p', 'main')], [...anchors].reverse())
     expect(first).toEqual(again)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canonicalizeRelationType, PROVENANCE_RELATION_TYPES } from './relation-types'
+import { canonicalizeRelationType, parentEdgeOf, PARENT_EDGE_TYPES, PROVENANCE_RELATION_TYPES } from './relation-types'
 
 describe('canonicalizeRelationType', () => {
   it('folds space-separated LLM phrases into snake_case', () => {
@@ -14,18 +14,10 @@ describe('canonicalizeRelationType', () => {
     expect(canonicalizeRelationType('contributes to')).toBe(canonicalizeRelationType('contributes_to'))
   })
 
-  it('leaves established camelCase types untouched', () => {
-    expect(canonicalizeRelationType('capturedBy')).toBe('capturedBy')
-    expect(canonicalizeRelationType('derivedFrom')).toBe('derivedFrom')
-  })
-
-  it('leaves snake_case / single-word / hyphenated types untouched', () => {
-    expect(canonicalizeRelationType('has_insight')).toBe('has_insight')
-    expect(canonicalizeRelationType('related_to')).toBe('related_to')
-    expect(canonicalizeRelationType('contains')).toBe('contains')
-    expect(canonicalizeRelationType('mentions')).toBe('mentions')
-    // parent-child is the writer's canonical hierarchy type — NOT a duplicate.
-    expect(canonicalizeRelationType('parent-child')).toBe('parent-child')
+  it('leaves every vocabulary type and the store bookkeeping untouched', () => {
+    for (const t of ['contains', 'about', 'mentions', 'derived_from', 'serves', 'supersedes', 'related_to', 'SUPERSEDED_BY']) {
+      expect(canonicalizeRelationType(t)).toBe(t)
+    }
   })
 
   it('handles trailing/leading whitespace and mixed case in phrases', () => {
@@ -45,12 +37,12 @@ describe('canonicalizeRelationType', () => {
 })
 
 describe('PROVENANCE_RELATION_TYPES', () => {
-  it('names the two edge types that are 88% of the coding graph', () => {
-    // 13,090 capturedBy + 9,284 mentions of 25,468 edges, measured 2026-09-08.
+  it('names the reference edges, not the tree', () => {
     // Widening this set is a real decision — every addition removes structure
     // from the default view — so the contents are locked here rather than left
-    // to drift.
-    expect([...PROVENANCE_RELATION_TYPES].sort()).toEqual(['capturedBy', 'mentions'])
+    // to drift. `about` is a home (one per artifact), not a reference.
+    expect([...PROVENANCE_RELATION_TYPES].sort()).toEqual(['derived_from', 'mentions'])
+    for (const t of PROVENANCE_RELATION_TYPES) expect(PARENT_EDGE_TYPES.has(t)).toBe(false)
   })
 
   it('holds types canonicalizeRelationType leaves alone', () => {
@@ -59,6 +51,22 @@ describe('PROVENANCE_RELATION_TYPES', () => {
     // something else would hide nothing at all, silently.
     for (const t of PROVENANCE_RELATION_TYPES) {
       expect(canonicalizeRelationType(t)).toBe(t)
+    }
+  })
+})
+
+describe('parentEdgeOf', () => {
+  it('contains names the parent in from', () => {
+    expect(parentEdgeOf({ from: 'p', to: 'c', type: 'contains' })).toEqual({ parent: 'p', child: 'c', type: 'contains' })
+  })
+
+  it('about names the parent in to — child -> home', () => {
+    expect(parentEdgeOf({ from: 'insight', to: 'project', type: 'about' })).toEqual({ parent: 'project', child: 'insight', type: 'about' })
+  })
+
+  it('every other edge places nothing', () => {
+    for (const type of ['mentions', 'derived_from', 'serves', 'supersedes', 'related_to', 'SUPERSEDED_BY', undefined, null]) {
+      expect(parentEdgeOf({ from: 'a', to: 'b', type })).toBeNull()
     }
   })
 })

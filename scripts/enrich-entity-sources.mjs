@@ -27,7 +27,7 @@
  *                    see it, instead of re-deriving it from the name at render
  *                    time. `addedAt` is the document's own mtime.
  *
- *   occurrences[]  ← incoming `mentions` / `capturedBy` edges, 738 entities.
+ *   occurrences[]  ← incoming `mentions` / `about` edges, 738 entities.
  *                    An Insight that mentions this entity, or an Observation it
  *                    was captured by, IS an occurrence of it; the edge carries
  *                    the date the classifier assigned. `sourceEvidenceId` is
@@ -95,8 +95,9 @@ import { fileURLToPath } from 'node:url';
 /** Evidence type for an insight document — `mkdocs` renders as "Documentation". */
 export const INSIGHT_DOC_EVIDENCE_TYPE = 'mkdocs';
 
-/** Edge types that count as an occurrence of their target. */
-export const OCCURRENCE_EDGE_TYPES = new Set(['mentions', 'capturedBy']);
+/** Edge types that count as an occurrence of their target: an artifact that
+ *  references the node, or is homed in it (lib/kb/relation-vocabulary.mjs). */
+export const OCCURRENCE_EDGE_TYPES = new Set(['mentions', 'about']);
 
 /**
  * Most occurrences written per entity. The reader's own cap — see the header.

@@ -81,7 +81,7 @@ export interface FilterRailProps {
   /**
    * Edge set. Only the profile's navigator sections need it (coding's
    * HierarchyNavigator: the tree's parent pointers
-   * come from `contains` / `parent-child` / `includes` edges, because the
+   * come from `contains` / `about` edges, because the
    * `metadata.parent` field it used to read has never been written by anything).
    */
   relations?: readonly HierarchyEdge[]

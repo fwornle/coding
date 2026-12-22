@@ -68,7 +68,7 @@ import { useGraphData } from '@/graph/useGraphData'
 // Locked in 56.1-PATTERNS.md Contract #7 — the canonical forward-direction
 // callsite of `pickAllResolvable`.
 import {
-  NOISE_ANCESTOR_NAMES,
+  noiseAncestorIds,
   computeAncestryPath,
   pickAllResolvable,
   pickFirstResolvable,
@@ -244,10 +244,14 @@ export default function LslTimelineStrip({ system, apiClient }: LslTimelineStrip
   const visibleIds = useVisibleEntityIds(apiClient, system)
   // 2026-06-14 (Plan 06 gap-closure — Decision C: LLS-suppression).
   //
+  // (Historical: the producer edge this describes was retired with the
+  // 2026-12-22 relation vocabulary — artifacts now walk up their `about`
+  // home — and LiveLoggingSystem with it. The suppression stays harmless.)
+  //
   // `LiveLoggingSystem` resolves on essentially every bucket via the
-  // `capturedBy` 1-hop fallback in `resolveToVisibleAncestor`: every
+  // producer-edge 1-hop fallback in `resolveToVisibleAncestor`: every
   // Observation/Digest entity has exactly one HIERARCHY_TYPES edge
-  // (`-[capturedBy]-> LLS`), which the BFS-up walk reads in the wrong
+  // (`-[producer]-> LLS`), which the BFS-up walk reads in the wrong
   // direction (LLS becomes the child of the Observation in
   // `childToParents`). BFS fails, fallback fires, LLS returned. Result:
   // 49 of 75 live-window buckets in the seed resolve to ONLY LLS, and
@@ -271,19 +275,12 @@ export default function LslTimelineStrip({ system, apiClient }: LslTimelineStrip
   // out of lock-step. A future ontology rename updates one place; if it
   // doesn't, the empty-set Logger.warn fires and surfaces the regression.
   const noiseAncestors = useMemo<ReadonlySet<string>>(() => {
-    const out = new Set<string>()
-    for (const e of entities) {
-      if (NOISE_ANCESTOR_NAMES.has(e.name)) {
-        out.add(e.id)
-        // Don't break — defensive against duplicate-name entities
-        // (the LSL pipeline writes one Component per system but the
-        // sweep ignores nothing). Each one gets suppressed individually.
-      }
-    }
+    // Named hubs plus the hub classes (System, Project) — see noiseAncestorIds.
+    const out = noiseAncestorIds(entities)
     if (entities.length > 0 && out.size === 0) {
       Logger.warn(
         Logger.Categories.PANELS,
-        `LslTimelineStrip: noiseAncestors empty — NOISE_ANCESTOR_NAMES did not match any entity (entities.length=${entities.length}). Suspect an ontology rename.`,
+        `LslTimelineStrip: noiseAncestors empty — no System/Project or named hub among ${entities.length} entities. Suspect an ontology rename.`,
       )
     }
     return out

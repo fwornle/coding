@@ -7,10 +7,10 @@
 //
 //   18  the writer RECORDED a parent — `metadata.parentEntityName` names a
 //       real, rooted entity — and nothing reads the field.
-//   56  carry `has_insight` from their Project but are classed `Detail`.
-//       `deriveParents` refuses that pair on purpose (hierarchy-parents.ts:156:
-//       `has_insight` places an Insight and nothing else), so the Project
-//       claims them and the tree still cannot hold them.
+//   56  were homed in their Project (then by `has_insight`, now `about`) but
+//       are classed `Detail`. `deriveParents` refuses that pair on purpose
+//       (`about` homes an artifact — Observation/Digest/Insight — and nothing
+//       else), so the Project claims them and the tree still cannot hold them.
 //    5  carry a structural edge whose OTHER END IS NOT IN THE STORE.
 //   19  nothing claims them at all — every one an `Intent`, i.e. the intent
 //       spine's own roots, which the code spine now gates out entirely.
@@ -29,16 +29,16 @@
 // the canvas and the footer disagreeing five different ways — and this file
 // starts life with two consumers, so it starts life shared.
 
+import { ARTIFACT_CLASSES, PARENT_EDGE_TYPES, parentEdgeOf } from './relation-types'
+
 /** Classes that count as a root. Same set as `unanchored.ts:36`. */
 export const ROOT_CLASSES: ReadonlySet<string> = new Set(['Project', 'System'])
 
-/** Structural edge types — the set the anchor invariant is stated over.
- *  Same list as `rehome-edges.ts` ANCHOR_EDGE_TYPES; kept separate because
- *  that one is about DRAWING an edge and this one is about explaining its
- *  absence, and merging them would couple a renderer to a diagnostic. */
-export const STRUCTURAL_EDGE_TYPES: ReadonlySet<string> = new Set([
-  'contains', 'parent-child', 'includes', 'has_insight',
-])
+/** Structural edge types — the set the anchor invariant is stated over: the
+ *  placing edges, `contains` (parent -> child) and `about` (child -> home).
+ *  Same set as `rehome-edges.ts` ANCHOR_EDGE_TYPES; both read the direction
+ *  through `parentEdgeOf`. */
+export const STRUCTURAL_EDGE_TYPES: ReadonlySet<string> = PARENT_EDGE_TYPES
 
 export interface AttributionEntity {
   id: string
@@ -61,8 +61,8 @@ export type AttributionCategory =
   /** `metadata.parentEntityName` names a real, rooted entity. One field write
    *  (`metadata.parentId`) roots the row, using the writer's own answer. */
   | 'recordedParent'
-  /** Claimed by a Project via `has_insight` but not classed `Insight`, so
-   *  `deriveParents` refuses the edge. Fixing it is an ontology decision —
+  /** Homed in a Project by `about` but not classed as an artifact
+   *  (Observation/Digest/Insight), so `deriveParents` refuses the edge. Fixing it is an ontology decision —
    *  reclass the row, or widen the guard — not a per-row UI action. */
   | 'wrongClass'
   /** A structural edge whose other end is not in the store. Placing the child
@@ -155,14 +155,19 @@ export function categoriseUnattributed(
     else list.push(e)
   }
 
-  // Inbound structural edges, keyed by child.
-  const inbound = new Map<string, AttributionEdge[]>()
+  // Placing edges, keyed by child. `about` names its parent in `to`, so the
+  // pair is read through parentEdgeOf; an untyped edge is read as containment
+  // (from = parent), as it always was here.
+  const inbound = new Map<string, Array<{ parent: string; type: string }>>()
   for (const e of edges) {
-    if (e.type !== undefined && !STRUCTURAL_EDGE_TYPES.has(e.type)) continue
-    if (e.from === e.to) continue
-    const list = inbound.get(e.to)
-    if (list === undefined) inbound.set(e.to, [e])
-    else list.push(e)
+    const pe = e.type === undefined
+      ? { parent: e.from, child: e.to, type: 'contains' }
+      : parentEdgeOf(e)
+    if (pe === null) continue
+    if (pe.parent === pe.child) continue
+    const list = inbound.get(pe.child)
+    if (list === undefined) inbound.set(pe.child, [pe])
+    else list.push(pe)
   }
 
   const isRooted = (id: string) =>
@@ -196,13 +201,14 @@ export function categoriseUnattributed(
     }
 
     if (category === 'unclaimed') {
-      // 2. A Project claims it by `has_insight`, but the class blocks it.
+      // 2. It is homed (`about`) in a Project, but its class is no artifact,
+      //    so the tree refuses the home.
       const claimedByProject = edgesIn.some(
-        (e) => e.type === 'has_insight' && ROOT_CLASSES.has(classOf(e.from) ?? ''),
+        (e) => e.type === 'about' && ROOT_CLASSES.has(classOf(e.parent) ?? '') && !ARTIFACT_CLASSES.has(cls),
       )
       if (claimedByProject) category = 'wrongClass'
       // 3. An edge points at something that is not there.
-      else if (edgesIn.some((e) => !byId.has(e.from))) category = 'danglingRef'
+      else if (edgesIn.some((e) => !byId.has(e.parent))) category = 'danglingRef'
       // 4. A parent that exists but is itself unrooted is NOT this row's
       //    problem — the break is upstream, so the row is reported under
       //    whichever category its ancestor falls into, and this one stays
@@ -233,7 +239,7 @@ export const CATEGORY_LABEL: Record<AttributionCategory, { title: string; cause:
   },
   wrongClass: {
     title: 'Claimed by a project, wrong class',
-    cause: 'A Project claims these via has_insight, but they are not classed Insight, so the tree refuses the edge. Needs an ontology decision, not a placement.',
+    cause: 'These are homed in a Project (about), but they are not classed as an Observation, Digest or Insight, so the tree refuses the edge. Needs an ontology decision, not a placement.',
   },
   danglingRef: {
     title: 'Broken reference',

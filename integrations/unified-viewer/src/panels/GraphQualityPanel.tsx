@@ -22,8 +22,8 @@
 // populated on 0 of 2795 rows, so every entity said "No sources." / "No
 // occurrences.", hid its Evolution and Timeline pills, and scored an
 // unmeasurable confidence. The values are recoverable exactly — an insight
-// document that exists on disk, and incoming `mentions` / `capturedBy` edges
-// that already carry their own dates — so this section offers the same deal as
+// document that exists on disk, and incoming `mentions` edges that already
+// carry their own dates — so this section offers the same deal as
 // the one above: a finding set enumerated on screen first, then a write scoped
 // to exactly that set. Nothing is inferred and no LLM is involved; the
 // derivation lives in scripts/enrich-entity-sources.mjs and this button drives
@@ -359,7 +359,7 @@ export default function GraphQualityPanel({
                     <p className="text-[10px] text-muted-foreground leading-snug">
                       Recoverable exactly, from data the graph already holds: an insight
                       document on disk named after the row, and incoming{' '}
-                      <code>mentions</code> / <code>capturedBy</code> edges carrying
+                      <code>mentions</code> edges carrying
                       their own dates. Nothing is inferred.
                     </p>
                     <Row
@@ -370,7 +370,7 @@ export default function GraphQualityPanel({
                     <Row
                       label="from evidence edges only"
                       value={String(preview.data.counts.edgesOnly)}
-                      title="Incoming mentions / capturedBy edges. Occurrences are capped at the 50 most recent — the panel's own render cap."
+                      title="Incoming mentions edges. Occurrences are capped at the 50 most recent — the panel's own render cap."
                     />
                     <Row
                       label="from both"
@@ -505,6 +505,18 @@ export default function GraphQualityPanel({
               value={s.duplicateEdgeCount === undefined ? '—' : String(s.duplicateEdgeCount)}
               warn={(s.duplicateEdgeCount ?? 0) > 0}
               title="Edges repeating the same (source, target, type)."
+            />
+            <Row
+              label="artifacts with no home"
+              value={s.homelessArtifactCount === undefined ? '—' : String(s.homelessArtifactCount)}
+              warn={(s.homelessArtifactCount ?? 0) > 0}
+              title="Observations, Digests and Insights with no `about` edge to the Project (or subsystem area) they concern. A writer that stopped homing its rows shows up here first."
+            />
+            <Row
+              label="artifacts with two homes"
+              value={s.multiHomeArtifactCount === undefined ? '—' : String(s.multiHomeArtifactCount)}
+              warn={(s.multiHomeArtifactCount ?? 0) > 0}
+              title="Artifacts with more than one `about` edge. The vocabulary allows one home; a second placement is a `mentions`."
             />
           </>
         )}

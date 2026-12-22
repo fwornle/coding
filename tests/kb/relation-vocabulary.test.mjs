@@ -163,6 +163,7 @@ test('re-planning an applied plan changes nothing', () => {
 // already ran are history and keep their names; this list is what runs now.
 const LIVE_CODE = [
   'src/live-logging', 'lib/knowledge', 'lib/kb', 'scripts/observations-api-server.mjs', 'scripts/derive-intent-spine.mjs',
+  'scripts/enrich-entity-sources.mjs', // obs-api runs its planner in-process
   'integrations/unified-viewer/src', 'integrations/semantic-analysis/src',
 ]
 test('live code names no retired edge type', () => {

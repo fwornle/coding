@@ -30,14 +30,14 @@ const ENTITIES: AttributionEntity[] = [
   { id: 'comp', name: 'KnowledgeManagement', ontologyClass: 'Component', metadata: {} },
   // recordedParent — the writer named a rooted entity
   { id: 'rec', name: 'TieredConfigLoader', ontologyClass: 'Detail', metadata: { parentEntityName: 'KnowledgeManagement' } },
-  // wrongClass — a Project claims it by has_insight, but it is a Detail
+  // wrongClass — a Project homes it by about, but it is a Detail
   { id: 'wrong', name: 'Some lesson', ontologyClass: 'Detail', metadata: {} },
   // danglingRef — contained by something that is not in the store
   { id: 'dangle', name: 'ApiServiceChildWrapper', ontologyClass: 'Detail', metadata: {} },
 ]
 const RELATIONS: AttributionEdge[] = [
   { from: 'proj', to: 'comp', type: 'contains' },
-  { from: 'proj', to: 'wrong', type: 'has_insight' },
+  { from: 'wrong', to: 'proj', type: 'about' },
   { from: 'ghost', to: 'dangle', type: 'contains' },
 ]
 const VISIBLE = new Set(['comp', 'rec', 'wrong', 'dangle'])

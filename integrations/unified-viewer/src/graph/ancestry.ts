@@ -21,6 +21,7 @@
 // inline location for source-grep compatibility.
 
 import type { Relation } from './types'
+import { PARENT_EDGE_TYPES, parentEdgeOf } from './relation-types'
 
 export interface AncestryPathResult {
   /** Edge keys in both directions ("A||B" and "B||A") to match either-direction d3 links. */
@@ -29,9 +30,10 @@ export interface AncestryPathResult {
   pathLength: number
 }
 
-export const HIERARCHY_TYPES: ReadonlySet<string> = new Set([
-  'contains', 'includes', 'parent-child', 'has_insight', 'capturedBy',
-])
+/** The placing edges: `contains` (parent -> child) and `about` (artifact ->
+ *  home). Their direction differs, so `computeAncestryPath` reads the pair
+ *  through `parentEdgeOf` rather than assuming `from` is the parent. */
+export const HIERARCHY_TYPES: ReadonlySet<string> = PARENT_EDGE_TYPES
 
 /**
  * 2026-06-14 (WR-02 fix — 56.1-REVIEW): centralized set of entity NAMES that
@@ -64,6 +66,27 @@ export const NOISE_ANCESTOR_NAMES: ReadonlySet<string> = new Set([
   'LiveLoggingSystem',
 ])
 
+/**
+ * Classes whose nodes are an ancestor of nearly every artifact, and so say
+ * nothing about which bucket an artifact belongs to. Under the relation
+ * vocabulary every Observation/Digest/Insight is homed (`about`) in its
+ * Project, which hangs off the System — the role the retired
+ * `LiveLoggingSystem` hub played when every row was `capturedBy` it. By
+ * class, not by name, so no rename can silently empty the set.
+ */
+export const NOISE_ANCESTOR_CLASSES: ReadonlySet<string> = new Set(['System', 'Project'])
+
+/** Ids of the noise ancestors among `entities`: the named hubs plus the hub classes. */
+export function noiseAncestorIds(
+  entities: readonly { id: string; name?: string; ontologyClass?: string }[],
+): Set<string> {
+  const out = new Set<string>()
+  for (const e of entities) {
+    if ((e.name && NOISE_ANCESTOR_NAMES.has(e.name)) || (e.ontologyClass && NOISE_ANCESTOR_CLASSES.has(e.ontologyClass))) out.add(e.id)
+  }
+  return out
+}
+
 /** ID-only ancestry walk (no name aliasing — IDs are canonical in km-core). */
 export function computeAncestryPath(
   selectedId: string,
@@ -73,10 +96,11 @@ export function computeAncestryPath(
   const nodeDepths = new Map<string, number>()
   const childToParents = new Map<string, string[]>()
   for (const r of relations) {
-    if (!HIERARCHY_TYPES.has(r.type)) continue
-    const list = childToParents.get(r.to) ?? []
-    list.push(r.from)
-    childToParents.set(r.to, list)
+    const pe = parentEdgeOf(r)
+    if (!pe) continue
+    const list = childToParents.get(pe.child) ?? []
+    list.push(pe.parent)
+    childToParents.set(pe.child, list)
   }
   // 2026-06-13 (Phase 56.1 WR-02 fix — diamond/multi-parent hierarchies).
   //
@@ -240,11 +264,12 @@ export function pickFirstResolvable(
  * `noiseAncestors` is an OPTIONAL caller-supplied Set of ids that should
  * be SUPPRESSED from the result iff the unsuppressed result would have
  * size ≥ 2 (i.e. there's at least one other ancestor to fall back on).
- * This handles the `LiveLoggingSystem` case where every Observation/Digest
- * resolves to LLS via the `capturedBy` 1-hop fallback — LLS appears in
- * 65%+ of buckets as a halo member that's noise relative to the real
- * semantic ancestor (an Insight via `has_insight`, a SubComponent via
- * `contains`, etc.). Suppression preserves LLS-only buckets as-is so
+ * This handled the `LiveLoggingSystem` case where every Observation/Digest
+ * resolved to LLS via the retired producer edge's 1-hop fallback — LLS
+ * appeared in 65%+ of buckets as a halo member that was noise relative to the
+ * real semantic ancestor. Since the 2026-12-22 relation vocabulary an
+ * artifact walks UP its `about` home instead, and LLS is retired; the
+ * mechanism stays for any future hub. Suppression preserves LLS-only buckets as-is so
  * those ticks still produce a visible focal (option iii from the design
  * discussion: "suppress only when there's something better"). When
  * suppression fires, callers can Logger.warn the dropped ids for

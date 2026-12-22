@@ -525,8 +525,9 @@ export interface ViewerState {
   // (mirrors showDebugEntityTypes / D-11): resets on page load.
   //
   // 2026-09-08: `hiddenRelationTypes` no longer starts EMPTY. It is seeded with
-  // PROVENANCE_RELATION_TYPES, which are 88% of the coding graph's edges and
-  // rendered the canvas unreadable — see the note on that constant. Resetting
+  // PROVENANCE_RELATION_TYPES — the reference edges (mentions, derived_from)
+  // that fan out across the tree and rendered the canvas unreadable — see the
+  // note on that constant. Resetting
   // on page load therefore means resetting to "structure only", not to "all".
   hiddenRelationTypes: ReadonlySet<string>
   hiddenNodeTypes: ReadonlySet<string>
@@ -610,8 +611,8 @@ export interface ViewerState {
    *
    * The coding KG carries two trees. `code` (System → Project → Component →
    * SubComponent → Detail) answers "where does this live" and is derived from
-   * `contains`/`parent-child`/`includes`. `intent` (Intent → Insight) answers
-   * "why is it like this" and is derived from `aggregates` alone. They are
+   * `contains` and `about` (an artifact's home). `intent` (Intent → Insight)
+   * answers "why is it like this" and is derived from `serves` alone. They are
    * separate trees joined at the Insight and nowhere else — see
    * graph/intent-spine.ts, which says so and keeps one edge type per tree
    * precisely so either can be reverted whole.
@@ -625,8 +626,9 @@ export interface ViewerState {
    * all 19 Intents kept rendering with every child hidden and 12 of them had
    * no drawn edge left at all. They could not be re-homed either —
    * `buildRehomeEdges` walks UP over containment edges, and an Intent's only
-   * edges are `aggregates` pointing DOWN, with zero inbound of any type
-   * (derive-intent-spine.mjs deliberately never writes `metadata.parentId`).
+   * edges were `aggregates` pointing DOWN, with zero inbound of any type
+   * (since 2026-12-22, inbound `serves` from its Insights — no home either;
+   * derive-intent-spine.mjs deliberately never writes `metadata.parentId`).
    *
    * So the switch now governs the canvas as well: in `code` the predicate
    * hides `Intent` rows, in `intent` it shows them. Nothing is removed — the
@@ -646,7 +648,7 @@ export interface ViewerState {
    *
    * This field is the filter; `hierarchySubtreeFilter` is only its name. The
    * split exists because the two spines resolve a row to entities by different
-   * edges — `contains`/`parent-child` for code, `aggregates` for intent — and
+   * edges — `contains`/`about` for code, `serves` for intent — and
    * a predicate that sees one entity at a time cannot walk either. Same
    * producer/consumer shape as `lslSessionFilter` → `lslFilterEntityIds`.
    *

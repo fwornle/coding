@@ -18,9 +18,10 @@
 //
 // WHAT THE DATA LOOKS LIKE
 //
-// An `Intent` entity aggregates Insights through `aggregates` edges written by
-// the stage-4 placement. That edge, and the Insight it points at, is everything
-// this module reads.
+// An Insight `serves` an Intent: the edge points insight -> intent (from = the
+// Insight, to = the Intent). Before the 2026-12-22 relation vocabulary it was
+// `aggregates`, pointing the other way. That edge, and the Insight at its
+// `from` end, is everything this module reads.
 //
 // WHERE THE CODE JOIN WENT
 //
@@ -35,12 +36,14 @@
 // other way would put two contradicting numbers on one row. `intent-code-reach`
 // derives the join instead, from the same parent map the canvas draws with.
 //
-// WHY `aggregates` AND NOT `contains`
+// WHY `serves` AND NOT `contains`
 //
 // One edge type per tree, deliberately. `contains` is the code tree's; dropping
-// every `aggregates` edge reverts the intent spine whole and leaves the code
+// every `serves` edge reverts the intent spine whole and leaves the code
 // tree untouched. That property is what made the spine safe to write at all,
 // and reading it back through a different edge type would give it up.
+
+import { SERVES_EDGE } from './relation-types'
 
 /** Structurally minimal entity — see the same note in hierarchy-parents.ts. */
 export interface IntentSpineEntity {
@@ -68,8 +71,8 @@ export interface IntentSpineNode {
   test?: string
 }
 
-/** The edge type that carries the intent spine, and only it. */
-export const INTENT_EDGE = 'aggregates'
+/** The edge type that carries the intent spine, and only it: Insight -> Intent. */
+export const INTENT_EDGE = SERVES_EDGE
 
 function classOf(e: IntentSpineEntity): string {
   if (typeof e.ontologyClass === 'string' && e.ontologyClass) return e.ontologyClass
@@ -111,23 +114,24 @@ export function buildIntentSpine(
   }
   if (intents.size === 0) return []
 
-  // An Insight can be aggregated once. A second edge to the same pair is a
+  // An Insight serves an Intent once. A second edge to the same pair is a
   // writer that failed to probe — km-core's addRelation is not idempotent on
   // (from,to,type) — so dedupe on read rather than rendering the same lesson
   // twice under one goal.
   const seen = new Set<string>()
   for (const r of relations) {
     if ((r.type ?? '') !== INTENT_EDGE) continue
-    const parent = intents.get(r.from)
+    // insight -[serves]-> intent: the Intent is the TARGET.
+    const parent = intents.get(r.to)
     if (!parent) continue
-    const child = insightById.get(r.to)
+    const child = insightById.get(r.from)
     if (!child) continue
     // NUL joins the pair because no entity id can contain one, so the key is
     // collision-free without escaping. Written as an ESCAPE, not the literal
     // byte it was until now: a raw NUL makes git classify this whole file as
     // binary, and every change to it then shows as "Bin 5819 -> 5661 bytes"
     // with no reviewable diff.
-    const key = `${r.from}\u0000${r.to}`
+    const key = `${r.to}\u0000${r.from}`
     if (seen.has(key)) continue
     seen.add(key)
     parent.children.push({

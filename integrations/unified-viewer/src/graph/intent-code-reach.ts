@@ -57,7 +57,8 @@ export interface TouchedFile {
  * The bucket for lessons that reach no Component.
  *
  * They are not dropped. 19 of the largest intent's 96 lessons hang off their
- * Project by `has_insight` alone and have never been placed in the code tree;
+ * Project by their home edge alone (`has_insight` then, `about` now) and have
+ * never been placed in the code tree;
  * the stored `codeEvidence` omits them, so its component counts sum to 77 and
  * the row says 96 with no account of the difference. A visible bucket is the
  * same choice the code tree already makes with `Unparented` — the gap is data

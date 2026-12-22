@@ -6,21 +6,25 @@
 // has ever set that field — the live graph has it on 0 of 2441 entities — so
 // every hierarchy node fell through to the roots array and the "project tree"
 // rendered as ~1341 siblings. The hierarchy is real, it just lives in edges:
-// `contains` (~1100), `parent-child` (~50) and `includes` (~23).
+// `contains` (structure, parent -> child) and `about` (an artifact's home,
+// child -> parent — read through `parentEdgeOf`, which knows the direction).
+// Before the 2026-12-22 vocabulary those were `contains`, `parent-child`,
+// `includes` and `has_insight`.
 //
 // WHY IT NEEDS A RULE RATHER THAN A LOOKUP
 //
 // Those edges describe a DAG, not a tree. ~129 nodes have more than one
-// candidate parent — SemanticAnalysis is `contains`ed by KnowledgeManagement
-// (a Component, its sibling level) and `parent-child`ed by Coding (the Project
-// above it). Rendering needs one parent, chosen the same way every time, or the
-// tree reshuffles between loads.
+// candidate parent — e.g. a node `contains`ed both by a sibling-level
+// Component and by the Project above it. Rendering needs one parent, chosen the
+// same way every time, or the tree reshuffles between loads.
 //
 // The ranking, in order:
 //   1. a parent exactly one ontology level up beats any other — this is what
 //      picks Coding over KnowledgeManagement above;
-//   2. then edge type: parent-child (explicit) > contains > includes;
+//   2. then edge type: contains > about;
 //   3. then the shallower parent, then name — pure tie-breaks, for stability.
+
+import { ARTIFACT_CLASSES, parentEdgeOf } from './relation-types'
 
 /**
  * Structurally minimal inputs. The viewer has two `Relation` shapes in play —
@@ -59,9 +63,10 @@ export const HIERARCHY_LEVEL: Readonly<Record<string, number>> = {
   // It was absent until 2026-09-21, which meant `deriveParents` never emitted
   // a parent for one and the entire online-learning population — 975 Insights,
   // 742 of them under Coding — could not participate in the hierarchy at all.
-  // They are not unparented in the data: each hangs off its Project by
-  // `has_insight`, and 147 carry an explicit `metadata.parentId` naming a
-  // SubComponent. The tree simply could not see either.
+  // They are not unparented in the data: each is homed in its Project by
+  // `about` (then `has_insight`), and 147 carry an explicit
+  // `metadata.parentId` naming a SubComponent. The tree simply could not see
+  // either.
   //
   // Level 4 is not a choice made here: stage 4's backfill already derives an
   // Insight's `hierarchyLevel` as its parent's + 1, and a SubComponent is 3.
@@ -70,34 +75,31 @@ export const HIERARCHY_LEVEL: Readonly<Record<string, number>> = {
 
 export const HIERARCHY_CLASSES: ReadonlySet<string> = new Set(Object.keys(HIERARCHY_LEVEL))
 
-/** Edge types that mean containment, best first. Anything else is not a parent edge. */
+/** Placing edge types, best first. Anything else is not a parent edge. */
 const PARENT_EDGE_RANK: Readonly<Record<string, number>> = {
-  'parent-child': 0,
-  contains: 1,
-  includes: 2,
-  // Last resort, and only because the alternative is worse. `has_insight` is
-  // ownership rather than position — stage 2 kept Insights out of `contains`
-  // precisely to preserve that distinction — but it is the ONLY attachment
-  // 828 of the 975 Insights have. Ranked below every containment edge and
-  // below `metadata.parentId`, so it never displaces a real placement; it
-  // just means an unplaced Insight hangs off its Project instead of falling
-  // out of the tree entirely and rendering as an unattributable dot.
-  has_insight: 3,
+  contains: 0,
+  // `about` is an artifact's home rather than a structural position — the
+  // vocabulary keeps artifacts out of `contains` precisely to preserve that
+  // distinction — but it is the ONLY attachment most Insights have. Ranked
+  // below `contains` and below `metadata.parentId`, so it never displaces a
+  // real placement; it just means an unplaced Insight hangs off its Project
+  // (or subsystem area) instead of falling out of the tree as an
+  // unattributable dot.
+  about: 1,
 }
 
 /**
  * `metadata.parentId` outranks every edge.
  *
  * It is the only signal that states a PLACEMENT. The edge an Insight actually
- * carries is `has_insight` from its Project, and that is an ownership tether,
- * not a position — the same double duty `capturedBy` was doing before it was
- * repointed. Stage 2 deliberately kept Insights out of `contains` so the
+ * carries is `about` to its Project, and that is a home, not a position.
+ * Stage 2 deliberately kept Insights out of `contains` so the
  * hierarchy-member / learning-artifact partition stayed exact, and stage 4
  * therefore wrote the placement to a field instead of an edge. Stage 5's
  * synthesis already reads both sources when it rolls a parent up; this makes
  * the tree agree with the roll-up that is computed over it.
  *
- * Ranked above `parent-child` rather than merged into the table because it is
+ * Ranked above `contains` rather than merged into the table because it is
  * not an edge type: nothing can out-rank an explicit statement of where a row
  * belongs.
  */
@@ -143,17 +145,19 @@ export function deriveParents(
   }
 
   for (const r of relations) {
-    const rank = PARENT_EDGE_RANK[r.type ?? '']
+    const pe = parentEdgeOf(r)
+    if (!pe) continue
+    const rank = PARENT_EDGE_RANK[pe.type]
     if (rank === undefined) continue
-    if (r.from === r.to) continue // a self-edge would root the node in itself
+    if (pe.parent === pe.child) continue // a self-edge would root the node in itself
 
-    const parent = byId.get(r.from)
-    const child = byId.get(r.to)
+    const parent = byId.get(pe.parent)
+    const child = byId.get(pe.child)
     if (!parent || !child) continue
-    // `has_insight` places an INSIGHT and nothing else. It is a Project's
-    // claim on a learning artifact, not a containment relation, so letting it
-    // parent a Component would invent hierarchy out of ownership.
-    if (r.type === 'has_insight' && child.ontologyClass !== 'Insight') continue
+    // `about` homes an ARTIFACT and nothing else. It is where a learning
+    // artifact belongs, not a containment relation, so letting it parent a
+    // Component would invent hierarchy out of a home.
+    if (pe.type === 'about' && !ARTIFACT_CLASSES.has(child.ontologyClass)) continue
 
     const pLevel = levelOf(parent)
     const cLevel = levelOf(child)

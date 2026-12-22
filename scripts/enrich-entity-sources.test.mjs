@@ -115,10 +115,10 @@ describe('readInsightDocIndex', () => {
 });
 
 describe('indexIncomingEvidence', () => {
-  it('collects only mentions and capturedBy, keyed by the edge TARGET', () => {
+  it('collects only mentions and about, keyed by the edge TARGET', () => {
     const idx = indexIncomingEvidence([
       rel('ins1', 'e1', 'mentions', { classifiedAt: '2026-01-01T00:00:00Z' }),
-      rel('obs1', 'e1', 'capturedBy', { anchoredAt: '2026-02-01' }),
+      rel('obs1', 'e1', 'about', { anchoredAt: '2026-02-01' }),
       rel('e1', 'e2', 'contains', { classifiedAt: '2026-01-01T00:00:00Z' }),
       rel('e1', 'e3', 'has_insight', { classifiedAt: '2026-01-01T00:00:00Z' }),
     ]);
@@ -252,7 +252,7 @@ describe('buildEnrichmentPlan', () => {
       ],
       relations: [
         rel('ins1', 'e-a', 'mentions', { classifiedAt: '2026-01-01T00:00:00Z' }),
-        rel('ins2', 'e-c', 'capturedBy', { anchoredAt: '2026-01-02' }),
+        rel('ins2', 'e-c', 'about', { anchoredAt: '2026-01-02' }),
       ],
       docIndex,
     });

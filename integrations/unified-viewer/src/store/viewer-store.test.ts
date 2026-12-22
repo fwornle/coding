@@ -1291,10 +1291,10 @@ describe('useViewerStore — legend select all/none (2026-06-19)', () => {
 
 describe('hiddenRelationTypes default (2026-09-08)', () => {
   it('starts with the provenance edge types hidden, not empty', () => {
-    // Structure-first default. capturedBy + mentions are 88% of the coding
-    // graph's edges and rendered the canvas an unreadable grey wall.
+    // Structure-first default. The reference edges (mentions, derived_from)
+    // fan out across the tree and render the canvas an unreadable grey wall.
     const fresh = useViewerStore.getInitialState().hiddenRelationTypes
-    expect([...fresh].sort()).toEqual(['capturedBy', 'mentions'])
+    expect([...fresh].sort()).toEqual(['derived_from', 'mentions'])
   })
 
   it('the Legend "all" link can still bring provenance back', () => {
@@ -1312,7 +1312,7 @@ describe('hiddenRelationTypes default (2026-09-08)', () => {
     useViewerStore.getState().toggleRelationType('mentions')
     const hidden = useViewerStore.getState().hiddenRelationTypes
     expect(hidden.has('mentions')).toBe(false)
-    expect(hidden.has('capturedBy')).toBe(true)
+    expect(hidden.has('derived_from')).toBe(true)
   })
 })
 

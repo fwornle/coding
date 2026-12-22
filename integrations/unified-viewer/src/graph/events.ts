@@ -18,6 +18,7 @@
 
 import type Graph from 'graphology'
 import type { Relation } from './types'
+import { parentEdgeOf } from './relation-types'
 import type { ViewerState } from '@/store/viewer-store'
 
 export interface EventHandlerDeps {
@@ -105,37 +106,33 @@ function expandFromLoadedRelations(
 export function makeEventHandlers(deps: EventHandlerDeps): EventHandlers {
   return {
     handleClickNode(nodeId: string) {
-      // 2026-06-11: compute ancestry path back to a root via incoming
-      // `contains` / `parent-child` edges and pin it on the store. The
-      // reducer dims everything outside the path so the user sees the
-      // hierarchy trace from the clicked node up to its System / Project
-      // ancestor (VKB reference behaviour: "path from CollectiveKnowledge
-      // (green) to project (dark blue), to component, sub-component
-      // until the selected node").
+      // 2026-06-11: compute ancestry path back to a root over the placing
+      // edges and pin it on the store. The reducer dims everything outside
+      // the path so the user sees the hierarchy trace from the clicked node
+      // up to its System / Project ancestor (VKB reference behaviour: "path
+      // from CollectiveKnowledge (green) to project (dark blue), to
+      // component, sub-component until the selected node").
       const path = new Set<string>([nodeId])
       const graph = deps.graph
       let cursor: string | null = nodeId
       // Cap traversal at 8 hops — defensive against accidental cycles in
       // the hierarchy data (a properly-modelled graph is at most 5 deep:
       // System → Project → Component → SubComponent → Detail).
-      // 2026-06-11: traverse a broader set of "this node lives under that
-      // parent" relations. `contains` and `parent-child` are the canonical
-      // hierarchy edges; `capturedBy` is what ObservationWriter stamps on
-      // every Observation/Digest/Insight pointing at LiveLoggingSystem;
-      // `has_insight` is the symmetric edge from Components to their
-      // Insight nodes. Without these, clicking an Observation / Insight
-      // node finds no parent and the path stays at size 1 → no visible
-      // trace.
-      const HIERARCHY_REL: ReadonlySet<string> = new Set([
-        'contains', 'parent-child', 'capturedBy', 'has_insight',
-      ])
+      // The placing edges point opposite ways: `contains` is parent -> child
+      // (an IN-edge of the child), `about` is artifact -> home (an OUT-edge of
+      // the child). `parentEdgeOf` reads both, so every attached edge is
+      // offered and only the one naming `cursor` as the child is taken.
+      // Without `about`, clicking an Observation / Insight node finds no
+      // parent and the path stays at size 1 → no visible trace.
       for (let i = 0; cursor && i < 8; i++) {
         let parent: string | null = null
+        const child: string = cursor
         try {
-          graph.forEachInEdge(cursor, (_edgeId, attrs, source) => {
+          graph.forEachEdge(child, (_edgeId, attrs, source, target) => {
             if (parent) return
             const t = (attrs as { relationType?: string }).relationType
-            if (t && HIERARCHY_REL.has(t)) parent = source
+            const pe = parentEdgeOf({ from: source, to: target, type: t })
+            if (pe && pe.child === child) parent = pe.parent
           })
         } catch {
           // Node missing — bail out cleanly.

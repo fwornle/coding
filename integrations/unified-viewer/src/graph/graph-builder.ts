@@ -17,6 +17,7 @@ import {
 import type { Entity, NodeState, OntologyClass, Relation } from './types'
 import type { Level, ViewerState } from '@/store/viewer-store'
 import { teamOf, teamSelected } from './team-of'
+import { PARENT_EDGE_TYPES, PROVENANCE_RELATION_TYPES } from './relation-types'
 
 /**
  * Backend entities (Phase 44 /api/v1/entities) ship `entityType` but not
@@ -104,19 +105,21 @@ export function buildGraph(
   //   2. Projects (Coding, Normalisa, Timeline, DynArch) on a ring
   //      around System at PROJECT_R.
   //   3. For each Project, BFS down through hierarchy edges
-  //      (parent-child / contains / has_insight) to claim its descendant
+  //      (contains / about) to claim its descendant
   //      subtree. Each node belongs to AT MOST one project (first claim
   //      wins, deterministic by Project iteration order).
   //   4. Each Project's subtree is packed into a disc around its
   //      Project node, disc radius proportional to sqrt(subtree size).
-  //   5. Unowned entities (Observations / Digests pointing at System
-  //      via capturedBy, or true orphans) scatter on an outer ring.
+  //   5. Unowned entities (artifacts with no home, or true orphans)
+  //      scatter on an outer ring.
   //
   // This produces VKB's "islands of related nodes around projects" look
   // and gives the path-trace visible blue lines: the click handler walks
-  // parent-child edges back to System, and those edges now span sensible
+  // placing edges back to System, and those edges now span sensible
   // distances across the canvas.
-  const HIERARCHY_REL = new Set(['parent-child', 'contains', 'has_insight'])
+  // `contains` points parent -> child and `about` child -> home; the BFS
+  // below is undirected, so the set is all it needs.
+  const HIERARCHY_REL = PARENT_EDGE_TYPES
   const systemEnt = entities.find((e) => e.ontologyClass === 'System')
   const projectEnts = entities.filter((e) => e.ontologyClass === 'Project')
 
@@ -295,21 +298,23 @@ export function buildGraph(
     //
     // CRITICAL: Sigma reserves the `type` attribute as the edge-program
     // selector ("arrow", "curve", etc.). Passing a relation type like
-    // "includes" / "parent-child" / "related_to" through it crashes the
+    // "contains" / "about" / "related_to" through it crashes the
     // WebGL renderer ("could not find a suitable program for edge type X").
     // We stash the actual relation type under `relationType` for downstream
     // consumers (tooltips, filters) and leave `type` unset so Sigma uses
     // its default program.
-    // 2026-06-11: weight `capturedBy` low so FA2 doesn't drag every
-    // Insight into a tight cluster around LiveLoggingSystem (the anchor
-    // hub). ObservationWriter adds these edges to keep new entities from
-    // becoming orphans, but they're structural plumbing, not semantic
-    // relations — they shouldn't dominate the force layout. Edge weight
-    // 0.05 (vs default 1.0 for real relations) makes them invisible to
-    // FA2's attraction while still keeping them in the graph for
-    // click/navigation. FA2's `edgeWeightInfluence: 1` setting (default)
-    // reads this attribute.
-    const layoutWeight = r.type === 'capturedBy' ? 0.05 : 1.0
+    // 2026-06-11: weight the high-fan-out plumbing low so FA2 doesn't drag
+    // every node into a tight cluster around a hub. That was the producer
+    // edge (every artifact -> LiveLoggingSystem), retired 2026-12-22. What
+    // fans out ACROSS the tree now are the reference edges (`mentions`,
+    // `derived_from` — PROVENANCE_RELATION_TYPES): an artifact names many
+    // structural nodes and draws on many artifacts, and pulling it toward all
+    // of them collapses the islands. `about` stays at full weight: it is an
+    // artifact's ONE home, which is exactly the attraction the island layout
+    // wants. Edge weight 0.05 (vs 1.0) makes them invisible to FA2's
+    // attraction while keeping them in the graph for click/navigation.
+    // FA2's `edgeWeightInfluence: 1` setting (default) reads this attribute.
+    const layoutWeight = PROVENANCE_RELATION_TYPES.includes(r.type) ? 0.05 : 1.0
     // 2026-06-11: edge thickness dropped from 1.5 → 0.5 to match VKB's
     // thin hairline edges. With 1300+ edges in the graph the old 1.5
     // size painted a uniform gray haze that obscured the nodes.
@@ -378,7 +383,7 @@ export function computeNodeState(
 
   // 2026-06-11: ancestry path highlight (VKB reference). When a node is
   // selected, the click handler computes the ancestor chain via
-  // contains/parent-child edges and stores it in `pathToSelected`. Nodes
+  // contains/about edges and stores it in `pathToSelected`. Nodes
   // outside the path get the dimmed style so the hierarchy trace stands
   // out. When nothing is selected the path is empty → this branch is a
   // no-op.

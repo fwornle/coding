@@ -21,7 +21,7 @@
 //   The original build walked `metadata.parent`. NOTHING HAS EVER WRITTEN THAT
 //   FIELD — it is absent on all 2441 entities in the live graph — so every node
 //   fell through to `roots` and this "tree" rendered ~1341 siblings. The real
-//   hierarchy is in the edges (`contains`, `parent-child`, `includes`), which is
+//   hierarchy is in the edges (`contains`, and `about` for artifacts), which is
 //   what deriveParents reads. Do not reintroduce a metadata.parent read without
 //   a writer to match it.
 //
@@ -53,7 +53,7 @@
 //   trees was clickable and did nothing, and the tests passed because they
 //   asserted the store value changed rather than that anything happened. The
 //   row is resolved to entity ids HERE because the two spines reach their
-//   members by different edges (`contains`/`parent-child` vs `aggregates`) and
+//   members by different edges (`contains`/`about` vs `serves`) and
 //   the canvas predicate sees one entity at a time; see graph/subtree-members.ts
 //   for what a subtree is taken to include and why the ancestors come with it.
 //

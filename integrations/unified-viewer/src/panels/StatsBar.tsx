@@ -58,11 +58,14 @@ export interface ViewerStats {
   // metric must read as "not reported", never as zero.
   /** Self-referential edges. Should read 0 forever; a legacy backfill made 49. */
   selfEdgeCount?: number
-  /** Edges sharing (source, target, type) — measured 91% on `capturedBy`. */
+  /** Edges sharing (source, target, type) — measured 91% on the retired
+   *  producer edge before the 2026-12-22 relation vocabulary. */
   duplicateEdgeCount?: number
-  /** Anchor-spread regression signal for the `capturedBy` repoint. */
-  capturedByRootCount?: number
-  capturedByTargetCount?: number
+  /** Observations/Digests/Insights with no `about` home. The regression signal
+   *  for a writer that stopped homing its rows. */
+  homelessArtifactCount?: number
+  /** Artifacts with more than one `about` home — the vocabulary allows one. */
+  multiHomeArtifactCount?: number
   /** How much of the eligible corpus sits under a project at all. */
   hierarchyCoverage?: {
     eligible: number

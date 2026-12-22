@@ -864,14 +864,15 @@ export function EntityDetailPanel({ apiClient, system }: EntityDetailPanelProps)
   // The lessons whose file evidence "Code it touches" aggregates.
   //
   // Shape-driven, like every other section in this panel (see computeVisibility):
-  // an Intent resolves to the Insights it aggregates, an Insight to itself, and
+  // an Intent resolves to the Insights that serve it, an Insight to itself, and
   // anything else to nothing — so the block appears exactly where file evidence
   // can be derived, without a switch on ontologyClass.
   const lessons: ReachInsight[] =
     className === 'Intent'
       ? (relations ?? [])
-          .filter((r) => (r.type ?? '') === INTENT_EDGE && r.from === entity.id)
-          .map((r) => entityById.get(r.to))
+          // insight -[serves]-> intent: this Intent is the TARGET.
+          .filter((r) => (r.type ?? '') === INTENT_EDGE && r.to === entity.id)
+          .map((r) => entityById.get(r.from))
           .filter((e): e is (typeof entities)[number] => Boolean(e))
           .map((e) => ({
             id: e.id,

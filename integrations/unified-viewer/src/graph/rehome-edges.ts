@@ -17,11 +17,11 @@
 //     other (CopiIntegration <-> CopiCliWrapper) has degree 1 apiece and still
 //     floats. Work on connected COMPONENTS, not nodes.
 //
-//  2. `deriveParents` is the wrong input. It maps a child to ONE parent, only
-//     across {parent-child, contains, includes}, and only when BOTH ends are
-//     hierarchy classes. Four strays had no entry in it at all, because the
-//     edge that anchors them is `has_insight` from their Project — a
-//     structural anchor the invariant explicitly counts and that map ignores.
+//  2. `deriveParents` is the wrong input. It maps a child to ONE parent, and
+//     only when BOTH ends are hierarchy classes. Four strays had no entry in it
+//     at all, because the edge that anchors them was their Project's claim on
+//     them (`has_insight` then, `about` now) — a structural anchor the
+//     invariant explicitly counts and that map did not read.
 //
 //  3. Walking one chain dead-ends. Three more strays had a parent whose own
 //     chain was entirely hidden, so a single-parent walk found nothing while a
@@ -33,11 +33,13 @@
 // edge stands for a real chain of containment that the filters interrupted.
 
 /** The structural edge types — the same set the anchor invariant is stated
- *  over (lib/knowledge/structural-anchors.mjs). Provenance is NOT here: those
- *  edges are hidden by default and say nothing about containment. */
-export const ANCHOR_EDGE_TYPES: ReadonlySet<string> = new Set([
-  'contains', 'parent-child', 'includes', 'has_insight',
-])
+ *  over (lib/knowledge/structural-anchors.mjs): `contains` (parent -> child)
+ *  and `about` (artifact -> home), read through `parentEdgeOf`. Reference
+ *  edges (`mentions`, `derived_from`) are NOT here: they are hidden by default
+ *  and say nothing about containment. */
+export const ANCHOR_EDGE_TYPES: ReadonlySet<string> = PARENT_EDGE_TYPES
+
+import { PARENT_EDGE_TYPES, parentEdgeOf } from './relation-types'
 
 export interface RehomeEdgeInput {
   from: string
@@ -107,11 +109,14 @@ export function buildRehomeEdges(
   // ── 2. Upward index: node -> the things that structurally contain it ────
   const anchorsOf = new Map<string, string[]>()
   for (const e of anchorEdges) {
-    if (e.type !== undefined && !ANCHOR_EDGE_TYPES.has(e.type)) continue
-    if (e.from === e.to) continue
-    const list = anchorsOf.get(e.to)
-    if (list === undefined) anchorsOf.set(e.to, [e.from])
-    else list.push(e.from)
+    // An untyped edge is read as containment (from = parent), as it always
+    // was here; `about` names its parent in `to`.
+    const pe = e.type === undefined ? { parent: e.from, child: e.to } : parentEdgeOf(e)
+    if (pe === null) continue
+    if (pe.parent === pe.child) continue
+    const list = anchorsOf.get(pe.child)
+    if (list === undefined) anchorsOf.set(pe.child, [pe.parent])
+    else list.push(pe.parent)
   }
 
   // ── 3. The main component is what everything else attaches to ───────────

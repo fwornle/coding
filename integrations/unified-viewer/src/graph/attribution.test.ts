@@ -71,13 +71,28 @@ describe('categoriseUnattributed', () => {
     expect(r.byCategory.recordedParent).toHaveLength(0)
   })
 
-  test('wrongClass — a Project claims it via has_insight but it is not an Insight', () => {
-    // deriveParents refuses this pair on purpose (hierarchy-parents.ts:156), so
+  test('wrongClass — a Project homes it via about but it is not an artifact', () => {
+    // deriveParents refuses this pair on purpose (`about` homes an artifact only), so
     // the row is claimed and unplaceable at the same time.
     const row = ent('d1', 'Detail', 'Some lesson')
-    const r = run([row], [], [edge('proj', 'd1', 'has_insight')])
+    const r = run([row], [], [edge('d1', 'proj', 'about')])
     expect(r.byCategory.wrongClass).toHaveLength(1)
     expect(r.byCategory.wrongClass[0].suggestedParentId).toBeUndefined()
+  })
+
+  test('an artifact homed in a Project is not wrongClass — about is read child -> home', () => {
+    // An unrooted Insight with an `about` home is a tree problem upstream, not
+    // a class problem; the edge names its parent in `to`, which exists.
+    const row = ent('i1', 'Insight', 'A lesson')
+    const r = run([row], [], [edge('i1', 'proj', 'about')])
+    expect(r.byCategory.wrongClass).toHaveLength(0)
+    expect(r.byCategory.danglingRef).toHaveLength(1)
+  })
+
+  test('danglingRef — an about home that is not in the store', () => {
+    const row = ent('d1', 'Detail', 'X')
+    const r = run([row], [], [edge('d1', 'ghost', 'about')])
+    expect(r.byCategory.danglingRef).toHaveLength(1)
   })
 
   test('danglingRef — the thing that contains it is not in the store', () => {
@@ -104,10 +119,10 @@ describe('categoriseUnattributed', () => {
   })
 
   test('categories are exclusive — every finding lands in exactly one bucket', () => {
-    // A row with BOTH a recorded parent and a has_insight claim must not be
+    // A row with BOTH a recorded parent and an about home must not be
     // counted twice; the most actionable category wins.
     const row = ent('d1', 'Detail', 'X', { parentEntityName: 'KnowledgeManagement' })
-    const r = run([row], [], [edge('proj', 'd1', 'has_insight')])
+    const r = run([row], [], [edge('d1', 'proj', 'about')])
     expect(r.total).toBe(1)
     const sum = Object.values(r.byCategory).reduce((n, list) => n + list.length, 0)
     expect(sum).toBe(1)

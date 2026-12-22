@@ -10,7 +10,7 @@
 //     SubComponent,Detail} linked by containment EDGES build a 4-level tree.
 //     2026-09-08: the fixture used to link via `metadata.parent`. Nothing has ever
 //     written that field, so the component now derives parents from the graph's
-//     `contains` / `parent-child` / `includes` edges (graph/hierarchy-parents.ts)
+//     `contains` / `about` edges (graph/hierarchy-parents.ts)
 //     and the fixture supplies those instead.
 //   - Test (render): each L1 row is a button with aria-label including class+name+(N descendants)
 //   - Test (a11y): tree uses role="tree" parent + role="treeitem" rows + aria-level + aria-expanded
@@ -75,12 +75,12 @@ function makeEntities(): Entity[] {
 /** The containment edges that actually carry the hierarchy in the live graph. */
 function makeRelations(): HierarchyEdge[] {
   return [
-    { from: 'p1', to: 'c1', type: 'parent-child' },
-    { from: 'p1', to: 'c2', type: 'parent-child' },
+    { from: 'p1', to: 'c1', type: 'contains' },
+    { from: 'p1', to: 'c2', type: 'contains' },
     { from: 'c1', to: 's1', type: 'contains' },
     { from: 's1', to: 'd1', type: 'contains' },
     // non-containment edges must not create parents
-    { from: 'p1', to: 'd1', type: 'has_insight' },
+    { from: 'd1', to: 'p1', type: 'about' },
   ]
 }
 
@@ -219,10 +219,10 @@ describe('HierarchyNavigator', () => {
       },
     ] as unknown as Entity[]
     const relations = [
-      { from: 'p1', to: 'c1', type: 'parent-child' },
-      { from: 'p1', to: 'c2', type: 'parent-child' },
-      { from: 'int1', to: 'i1', type: 'aggregates' },
-      { from: 'int1', to: 'i2', type: 'aggregates' },
+      { from: 'p1', to: 'c1', type: 'contains' },
+      { from: 'p1', to: 'c2', type: 'contains' },
+      { from: 'i1', to: 'int1', type: 'serves' },
+      { from: 'i2', to: 'int1', type: 'serves' },
     ]
     act(() => {
       useViewerStore.setState({
@@ -249,8 +249,8 @@ describe('HierarchyNavigator', () => {
       { id: 'int1', name: 'A goal', ontologyClass: 'Intent', metadata: {} },
     ] as unknown as Entity[]
     const relations = [
-      { from: 'p1', to: 'i1', type: 'has_insight' },
-      { from: 'int1', to: 'i1', type: 'aggregates' },
+      { from: 'i1', to: 'p1', type: 'about' },
+      { from: 'i1', to: 'int1', type: 'serves' },
     ]
     render(<HierarchyNavigator system="coding" entities={entities} relations={relations} />)
     act(() => { fireEvent.click(screen.getByLabelText(/Filter to Project: Coding/)) })
@@ -382,8 +382,8 @@ describe('HierarchyNavigator', () => {
       { id: 'p2', name: 'Kgbench', ontologyClass: 'Project', metadata: {} },
     ] as unknown as Entity[]
     const relations = [
-      { from: 'sys', to: 'p1', type: 'includes' },
-      { from: 'sys', to: 'p2', type: 'includes' },
+      { from: 'sys', to: 'p1', type: 'contains' },
+      { from: 'sys', to: 'p2', type: 'contains' },
     ]
     render(<HierarchyNavigator system="coding" entities={entities} relations={relations} />)
     const roots = screen.getAllByRole('treeitem').filter((i) => i.getAttribute('aria-level') === '1')
@@ -401,7 +401,7 @@ describe('HierarchyNavigator', () => {
       <HierarchyNavigator
         system="coding"
         entities={entities}
-        relations={[{ from: 'p1', to: 'c1', type: 'parent-child' }]}
+        relations={[{ from: 'p1', to: 'c1', type: 'contains' }]}
       />,
     )
     expect(screen.getByLabelText(/Filter to Project: Coding \(1 descendants\)/)).toBeTruthy()
@@ -421,7 +421,7 @@ describe('HierarchyNavigator', () => {
       <HierarchyNavigator
         system="coding"
         entities={entities}
-        relations={[{ from: 'sys', to: 'p1', type: 'includes' }]}
+        relations={[{ from: 'sys', to: 'p1', type: 'contains' }]}
       />,
     )
     const roots = screen.getAllByRole('treeitem').filter((i) => i.getAttribute('aria-level') === '1')
@@ -441,7 +441,7 @@ describe('HierarchyNavigator', () => {
         system="coding"
         entities={entities}
         relations={[
-          { from: 'sys', to: 'kg', type: 'includes' },
+          { from: 'sys', to: 'kg', type: 'contains' },
           { from: 'kg', to: 'r1', type: 'contains' },
           { from: 'kg', to: 'r2', type: 'contains' },
         ]}
@@ -481,9 +481,9 @@ describe('HierarchyNavigator', () => {
       { id: 'int1', name: 'Prevent silent loss', ontologyClass: 'Intent', metadata: {} },
     ] as unknown as Entity[]
     const relations = [
-      { from: 'int1', to: 'i1', type: 'aggregates' },
-      { from: 'int1', to: 'i2', type: 'aggregates' },
-      { from: 'int1', to: 'i3', type: 'aggregates' },
+      { from: 'i1', to: 'int1', type: 'serves' },
+      { from: 'i2', to: 'int1', type: 'serves' },
+      { from: 'i3', to: 'int1', type: 'serves' },
     ]
     // i1 sits under a SubComponent, so the walk has to pass through it.
     const hierarchyParents = new Map([

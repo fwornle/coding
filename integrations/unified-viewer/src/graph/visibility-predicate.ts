@@ -145,9 +145,10 @@ export interface VisibilityFilters {
    * Insight layer — the joint. The Intents kept rendering with every child
    * gone: 19 visible, 12 of them with no drawn edge at all. `buildRehomeEdges`
    * cannot save them either, and not by oversight — it walks UP over
-   * containment edges, and an Intent has zero inbound edges of any type while
-   * its 4-to-87 `aggregates` all point DOWN. Adding `aggregates` to
-   * ANCHOR_EDGE_TYPES would not help (still the wrong direction) and making
+   * placing edges, and an Intent's only edges are the 4-to-87 Insights that
+   * `serves` it (insight -> intent; `aggregates` intent -> insight before the
+   * 2026-12-22 vocabulary). Neither direction is a home: adding `serves` to
+   * ANCHOR_EDGE_TYPES would hang an Intent under its Insights, and making
    * the walk bidirectional would draw an Intent hanging off a Component by a
    * synthetic `contains` that misstates the hierarchy — exactly what that
    * module promises not to invent.

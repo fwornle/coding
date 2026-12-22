@@ -321,7 +321,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
   // accordingly, and that change is the fix, not a regression.
   // Sole writer of the hierarchy parent map. The SubComponent collapse needs
   // "which Component owns this SubComponent", which lives in edges
-  // (`contains` ~1367, `parent-child` ~54), not on the entity — no writer has
+  // (`contains`, and `about` for an artifact's home), not on the entity — no writer has
   // ever set metadata.parent. deriveParents applies the ranking that picks ONE
   // parent deterministically; doing it here, once, is what keeps the canvas,
   // the footer count and the bucket list from each resolving it differently.
@@ -331,7 +331,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
     if (entities.length === 0) return
     // `metadata` rides along so deriveParents can read stage 4's explicit
     // placement (`metadata.parentId`), which outranks every edge — an Insight's
-    // only edge is `has_insight` from its Project, which is ownership, not
+    // only placing edge is `about` its Project, which is a home, not a
     // position.
     const parents = deriveParents(
       entities as unknown as {
