@@ -368,6 +368,34 @@ describe('isEntityVisible — aggregatesOnly (the roll-up layer alone)', () => {
   it('OFF changes nothing — a plain insight stays visible', () => {
     expect(isEntityVisible(plain, baseFilters())).toBe(true)
   })
+
+  it('keeps a key insight — it is the aggregate for its subsystem node', () => {
+    const key = { id: 'k1', name: 'Retrieval and knowledge injection', ontologyClass: 'Insight',
+      metadata: { keyInsight: true, node: 'coding:kb-retrieval' } } as unknown as Entity
+    expect(isEntityVisible(key, f())).toBe(true)
+  })
+})
+
+describe('isEntityVisible — evidence folds behind its key insight', () => {
+  // Evidence is not archived (retrieval may still inject it), so only
+  // `evidenceFor` marks it; it rides the roll-up switch because a key insight
+  // stands in for it.
+  const evidence = { id: 'ev1', name: 'Old topic insight', ontologyClass: 'Insight',
+    metadata: { evidenceFor: 'k1' } } as unknown as Entity
+  const key = { id: 'k1', name: 'Key', ontologyClass: 'Insight',
+    metadata: { keyInsight: true } } as unknown as Entity
+
+  it('hides evidence when hideRolledUp is ON', () => {
+    expect(isEntityVisible(evidence, baseFilters({ hideRolledUp: true }))).toBe(false)
+  })
+
+  it('shows evidence when hideRolledUp is OFF (Full detail)', () => {
+    expect(isEntityVisible(evidence, baseFilters({ hideRolledUp: false }))).toBe(true)
+  })
+
+  it('keeps the key insight itself visible', () => {
+    expect(isEntityVisible(key, baseFilters({ hideRolledUp: true }))).toBe(true)
+  })
 })
 
 describe('isEntityVisible — collapseSubComponents (architecture drill-down)', () => {

@@ -66,6 +66,15 @@ interface Insight {
   createdAt: string
   project?: string | null
   metadata?: InsightMetadata
+  /** Key insight: one per subsystem-tree node, built from topic insights. */
+  keyInsight?: boolean
+  node?: string | null
+  area?: string | null
+  needsReview?: boolean
+  pathCheck?: { named: number; missing: number; missingPaths?: string[] } | null
+  evidenceCount?: number
+  /** Set on an evidence insight: the key insight it was folded into. */
+  evidenceFor?: string | null
 }
 
 interface InsightResponse {
@@ -541,6 +550,59 @@ function SourceDigests({ insightId, count }: { insightId: string; count: number 
   )
 }
 
+/**
+ * "Built from N insights", expandable to the topic insights a key insight
+ * stands for (GET /api/insights?evidenceFor=<id>). Fetched on first open.
+ */
+function EvidenceInsights({ insightId, count }: { insightId: string; count: number }) {
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState<Insight[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const toggle = async () => {
+    const next = !open
+    setOpen(next)
+    if (!next || rows || count === 0) return
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/insights?evidenceFor=${encodeURIComponent(insightId)}&limit=5000`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const body: InsightResponse = await res.json()
+      setRows(body.data || [])
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  if (count === 0) return <span data-testid="insight-evidence">built from code only</span>
+  return (
+    <span className="contents">
+      <button
+        type="button"
+        onClick={toggle}
+        className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+        aria-expanded={open}
+        data-testid="insight-evidence"
+      >
+        built from {count} older insight{count === 1 ? '' : 's'} {open ? '▾' : '▸'}
+      </button>
+      {open && (
+        <div className="basis-full mt-1 text-xs" data-testid="insight-evidence-list">
+          {error && <div className="text-destructive">Could not load them: {error}</div>}
+          {!error && !rows && <div>Loading…</div>}
+          {rows && (
+            <ul className="space-y-0.5">
+              {rows.map((r) => (
+                <li key={r.id} className="truncate text-foreground" title={r.summary.slice(0, 400)}>{r.topic}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </span>
+  )
+}
+
 function InsightCard({
   insight,
   onUpdated,
@@ -552,6 +614,8 @@ function InsightCard({
   const daysAgo = Math.floor((Date.now() - updated.getTime()) / 86400000)
   const clipboardText = `# ${insight.topic}\n\nConfidence: ${Math.round(insight.confidence * 100)}%\n\n${insight.summary}`
   const cv = insight.metadata?.codeVerification
+  const isKey = insight.keyInsight === true
+  const [expanded, setExpanded] = useState(false)
 
   return (
     <Card id={`insight-${insight.id}`} className="hover:bg-accent/20 transition-colors scroll-mt-24">
@@ -560,14 +624,30 @@ function InsightCard({
           <CardTitle className="text-base leading-tight">{insight.topic}</CardTitle>
           <div className="flex items-center gap-2 shrink-0">
             <FreshnessBadge cv={cv} />
+            {isKey && insight.needsReview && (
+              <Badge
+                variant="outline"
+                className="text-xs border-amber-500/50 text-amber-700 dark:text-amber-400"
+                title={`Names ${insight.pathCheck?.missing ?? '?'} of ${insight.pathCheck?.named ?? '?'} paths that are not in the checkout: ${(insight.pathCheck?.missingPaths ?? []).join(', ')}`}
+              >
+                needs review
+              </Badge>
+            )}
             <ConfidenceBadge confidence={insight.confidence} decay={insight.metadata?.decayBreakdown} />
-            <UpdateButton insightId={insight.id} onUpdated={onUpdated} />
+            {/* A key insight is built from its evidence and the code, not from
+                digests — re-synthesizing it from digests would overwrite it. */}
+            {!isKey && <UpdateButton insightId={insight.id} onUpdated={onUpdated} />}
             <TimelineButton id={insight.id} />
             <ClipboardButton text={clipboardText} title="Copy insight" />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-          <SourceDigests insightId={insight.id} count={insight.digestIds.length} />
+          {isKey && insight.node && (
+            <code className="px-1 py-0.5 bg-muted rounded" title="Subsystem-tree node">{insight.node}</code>
+          )}
+          {isKey
+            ? <EvidenceInsights insightId={insight.id} count={insight.evidenceCount ?? 0} />
+            : <SourceDigests insightId={insight.id} count={insight.digestIds.length} />}
           <span>Updated {daysAgo === 0 ? 'today' : `${daysAgo}d ago`}</span>
         </div>
         {/* Confidence bar */}
@@ -576,7 +656,18 @@ function InsightCard({
         </div>
       </CardHeader>
       <CardContent className="pt-0">
-        <MarkdownText text={insight.summary} />
+        {isKey ? (
+          <>
+            <div className={expanded ? '' : 'max-h-48 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]'}>
+              <MarkdownText text={insight.summary} />
+            </div>
+            <Button variant="ghost" size="sm" className="mt-1 h-7 px-2 text-xs" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? 'Show less' : 'Show the whole document'}
+            </Button>
+          </>
+        ) : (
+          <MarkdownText text={insight.summary} />
+        )}
         <TruthfulnessPanel cv={cv} />
       </CardContent>
     </Card>
@@ -588,11 +679,14 @@ export function InsightsPage() {
   const [insights, setInsights] = useState<Insight[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<{ totalInsights: number; totalDigests: number; undigested: number; inflight?: InflightInfo | null; lastJob?: { id: number; finishedAt: string | null; result: { digests: number; created: number; updated: number; observations?: number; days?: number; [k: string]: unknown } | null; error: { message: string } | null } | null } | null>(null)
+  const [status, setStatus] = useState<{ totalInsights: number; evidenceInsights?: number; totalDigests: number; undigested: number; inflight?: InflightInfo | null; lastJob?: { id: number; finishedAt: string | null; result: { digests: number; created: number; updated: number; observations?: number; days?: number; [k: string]: unknown } | null; error: { message: string } | null } | null } | null>(null)
   const [consolidating, setConsolidating] = useState(false)
   const [consolidationResult, setConsolidationResult] = useState<string | null>(null)
   const [projects, setProjects] = useState<string[]>([])
   const [projectFilter, setProjectFilter] = useState<string>('')
+  // Key insights only by default; the older topic insights they were built
+  // from (evidence) are one switch away.
+  const [withEvidence, setWithEvidence] = useState(false)
   // F1: jobId of the run THIS page kicked off; the polling loop renders the
   // result when status.lastJob.id matches and inflight transitions to null.
   const [activeJobId, setActiveJobId] = useState<number | null>(null)
@@ -607,13 +701,14 @@ export function InsightsPage() {
   // Same budget and messages as the observations page: give up after 10 s and
   // say which service did not answer; a failed reload keeps the last list.
   const [loadError, setLoadError] = useState<string | null>(null)
-  const fetchInsights = useCallback(async (q = '', project = '') => {
+  const fetchInsights = useCallback(async (q = '', project = '', evidence = false) => {
     setLoading(true)
     setLoadError(null)
     try {
       const qs = new URLSearchParams()
       if (q) qs.set('q', q)
       if (project) qs.set('project', project)
+      if (evidence) qs.set('evidence', 'include')
       // The obs-api defaults to limit=50, but this page renders the full list
       // (no client pagination) and Coverage-tab tiles deep-link via
       // /insights#insight-<id> to ANY insight. With the default cap, a tile
@@ -676,8 +771,8 @@ export function InsightsPage() {
   }, [fetchStatus])
 
   useEffect(() => {
-    fetchInsights('', projectFilter)
-  }, [fetchInsights, projectFilter])
+    fetchInsights('', projectFilter, withEvidence)
+  }, [fetchInsights, projectFilter, withEvidence])
 
   useEffect(() => {
     fetchProjects()
@@ -753,14 +848,14 @@ export function InsightsPage() {
           }
           setConsolidating(false)
           setActiveJobId(null)
-          fetchInsights(query, projectFilter)
+          fetchInsights(query, projectFilter, withEvidence)
         }
       } catch { /* keep polling */ }
     }, 2000)
     return () => clearInterval(id)
-  }, [consolidating, status?.inflight, fetchInsights, query, projectFilter, activeJobId])
+  }, [consolidating, status?.inflight, fetchInsights, query, projectFilter, withEvidence, activeJobId])
 
-  const handleSearch = () => fetchInsights(query, projectFilter)
+  const handleSearch = () => fetchInsights(query, projectFilter, withEvidence)
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -771,7 +866,9 @@ export function InsightsPage() {
             Insights
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Persistent project knowledge synthesized from daily digests
+            {withEvidence
+              ? 'Key insights plus the older topic insights they were built from'
+              : 'One key insight per subsystem — each built from older topic insights and the code'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -792,9 +889,18 @@ export function InsightsPage() {
           )}
           {status && (
             <div className="text-xs text-muted-foreground text-right">
-              <div>{status.totalInsights} insights from {status.totalDigests} digests</div>
+              <div>{status.totalInsights} key insights{typeof status.evidenceInsights === 'number' ? ` · ${status.evidenceInsights} as evidence` : ''}</div>
             </div>
           )}
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer" title="Also list the older topic insights each key insight was built from">
+            <input
+              type="checkbox"
+              checked={withEvidence}
+              onChange={(e) => setWithEvidence(e.target.checked)}
+              data-testid="insights-with-evidence"
+            />
+            Show evidence
+          </label>
           {status && (status.undigested > 0 || status.inflight) && (
             <Button size="sm" onClick={runConsolidation} disabled={consolidating || !!status.inflight || loading}>
               {(consolidating || status.inflight) ? (
@@ -820,7 +926,7 @@ export function InsightsPage() {
           />
         </div>
         {query && (
-          <Button variant="ghost" size="sm" onClick={() => { setQuery(''); fetchInsights() }}>
+          <Button variant="ghost" size="sm" onClick={() => { setQuery(''); fetchInsights('', projectFilter, withEvidence) }}>
             Clear
           </Button>
         )}
@@ -852,7 +958,7 @@ export function InsightsPage() {
       {loadError && (
         <div className="mb-4 p-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive text-sm flex items-center gap-2">
           <span>Failed to load insights — {loadError}. It reads from obs-api (127.0.0.1:12436).</span>
-          <Button variant="ghost" size="sm" onClick={() => fetchInsights(query, projectFilter)}>Retry</Button>
+          <Button variant="ghost" size="sm" onClick={() => fetchInsights(query, projectFilter, withEvidence)}>Retry</Button>
         </div>
       )}
 

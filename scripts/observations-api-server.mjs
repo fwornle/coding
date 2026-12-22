@@ -1822,6 +1822,38 @@ app.put('/api/teams/active', async (req, res) => {
 });
 
 /**
+ * The key insight an evidence insight was folded into, or null. Evidence is an
+ * old topic insight a key insight was built from (`metadata.evidenceFor`); it
+ * stays retrievable on a close match but is not part of the curated KB, so
+ * lists, counts and coverage leave it out.
+ */
+function isEvidenceInsight(meta) {
+  const k = meta?.evidenceFor;
+  return typeof k === 'string' && k ? k : null;
+}
+
+/**
+ * Code-verification block for a key insight that has none yet: derived from
+ * the build's path check (paths the document names vs. paths missing from the
+ * checkout), so the Coverage page can rate it instead of showing it pending.
+ */
+function pathCheckVerification(meta) {
+  const pc = meta?.pathCheck;
+  if (!pc || typeof pc.named !== 'number') return null;
+  const named = pc.named;
+  const missing = typeof pc.missing === 'number' ? pc.missing : 0;
+  return {
+    totalClaims: named,
+    verifiedClaims: named - missing,
+    verificationRatio: named > 0 ? (named - missing) / named : null,
+    staleClaims: Array.isArray(pc.missingPaths) ? pc.missingPaths : [],
+    referencedFiles: [],
+    verifiedAt: meta.lastUpdated ?? null,
+    source: 'pathCheck',
+  };
+}
+
+/**
  * GET /api/projects/:project/coverage
  *
  * Per-project truthfulness + coverage summary used by the dashboard's
@@ -1900,8 +1932,12 @@ app.get('/api/projects/:project/coverage', async (req, res) => {
     // drift. Auto-archived insights filtered out by the same
     // `metadata.archivedAt === null` predicate the SQLite handler used.
     const allInsights = await store.findByOntologyClass('Insight');
+    // Evidence (topic insights folded into a key insight) is not rated: the
+    // key insight it supports stands for it. `?evidence=include` rates all.
+    const withEvidence = req.query.evidence === 'include';
     const rows = allInsights
       .filter((e) => _extractProject(e) === project && !e.metadata?.archivedAt)
+      .filter((e) => withEvidence || !isEvidenceInsight(e.metadata))
       // ORDER BY last_updated DESC — preserve legacy ordering.
       .sort((a, b) => {
         const al = a.metadata?.last_updated ?? a.updatedAt ?? '';
@@ -1931,7 +1967,7 @@ app.get('/api/projects/:project/coverage', async (req, res) => {
 
     for (const r of rows) {
       const metadata = r.metadata && typeof r.metadata === 'object' ? r.metadata : {};
-      const cv = metadata.codeVerification || null;
+      const cv = metadata.codeVerification || (metadata.keyInsight === true ? pathCheckVerification(metadata) : null);
       const ratio = cv && typeof cv.verificationRatio === 'number' ? cv.verificationRatio : null;
 
       if (ratio === null) {
@@ -2892,12 +2928,15 @@ app.get('/api/consolidation/status', async (_req, res) => {
     // totalInsights counts LIVE insights: an archived one (rolled up into a parent or
     // auto-archived) stays in the store for lineage but is not part of the KB anyone
     // reads, and counting it made the Insights tab report ~800 more than the page lists.
-    const [totalObs, totalDigests, totalInsights, archivedInsights, staleness] = await Promise.all([
+    // Evidence insights (folded into a key insight) are counted apart too: the
+    // tab badge is the number of insights a person maintains.
+    const [totalObs, totalDigests, totalInsights, archivedInsights, staleness, evidenceInsights] = await Promise.all([
       store.countByOntologyClass('Observation'),
       store.countByOntologyClass('Digest'),
-      store.countByOntologyClass('Insight', { predicate: (e) => !e.metadata?.archivedAt }),
+      store.countByOntologyClass('Insight', { predicate: (e) => !e.metadata?.archivedAt && !isEvidenceInsight(e.metadata) }),
       store.countByOntologyClass('Insight', { predicate: (e) => Boolean(e.metadata?.archivedAt) }),
       _stalenessCache.get(store),
+      store.countByOntologyClass('Insight', { predicate: (e) => !e.metadata?.archivedAt && Boolean(isEvidenceInsight(e.metadata)) }),
     ]);
 
     // Phase 44 Plan 17: pipeline stats now route through km-core's
@@ -2944,7 +2983,7 @@ app.get('/api/consolidation/status', async (_req, res) => {
     res.json({
       totalObs, undigested, lowQuality, pendingPast, pendingToday,
       digested: totalObs - undigested - lowQuality,
-      totalDigests, totalInsights, archivedInsights,
+      totalDigests, totalInsights, archivedInsights, evidenceInsights,
       lastObservationAt: staleness.lastObservationAt,
       lastDigestAt: staleness.lastDigestAt,
       lastInsightAt: staleness.lastInsightAt,
@@ -4167,10 +4206,19 @@ app.get('/api/coding/insights', async (_req, res) => {
       return res.status(503).json({ error: 'Knowledge graph store not ready' });
     }
     const req = _req;
-    const { topic, q, project, includeArchived } = req.query;
+    const { topic, q, project, includeArchived, evidence, evidenceFor } = req.query;
     const { limit, offset } = parseLimitOffset(req, TYPED_VIEW_DEFAULT_LIMIT, INSIGHTS_MAX_LIMIT);
 
     const entities = await collectByOntologyClass('Insight');
+    // Evidence rows (old topic insights a key insight was built from, marked
+    // `metadata.evidenceFor`) are out of the list by default — the KB a person
+    // maintains is the key insights. `evidence=include` lists everything;
+    // `evidenceFor=<key id>` lists the evidence behind one key insight.
+    const evidenceCountOf = new Map();
+    for (const e of entities) {
+      const k = isEvidenceInsight(e.metadata);
+      if (k) evidenceCountOf.set(k, (evidenceCountOf.get(k) ?? 0) + 1);
+    }
     // For insights we also need access to the underlying metadata.archivedAt
     // (legacy behaviour: archived insights are hidden by default). The
     // reshaper drops metadata, so we keep a parallel array of the original
@@ -4185,6 +4233,18 @@ app.get('/api/coding/insights', async (_req, res) => {
       // getEntity fallback. legacyId stays intact for cross-ref/migration use.
       legacy.id = entity.id;
       const m = (entity.metadata ?? {});
+      legacy.evidenceFor = isEvidenceInsight(m);
+      if (m.keyInsight === true) {
+        // The page shows the whole document; `metadata.summary` is the compact
+        // form sized for injection.
+        legacy.keyInsight = true;
+        legacy.node = typeof m.node === 'string' ? m.node : null;
+        legacy.area = typeof m.area === 'string' ? m.area : null;
+        legacy.needsReview = m.needsReview === true;
+        legacy.pathCheck = m.pathCheck ?? null;
+        legacy.evidenceCount = evidenceCountOf.get(entity.id) ?? 0;
+        if (typeof entity.description === 'string' && entity.description) legacy.summary = entity.description;
+      }
       return { legacy, archivedAt: m.archivedAt ?? null, meta: m };
     });
 
@@ -4193,6 +4253,8 @@ app.get('/api/coding/insights', async (_req, res) => {
     if (includeArchived !== 'true') {
       filtered = filtered.filter((row) => row.archivedAt === null || row.archivedAt === undefined);
     }
+    if (evidenceFor) filtered = filtered.filter((row) => row.legacy.evidenceFor === String(evidenceFor));
+    else if (evidence !== 'include') filtered = filtered.filter((row) => !row.legacy.evidenceFor);
     if (topic) filtered = filtered.filter((row) => row.legacy.topic === topic);
     if (project) filtered = filtered.filter((row) => row.legacy.project === project);
     const inTeams = teamsFilterOf(req);
