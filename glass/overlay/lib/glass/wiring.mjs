@@ -1,5 +1,6 @@
 // lib/glass/wiring.mjs — the session-scoped environment `glass <agent>` runs an
-// agent with. Pure: env in, env out. Nothing here edits the user's own config.
+// agent with. Pure: env in, env out. Nothing here edits the user's own config
+// (the one exception, pi's proxy-auto compaction reserve, is pi-settings.mjs).
 //
 //   claude    ANTHROPIC_BASE_URL → the daemon; ANTHROPIC_CUSTOM_HEADERS gains
 //             x-task-id / x-agent / x-project (and x-glass-upstream when the user

@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 
 import { glassHome, glassPort, glassPaths, PKG_ROOT } from './home.mjs';
 import { AGENTS, sessionEnv } from './wiring.mjs';
+import { ensurePiCompaction } from './pi-settings.mjs';
 import {
   ensureDaemon, health, openSession, closeSession, listSessions, recentRows, stopDaemon, statusline as fetchStatusline, contextTurns,
   copilotQuotaView, keepDaemon,
@@ -79,6 +80,17 @@ export function projectOf(cwd) {
     const up = path.dirname(dir);
     if (up === dir) return path.basename(path.resolve(cwd));
     dir = up;
+  }
+}
+
+/** pi's proxy-auto compaction reserve (pi-settings.mjs); a failure never stops the run. */
+function piCompaction(env, err) {
+  try {
+    const r = ensurePiCompaction({ env });
+    if (r.written) err(`glass: pi compacts proxy-auto sessions early now (${r.file})`);
+    else if (r.reason !== 'already set' && process.env.GLASS_VERBOSE) err(`glass: ${r.file} left alone — ${r.reason}`);
+  } catch (e) {
+    err(`glass: could not set pi's compaction reserve: ${e.message}`);
   }
 }
 
@@ -215,6 +227,7 @@ async function runMeasured(agent, argv) {
     port, taskId: session.taskId, token: session.token, caPath: session.caPath, project: projectOf(process.cwd()), intercept, relays,
   });
   if (process.env.GLASS_VERBOSE) err(`glass: ${session.taskId} — ${note}`);
+  if (agent === 'pi') piCompaction(baseEnv, err);
 
   let restore = () => {};
   let agentArgs = args;
@@ -295,6 +308,7 @@ async function envCmd(argv) {
     port, taskId: session.taskId, token: session.token, caPath: session.caPath, project, intercept, relays,
   });
   if (process.env.GLASS_VERBOSE) err(`glass: ${session.taskId} — ${note}`);
+  if (agent === 'pi') piCompaction(baseEnv, err);
   for (const l of shellExports(baseEnv, env)) out(l);
   // pi takes its relays from glass's extension (wiring.mjs GLASS_PI_RELAYS).
   if (env.GLASS_PI_RELAYS) out(`set -- -e ${shQuote(PI_RELAY_EXTENSION)} "$@"`);

@@ -1082,6 +1082,31 @@ test('an idle daemon exits by itself', async () => {
   fs.rmSync(idleHome, { recursive: true, force: true });
 });
 
+test('pi settings: proxy-auto gets its compaction reserve once; a reserve the user set, and the rest of the file, stay', async () => {
+  const { ensurePiCompaction, PI_PROXY_AUTO_KEY, PI_PROXY_AUTO_RESERVE_TOKENS } = await import('../lib/glass/pi-settings.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-pi-'));
+  const env = { PI_CODING_AGENT_DIR: dir };
+  const file = path.join(dir, 'settings.json');
+  const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  // no file yet: created with just the reserve
+  assert.equal(ensurePiCompaction({ env }).written, true);
+  assert.deepEqual(read(), { compaction: { modelOverrides: { [PI_PROXY_AUTO_KEY]: { reserveTokens: PI_PROXY_AUTO_RESERVE_TOKENS } } } });
+  assert.equal(ensurePiCompaction({ env }).reason, 'already set', 'a second run writes nothing');
+  // the user's own settings: kept, other models' overrides untouched
+  fs.writeFileSync(file, JSON.stringify({ theme: 'dark', compaction: { enabled: true, modelOverrides: { 'x/y': { reserveTokens: 1 } } } }));
+  assert.equal(ensurePiCompaction({ env }).written, true);
+  assert.deepEqual(read(), { theme: 'dark', compaction: { enabled: true, modelOverrides: { 'x/y': { reserveTokens: 1 }, [PI_PROXY_AUTO_KEY]: { reserveTokens: PI_PROXY_AUTO_RESERVE_TOKENS } } } });
+  // a reserve the user set for proxy-auto is theirs
+  fs.writeFileSync(file, JSON.stringify({ compaction: { modelOverrides: { [PI_PROXY_AUTO_KEY]: { reserveTokens: 50000 } } } }));
+  assert.equal(ensurePiCompaction({ env }).written, false);
+  assert.equal(read().compaction.modelOverrides[PI_PROXY_AUTO_KEY].reserveTokens, 50000);
+  // a file pi could not read either: left byte for byte
+  fs.writeFileSync(file, '{ not json');
+  assert.equal(ensurePiCompaction({ env }).written, false);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{ not json');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('wiring: opencode relays plain-HTTP providers through OPENCODE_CONFIG_CONTENT, keeping what was there', () => {
   const prior = JSON.stringify({ model: 'rapid-proxy/x', provider: { 'rapid-proxy': { options: { headers: { 'x-project': 'p' } } } } });
   const cfg = JSON.parse(opencodeRelayContent(prior, ['rapid-proxy'], { port: 12445, token: 't/k' }));

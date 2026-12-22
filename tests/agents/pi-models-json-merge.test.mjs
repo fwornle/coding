@@ -35,7 +35,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writePiModelsJson, writePiSettings, PROXY_AUTO_MODEL } from '../../lib/agents/proxy-routing.mjs';
+import { writePiModelsJson, writePiSettings, PROXY_AUTO_MODEL, PI_PROXY_AUTO_RESERVE_TOKENS } from '../../lib/agents/proxy-routing.mjs';
 import { listModelIds, modelsFor, resolveValue } from '../../config/agents/pi-extensions/coding-model-discovery.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -163,6 +163,25 @@ test('enabledModels scopes whole providers, each still provider-qualified', () =
     writePiSettings(dir);
     const s = JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8'));
     assert.deepEqual(s.enabledModels, ['rapid-proxy-pi/*', 'qwen-laptop/*']);
+  });
+});
+
+test('proxy-auto compacts early, and a reserve the user set stays', () => {
+  // A context grown past the local-demotion ceiling goes to the standard model;
+  // compacting at ~80k keeps proxy-auto turns demotable.
+  withTempDir((dir) => {
+    writePiSettings(dir);
+    let s = JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+    assert.equal(s.compaction.modelOverrides['rapid-proxy-pi/proxy-auto'].reserveTokens, PI_PROXY_AUTO_RESERVE_TOKENS);
+    s.compaction.enabled = true;
+    s.compaction.modelOverrides['rapid-proxy-pi/proxy-auto'].reserveTokens = 50000;
+    s.compaction.modelOverrides['other/m'] = { reserveTokens: 1 };
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(s));
+    writePiSettings(dir);
+    s = JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+    assert.equal(s.compaction.modelOverrides['rapid-proxy-pi/proxy-auto'].reserveTokens, 50000);
+    assert.equal(s.compaction.modelOverrides['other/m'].reserveTokens, 1);
+    assert.equal(s.compaction.enabled, true);
   });
 });
 

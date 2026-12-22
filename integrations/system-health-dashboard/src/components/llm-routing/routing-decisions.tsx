@@ -43,6 +43,14 @@ export interface DecisionRow {
   requested: 'auto' | 'picked' | ''
   foreground: boolean
   trail: string
+  /** the short session name (glass's tmux name) the call came from; '' otherwise */
+  session?: string
+  /** the raw agent task id — the session a compaction divider groups by */
+  taskId?: string
+  /** the raw conversation key; '' when unknown */
+  conversationKey?: string
+  /** 'main' = the agent's own turn; 'side' = an aside such as a compaction summary */
+  callKind?: string
 }
 
 export interface DecisionGroup {
@@ -110,6 +118,47 @@ function VerdictBar({ g }: { g: DecisionGroup }) {
 }
 
 /** The sentence a summary line ends with: what most often kept this agent's calls off the cluster. */
+/**
+ * Where a session's context shrank — an agent compacted (auto or /compact).
+ * Context only grows within a session, so a main call carrying well under the
+ * previous main call's context (same session) marks a compaction. Side calls
+ * (the compaction summary itself), subagents and empty/probe calls are skipped. Rows are newest
+ * first; the result maps the first call AFTER the drop to the sizes around it,
+ * so the marker renders between that call and the older, larger one.
+ */
+export const COMPACTION_MIN_DROP = 0.5 // context fell to less than half
+export const COMPACTION_MIN_BEFORE = 20_000 // ignore jitter on small contexts
+export const COMPACTION_MIN_AFTER = 1_000 // a compacted context still holds the system prompt
+
+export function findCompactions(rows: DecisionRow[]): Map<number, { before: number; after: number }> {
+  const out = new Map<number, { before: number; after: number }>()
+  const newer = new Map<string, DecisionRow>() // taskId → the next-newer call already seen
+  for (const r of rows) {
+    const ctx = r.inputTokens + (r.cacheReadTokens || 0)
+    // main calls only: side asides (the compaction summary itself) and subagents
+    // run in the same session with their own, smaller contexts; tiny probes carry none
+    if (!r.taskId || (r.callKind && r.callKind !== 'main') || ctx < COMPACTION_MIN_AFTER) continue
+    const n = newer.get(r.taskId)
+    if (n) {
+      const after = n.inputTokens + (n.cacheReadTokens || 0)
+      if (ctx >= COMPACTION_MIN_BEFORE && after < ctx * COMPACTION_MIN_DROP) out.set(n.id, { before: ctx, after })
+    }
+    newer.set(r.taskId, r)
+  }
+  return out
+}
+
+function CompactionDivider({ before, after, colSpan }: { before: number; after: number; colSpan: number }) {
+  return (
+    <tr data-testid="compaction-divider" aria-label="context compacted">
+      <td colSpan={colSpan} className="py-1 pl-2 text-[11px] font-medium text-amber-600 dark:text-amber-400 border-t border-dashed border-amber-500/60"
+        title="The session's context shrank between these two calls — the agent compacted its history (automatically or via /compact).">
+        ⟲ context compacted · {fmtTokens(before)} → {fmtTokens(after)}
+      </td>
+    </tr>
+  )
+}
+
 export function topBlocker(g: DecisionGroup): string {
   const r = g.topReasons[0]
   if (!r) return g.verdicts.demoted ? 'every candidate call was demoted' : ''
@@ -161,6 +210,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   useEffect(() => { void fetcher() }, [fetcher])
   usePolledFetch(fetcher, { intervalMs: 30_000 })
 
+  const compactions = useMemo(() => findCompactions(data?.rows || []), [data])
   const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
   const p = data?.policy
 
@@ -283,6 +333,9 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[11px]">{prettyTrail(r.trail)}</pre>
                         </td>
                       </tr>
+                    )}
+                    {compactions.has(r.id) && (
+                      <CompactionDivider before={compactions.get(r.id)!.before} after={compactions.get(r.id)!.after} colSpan={compact ? 5 : 9} />
                     )}
                   </Fragment>
                 ))}
