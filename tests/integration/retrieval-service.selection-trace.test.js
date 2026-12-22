@@ -150,6 +150,34 @@ describe('retrieve() selection trace (the drop-off funnel)', () => {
     expect((items || []).map((i) => String(i.id))).not.toContain('priv-1');
   });
 
+  test('evidence yields to its key insight, and stays injectable without it', async () => {
+    const entities = {
+      'key-1': { id: 'key-1', entityType: 'Insight', metadata: { keyInsight: true, node: 'coding:kb-retrieval' } },
+      'ev-1': { id: 'ev-1', entityType: 'Insight', metadata: { evidenceFor: 'key-1' } },
+      'ev-2': { id: 'ev-2', entityType: 'Insight', metadata: { evidenceFor: 'key-other' } },
+    };
+    const resolver = { resolve: async (rs) => { for (const r of rs) r._entity = entities[String(r.id)]; return true; } };
+
+    const both = makeService([
+      insight('key-1', 'Knowledge Injection Quality Gate', 'retrieval budget and the relevance floor'),
+      insight('ev-1', 'Knowledge Injection Budget Notes', 'injection budget relevance floor'),
+      insight('ev-2', 'Knowledge Injection Floor Tuning', 'injection relevance floor budget'),
+    ]);
+    both._resolver = resolver;
+    const r1 = await both.retrieve('knowledge injection budget relevance', { taskId: 'sess-key' });
+    const st = stageNamed(r1.trace, 'key-over-evidence');
+    expect(st).toBeTruthy();
+    expect(st.dropped.map((d) => d.id)).toEqual(['ev-1']);
+    expect((r1.items || []).map((i) => String(i.id))).not.toContain('ev-1');
+
+    const alone = makeService([
+      insight('ev-1', 'Knowledge Injection Budget Notes', 'injection budget relevance floor'),
+    ]);
+    alone._resolver = resolver;
+    const r2 = await alone.retrieve('knowledge injection budget relevance', { taskId: 'sess-ev' });
+    expect(stageNamed(r2.trace, 'key-over-evidence').dropped).toEqual([]);
+  });
+
   // ── 2. The IDF floor names its casualties ─────────────────────────────────────
   test('off-topic candidates appear in the idf-floor stage with a recognisable title', async () => {
     const svc = makeService([
