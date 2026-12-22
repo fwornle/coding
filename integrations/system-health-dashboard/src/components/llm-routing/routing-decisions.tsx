@@ -26,9 +26,6 @@ export interface DecisionRow {
   id: number
   timestamp: string
   group: string
-  /** The session the call came from as the user sees it (glass-claude-0688); '' when unknown. */
-  session?: string
-  taskId?: string
   process: string
   routeKey: string
   band: string
@@ -151,12 +148,49 @@ export function findCompactions(rows: DecisionRow[]): Map<number, { before: numb
   return out
 }
 
-function CompactionDivider({ before, after, colSpan }: { before: number; after: number; colSpan: number }) {
+/** The value ?session= is asked with: the short name, or the raw task id. */
+export const sessionKeyOf = (r: DecisionRow) => r.session || r.taskId || ''
+
+/**
+ * What a session is shown as: the short name, or — for sessions started before
+ * glass 0.1.144, whose task id has no tmux name — the agent and the id's last
+ * hex group, e.g. 'pi · …df861b'. '' when the row belongs to no known session.
+ */
+export function sessionLabelOf(r: DecisionRow): string {
+  if (r.session) return r.session
+  const last = String(r.taskId || '').split('-').pop() || ''
+  return last ? `${r.group} · …${last}` : ''
+}
+
+/** One subtle background per session — stable for a given session id, light and dark. */
+const SESSION_TINTS = [
+  'bg-indigo-500/5 dark:bg-indigo-400/10',
+  'bg-teal-500/5 dark:bg-teal-400/10',
+  'bg-orange-500/5 dark:bg-orange-400/10',
+  'bg-fuchsia-500/5 dark:bg-fuchsia-400/10',
+  'bg-cyan-500/5 dark:bg-cyan-400/10',
+  'bg-lime-500/5 dark:bg-lime-400/10',
+  'bg-rose-500/5 dark:bg-rose-400/10',
+  'bg-violet-500/5 dark:bg-violet-400/10',
+]
+const SESSION_DOTS = [
+  'bg-indigo-400', 'bg-teal-400', 'bg-orange-400', 'bg-fuchsia-400',
+  'bg-cyan-400', 'bg-lime-400', 'bg-rose-400', 'bg-violet-400',
+]
+const sessionTintIndex = (key: string) => {
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return h % SESSION_TINTS.length
+}
+export const sessionTintOf = (key: string) => SESSION_TINTS[sessionTintIndex(key)]
+export const sessionDotOf = (key: string) => SESSION_DOTS[sessionTintIndex(key)]
+
+function CompactionDivider({ before, after, session, colSpan }: { before: number; after: number; session: string; colSpan: number }) {
   return (
     <tr data-testid="compaction-divider" aria-label="context compacted">
       <td colSpan={colSpan} className="py-1 pl-2 text-[11px] font-medium text-amber-600 dark:text-amber-400 border-t border-dashed border-amber-500/60"
         title="The session's context shrank between these two calls — the agent compacted its history (automatically or via /compact).">
-        ⟲ context compacted · {fmtTokens(before)} → {fmtTokens(after)}
+        ⟲ context compacted{session && <> · {session}</>} · {fmtTokens(before)} → {fmtTokens(after)}
       </td>
     </tr>
   )
@@ -189,6 +223,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   const [agent, setAgent] = useState('')
   const [verdict, setVerdict] = useState<Verdict | ''>('')
   const [kind, setKind] = useState<'fg' | 'bg' | 'all'>('fg')
+  const [session, setSession] = useState('')
   const [open, setOpen] = useState<number | null>(null)
 
   const hoursNum = hours === 'all' ? 24 * 90 : Number(hours) || 24
@@ -196,6 +231,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
     const q = new URLSearchParams({ hours: String(hoursNum), limit: compact ? '12' : '200', kind })
     if (agent) q.set('agent', agent)
     if (verdict) q.set('verdict', verdict)
+    if (session) q.set('session', session)
     // Claude Code turns can never be demoted: one summary line says so, and they
     // stay out of the call list unless that line is clicked.
     if (agent !== 'claude') q.set('except', 'transport')
@@ -207,7 +243,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
     } catch (e) {
       setErr(String((e as Error).message || e))
     }
-  }, [endpoint, hoursNum, agent, verdict, kind, compact])
+  }, [endpoint, hoursNum, agent, verdict, kind, session, compact])
   // At once on mount and on every filter change (the fetcher changes with them);
   // the poll only refreshes after that.
   useEffect(() => { void fetcher() }, [fetcher])
@@ -215,6 +251,18 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
 
   const compactions = useMemo(() => findCompactions(data?.rows || []), [data])
   const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
+  // The sessions in the row window, most called first — the filter chips and the tints share them.
+  const sessions = useMemo(() => {
+    const m = new Map<string, { label: string; n: number }>()
+    for (const r of data?.rows || []) {
+      const key = sessionKeyOf(r)
+      if (!key) continue
+      const e = m.get(key) || { label: sessionLabelOf(r) || key, n: 0 }
+      e.n++
+      m.set(key, e)
+    }
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+  }, [data])
   const p = data?.policy
 
   return (
@@ -257,8 +305,18 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                 <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', VERDICT_STYLE[v].bar)} />{VERDICT_LABEL[v]}
               </button>
             ))}
-            {(agent || verdict) && (
-              <button type="button" className="text-muted-foreground underline" onClick={() => { setAgent(''); setVerdict('') }}>clear</button>
+            {sessions.length > 0 && <span className="mx-1 h-4 w-px bg-border" />}
+            {/* One chip per session in the row window; the dot matches the row tint. Selecting a
+                session keeps only its rows, so the list reads the way one session actually ran. */}
+            {sessions.slice(0, 12).map(([key, s], i) => (
+              <button key={key} type="button" onClick={() => setSession(session === key ? '' : key)}
+                data-testid={`decisions-session-${i}`} title={`show only ${s.label}'s calls`}
+                className={cn('rounded-md border px-2 py-0.5 max-w-44 truncate', session === key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', session !== key && sessionTintOf(key))}>
+                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', sessionDotOf(key))} />{s.label}
+              </button>
+            ))}
+            {(agent || verdict || session) && (
+              <button type="button" className="text-muted-foreground underline" onClick={() => { setAgent(''); setVerdict(''); setSession('') }}>clear</button>
             )}
           </div>
         )}
@@ -300,7 +358,9 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((r, i) => (
+                {data.rows.map((r, i) => {
+                  const sKey = sessionKeyOf(r)
+                  return (
                   <Fragment key={r.id}>
                     {(i === 0 || localDay(data.rows[i - 1].timestamp) !== localDay(r.timestamp)) && (
                       <DayDivider ts={r.timestamp} colSpan={compact ? 5 : 9} className="pl-2" />
@@ -308,7 +368,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                     <tr
                       className={open === r.id
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
-                        : 'cursor-pointer border-t border-border/50 hover:bg-muted/40'}
+                        : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', sKey && sessionTintOf(sKey))}
                       onClick={() => setOpen(open === r.id ? null : r.id)}
                       title={open === r.id ? 'click to close the trail' : 'click for the trail'}
                       aria-expanded={open === r.id}
@@ -338,10 +398,11 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       </tr>
                     )}
                     {compactions.has(r.id) && (
-                      <CompactionDivider before={compactions.get(r.id)!.before} after={compactions.get(r.id)!.after} colSpan={compact ? 5 : 9} />
+                      <CompactionDivider before={compactions.get(r.id)!.before} after={compactions.get(r.id)!.after} session={sessionLabelOf(r)} colSpan={compact ? 5 : 9} />
                     )}
                   </Fragment>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
             {data.total > data.rows.length && (
