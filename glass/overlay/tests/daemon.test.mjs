@@ -1314,6 +1314,23 @@ test('glass update: an old daemon with live sessions is replaced and the new one
   fs.rmSync(cliHome, { recursive: true, force: true });
 });
 
+test('ensureDaemon: its daemon losing the port to a session\'s is not "did not start"', async () => {
+  // glass update --restart stops the old daemon; each live glass <agent> starts
+  // one too (keepDaemon). The loser exits at once, before the winner answers.
+  const { EventEmitter } = await import('node:events');
+  const { ensureDaemon } = await import('../lib/glass/client.mjs');
+  const winner = { ok: true, glass: '9.9.9', pid: 1, sessions: 3 };
+  let polls = 0;
+  const check = async () => (++polls > 3 ? winner : null);
+  const start = () => { const c = new EventEmitter(); setImmediate(() => c.emit('exit', 1)); return c; };
+  assert.deepEqual(await ensureDaemon({ port: 0, waitMs: 5000, check, start }), winner);
+
+  // A child that exits with nothing answering costs the grace, not the whole wait.
+  const t0 = Date.now();
+  assert.equal(await ensureDaemon({ port: 0, waitMs: 5000, graceMs: 300, check: async () => null, start }), null);
+  assert.ok(Date.now() - t0 < 2000, `gave up after ${Date.now() - t0} ms`);
+});
+
 test('glass update: an old daemon without sessions is only stopped', async () => {
   const { replaceAfterUpdate } = await import('../lib/glass/cli.mjs');
   const { health } = await import('../lib/glass/client.mjs');
