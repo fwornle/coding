@@ -618,8 +618,10 @@ export function InsightsPage() {
       // pointing at an insight ranked below the top 50 found no matching card
       // in the DOM, so getElementById returned null and the deep-link silently
       // landed the user on the first (highest-confidence) insight. Fetch the
-      // whole set so every deep-link resolves.
-      qs.set('limit', '1000')
+      // whole set so every deep-link resolves. 5000 is the obs-api maximum
+      // (INSIGHTS_MAX_LIMIT); at 1000 the list, and the project menu built from
+      // it, silently stopped short once there were more live insights than that.
+      qs.set('limit', '5000')
       const queryStr = qs.toString()
       const data = await fetchJsonWithTimeout<InsightResponse>(`${API_BASE_URL}/api/insights${queryStr ? `?${queryStr}` : ''}`, {
         service: LIST_SERVICE, timeoutMs: LIST_TIMEOUT_MS,
