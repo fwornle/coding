@@ -2889,10 +2889,14 @@ app.get('/api/consolidation/status', async (_req, res) => {
     // cutover). Operator chose to keep payload shape identical so the
     // dashboard at :3032 + health-coordinator [📚] badge see no shape
     // drift.
-    const [totalObs, totalDigests, totalInsights, staleness] = await Promise.all([
+    // totalInsights counts LIVE insights: an archived one (rolled up into a parent or
+    // auto-archived) stays in the store for lineage but is not part of the KB anyone
+    // reads, and counting it made the Insights tab report ~800 more than the page lists.
+    const [totalObs, totalDigests, totalInsights, archivedInsights, staleness] = await Promise.all([
       store.countByOntologyClass('Observation'),
       store.countByOntologyClass('Digest'),
-      store.countByOntologyClass('Insight'),
+      store.countByOntologyClass('Insight', { predicate: (e) => !e.metadata?.archivedAt }),
+      store.countByOntologyClass('Insight', { predicate: (e) => Boolean(e.metadata?.archivedAt) }),
       _stalenessCache.get(store),
     ]);
 
@@ -2940,7 +2944,7 @@ app.get('/api/consolidation/status', async (_req, res) => {
     res.json({
       totalObs, undigested, lowQuality, pendingPast, pendingToday,
       digested: totalObs - undigested - lowQuality,
-      totalDigests, totalInsights,
+      totalDigests, totalInsights, archivedInsights,
       lastObservationAt: staleness.lastObservationAt,
       lastDigestAt: staleness.lastDigestAt,
       lastInsightAt: staleness.lastInsightAt,

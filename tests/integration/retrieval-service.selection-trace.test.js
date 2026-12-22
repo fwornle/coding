@@ -110,6 +110,26 @@ describe('retrieve() selection trace (the drop-off funnel)', () => {
     expect(trace.stages[trace.stages.length - 1].out).toBe(trace.injected);
   });
 
+  // ── 1b. Archived insights never reach injection ──────────────────────────────
+  test('an archived insight is dropped at the not-archived stage', async () => {
+    const svc = makeService([
+      insight('live-1', 'Knowledge Injection Quality Gate', 'retrieval budget and the relevance floor'),
+      insight('arch-1', 'Knowledge Injection Budget Notes', 'injection budget relevance floor'),
+    ]);
+    const entities = {
+      'live-1': { id: 'live-1', entityType: 'Insight', metadata: {} },
+      'arch-1': { id: 'arch-1', entityType: 'Insight', metadata: { archivedAt: '2026-12-01T00:00:00.000Z', rolledUpInto: 'live-1' } },
+    };
+    svc._resolver = { resolve: async (rs) => { for (const r of rs) r._entity = entities[String(r.id)]; return true; } };
+
+    const { trace, items } = await svc.retrieve('knowledge injection budget relevance', { taskId: 'sess-arch' });
+
+    const st = stageNamed(trace, 'not-archived');
+    expect(st).toBeTruthy();
+    expect(st.dropped.map((d) => d.id)).toEqual(['arch-1']);
+    expect((items || []).map((i) => String(i.id))).not.toContain('arch-1');
+  });
+
   // ── 2. The IDF floor names its casualties ─────────────────────────────────────
   test('off-topic candidates appear in the idf-floor stage with a recognisable title', async () => {
     const svc = makeService([

@@ -315,8 +315,13 @@ export class RetrievalService {
     {
       const inKb = relevant.filter((r) => !r._stale);
       stage('in-kb', relevant, inKb, 'dropped: stale index point — the entity is no longer in the KB');
-      const trusted = inKb.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
-      stage('trust-floor', inKb, trusted, `dropped: trust below ${TRUST_FLOOR}`);
+      // An archived insight (rolled up into a parent, or auto-archived after its claims
+      // stopped resolving) keeps its Qdrant point and its entity, so it passes in-kb.
+      // Its replacement is the thing to inject.
+      const current = inKb.filter((r) => !r._entity?.metadata?.archivedAt);
+      stage('not-archived', inKb, current, 'dropped: archived (rolled up or superseded)');
+      const trusted = current.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
+      stage('trust-floor', current, trusted, `dropped: trust below ${TRUST_FLOOR}`);
       relevant = trusted;
     }
 
