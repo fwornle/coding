@@ -260,7 +260,7 @@ test('knowledgeTimeline lists observations, digests and insights at their own da
   await doltDb.applyChanges({
     upsertEntities: [
       ent('t-obs', 'Observation', '2026-03-01T10:00:00.000Z', { description: 'Intent: Fix the parser\nApproach: x', metadata: { agent: 'claude', project: 'p', messages: ['secret'] } }),
-      ent('t-dig', 'Digest', '2026-03-01T18:00:00.000Z', { name: 'Parser work', metadata: { theme: 'Parser hardening', agents: ['pi'] } }),
+      ent('t-dig', 'Digest', '2026-03-01T18:00:00.000Z', { name: 'Parser work', legacyId: { system: 'A', id: 'legacy-dig' }, metadata: { theme: 'Parser hardening', agents: ['pi'] } }),
       ent('t-ins', 'Insight', '2026-03-05T09:00:00.000Z', { name: 'Parsers need fuzzing' }),
     ],
     upsertRelations: [rel('t-dig', 'derivedFrom', 't-obs'), rel('t-ins', 'synthesizedFrom', 't-dig')],
@@ -290,6 +290,9 @@ test('knowledgeTimeline lists observations, digests and insights at their own da
   assert.deepEqual(detail.usedBy.map((u) => [u.id, u.kind, u.title]), [['t-dig', 'Digest', 'Parser hardening']]);
   assert.ok(!JSON.stringify(detail).includes('secret'));
   assert.equal(await doltDb.knowledgeTimelineDetail('missing'), null);
+  const byLegacy = await doltDb.knowledgeTimelineDetail('legacy-dig');
+  assert.equal(byLegacy.id, 't-dig', 'a legacy id (the dashboard lists digests by theirs) resolves to the graph id');
+  assert.deepEqual(byLegacy.sources.map((x) => x.id ?? x), ['t-obs']);
 });
 
 test('commitDetail returns the sanitized entity diff and the other tables counts', async () => {

@@ -9,6 +9,7 @@ import { ConsolidationProgress, type InflightInfo, type ConsolidationStatusBase 
 import { ClipboardButton } from '@/components/clipboard-button'
 import { KnowledgeViewerButton } from '@/components/knowledge-viewer-link'
 import { fetchJsonWithTimeout, ServiceFetchError } from '@/lib/fetch-with-timeout'
+import { TimelineButton, TimelineHeaderButton } from '@/components/timeline-link'
 
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033'
 const API_BASE_URL = `http://localhost:${API_PORT}`
@@ -67,7 +68,8 @@ function DigestCard({ digest, isExpanded, onToggle }: { digest: Digest; isExpand
                   {a}
                 </Badge>
               ))}
-              <ClipboardButton text={clipboardText} className="ml-auto" title="Copy digest" />
+              <TimelineButton id={digest.id} className="ml-auto" />
+              <ClipboardButton text={clipboardText} title="Copy digest" />
             </div>
 
             {isExpanded && (
@@ -271,6 +273,7 @@ export function DigestsPage() {
         </div>
         <div className="flex items-center gap-3">
           <KnowledgeViewerButton />
+          <TimelineHeaderButton />
           {projects.length > 0 && (
             <select
               value={projectFilter}
