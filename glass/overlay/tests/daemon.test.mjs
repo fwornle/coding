@@ -1107,6 +1107,37 @@ test('pi settings: proxy-auto gets its compaction reserve once; a reserve the us
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('pi settings: uninstall takes out exactly what glass wrote, and nothing the user changed', async () => {
+  const { ensurePiCompaction, removePiCompaction, PI_PROXY_AUTO_KEY } = await import('../lib/glass/pi-settings.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-pi-undo-'));
+  const glassHome = path.join(root, '.glass');
+  // a machine without pi config: file and directories created, then all removed
+  const fresh = { PI_CODING_AGENT_DIR: path.join(root, 'fresh', '.pi', 'agent') };
+  assert.equal(ensurePiCompaction({ env: fresh, glassHome }).written, true);
+  assert.deepEqual(removePiCompaction({ glassHome }).map((r) => r.result), ['removed']);
+  assert.deepEqual(fs.readdirSync(root), ['.glass'], 'every directory glass created is gone');
+  // the user's own file: only the entry comes out, the rest stays byte-identical in content
+  const userDir = path.join(root, 'user');
+  fs.mkdirSync(userDir);
+  const file = path.join(userDir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ theme: 'dark', compaction: { enabled: true } }));
+  fs.rmSync(glassHome, { recursive: true, force: true });
+  assert.equal(ensurePiCompaction({ env: { PI_CODING_AGENT_DIR: userDir }, glassHome }).written, true);
+  assert.deepEqual(removePiCompaction({ glassHome }).map((r) => r.result), ['entry removed']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { theme: 'dark', compaction: { enabled: true } });
+  // a reserve the user changed after glass wrote it is theirs
+  fs.rmSync(glassHome, { recursive: true, force: true });
+  ensurePiCompaction({ env: { PI_CODING_AGENT_DIR: userDir }, glassHome });
+  const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  s.compaction.modelOverrides[PI_PROXY_AUTO_KEY].reserveTokens = 64000;
+  fs.writeFileSync(file, JSON.stringify(s));
+  assert.deepEqual(removePiCompaction({ glassHome }).map((r) => r.result), ['changed since, left alone']);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).compaction.modelOverrides[PI_PROXY_AUTO_KEY].reserveTokens, 64000);
+  // no receipt: nothing to undo
+  assert.deepEqual(removePiCompaction({ glassHome: path.join(root, 'none') }), []);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('wiring: opencode relays plain-HTTP providers through OPENCODE_CONFIG_CONTENT, keeping what was there', () => {
   const prior = JSON.stringify({ model: 'rapid-proxy/x', provider: { 'rapid-proxy': { options: { headers: { 'x-project': 'p' } } } } });
   const cfg = JSON.parse(opencodeRelayContent(prior, ['rapid-proxy'], { port: 12445, token: 't/k' }));
