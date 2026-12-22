@@ -28,8 +28,8 @@ test('links each digest in the graph once; skips the rest; second run adds nothi
   const first = await linkInsightToDigests(store, 'ins', ['d1', 'd2', 'd1', 'gone']);
   assert.deepEqual(first, { added: 2, linked: 0, notInGraph: 1 });
   assert.deepEqual(store.relations.map((r) => [r.from, r.to, r.type]), [
-    ['ins', 'km-d1', 'synthesizedFrom'],
-    ['ins', 'km-d2', 'synthesizedFrom'],
+    ['ins', 'km-d1', 'derived_from'],
+    ['ins', 'km-d2', 'derived_from'],
   ]);
   const again = await linkInsightToDigests(store, 'ins', ['d1', 'd2']);
   assert.deepEqual(again, { added: 0, linked: 2, notInGraph: 0 });

@@ -37,6 +37,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ConfigurableRedactor from './ConfigurableRedactor.js';
 import { ObservationSanitizer } from './ObservationSanitizer.js';
+import { ensureProjectEntity, homeInProject, projectEntityName } from '../../lib/kb/graph-anchors.mjs';
 import Redis from 'ioredis';
 import { createLogger } from '../../lib/logging/Logger.js';
 
@@ -1096,38 +1097,9 @@ export class ObservationConsolidator {
       );
     }
 
-    // Phase 58 Plan 02 (D-06 preserve) — emit the has_insight project-
-    // anchor edge via kmStore.addRelation. Lands within the same exporter
-    // debounce window as writeInsight's emissions, so the JSON export tick
-    // captures node + capturedBy + mentions + has_insight together. Dedup
-    // probe before write because km-core addRelation is NOT idempotent on
-    // the (from, to, type) triple (Shared Pattern A from PATTERNS).
+    // Home the insight in its Project (one `about` edge, lib/kb/graph-anchors.mjs).
     if (projectName && mintedId) {
-      try {
-        const projects = await this._kmStore.findByOntologyClass('Project');
-        const projectId = projects.find((p) => p.name === projectName)?.id;
-        if (projectId) {
-          const existingHasInsight = await this._kmStore.findRelations({
-            from: projectId,
-            to: mintedId,
-            type: 'has_insight',
-          });
-          if (!Array.isArray(existingHasInsight) || existingHasInsight.length === 0) {
-            await this._kmStore.addRelation({
-              from: projectId,
-              to: mintedId,
-              type: 'has_insight',
-              metadata: {
-                source: 'observation-consolidator',
-                team: project,
-                confidence: 1.0,
-              },
-            });
-          }
-        }
-      } catch (err) {
-        process.stderr.write(`[Consolidator→KG] has_insight ${projectName} → ${entry.topic} failed: ${err.message}\n`);
-      }
+      await this._anchorToProject(mintedId, project);
     }
   }
 
@@ -1155,72 +1127,17 @@ export class ObservationConsolidator {
    */
   async _ensureProjectAnchor(team) {
     if (this._projectAnchorCache.has(team)) return this._projectAnchorCache.get(team);
-    const name = team
-      .split(/[-_]/)
-      .filter(Boolean)
-      .map((seg) => seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase())
-      .join('');
+    const name = projectEntityName(team);
     if (!name) return null;
     try {
-      // Resolve-or-create the Project anchor in km-core (the canonical
-      // 4-class hierarchy root; `Project` is a valid ontology class, so the
-      // strict putEntity path accepts it). Resolve first to stay idempotent —
-      // the four standing anchors (Coding/DynArch/Timeline/Normalisa) already
-      // exist and must not be duplicated.
-      const projects = await this._kmStore.findByOntologyClass('Project');
-      let projectId = projects.find((p) => p && p.name === name)?.id;
-      if (!projectId) {
-        projectId = await this._kmStore.putEntity(
-          {
-            name,
-            entityType: 'Project',
-            ontologyClass: 'Project',
-            description: `Project anchor for the ${team} team — auto-created by the observation consolidator so online-learned insights have a parent in the graph.`,
-            metadata: { source: 'observation-consolidator', team },
-          },
-          {
-            // km-core D-30: the strict putEntity path requires a ProvenanceStamp
-            // source. Reuse the consolidator's per-run id (the same createdBy.runId
-            // stamped on its digest/insight writes); no LLM is involved in anchor
-            // creation, so provider/model identify the consolidator itself.
-            provenance: {
-              provider: 'observation-consolidator',
-              model: 'none',
-              runId: this._runId,
-              timestamp: new Date().toISOString(),
-            },
-          },
-        );
-      }
-      this._projectAnchorCache.set(team, name);
-
-      // Link the Project under the central CollectiveKnowledge root so
-      // projects from any team hang off one node in the viewer instead of
-      // forming disconnected sub-graphs. Dedup-probe before write — km-core
-      // addRelation is NOT idempotent on (from, to, type) (Shared Pattern A
-      // from PATTERNS). Resolve the root id rather than hardcoding it.
-      try {
-        const systems = await this._kmStore.findByOntologyClass('System');
-        const ckId = systems.find((s) => s && s.name === 'CollectiveKnowledge')?.id;
-        if (ckId && projectId) {
-          const existing = await this._kmStore.findRelations({
-            from: ckId,
-            to: projectId,
-            type: 'includes',
-          });
-          if (!Array.isArray(existing) || existing.length === 0) {
-            await this._kmStore.addRelation({
-              from: ckId,
-              to: projectId,
-              type: 'includes',
-              metadata: { source: 'observation-consolidator', team, confidence: 1.0 },
-            });
-          }
-        }
-      } catch (err) {
-        process.stderr.write(`[Consolidator→KG] CollectiveKnowledge → ${name} failed: ${err.message}\n`);
-      }
-      return name;
+      // Resolve-or-create the Project under the System root — one
+      // implementation for every writer (lib/kb/graph-anchors.mjs).
+      const id = await ensureProjectEntity(this._kmStore, team, {
+        source: 'observation-consolidator',
+        provenance: { provider: 'observation-consolidator', model: 'none', runId: this._runId, timestamp: new Date().toISOString() },
+      });
+      this._projectAnchorCache.set(team, id ? name : null);
+      return id ? name : null;
     } catch (err) {
       process.stderr.write(`[Consolidator→KG] project anchor ${name} failed: ${err.message}\n`);
       this._projectAnchorCache.set(team, null);
@@ -1735,7 +1652,7 @@ export class ObservationConsolidator {
       // Anchor UP into the hierarchy. `derivedFrom` below points DOWN at the
       // observations; without this edge nothing points at the Digest and it is
       // structurally stranded. Same export-debounce envelope as the rest.
-      await this._anchorToProject(digestMintedId, row.project, 'contains');
+      await this._anchorToProject(digestMintedId, row.project);
       // ORPHAN-DIG-01 (Phase 59 D-02) — emit one `derivedFrom` edge per
       // observation_id referenced by this Digest, in the SAME try-block as
       // putEntity. The km-core JSON exporter's 5s debounce captures
@@ -1769,7 +1686,7 @@ export class ObservationConsolidator {
           await kmStore.addRelation({
             from: digestMintedId,
             to: obsEntity.id,
-            type: 'derivedFrom',
+            type: 'derived_from',
             metadata: {
               source: 'observation-consolidator',
               confidence: 1.0,
@@ -2556,7 +2473,7 @@ export class ObservationConsolidator {
     let created = 0;
 
     // ───────────────────────────────────────────────────────────────────────
-    // Pass 1 — has_insight relink (kmStore-native; D-06 carryover).
+    // Pass 1 — home relink: an insight with no `about` edge is homed in its Project.
     // ───────────────────────────────────────────────────────────────────────
 
     let insightEntities;
@@ -2568,56 +2485,21 @@ export class ObservationConsolidator {
     }
 
     for (const insight of insightEntities) {
-      // Skip insights that already have a has_insight edge pointing at them.
-      let incoming;
+      // An insight with a home (`about`) is placed; only homeless ones are relinked.
+      let homes;
       try {
-        incoming = await kmStore.findRelations({ to: insight.id, type: 'has_insight' });
+        homes = await kmStore.findRelations({ from: insight.id, type: 'about' });
       } catch (err) {
         process.stderr.write(
-          `[Consolidator] Relink: findRelations(to=${insight.id.slice(0, 8)},has_insight) failed (non-fatal): ${err.message}\n`,
+          `[Consolidator] Relink: findRelations(from=${insight.id.slice(0, 8)},about) failed (non-fatal): ${err.message}\n`,
         );
         continue;
       }
-      if (Array.isArray(incoming) && incoming.length > 0) continue;
+      if (Array.isArray(homes) && homes.length > 0) continue;
 
-      // Resolve the Project anchor in km-core (migrated off the VKB PUT).
       const team = insight?.metadata?.team || insight?.metadata?.project || null;
       if (!team) continue;
-      const projectName = await this._ensureProjectAnchor(team);
-      if (!projectName) continue;
-
-      // Look up the Project entity id in kmStore (_ensureProjectAnchor
-      // created or resolved it; we need its id for the addRelation source).
-      let projects;
-      try {
-        projects = await kmStore.findByOntologyClass('Project');
-      } catch (err) {
-        process.stderr.write(`[Consolidator] Relink: findByOntologyClass(Project) failed: ${err.message}\n`);
-        continue;
-      }
-      const projectId = projects.find((p) => p && p.name === projectName)?.id;
-      if (!projectId) continue;
-
-      try {
-        await kmStore.addRelation({
-          from: projectId,
-          to: insight.id,
-          type: 'has_insight',
-          metadata: {
-            source: 'consolidator-bridge',
-            team,
-            confidence: 1.0,
-            anchoredAt: new Date().toISOString(),
-          },
-        });
-        created++;
-      } catch (err) {
-        // Source/Target-not-found races are benign — sweep is best-effort.
-        process.stderr.write(
-          `[Consolidator] bridge: has_insight edge ${projectId.slice(0, 8)}->${insight.id.slice(0, 8)} `
-          + `failed (non-fatal): ${err.message}\n`,
-        );
-      }
+      if (await this._anchorToProject(insight.id, team)) created++;
     }
 
     // ───────────────────────────────────────────────────────────────────────
@@ -3066,26 +2948,16 @@ export class ObservationConsolidator {
    * project could not be resolved. Never throws — an anchor failure must not
    * lose the row it was anchoring.
    */
-  async _anchorToProject(entityId, projectName, type = 'contains') {
+  async _anchorToProject(entityId, projectName) {
     if (!entityId || !projectName) return false;
     try {
-      const projects = await this._kmStore.findByOntologyClass('Project');
-      const proj = projects.find(
-        (p) => (p.name || '').toLowerCase() === String(projectName).toLowerCase(),
-      );
-      if (!proj) return false;
-      // addRelation is NOT idempotent on (from, to, type) — Shared Pattern A.
-      const existing = await this._kmStore.findRelations({ from: proj.id, to: entityId, type });
-      if (Array.isArray(existing) && existing.length > 0) return false;
-      await this._kmStore.addRelation({
-        from: proj.id,
-        to: entityId,
-        type,
-        metadata: { source: 'project-anchor', confidence: 1.0, addedAt: new Date().toISOString() },
-      });
-      return true;
+      // One home per row: `about` -> its Project (lib/kb/graph-anchors.mjs).
+      return Boolean(await homeInProject(this._kmStore, entityId, projectName, {
+        source: 'project-anchor',
+        provenance: { provider: 'observation-consolidator', model: 'none', runId: this._runId, timestamp: new Date().toISOString() },
+      }));
     } catch (err) {
-      process.stderr.write(`[Consolidator] project anchor ${projectName} -> ${entityId} failed (non-fatal): ${err.message}\n`);
+      process.stderr.write(`[Consolidator] project home ${projectName} -> ${entityId} failed (non-fatal): ${err.message}\n`);
       return false;
     }
   }
@@ -3250,15 +3122,15 @@ export class ObservationConsolidator {
     // timing, not design, which is also why the count drifted back down on its
     // own. An aggregate that is not attached where its members were is not an
     // aggregation, it is a second pile.
-    const STRUCTURAL_EDGE_TYPES = new Set(['contains', 'parent-child', 'has_insight']);
-    const inboundByTo = new Map();
+    // Under the relation vocabulary the anchor is the child's HOME — its one
+    // outbound `about` edge — so the parent takes the home most of its
+    // children share.
+    const homeOf = new Map();
     if (!dryRun) {
       // One O(E) sweep up front — findRelations scans every edge per call, so
       // probing per child would be O(E x children x groups).
-      for (const r of await kmStore.findRelations({})) {
-        if (!STRUCTURAL_EDGE_TYPES.has(r.type)) continue;
-        if (!inboundByTo.has(r.to)) inboundByTo.set(r.to, []);
-        inboundByTo.get(r.to).push(r);
+      for (const r of await kmStore.findRelations({ type: 'about' })) {
+        if (!homeOf.has(r.from)) homeOf.set(r.from, r.to);
       }
     }
 
@@ -3325,50 +3197,30 @@ export class ObservationConsolidator {
       if (g.bucket !== 'Unbucketed') parentEntity.entityType = g.bucket;
       const parentId = await kmStore.putEntity(parentEntity, { skipOntologyCheck: true });
 
-      // Mirror the children's structural anchors onto the parent, deduped on
-      // (from, type): 25 children of one subsystem typically share a handful
-      // of parents, so this is a few edges, not 25.
-      const childIdSet = new Set(members.map((e) => e.id));
-      const anchors = new Map();
+      // Home the parent where most of its children are homed; with no
+      // homed child, in the project.
+      const tally = new Map();
       for (const child of members) {
-        for (const r of inboundByTo.get(child.id) ?? []) {
-          if (childIdSet.has(r.from)) continue; // never anchor to a sibling
-          anchors.set(`${r.from}|${r.type}`, { from: r.from, type: r.type });
-        }
+        const h = homeOf.get(child.id);
+        if (h) tally.set(h, (tally.get(h) ?? 0) + 1);
       }
-      if (anchors.size === 0) {
-        // Digest-sourced parents land here: digests were never linked into the
-        // hierarchy, so there is nothing to inherit. Fall back to the project
-        // anchor every written insight gets, rather than minting an orphan.
-        try {
-          const projects = await kmStore.findByOntologyClass('Project');
-          const proj = projects.find(
-            (x) => (x.name || '').toLowerCase() === String(project).toLowerCase(),
-          );
-          if (proj) anchors.set(`${proj.id}|has_insight`, { from: proj.id, type: 'has_insight' });
-        } catch (err) {
-          process.stderr.write(`[RollUp] project-anchor lookup failed: ${err.message}\n`);
-        }
-      }
-      for (const a of anchors.values()) {
-        try {
-          // addRelation is NOT idempotent on (from, to, type) — Shared Pattern
-          // A. The parent id is freshly minted so this can only match on a
-          // retry, but the probe is what lets the backfill reuse this shape.
-          const existing = await kmStore.findRelations({ from: a.from, to: parentId, type: a.type });
-          if (Array.isArray(existing) && existing.length > 0) continue;
-          await kmStore.addRelation({
-            from: a.from,
-            to: parentId,
-            type: a.type,
-            metadata: { source: 'insight-rollup', rollUpBucket: g.bucket, mirroredFromChildren: true },
-          });
+      const home = [...tally].sort((x, y) => y[1] - x[1])[0]?.[0];
+      try {
+        if (home) {
+          const existing = await kmStore.findRelations({ from: parentId, to: home, type: 'about' });
+          if (!Array.isArray(existing) || existing.length === 0) {
+            await kmStore.addRelation({
+              from: parentId, to: home, type: 'about',
+              metadata: { source: 'insight-rollup', rollUpBucket: g.bucket, homeOfMostChildren: true },
+            });
+          }
           anchored++;
-        } catch (err) {
-          process.stderr.write(`[RollUp] anchor ${a.type} -> parent failed: ${err.message}\n`);
+        } else if (await this._anchorToProject(parentId, project)) {
+          anchored++;
         }
+      } catch (err) {
+        process.stderr.write(`[RollUp] home for parent failed: ${err.message}\n`);
       }
-      process.stderr.write(`[RollUp] anchored parent with ${anchors.size} structural edge(s)\n`);
 
       for (const e of members) {
         try {

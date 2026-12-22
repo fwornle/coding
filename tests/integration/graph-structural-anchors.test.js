@@ -35,18 +35,26 @@ const ent = (id, ontologyClass, extra = {}) => ({ id, name: id, ontologyClass, .
 const rel = (from, to, type) => ({ from, to, type });
 
 describe('structural-anchor invariant', () => {
-  test('a row anchored by a structural edge is not a violation', () => {
+  test('a row homed in its project (about, artifact -> home) is not a violation', () => {
     const a = auditStructuralAnchors(
       [ent('p1', 'Project'), ent('i1', 'Insight')],
-      [rel('p1', 'i1', 'has_insight')],
+      [rel('i1', 'p1', 'about')],
     );
     assert.equal(a.unanchored, 0);
+  });
+
+  test('about anchors the artifact, not the home it points at', () => {
+    const a = auditStructuralAnchors(
+      [ent('d1', 'Detail'), ent('i1', 'Insight')],
+      [rel('i1', 'd1', 'about')],
+    );
+    assert.equal(a.unanchored, 1, 'the Detail is not contained by anything');
   });
 
   test('provenance-only is a violation, counted as STRANDED not orphaned', () => {
     const a = auditStructuralAnchors(
       [ent('o1', 'Observation'), ent('i1', 'Insight')],
-      [rel('i1', 'o1', 'capturedBy'), rel('i1', 'o1', 'mentions')],
+      [rel('i1', 'o1', 'derived_from'), rel('i1', 'o1', 'mentions')],
     );
     assert.equal(a.unanchored, 1, 'the Insight violates the invariant');
     assert.equal(a.stranded, 1, 'it has edges, so it is stranded');
@@ -96,7 +104,7 @@ describe('structural-anchor invariant', () => {
     // only one shape would score every fetched edge as absent.
     const a = auditStructuralAnchors(
       [ent('p1', 'Project'), ent('i1', 'Insight')],
-      [{ source: 'p1', target: 'i1', attributes: { type: 'has_insight' } }],
+      [{ source: 'i1', target: 'p1', attributes: { type: 'about' } }],
     );
     assert.equal(a.unanchored, 0);
   });

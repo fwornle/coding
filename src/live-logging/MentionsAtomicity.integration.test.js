@@ -279,7 +279,7 @@ function makeMockWriter(kmStore, anchorId = 'anchor-lsl-1') {
       const capturedRel = {
         from: mintedId,
         to: anchorId,
-        type: 'capturedBy',
+        type: 'about',
         metadata: { source: 'observation-writer' },
       };
       kmStore.callLog.push({ op: 'addRelation', from: capturedRel.from, to: capturedRel.to, type: capturedRel.type, metadata: capturedRel.metadata });
@@ -337,17 +337,14 @@ describe('Phase 58 integration — EDGE-01 emission (Test 1)', () => {
     assert.deepEqual(mentionTargets, ['anchor-lsl-1', 'e1'].sort(), 'targets match classifier output');
 
     // 1 capturedBy edge.
-    const capturedEdges = kmStore._relations.filter((r) => r.type === 'capturedBy');
+    const capturedEdges = kmStore._relations.filter((r) => r.type === 'about');
     assert.equal(capturedEdges.length, 1, 'one capturedBy edge');
 
-    // 1 has_insight edge (consolidator-side, after writeInsight).
-    const hasInsightEdges = kmStore._relations.filter((r) => r.type === 'has_insight');
-    assert.equal(hasInsightEdges.length, 1, 'one has_insight edge');
-    assert.equal(hasInsightEdges[0].from, 'p-coding', 'has_insight from project');
-    assert.equal(hasInsightEdges[0].metadata.source, 'observation-consolidator', 'consolidator-side stamp');
+    // The consolidator adds no second home: the writer already homed it.
+    assert.equal(kmStore._relations.filter((r) => r.type === 'has_insight').length, 0, 'no has_insight edge');
 
-    // Total edge count: 4 (matches plan §Test 1).
-    assert.equal(kmStore._relations.length, 4, 'total edges = 4 (2 mentions + 1 capturedBy + 1 has_insight)');
+    // Total edge count: 3 — 2 mentions + 1 home.
+    assert.equal(kmStore._relations.length, 3, 'total edges = 3 (2 mentions + 1 about)');
   });
 });
 
@@ -391,7 +388,7 @@ describe('Phase 58 integration — EDGE-02 atomicity ordering (Test 2)', () => {
     const mentionsIndices = log
       .map((c, i) => ((c.op === 'addRelation' && c.type === 'mentions') ? i : -1))
       .filter((i) => i >= 0);
-    const capturedByIdx = log.findIndex((c) => c.op === 'addRelation' && c.type === 'capturedBy');
+    const capturedByIdx = log.findIndex((c) => c.op === 'addRelation' && c.type === 'about');
 
     assert.ok(putEntityIdx >= 0, 'Insight putEntity called');
     assert.ok(mentionsIndices.length >= 1, 'at least one mentions edge present');
@@ -589,13 +586,13 @@ describe('Phase 58 integration — idempotency (writer path) (Test 4)', () => {
 
         // capturedBy — dedup as well.
         const existingCaptured = kmStore._relations.filter(
-          (r) => r.from === mintedId && r.to === 'anchor-lsl-1' && r.type === 'capturedBy',
+          (r) => r.from === mintedId && r.to === 'anchor-lsl-1' && r.type === 'about',
         );
         if (existingCaptured.length === 0) {
           const rel = {
             from: mintedId,
             to: 'anchor-lsl-1',
-            type: 'capturedBy',
+            type: 'about',
             metadata: { source: 'observation-writer' },
           };
           kmStore.callLog.push({ op: 'addRelation', from: rel.from, to: rel.to, type: rel.type, metadata: rel.metadata });
@@ -625,10 +622,9 @@ describe('Phase 58 integration — idempotency (writer path) (Test 4)', () => {
     // After 2 calls — still exactly 2 mentions + 1 capturedBy + 1 has_insight.
     const mentionsEdges = kmStore._relations.filter((r) => r.type === 'mentions');
     assert.equal(mentionsEdges.length, 2, 'mentions edges NOT duplicated (idempot)');
-    const capturedEdges = kmStore._relations.filter((r) => r.type === 'capturedBy');
+    const capturedEdges = kmStore._relations.filter((r) => r.type === 'about');
     assert.equal(capturedEdges.length, 1, 'capturedBy NOT duplicated (idempot)');
-    const hasInsightEdges = kmStore._relations.filter((r) => r.type === 'has_insight');
-    assert.equal(hasInsightEdges.length, 1, 'has_insight NOT duplicated (idempot)');
+    assert.equal(kmStore._relations.filter((r) => r.type === 'has_insight').length, 0, 'no has_insight edge');
   });
 });
 
@@ -744,7 +740,7 @@ describe('Phase 58 integration — D-04.1 fail-fast (Test 6)', () => {
 
     // NO edges were added (mentions / capturedBy / has_insight all absent).
     const mentionsEdges = kmStore._relations.filter((r) => r.type === 'mentions');
-    const capturedEdges = kmStore._relations.filter((r) => r.type === 'capturedBy');
+    const capturedEdges = kmStore._relations.filter((r) => r.type === 'about');
     const hasInsightEdges = kmStore._relations.filter((r) => r.type === 'has_insight');
     assert.equal(mentionsEdges.length, 0, 'no mentions edges');
     assert.equal(capturedEdges.length, 0, 'no capturedBy edges');
@@ -795,10 +791,9 @@ describe('Phase 58 integration — zero-mentions corner case (Test 7)', () => {
     assert.equal(insightEntities.length, 1, 'Insight entity written despite zero mentions');
 
     // capturedBy + has_insight DID fire.
-    const capturedEdges = kmStore._relations.filter((r) => r.type === 'capturedBy');
+    const capturedEdges = kmStore._relations.filter((r) => r.type === 'about');
     assert.equal(capturedEdges.length, 1, 'capturedBy edge emitted');
-    const hasInsightEdges = kmStore._relations.filter((r) => r.type === 'has_insight');
-    assert.equal(hasInsightEdges.length, 1, 'has_insight edge emitted');
+    assert.equal(kmStore._relations.filter((r) => r.type === 'has_insight').length, 0, 'no has_insight edge');
 
     // ZERO mentions edges (this Insight is one of the ≤2/20 that SC#1 allows).
     const mentionsEdges = kmStore._relations.filter((r) => r.type === 'mentions');
@@ -838,16 +833,10 @@ describe('Phase 58 integration — bridge backfill emits missing mentions (Test 
     kmStore._relations.push({
       from: orphanInsight.id,
       to: 'anchor-lsl-1',
-      type: 'capturedBy',
+      type: 'about',
       metadata: { source: 'pre-existing' },
     });
-    // has_insight exists (so Pass 1 skips it).
-    kmStore._relations.push({
-      from: 'p-coding',
-      to: orphanInsight.id,
-      type: 'has_insight',
-      metadata: { source: 'pre-existing' },
-    });
+    // (The `about` edge above is its home, so Pass 1 skips it.)
 
     // Classifier returns ['e1'].
     restoreFetch = installFetchStub({ classifierReturn: '["EtmDaemon"]' });

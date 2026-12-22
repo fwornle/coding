@@ -29,6 +29,7 @@
 
 import crypto from 'node:crypto';
 import { createCurationGate, labelledStore } from '../../lib/kb/curation.mjs';
+import { homeInProject } from '../../lib/kb/graph-anchors.mjs';
 import { graphExportsDir } from '../../lib/paths/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,37 +67,11 @@ import { resolveLiveTaskIdSafe } from '../../lib/lsl/token/task-id.mjs';
 // `subscribeObservationWritten` documentation.
 const _observationEmitter = new EventEmitter();
 
-/**
- * Where a `capturedBy` edge points.
- *
- * ANCHOR_ROOT is the original single target and remains the fallback: the
- * edge exists to stop every Observation/Digest/Insight landing as a km-core
- * orphan (the 2026-06-15 drift that orphaned 22 Insights), and that guarantee
- * outranks the provenance refinement below. A missing subsystem node costs
- * precision, never the tether.
- *
- * ANCHOR_FOR_KIND is the refinement. Every one of the 1,244 capturedBy edges
- * pointed at ANCHOR_ROOT until 2026-09-21 — one distinct target, so an edge
- * named "captured by" answered nothing that the node it pointed at did not
- * already imply. The split below is not a heuristic: measured over all 1,244,
- * every Observation carried an `obs-writer` runId and every Insight a
- * consolidation one (`obs-consolidator`, or `insight-resynthesize` which is
- * the same subsystem re-running one row). Nothing crossed over, which is why
- * the caller can state the kind rather than the writer having to infer it.
- *
- * Deliberately NOT one node per run. `_runId` regenerates in the constructor,
- * so a node per run mints one on every service restart forever: 500 runs
- * already describe 2,398 entities, 401 of them covering three rows or fewer.
- * The exact run stays on `metadata.provenance` and is queryable through
- * `/api/v1/graph/runs` and `/api/v1/entities?runId=` — an edge is the wrong
- * place for an unbounded key.
- */
-const ANCHOR_ROOT = 'LiveLoggingSystem';
-const ANCHOR_FOR_KIND = {
-  observation: 'ObservationWriter',
-  digest: 'ObservationConsolidator',
-  insight: 'ObservationConsolidator',
-};
+// Every row the writer persists is homed by ONE `about` edge in the Project
+// its metadata names (lib/kb/graph-anchors.mjs) — that is what keeps it from
+// landing as an orphan. Who wrote it is provenance (metadata.provenance), not
+// an edge: the `capturedBy` edge this replaced pointed every observation at the
+// writer and every insight at the consolidator.
 // Defensive cap — production has at most ~2 SSE clients (the unified-viewer
 // dev server + one tab). The default Node EventEmitter cap of 10 is fine,
 // but bump to 32 to silence the warning under brief multi-client conditions.
@@ -312,19 +287,6 @@ export class ObservationWriter {
     this._runId = 'obs-writer-' + Date.now() + '-' +
       Math.random().toString(36).slice(2, 8);
 
-    // Anchor-edge cache. Every Observation/Digest/Insight written by this
-    // class would otherwise land as a km-core orphan (zero edges). We attach
-    // each new node to the LiveLoggingSystem Component so the unified viewer
-    // doesn't show a rotating outer ring of disconnected dots. Resolved
-    // lazily at first write — null until then, null on lookup failure (the
-    // anchor edge is a best-effort, never break the write hot path).
-    this._anchorId = null;
-    this._anchorResolveAttempted = false;
-    /** Resolved anchor ids by node name. The anchor is no longer a single
-     *  node: an Observation is captured by a different subsystem than an
-     *  Insight, and the edge now says which. See ANCHOR_FOR_KIND. */
-    this._anchorIds = new Map();
-    this._anchorMissLogged = new Set();
   }
 
   /**
@@ -549,138 +511,27 @@ export class ObservationWriter {
   }
 
   /**
-   * Resolve (and cache) the id of the LiveLoggingSystem Component node — the
-   * anchor every Observation/Digest/Insight gets a `capturedBy` edge to.
-   * Without this anchor every new node lands as an orphan and the unified
-   * viewer renders the outer-ring dot-art the user has objected to (2026-06-11).
-   *
-   * Scans nodes via Components ontology class and matches by name. Result
-   * cached on the instance once resolved. RETRIES on each call until success —
-   * the original "give-up-after-first-failure" semantics produced silent
-   * orphan-drift on the coding project (2026-06-15: 22 Insights orphaned
-   * because the first lookup raced an obs-api boot before LiveLoggingSystem
-   * was hydrated, then every subsequent Insight write skipped anchoring
-   * permanently). Returns null when the anchor genuinely does not exist
-   * (a fresh km-core with no project hierarchy yet); callers MUST treat
-   * null as "skip anchoring" rather than failing the write.
+   * Home the just-written row in its Project (one `about` edge). Best-effort:
+   * any failure logs one line and returns — the row itself is already durable.
+   * The project comes from the row's own metadata, so every caller homes it
+   * the same way; a row with no project stays unhomed (and is counted by the
+   * vocabulary migration's report).
    */
-  async _resolveAnchorId(kmStore, anchorName = ANCHOR_ROOT) {
-    const cached = this._anchorIds.get(anchorName);
-    if (cached) return cached;
-    try {
-      // Component first (the root anchor), then SubComponent (the per-writer
-      // anchors, which are children of it). Two lookups rather than one
-      // because findByOntologyClass is class-scoped and the anchors
-      // deliberately sit at different levels of the same hierarchy.
-      let hit = null;
-      for (const cls of ['Component', 'SubComponent']) {
-        const pool = await kmStore.findByOntologyClass(cls);
-        hit = pool.find((e) => e && e.name === anchorName);
-        if (hit && hit.id) break;
-      }
-      if (hit && hit.id) {
-        this._anchorIds.set(anchorName, hit.id);
-        if (anchorName === ANCHOR_ROOT) this._anchorId = hit.id;
-        process.stderr.write(
-          `[ObservationWriter] anchor resolved: ${anchorName} = ${hit.id}\n`
-        );
-        return hit.id;
-      }
-
-      // A per-writer anchor that is not there yet falls back to the root.
-      // NEVER return null here: the tether is what stops these rows landing
-      // as orphans, and a missing provenance refinement must not cost the
-      // guarantee the edge exists for. This is the path a fresh checkout
-      // takes until the repoint script has minted the subsystem nodes.
-      if (anchorName !== ANCHOR_ROOT) {
-        if (!this._anchorMissLogged.has(anchorName)) {
-          this._anchorMissLogged.add(anchorName);
-          process.stderr.write(
-            `[ObservationWriter] anchor '${anchorName}' not found — falling back to ${ANCHOR_ROOT}\n`
-          );
-        }
-        return this._resolveAnchorId(kmStore, ANCHOR_ROOT);
-      }
-      // Anchor genuinely missing this attempt — log once per `(process lifetime, missing)`
-      // transition so steady-state writes don't spam stderr while preserving signal
-      // when the anchor first goes missing.
-      if (!this._anchorAbsenceLogged) {
-        this._anchorAbsenceLogged = true;
-        process.stderr.write(
-          `[ObservationWriter] anchor lookup: LiveLoggingSystem Component not found yet — will retry on next write (writes meanwhile land as orphans)\n`
-        );
-      }
-      return null;
-    } catch (err) {
-      // Same one-shot logging for transient errors; next call retries.
-      if (!this._anchorErrorLogged) {
-        this._anchorErrorLogged = true;
-        process.stderr.write(
-          `[ObservationWriter] anchor resolve failed (will retry on next write): ${err.message}\n`
-        );
-      }
-      return null;
-    }
-  }
-
-  /**
-   * Attach a `capturedBy` edge from the just-written entity to the subsystem
-   * that captured it. Best-effort: any failure (anchor missing,
-   * duplicate-edge race, store error) logs to stderr and returns — the
-   * observation/digest/insight write is already durable.
-   *
-   * `kind` selects the anchor via ANCHOR_FOR_KIND. Until 2026-09-21 every
-   * row pointed at `LiveLoggingSystem` instead, which made the edge a pure
-   * anti-orphan tether wearing a provenance name: 1,244 edges, exactly ONE
-   * distinct target, so "captured by" answered nothing. The measured split
-   * is total — every Observation came from the writer path and every Insight
-   * from the consolidation path — so the caller always knows which to pass.
-   */
-  async _anchorEntity(kmStore, fromId, relationType = 'capturedBy', kind = 'observation') {
+  async _anchorEntity(kmStore, fromId, fallbackProject) {
     if (!fromId) return;
-    const anchorId = await this._resolveAnchorId(kmStore, ANCHOR_FOR_KIND[kind] ?? ANCHOR_ROOT);
-    if (!anchorId) return;
-
-    // Idempotency — Shared Pattern A, the same probe `_emitMentionsEdges`
-    // has always done. This path never had it, and km-core's addRelation is
-    // NOT idempotent on the (from, to, type) triple, so EVERY re-write of an
-    // entity added another identical anchor edge.
-    //
-    // Measured 2026-09-21 before the fix: 13,675 capturedBy edges over 1,219
-    // distinct sources — 12,456 duplicates, 91%. One Insight
-    // ("Documentation Diagram Style Guide") carried 194 identical edges to
-    // the same anchor, one per consolidation that re-wrote it. `mentions`,
-    // which does probe, sat at 3%.
-    //
-    // Failure is non-fatal and falls through to the write, matching the
-    // sibling: a duplicate edge is better than a dropped anchor, which is
-    // what produced the 2026-06-15 orphan drift this method exists to stop.
     try {
-      const existing = await kmStore.findRelations({
-        from: fromId,
-        to: anchorId,
-        type: relationType,
-      });
-      if (Array.isArray(existing) && existing.length > 0) return;
-    } catch (err) {
-      process.stderr.write(
-        `[ObservationWriter] anchor dedup probe ${fromId}->${anchorId} failed (non-fatal): ${err.message}\n`
-      );
-    }
-
-    try {
-      await kmStore.addRelation({
-        from: fromId,
-        to: anchorId,
-        type: relationType,
-        metadata: { source: 'observation-writer', anchoredAt: new Date().toISOString() },
+      // The stored row's own project wins; the caller's is the fallback for a
+      // row that is not in the store under this id (a gate-held target).
+      const stored = await kmStore.getEntity(fromId);
+      const project = stored?.metadata?.project || fallbackProject;
+      if (!project) return;
+      await homeInProject(kmStore, fromId, project, {
+        source: 'observation-writer',
+        provenance: { provider: 'observation-writer', model: 'none', runId: this._runId, timestamp: new Date().toISOString() },
       });
     } catch (err) {
-      // Source/Target-not-found can race with a putEntity in-flight; treat
-      // as benign. Other errors get one-line logged.
-      process.stderr.write(
-        `[ObservationWriter] anchor edge ${fromId}->${anchorId} failed (non-fatal): ${err.message}\n`
-      );
+      // Source-not-found can race with a putEntity in flight; benign.
+      process.stderr.write(`[ObservationWriter] home edge for ${fromId} failed (non-fatal): ${err.message}\n`);
     }
   }
 
@@ -1783,7 +1634,7 @@ export class ObservationWriter {
         ...(metadata.turnKey ? { turnKey: metadata.turnKey } : {}),
       };
       const mintedId = await kmStore.putEntity(entity, { skipOntologyCheck: true });
-      await this._anchorEntity(kmStore, mintedId, 'capturedBy', 'observation');
+      await this._anchorEntity(kmStore, mintedId, entity?.metadata?.project);
     } catch (err) {
       process.stderr.write(
         `[ObservationWriter] km-core putEntity (observation) failed: ${err.message}\n`
@@ -1863,7 +1714,7 @@ export class ObservationWriter {
       // already stamps it on both fields.
       entity.metadata = { ...entity.metadata, source: 'auto' };
       const mintedId = await kmStore.putEntity(entity, { skipOntologyCheck: true });
-      await this._anchorEntity(kmStore, mintedId, 'capturedBy', 'digest');
+      await this._anchorEntity(kmStore, mintedId, entity?.metadata?.project ?? row?.project);
       return row.id;
     } catch (err) {
       process.stderr.write(
@@ -1897,7 +1748,7 @@ export class ObservationWriter {
    *      label, so don't overwrite when present)
    *   3. kmStore.putEntity(entity, {skipOntologyCheck:true})
    *   4. _emitMentionsEdges(kmStore, mintedId, mentionsTargetIds)  ← NEW
-   *   5. _anchorEntity(kmStore, mintedId)  ← capturedBy → LiveLoggingSystem;
+   *   5. _anchorEntity(kmStore, mintedId)  ← about → the row's Project;
    *      preserved by construction so the orphan-Insight fix from commit
    *      955617a1a propagates to every writeInsight consumer (the D-06
    *      consolidator route-through inherits this for free).
@@ -1976,7 +1827,7 @@ export class ObservationWriter {
       // the held insight's metadata (its digest_ids) with this row's.
       if (options?.targetId && !targeted) {
         await this._emitMentionsEdges(kmStore, options.targetId, mentionsTargetIds);
-        await this._anchorEntity(kmStore, options.targetId, 'capturedBy', 'insight');
+        await this._anchorEntity(kmStore, options.targetId, row?.metadata?.project);
         process.stderr.write(
           `[ObservationWriter] insight "${String(entity.name).slice(0, 60)}" is held as ${options.targetId}; its edges join that changeset\n`,
         );
@@ -2062,7 +1913,7 @@ export class ObservationWriter {
         mintedId = existing.id;
       } else if (typeof kmStore.unit === 'function') {
         // KM roadmap P1: behind the curation gate a NEW insight and its
-        // mentions / capturedBy edges are ONE changeset, so a near-duplicate
+        // mentions / about edges are ONE changeset, so a near-duplicate
         // the policy holds is held whole (and applied whole on accept)
         // instead of leaving edges that point at a node that is not there.
         const { result, changeset } = await kmStore.unit(
@@ -2070,7 +1921,7 @@ export class ObservationWriter {
           async (tx) => {
             const id = await tx.putEntity(entity, { skipOntologyCheck: true });
             await this._emitMentionsEdges(tx, id, mentionsTargetIds);
-            await this._anchorEntity(tx, id, 'capturedBy', 'insight');
+            await this._anchorEntity(tx, id, row?.metadata?.project);
             return id;
           },
         );
@@ -2088,7 +1939,7 @@ export class ObservationWriter {
       // same try-block as putEntity. The km-core JSON exporter debounce
       // (5s) batches putEntity + every addRelation into one export tick.
       await this._emitMentionsEdges(kmStore, mintedId, mentionsTargetIds);
-      await this._anchorEntity(kmStore, mintedId, 'capturedBy', 'insight');
+      await this._anchorEntity(kmStore, mintedId, row?.metadata?.project);
       return { legacyId: row.id, mintedId };
     } catch (err) {
       process.stderr.write(

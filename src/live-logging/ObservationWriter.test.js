@@ -3,7 +3,7 @@
  *
  * Locks the EDGE-01 / EDGE-02 / D-04 / D-04.1 / D-06 contracts at the unit level:
  *
- *   Test 1 (EDGE-02 atomicity)   — putEntity → N mentions edges → capturedBy
+ *   Test 1 (EDGE-02 atomicity)   — putEntity → N mentions edges → about (home)
  *                                  ordering within the same try-block. The
  *                                  km-core JSON exporter's 5s debounce is the
  *                                  atomicity envelope; callLog index assertion
@@ -17,7 +17,7 @@
  *   Test 4 (empty mentions)      — writeInsight(row, {mentionsTargetIds: []})
  *                                  and writeInsight(row) both succeed without
  *                                  any mentions addRelation calls; only
- *                                  capturedBy fires.
+ *                                  about (home) fires.
  *   Test 5 (self-loop guard)     — writeInsight(row, {mentionsTargetIds:
  *                                  [mintedId]}) emits 0 mentions edges.
  *   Test 6 (non-fatal addRelation
@@ -66,14 +66,13 @@ function createMockKmStore(overrides = {}) {
   const callLog = [];
   const entities = new Map();
   const relations = [];
-  // Anchor entity — pre-seeded so _resolveAnchorId resolves on first call.
-  // The writer's _resolveAnchorId does findByOntologyClass('Component')
-  // and looks for name='LiveLoggingSystem'.
+  // The row's Project — pre-seeded so the writer homes rows (`about`) in it
+  // on first call. buildRow()'s metadata.project is 'coding' -> 'Coding'.
   const anchorId = 'anchor-lsl-1';
   entities.set(anchorId, {
     id: anchorId,
-    name: 'LiveLoggingSystem',
-    ontologyClass: 'Component',
+    name: 'Coding',
+    ontologyClass: 'Project',
   });
 
   const store = {
@@ -179,7 +178,7 @@ function buildRow() {
 // ---------------------------------------------------------------------------
 
 describe('ObservationWriter.writeInsight — EDGE-02 atomicity (Test 1)', () => {
-  it('orders putEntity → N mentions edges → capturedBy inside the same try-block', async () => {
+  it('orders putEntity → N mentions edges → about (home) inside the same try-block', async () => {
     // Atomicity narrative: the km-core JSON exporter's 5s debounce envelope
     // is the EDGE-02 contract; this test asserts the in-loop ordering that
     // feeds that envelope. Same-tick / same-try-block ordering ensures every
@@ -198,18 +197,18 @@ describe('ObservationWriter.writeInsight — EDGE-02 atomicity (Test 1)', () => 
 
     const putIdx = opIndices('putEntity');
     const mentionsAddIdx = opIndices('addRelation', (c) => c.type === 'mentions');
-    const capturedByAddIdx = opIndices('addRelation', (c) => c.type === 'capturedBy');
+    const homeAddIdx = opIndices('addRelation', (c) => c.type === 'about');
 
     assert.equal(putIdx.length, 1, 'exactly one putEntity');
     assert.equal(mentionsAddIdx.length, 3, 'exactly three mentions edges');
-    assert.equal(capturedByAddIdx.length, 1, 'exactly one capturedBy edge');
+    assert.equal(homeAddIdx.length, 1, 'exactly one about (home) edge');
 
-    // putEntity FIRST, then mentions edges, then capturedBy LAST.
+    // putEntity FIRST, then mentions edges, then about (home) LAST.
     const putAt = putIdx[0];
-    const capturedAt = capturedByAddIdx[0];
+    const capturedAt = homeAddIdx[0];
     for (const mIdx of mentionsAddIdx) {
       assert.ok(putAt < mIdx, `putEntity (${putAt}) must precede mentions edge (${mIdx})`);
-      assert.ok(mIdx < capturedAt, `mentions edge (${mIdx}) must precede capturedBy (${capturedAt})`);
+      assert.ok(mIdx < capturedAt, `mentions edge (${mIdx}) must precede about (home) (${capturedAt})`);
     }
   });
 });
@@ -270,21 +269,21 @@ describe('ObservationWriter.writeInsight — idempotency (Test 3)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Test 3b — capturedBy anchor idempotency. The sibling of Test 3, and the one
+// Test 3b — about (home) anchor idempotency. The sibling of Test 3, and the one
 // that was missing: _emitMentionsEdges probed before writing, _anchorEntity
-// did not. Measured on the live store before the fix: 13,675 capturedBy edges
+// did not. Measured on the live store before the fix: 13,675 about (home) edges
 // over 1,219 distinct sources (91% duplicates), worst single Insight 194.
 // ---------------------------------------------------------------------------
 
 describe('ObservationWriter.writeInsight — anchor idempotency (Test 3b)', () => {
-  it('does not multiply capturedBy edges on repeat writes', async () => {
+  it('does not multiply about (home) edges on repeat writes', async () => {
     const kmStore = createMockKmStore();
     const writer = createWriter(kmStore);
     const row = buildRow();
 
     await writer.writeInsight(row, { mentionsTargetIds: [] });
     assert.equal(
-      kmStore._relations.filter((r) => r.type === 'capturedBy').length,
+      kmStore._relations.filter((r) => r.type === 'about').length,
       1,
       'first run anchors once',
     );
@@ -292,16 +291,16 @@ describe('ObservationWriter.writeInsight — anchor idempotency (Test 3b)', () =
     await writer.writeInsight(row, { mentionsTargetIds: [] });
     await writer.writeInsight(row, { mentionsTargetIds: [] });
 
-    const anchors = kmStore._relations.filter((r) => r.type === 'capturedBy');
-    assert.equal(anchors.length, 1, 'three writes still leave exactly one capturedBy edge');
+    const anchors = kmStore._relations.filter((r) => r.type === 'about');
+    assert.equal(anchors.length, 1, 'three writes still leave exactly one about (home) edge');
   });
 
-  it('still anchors an entity that has no capturedBy edge yet', async () => {
+  it('still anchors an entity that has no about (home) edge yet', async () => {
     const kmStore = createMockKmStore();
     const writer = createWriter(kmStore);
 
     await writer.writeInsight(buildRow(), { mentionsTargetIds: [] });
-    const anchors = kmStore._relations.filter((r) => r.type === 'capturedBy');
+    const anchors = kmStore._relations.filter((r) => r.type === 'about');
     assert.equal(anchors.length, 1, 'dedup must not suppress the FIRST anchor');
     assert.equal(anchors[0].metadata.source, 'observation-writer');
   });
@@ -319,7 +318,7 @@ describe('ObservationWriter.writeInsight — target held by the curation gate', 
     assert.equal(kmStore._entities.size, before, 'no new insight entity');
     assert.equal(kmStore.callLog.filter((c) => c.op === 'putEntity' || c.op === 'mergeAttributes').length, 0);
     const edges = kmStore._relations.filter((r) => r.from === 'held-insight-1').map((r) => r.type).sort();
-    assert.deepEqual(edges, ['capturedBy', 'mentions']);
+    assert.deepEqual(edges, ['about', 'mentions']);
   });
 });
 
@@ -336,11 +335,11 @@ describe('ObservationWriter.writeInsight — empty mentions (Test 4)', () => {
       (c) => c.op === 'addRelation' && c.type === 'mentions',
     );
     assert.equal(mentionsAdds.length, 0, 'no mentions edges');
-    // capturedBy still fires.
+    // about (home) still fires.
     const capturedAdds = kmStore.callLog.filter(
-      (c) => c.op === 'addRelation' && c.type === 'capturedBy',
+      (c) => c.op === 'addRelation' && c.type === 'about',
     );
-    assert.equal(capturedAdds.length, 1, 'capturedBy still emitted');
+    assert.equal(capturedAdds.length, 1, 'about (home) still emitted');
   });
 
   it('writeInsight(row) with no options also emits 0 mentions edges', async () => {
@@ -413,9 +412,9 @@ describe('ObservationWriter.writeInsight — non-fatal addRelation failure (Test
       'non-fatal stderr line captured',
     );
 
-    // capturedBy still fired AFTER the partial mentions loop.
-    const capturedAdds = kmStore._relations.filter((r) => r.type === 'capturedBy');
-    assert.equal(capturedAdds.length, 1, 'capturedBy still emitted post-partial-failure');
+    // about (home) still fired AFTER the partial mentions loop.
+    const capturedAdds = kmStore._relations.filter((r) => r.type === 'about');
+    assert.equal(capturedAdds.length, 1, 'about (home) still emitted post-partial-failure');
   });
 });
 
@@ -436,7 +435,7 @@ describe('ObservationConsolidator._pushInsightToKG — route-through (Test 7)', 
     originalFetch = undefined;
   });
 
-  it('calls this._observationWriter.writeInsight with classifier-supplied mentionsTargetIds + emits has_insight', async () => {
+  it('calls this._observationWriter.writeInsight with classifier-supplied mentionsTargetIds + homes the insight in its project', async () => {
     // EDGE-02 narrative: this is the D-06 atomicity contract realized end-
     // to-end. The consolidator runs classifyMentions BEFORE writeInsight
     // (per D-04 step 2), routes the write through ObservationWriter
@@ -538,12 +537,10 @@ describe('ObservationConsolidator._pushInsightToKG — route-through (Test 7)', 
       'mentionsTargetIds matches classifier output',
     );
 
-    // The has_insight addRelation landed.
-    const hasInsightEdges = kmStore._relations.filter((r) => r.type === 'has_insight');
-    assert.equal(hasInsightEdges.length, 1, 'has_insight edge emitted');
-    assert.equal(hasInsightEdges[0].from, 'project-coding-1', 'from = project id');
-    assert.equal(hasInsightEdges[0].to, 'minted-insight-1', 'to = minted insight id');
-    assert.equal(hasInsightEdges[0].metadata.source, 'observation-consolidator');
+    // The insight is homed once, in its Project (insight -about-> Project).
+    const homes = kmStore._relations.filter((r) => r.type === 'about' && r.from === 'minted-insight-1');
+    assert.equal(homes.length, 1, 'one home edge');
+    assert.equal(kmStore._entities.get(homes[0].to)?.name, 'Coding', 'homed in the Coding project');
   });
 });
 

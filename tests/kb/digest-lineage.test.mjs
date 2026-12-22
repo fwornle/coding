@@ -47,7 +47,7 @@ test('an observation goes to one digest only; already-claimed ones are skipped',
 test('dry run writes nothing; apply writes inferred edges; digests with edges are left alone', async () => {
   const ents = [...O.map((o) => ({ ...o, cls: 'Observation' })), { ...dig('d', '2026-07-01T10:00:00Z', 'sqlite corruption observations', 2), cls: 'Digest' },
     { ...dig('dk', '2026-07-01T10:00:00Z', 'timeline cards renderer', 1), cls: 'Digest' }];
-  const store = fakeStore(ents, [{ from: 'dk', to: 'o2', type: 'derivedFrom' }]);
+  const store = fakeStore(ents, [{ from: 'dk', to: 'o2', type: 'derived_from' }]);
   const dry = await linkAllDigestsToObservations(store);
   assert.equal(dry.dryRun, true);
   assert.equal(store.relations.length, 1);

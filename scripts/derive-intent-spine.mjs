@@ -4,7 +4,7 @@
  *
  * WHY THIS EXISTS AS A COMMITTED SCRIPT
  *
- * The 19 `Intent` entities and their 741 `aggregates` edges were produced on
+ * The 19 `Intent` entities and their 741 `aggregates` edges (now `serves`, Insight -> Intent) were produced on
  * 2026-09-22 by a chain of scratchpad scripts under /tmp: stage4-derive,
  * stage4-place, stage4-apply, stage4-refine, merge-dup. They worked, and then
  * existed nowhere a reboot could not erase — `grep -rn derivationRunId` over the
@@ -13,9 +13,9 @@
  *
  * WHAT THE SPINE IS
  *
- * `Intent` ─aggregates→ `Insight`. One entity class, one edge type, and nothing
+ * `Insight` ─serves→ `Intent`. One entity class, one edge type, and nothing
  * else: `metadata.parentId` (stage 2's CODE placement) is never touched, so
- * deleting every Intent and every `aggregates` edge reverts this whole thing and
+ * deleting every Intent and every `serves` edge reverts this whole thing and
  * leaves the code tree exactly as it was. That property is what made the spine
  * safe to write at all, and it is worth not giving up.
  *
@@ -200,6 +200,9 @@ async function loadInsights() {
   const scoped = raw.filter((e) => {
     const m = e.metadata || {}
     if ((m.project || m.team || '') !== PROJECT) return false
+    // Evidence (a topic insight folded into a key insight) is represented by
+    // its key insight; an intent serves the key insight, never the evidence.
+    if (m.evidenceFor) return false
     if (m.archivedAt) {
       archived++
       if (excludeArchived) return false
@@ -281,7 +284,7 @@ Respond ONLY with JSON: {"categories":[{"name":"...","test":"..."}]}` }], 'mediu
  * The placements already answered, so a re-run converges instead of re-asking.
  *
  * Two sources, in order: the local checkpoint, then the GRAPH ITSELF — every
- * existing `aggregates` edge IS a placement decision, and re-asking the model
+ * existing `serves` edge IS a placement decision, and re-asking the model
  * for 793 answers it already gave is exactly the redundancy CLAUDE.md warns
  * about in background classifiers ("the skip condition must cover 'already
  * answered'"). Seeding from the graph makes a re-run against an already-written
@@ -303,14 +306,15 @@ async function loadCheckpoint(categories) {
   for (const intent of intents) {
     const n = indexOf.get(intent.name)
     if (!n) continue
-    const rels = (await api('GET', `/api/v1/relations?from=${encodeURIComponent(intent.id)}`)) || []
+    // Insight -serves-> Intent (lib/kb/relation-vocabulary.mjs).
+    const rels = (await api('GET', `/api/v1/relations?to=${encodeURIComponent(intent.id)}&relationType=serves`)) || []
     for (const r of rels) {
-      if (((r.attributes || {}).type ?? r.relationType ?? r.type) !== 'aggregates') continue
-      const target = r.target ?? r.to
-      if (target) { place[target] = n; seeded++ }
+      if (((r.attributes || {}).type ?? r.relationType ?? r.type) !== 'serves') continue
+      const source = r.source ?? r.from
+      if (source) { place[source] = n; seeded++ }
     }
   }
-  if (seeded) console.log(`seeded ${seeded} placement(s) from existing aggregates edges`)
+  if (seeded) console.log(`seeded ${seeded} placement(s) from existing serves edges`)
   return place
 }
 
@@ -383,7 +387,7 @@ async function applySpine(plan) {
           // NO insightCount. A denormalised count goes stale the moment an edge
           // is added — this script's own first --apply added 14 edges and left
           // four intents claiming the old number — and nothing reads it: the
-          // viewer counts `aggregates` edges, which is the truth. Same trap as
+          // viewer counts `serves` edges, which is the truth. Same trap as
           // the codeEvidence field above, one size down.
           derivationRunId: RUN,
           team: PROJECT,
@@ -395,15 +399,15 @@ async function applySpine(plan) {
     }
 
     // Read the shape GET returns, not the shape POST takes. See the header.
-    const have = new Set(((await api('GET', `/api/v1/relations?from=${encodeURIComponent(id)}`)) || [])
-      .filter((r) => ((r.attributes || {}).type ?? r.relationType ?? r.type) === 'aggregates')
-      .map((r) => r.target ?? r.to))
+    const have = new Set(((await api('GET', `/api/v1/relations?to=${encodeURIComponent(id)}&relationType=serves`)) || [])
+      .filter((r) => ((r.attributes || {}).type ?? r.relationType ?? r.type) === 'serves')
+      .map((r) => r.source ?? r.from))
 
     for (const iid of cat.insightIds) {
       if (have.has(iid)) { skipped++; continue }
       try {
         await api('POST', '/api/v1/relations', {
-          from: id, to: iid, relationType: 'aggregates', metadata: { derivationRunId: RUN },
+          from: iid, to: id, relationType: 'serves', metadata: { derivationRunId: RUN },
         })
         edges++
       } catch (err) {
@@ -413,10 +417,10 @@ async function applySpine(plan) {
     }
   }
 
-  console.log(`\nintent nodes created ${created} · aggregates edges added ${edges} · already present ${skipped} · failed ${failed}`)
+  console.log(`\nintent nodes created ${created} · serves edges added ${edges} · already present ${skipped} · failed ${failed}`)
   const stats = await api('GET', '/api/v1/stats')
   console.log(`graph now: nodes ${stats.nodeCount} edges ${stats.edgeCount} orphans ${stats.orphanCount} dupEdges ${stats.duplicateEdgeCount ?? 'n/a'}`)
-  console.log('revert: DELETE the Intent entities and their aggregates edges. metadata.parentId was never written.')
+  console.log('revert: DELETE the Intent entities and the serves edges into them. metadata.parentId was never written.')
 }
 
 // ---------------------------------------------------------------------------

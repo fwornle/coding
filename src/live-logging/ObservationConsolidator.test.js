@@ -96,7 +96,7 @@ function createMockKmStore({ unresolvedLegacyIds = new Set(), failingDerivedFrom
     },
     async addRelation(rel) {
       // Allow per-target failure injection (Test 4).
-      if (failingDerivedFromTarget && rel.type === 'derivedFrom' && rel.to === failingDerivedFromTarget) {
+      if (failingDerivedFromTarget && rel.type === 'derived_from' && rel.to === failingDerivedFromTarget) {
         callLog.push({ op: 'addRelation', from: rel.from, to: rel.to, type: rel.type, metadata: rel.metadata, failed: true });
         throw new Error(`Target node not found: ${rel.to}`);
       }
@@ -199,7 +199,7 @@ describe('ObservationConsolidator.consolidateDay — D-02 derivedFrom happy path
 
     await consolidator.consolidateDay('2026-06-15');
 
-    const derivedFromEdges = kmStore._relations.filter((r) => r.type === 'derivedFrom');
+    const derivedFromEdges = kmStore._relations.filter((r) => r.type === 'derived_from');
     assert.equal(derivedFromEdges.length, 3, '3 derivedFrom edges land on the store');
 
     // All edges share the same `from` (the freshly-minted Digest id).
@@ -252,7 +252,7 @@ describe('ObservationConsolidator.consolidateDay — D-02.2 unresolved-obs skip 
     }
 
     // Only TWO edges land — obs-2 is skipped.
-    const derivedFromEdges = kmStore._relations.filter((r) => r.type === 'derivedFrom');
+    const derivedFromEdges = kmStore._relations.filter((r) => r.type === 'derived_from');
     assert.equal(derivedFromEdges.length, 2, '2 edges land (obs-1 + obs-3); obs-2 skipped');
     const toIds = derivedFromEdges.map((r) => r.to).sort();
     assert.deepEqual(
@@ -299,7 +299,7 @@ describe('ObservationConsolidator.consolidateDay — D-02 atomicity ordering (Te
     // Find every derivedFrom addRelation in the callLog.
     const derivedFromAddIndices = kmStore.callLog
       .map((c, i) => ({ ...c, i }))
-      .filter((c) => c.op === 'addRelation' && c.type === 'derivedFrom')
+      .filter((c) => c.op === 'addRelation' && c.type === 'derived_from')
       .map((c) => c.i);
     assert.equal(derivedFromAddIndices.length, 3, '3 derivedFrom addRelation entries');
 
@@ -354,7 +354,7 @@ describe('ObservationConsolidator.consolidateDay — D-02 non-fatal addRelation 
     }
 
     // Two SUCCESSFUL edges land (obs-1 + obs-3); the second throws.
-    const successfulEdges = kmStore._relations.filter((r) => r.type === 'derivedFrom');
+    const successfulEdges = kmStore._relations.filter((r) => r.type === 'derived_from');
     assert.equal(successfulEdges.length, 2, '2 edges land successfully; obs-2 throws');
     const goodTargets = successfulEdges.map((r) => r.to).sort();
     assert.deepEqual(
@@ -458,7 +458,7 @@ function seedProjectAnchor(kmStore, projectId = 'project-coding-1', name = 'Codi
 // ---------------------------------------------------------------------------
 
 describe('ObservationConsolidator._pushInsightToKG — D-03 direct mintedId read (Test 5)', () => {
-  it('reads mintedId from writeInsight return and emits has_insight with it (NOT via findByLegacyId)', async () => {
+  it('reads mintedId from writeInsight return and homes it in its project (NOT via findByLegacyId)', async () => {
     // D-03 contract: the consolidator's _pushInsightToKG no longer calls
     // findByLegacyId({system:'A', id: entry.topic}) after writeInsight to
     // re-derive the mintedId. Instead, it reads result.mintedId from the
@@ -504,12 +504,13 @@ describe('ObservationConsolidator._pushInsightToKG — D-03 direct mintedId read
     );
     assert.equal(raceLookupCalls.length, 0, 'no findByLegacyId race lookup during _pushInsightToKG');
 
-    // mintedId from the writer return flows into the has_insight emission.
-    const hasInsightEdges = kmStore._relations.filter((r) => r.type === 'has_insight');
-    assert.equal(hasInsightEdges.length, 1, 'one has_insight edge emitted');
-    assert.equal(hasInsightEdges[0].from, 'project-coding-1', 'from = project id');
-    assert.equal(hasInsightEdges[0].to, 'mock-km-id-42', 'to = mintedId from writer return');
-    assert.equal(hasInsightEdges[0].metadata.source, 'observation-consolidator');
+    // mintedId from the writer return is what gets homed in the project
+    // (insight -about-> Project, lib/kb/graph-anchors.mjs).
+    const homes = kmStore._relations.filter((r) => r.type === 'about');
+    assert.equal(homes.length, 1, 'one home edge emitted');
+    assert.equal(homes[0].from, 'mock-km-id-42', 'from = mintedId from writer return');
+    assert.equal(homes[0].to, 'project-coding-1', 'to = project id');
+    assert.equal(homes[0].metadata.source, 'project-anchor');
   });
 });
 

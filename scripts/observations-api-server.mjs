@@ -70,7 +70,9 @@ import {
   defaultOntologyDir,
   SnapshotManager,
   mergeEntities,
+  mintEntityId,
 } from '@fwornle/km-core';
+import { applyVocabularyMigration, loadKbTrees, planVocabularyMigration } from '../lib/kb/relation-vocabulary.mjs';
 import { changesetsEnabled, createCurationGate as createKbCurationGate, evidenceCounter, labelledStore, similarityScorer } from '../lib/kb/curation.mjs';
 import { changesetRetentionDays, pruneChangesets } from '../lib/kb/changeset-retention.mjs';
 import { digestIdsOf, linkAllInsightsToDigests } from '../lib/kb/insight-lineage.mjs';
@@ -2869,6 +2871,56 @@ app.get('/api/insights/parent-synthesis/status', (_req, res) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// POST /api/kb/relation-vocabulary — move the graph onto the relation
+// vocabulary (lib/kb/relation-vocabulary.mjs): 7 checked edge types, the
+// subsystem tree's areas as Components, coding's older Components retired.
+// Body {apply:false} (default) answers with the plan's stats; {apply:true}
+// runs it in the background — poll GET …/status. Runs here because obs-api is
+// the store's single writer and removals must become tombstones.
+// ---------------------------------------------------------------------------
+let _vocabJob = null;
+async function planVocabulary(store) {
+  await store.whenHydrated();
+  const g = await store.toSerialized();
+  return planVocabularyMigration({
+    entities: g.nodes.map((n) => ({ id: n.key, ...(n.attributes ?? {}) })),
+    relations: g.edges.map((e) => ({ from: e.source, type: e.attributes?.type, to: e.target })),
+    trees: loadKbTrees({ repo: REPO_ROOT }),
+    mintId: () => String(mintEntityId()),
+  });
+}
+app.post('/api/kb/relation-vocabulary', async (req, res) => {
+  if (_shuttingDown) return res.status(503).json({ error: 'Server is shutting down' });
+  if (_vocabJob?.state === 'running') return res.status(409).json({ error: 'A relation-vocabulary run is in flight', job: _vocabJob });
+  if (_consolidationPromise || _compactionPromise || _rollUpPromise) {
+    return res.status(409).json({ error: 'Consolidation, compaction or roll-up in flight — refusing to run concurrently' });
+  }
+  try {
+    const store = await ensureKMStore();
+    if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    const plan = await planVocabulary(store);
+    if (req.body?.apply !== true) return res.json({ apply: false, stats: plan.stats });
+    _vocabJob = { state: 'running', startedAt: new Date().toISOString(), stats: plan.stats, progress: null, result: null, error: null };
+    res.status(202).json({ apply: true, accepted: true, job: _vocabJob });
+    applyVocabularyMigration(store, plan, {
+      message: `kb: relation vocabulary (${plan.stats.rewrite} rewritten, ${plan.stats.delete} removed, ${plan.stats.added} added; ${plan.stats.newAreas} areas)`,
+      onProgress: (p) => { _vocabJob.progress = p; },
+    }).then((result) => {
+      Object.assign(_vocabJob, { state: 'done', finishedAt: new Date().toISOString(), result });
+      scheduleExport();
+      _stalenessCache.invalidate();
+    }).catch((err) => {
+      Object.assign(_vocabJob, { state: 'failed', finishedAt: new Date().toISOString(), error: err.message });
+      process.stderr.write(`[obs-api] relation-vocabulary failed: ${err.stack || err.message}\n`);
+    });
+  } catch (err) {
+    process.stderr.write(`[obs-api] relation-vocabulary error: ${err.stack || err.message}\n`);
+    res.status(500).json({ error: err.message });
+  }
+});
+app.get('/api/kb/relation-vocabulary/status', (_req, res) => res.json({ job: _vocabJob }));
+
 app.post('/api/insights/rollup', (req, res) => {
   if (_shuttingDown) return res.status(503).json({ error: 'Server is shutting down' });
   if (_consolidationPromise) {
@@ -3460,33 +3512,25 @@ async function composeViewerStats(store) {
     else edgeTriples.add(k);
   });
 
-  // Anchor spread: how many `capturedBy` edges still terminate on the ROOT
-  // anchor, and how many distinct subsystems the rest name.
-  //
-  // `capturedBy` is an anti-orphan tether that wears a provenance name. Until
-  // 2026-09-21 all 1,244 of them pointed at the one `LiveLoggingSystem`
-  // Component, so the edge answered nothing that the node it pointed at did
-  // not already imply — and nothing surfaced that, because one target is not
-  // an orphan, not a duplicate and not a self-edge. It looks exactly like a
-  // working edge.
-  //
-  // `capturedByRootCount` is the regression signal: the writer picks a
-  // subsystem per row kind now, and falls back to the root when that
-  // subsystem is missing (the fallback is deliberate — a missing anchor must
-  // cost precision, never the tether). A non-zero count here means the
-  // fallback is firing in production, i.e. an anchor node was deleted or
-  // renamed and provenance is quietly collapsing back to one hub.
-  let capturedByRootCount = 0;
-  const capturedByTargets = new Set();
+  // Homes: every Observation/Digest/Insight is homed by ONE `about` edge in
+  // the Project (or subsystem area) it concerns (lib/kb/graph-anchors.mjs).
+  // `homelessArtifactCount` is the regression signal — a writer that stopped
+  // homing its rows shows up here before it shows up as orphans on a canvas.
+  // `multiHomeArtifactCount` counts rows homed twice, which the vocabulary
+  // forbids (a second placement is a `mentions`).
+  let homelessArtifactCount = 0;
+  let multiHomeArtifactCount = 0;
   {
-    let rootId = null;
-    graph.forEachNode((id, attrs) => {
-      if (rootId === null && attrs && attrs.name === 'LiveLoggingSystem') rootId = id;
+    const homes = new Map();
+    graph.forEachEdge((_k, attrs, source) => {
+      if (attrs && attrs.type === 'about') homes.set(source, (homes.get(source) ?? 0) + 1);
     });
-    graph.forEachEdge((_k, attrs, _source, target) => {
-      if (!attrs || attrs.type !== 'capturedBy') return;
-      capturedByTargets.add(target);
-      if (rootId !== null && target === rootId) capturedByRootCount += 1;
+    graph.forEachNode((id, attrs) => {
+      const cls = attrs && (attrs.ontologyClass ?? attrs.entityType);
+      if (cls !== 'Observation' && cls !== 'Digest' && cls !== 'Insight') return;
+      const n = homes.get(id) ?? 0;
+      if (n === 0) homelessArtifactCount += 1;
+      else if (n > 1) multiHomeArtifactCount += 1;
     });
   }
 
@@ -3584,8 +3628,8 @@ async function composeViewerStats(store) {
     orphanCount,
     selfEdgeCount,
     duplicateEdgeCount,
-    capturedByRootCount,
-    capturedByTargetCount: capturedByTargets.size,
+    homelessArtifactCount,
+    multiHomeArtifactCount,
     componentCount,
     connectivity,
     hierarchyCoverage,
