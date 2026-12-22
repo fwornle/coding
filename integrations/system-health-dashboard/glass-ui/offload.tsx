@@ -37,7 +37,15 @@ export interface OffloadConfig {
    * offloaded call; a band left out keeps the model's default. Optional: a daemon
    * whose proxy predates it sends none.
    */
-  target: { name: string; url: string; models: Record<Band, string>; thinking?: Partial<Record<Band, boolean>> }
+  target: {
+    name: string; url: string; models: Record<Band, string>; thinking?: Partial<Record<Band, boolean>>
+    /**
+     * The endpoint's model that also reads images; '' = text only. A turn carrying
+     * images goes to it, within its own input ceiling and image count. Optional:
+     * a server that predates it sends none.
+     */
+    vision?: OffloadVision
+  }
   bands: Band[]
   classifier: boolean
   /** Per band: a larger prompt stays with the agent's provider. */
@@ -51,6 +59,9 @@ export interface OffloadConfig {
    */
   standardModel?: string
 }
+
+export interface OffloadVision { model: string; maxInputTokens: number; maxImages: number }
+const VISION_DEFAULT: OffloadVision = { model: '', maxInputTokens: 48_000, maxImages: 8 }
 
 /** coding's proxy only: the standard model in force and what it may be set to. */
 export interface StandardModelView {
@@ -74,7 +85,8 @@ export interface OffloadView {
   keyProblem?: string
   /** Where the key lives: the machine's shared offload .env. */
   keyPath?: string
-  health: { url: string; reachable: boolean; checkedAt: number; latencyMs: number; models: string[]; error: string; current: boolean }
+  /** unloaded: models the endpoint lists as not serving (a gateway's `loaded: false`). */
+  health: { url: string; reachable: boolean; checkedAt: number; latencyMs: number; models: string[]; unloaded?: string[]; error: string; current: boolean }
   /** glass's daemon only: what its offloader did since it started. */
   counters?: { offloaded: number; fellBack: number; classified: number; downgraded: number }
   inFlight?: number
@@ -363,6 +375,8 @@ export function OffloadForm({ editor, view, variant, coding }: {
   const setThinking = (b: Band, on: boolean) => set((d) => ({ target: { ...d.target, thinking: { ...(d.target.thinking || {}), [b]: on } } }))
   const setLimit = (k: 'maxInputTokens' | 'timeoutMs', b: Band, n: number) => set((d) => ({ [k]: { ...d[k], [b]: n } }))
   const draftThinking = draft.target.thinking || {}
+  const vision = { ...VISION_DEFAULT, ...(draft.target.vision || {}) }
+  const setVision = (p: Partial<OffloadVision>) => set((d) => ({ target: { ...d.target, vision: { ...VISION_DEFAULT, ...(d.target.vision || {}), ...p } } }))
   // Only a verdict about the URL in the field: none before a URL is typed or checked.
   const health = (() => {
     const h = tested ?? view.health
@@ -528,6 +542,36 @@ export function OffloadForm({ editor, view, variant, coding }: {
             ))}
           </tbody>
         </table>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border/50 pt-2 text-sm" data-testid="offload-vision">
+          <span className="w-24 text-xs font-medium" title="A turn that carries images goes to this model instead of the band's text model">Image model</span>
+          {models.length ? (
+            <select className="h-8 min-w-[150px] rounded-md border bg-background px-2 text-xs" value={vision.model}
+              onChange={(e) => setVision({ model: e.target.value })} data-testid="offload-vision-model">
+              <option value="">— none: text only —</option>
+              {[...new Set([vision.model, ...models].filter(Boolean))].map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          ) : (
+            <Input className="h-8 w-48 text-xs" value={vision.model} placeholder="none: text only"
+              onChange={(e) => setVision({ model: e.target.value })} data-testid="offload-vision-model" />
+          )}
+          <span className="text-xs text-muted-foreground">max input tokens</span>
+          <NumberInput className="w-24" value={vision.maxInputTokens} onNumber={(n) => setVision({ maxInputTokens: Math.round(n) })}
+            testId="offload-vision-max-tokens" title="the image model's own ceiling — its context less room for the answer; the band's limit still applies" />
+          <span className="text-xs text-muted-foreground">max images</span>
+          <NumberInput className="w-16" value={vision.maxImages} onNumber={(n) => setVision({ maxImages: Math.round(n) })}
+            testId="offload-vision-max-images" title="a turn with more images than this stays with the agent's provider" />
+          {vision.model && health?.unloaded?.includes(vision.model) && (
+            <span className="text-xs text-amber-600 dark:text-amber-400" data-testid="offload-vision-unloaded">
+              the endpoint lists {vision.model} as not loaded — image turns stay with the agent&apos;s provider until it is
+            </span>
+          )}
+          <span className="basis-full text-xs text-muted-foreground">
+            Text models answer a request with an image with an error, so without an image model a turn carrying images
+            stays with the agent&apos;s provider. With one, such a turn goes to it in its band — if the band is ticked,
+            the prompt fits both limits and the images fit the count. Images from earlier turns go along up to the
+            count; past it they are left out, never the current turn&apos;s.
+          </span>
+        </div>
         <label className="flex items-start gap-2 pt-1 text-sm">
           <Checkbox checked={draft.classifier} onCheckedChange={(c) => set({ classifier: c === true })} />
           <span>

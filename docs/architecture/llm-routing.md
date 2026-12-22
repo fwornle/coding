@@ -295,6 +295,27 @@ private-range address, carrying the corporate bearer token, on whatever network 
 happens to be on. `10.143.242.184` is not ours at a cafe, and something there may well answer.
 The endpoint is marked unavailable without being touched, which is the honest state anyway.
 
+**Images go to the target's image model.** A text model answers a request carrying an image
+with a 400 (`At most 0 image(s)`), which no retry class covers. A target whose provider
+declares `vision` — the model of the same endpoint that also reads images, for `qwen-local`
+`qwen3.8-27b-vl`: the same weights with the vision encoder, on a 64K context — takes such a
+call in any class, and the call is answered by that model (`modelVision` in the resolve
+output) instead of the band's. It stays on the route's provider when the provider has no
+image model, when the request carries more than `max_images`, when its prompt is over the
+image model's `max_input_tokens` (on top of the foreground limit of its band), or when the
+endpoint's `/v1/models` lists that model as `"loaded": false`, which a gateway reports for a
+model whose backend is not serving. `offloadSkipped` says which, and the Routing view shows
+it as *has images* or *more images than the image model takes*.
+
+```yaml
+providers:
+  qwen-local:
+    vision:
+      model: qwen3.8-27b-vl
+      max_input_tokens: 48000   # its context (65536) less room for the answer
+      max_images: 8
+```
+
 > **Why `qwen-laptop` ships switched off.** Reachability is not usability, and the probe
 > above can only establish the first: the laptop answers `/models` on loopback in
 > milliseconds and then generates an order of magnitude slower than the account it
@@ -552,6 +573,7 @@ providers:
     models: { small: qwen3.8-27b }    # per band, merged with the team's
     thinking: { small: false, medium: false }  # per band; false → enable_thinking=false
     timeout_ms: 60000                 # or per band, as in the team file
+    vision: { max_images: 4 }         # merged per key: model, max_input_tokens, max_images
 semantic_routing:
   enabled: true
   offload_bands: [small, medium]
@@ -573,7 +595,7 @@ provider does not list, or a `timeout_ms` that looks like seconds, is refused.
 **Shared with glass: `~/.config/llm-offload/offload.json`.** For the cluster target
 (`qwen-local`) the settings that glass also has — on/off, endpoint URL, per band the model,
 thinking on/off, whether the band is offloaded, its max input tokens and timeout, plus calls
-at once — come from this machine's shared offload file (rapid-llm-proxy
+at once and the image model with its limits — come from this machine's shared offload file (rapid-llm-proxy
 `proxy-bridge/offload-settings.mjs`; `$LLM_OFFLOAD_HOME` moves the directory). The proxy lays
 it over the team file and `llm-routing.machine.yaml`, and for those settings it wins: glass
 reads the same file, so the two can never disagree. What only coding has stays in the routing

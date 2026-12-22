@@ -34,6 +34,10 @@ opt-in, off by default, switched in the UI at any time.
        endpoint gave. Next to each band, **thinking** switches the model's reasoning on or
        off for that band. A reasoning model such as qwen3.8-27b thinks first by default. With
        thinking off it answers a short prompt in ~0.2 s, so for small calls untick it.
+       If the endpoint also serves a model that reads images, pick it as the **Image model**:
+       a turn that carries images (a screenshot, a picture) then goes to it instead of staying
+       with the agent's provider. It usually has a smaller context, so give it its own
+       **max input tokens**, and **max images** per request.
     4. Tick the **agents** — opencode, pi, copilot — and **Offload easy calls**. **Save**.
 
     ![The offload settings](images/ui-offload-dialog.png)
