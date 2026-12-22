@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { normalizeProvider } from '@/lib/providers'
-import { localClock, localStamp } from '@/lib/utils'
+import { localClock, localDay, localStamp } from '@/lib/utils'
+import { DayDivider } from '@/components/llm-routing/day-divider'
 import { OffloadDecision } from '@/components/llm-routing/offload-decision'
 import { RoutingDecisions } from '@/components/llm-routing/routing-decisions'
 import { groupIntoTurns, describeBandSource } from '@/components/llm-routing/turn-grouping'
@@ -888,7 +889,7 @@ export function TokenUsageRoutingTab({ proxyBase, hours }: Props) {
                     onToggle={id => setOpenTurn(openTurn === id ? null : id)}
                   />
                 )}
-                {view === 'call' && recent.map((r) => {
+                {view === 'call' && recent.map((r, i) => {
                   // Identity, NOT position. The index-based key this used to
                   // carry was harmless while the table was fetched once; under
                   // polling it re-binds the expanded row to whatever call lands
@@ -897,14 +898,16 @@ export function TokenUsageRoutingTab({ proxyBase, hours }: Props) {
                   const id = `${r.timestamp}-${r.tool_call_id || r.route_key}`
                   const trail = r.attempt_trail ? safeParse(r.attempt_trail) : null
                   const clickable = !!trail
+                  const newDay = i === 0 || localDay(recent[i - 1].timestamp) !== localDay(r.timestamp)
                   return (
+                    <Fragment key={id}>
+                    {newDay && <DayDivider ts={r.timestamp} colSpan={6} className="px-3" />}
                     <tr
-                      key={id}
                       onClick={() => clickable && setExpanded(expanded === id ? null : id)}
                       className={`border-b last:border-b-0 align-top ${clickable ? 'cursor-pointer hover:bg-muted/40' : ''}`}
                     >
                       <td className="px-3 py-1.5 font-mono text-muted-foreground whitespace-nowrap" title={localStamp(r.timestamp)}>
-                        {localClock(r.timestamp)}
+                        {localClock(r.timestamp, { date: true })}
                       </td>
                       <td className="px-3 py-1.5 font-mono">
                         {r.route_key || <span className="text-muted-foreground">—</span>}
@@ -966,6 +969,7 @@ export function TokenUsageRoutingTab({ proxyBase, hours }: Props) {
                           : undefined}
                       >{fmt(r.total_tokens + (r.cache_read_tokens || 0) + (r.cache_write_tokens || 0))}</td>
                     </tr>
+                    </Fragment>
                   )
                 })}
                 {recent.length === 0 && (
@@ -1018,17 +1022,23 @@ function TurnRows({ turns, open, onToggle }: {
   }
   return (
     <>
-      {turns.map(turn => {
+      {turns.map((turn, i) => {
         const isOpen = open === turn.id
+        // A divider before the first turn of each local day. An unrecorded turn
+        // has no start time: it neither opens a day nor splits one.
+        const day = turn.recorded ? localDay(turn.startedAt) : ''
+        const prev = turns.slice(0, i).reverse().find(t => t.recorded)
+        const newDay = day !== '' && (!prev || localDay(prev.startedAt) !== day)
         return (
           <Fragment key={turn.id || 'unrecorded'}>
+            {newDay && <DayDivider ts={turn.startedAt} colSpan={6} className="px-3" />}
             <tr
               onClick={() => onToggle(turn.id)}
               className="border-b cursor-pointer hover:bg-muted/40 align-top"
             >
               <td className="px-3 py-1.5 font-mono text-muted-foreground whitespace-nowrap" title={turn.recorded ? localStamp(turn.startedAt) : undefined}>
                 <span className="inline-block w-3">{isOpen ? '▾' : '▸'}</span>{' '}
-                {turn.recorded ? localClock(turn.startedAt) : '—'}
+                {turn.recorded ? localClock(turn.startedAt, { date: true }) : '—'}
               </td>
               <td className="px-3 py-1.5 font-mono">
                 {turn.recorded
