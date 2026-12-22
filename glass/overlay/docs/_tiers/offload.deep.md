@@ -100,12 +100,22 @@ the answer. The built-in defaults (3,000 / 8 s) suit a slower, shared or unknown
 thinking on, the reasoning comes before the first byte and counts against **Answer within**.
 
 **A prompt that cannot prefill in time stays on the provider.** Before a turn's first call
-goes to the endpoint, glass predicts its cold prefill from the curve above (t ≈ 0.17·k +
+goes to the endpoint, glass predicts its prefill from the curve above (t ≈ 0.17·k +
 0.0043·k² seconds for k thousand tokens) times a speed it learns from the endpoint. When
 the prediction is over four fifths of the band's **Answer within**, the call is kept with
 the reason `too_slow` (routing telemetry) and goes to the provider at once, rather than
 waiting the whole budget for a timeout and going there anyway. With Max input tokens
-100,000 and Answer within 20 s, prompts above about 45,000 tokens are kept this way.
+100,000 and Answer within 20 s, a cold prompt above about 45,000 tokens is kept this way.
+
+**A prompt the endpoint already holds prefills only its new part.** vLLM keeps the prompts
+it served in its prefix cache. When the endpoint served the same session within the last
+15 minutes, and the new prompt extends that one in the same conversation, glass counts
+that part as cached. It predicts the prefill as cold(total) − cold(cached): the new tokens
+still attend to the whole context. The `too_slow` reason then names the cached part
+(`~70000 input tokens (~65000 cached on local) need …`). A compaction starts a new
+conversation, so its first prompt is judged cold. A call judged warm that times out means
+the cache was evicted: glass forgets the session's cached prompt and does not count the
+timeout against the endpoint's speed.
 
 The learned speed: a first streamed byte moves it towards what the endpoint showed, and a
 timeout on a prompt big enough for prefill to matter proves the endpoint at least that
