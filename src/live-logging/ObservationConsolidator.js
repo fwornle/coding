@@ -121,6 +121,27 @@ const DIGEST_DEDUP_THRESHOLD = 0.97;
 const require = createRequire(import.meta.url);
 
 /**
+ * Whether a digest may feed insight synthesis: not archived (a duplicate or a
+ * rolled-up digest has a live twin), and dated within the synthesis window.
+ *
+ * The window exists because "unsynthesized" means "no insight lists this digest
+ * in digest_ids", and ~1,100 insights lost that list before lineage was kept.
+ * Their digests — the imported history, back to February — all look new, and
+ * synthesizing them two at a time would mint hundreds of insights for history
+ * that already has its insights. INSIGHT_SYNTH_MAX_AGE_DAYS widens it (0 = off).
+ */
+export const INSIGHT_SYNTH_MAX_AGE_DAYS = Number(process.env.INSIGHT_SYNTH_MAX_AGE_DAYS ?? 14);
+export function isSynthesisCandidate(entity, { nowMs = Date.now(), maxAgeDays = INSIGHT_SYNTH_MAX_AGE_DAYS } = {}) {
+  const m = entity?.metadata ?? {};
+  if (m.archivedAt) return false;
+  if (!(maxAgeDays > 0)) return true;
+  const day = String(m.date ?? m.createdAt ?? entity?.createdAt ?? '').slice(0, 10);
+  const t = Date.parse(`${day}T00:00:00Z`);
+  if (!Number.isFinite(t)) return true;
+  return nowMs - t <= maxAgeDays * 86_400_000;
+}
+
+/**
  * Whether an observation already went into a digest. The consolidator stamps
  * `digested_at`; observations imported from the cold-store archive
  * (scripts/migrate-cold-store-to-dolt.mjs) carry the archive's `digestedAt`
@@ -1887,6 +1908,7 @@ export class ObservationConsolidator {
     // call and stacking another held proposal each time.
     for (const id of await this._digestIdsProposedNotApplied(kmStore)) synthesizedDigestIds.add(id);
     const digests = digestEntities
+      .filter(e => isSynthesisCandidate(e))
       .map(e => this._toLegacyDigestRow(e))
       .filter(d => !synthesizedDigestIds.has(d.id))
       .sort((a, b) => {
@@ -2420,6 +2442,7 @@ export class ObservationConsolidator {
       }
     }
     const unsynthesizedCount = allDigestsForCount.reduce((cnt, d) => {
+      if (!isSynthesisCandidate(d)) return cnt;
       const legId = d.legacyId?.id ?? d.id;
       return synthesizedDigestIdSet.has(legId) ? cnt : cnt + 1;
     }, 0);

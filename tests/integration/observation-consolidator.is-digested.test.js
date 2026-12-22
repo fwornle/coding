@@ -21,3 +21,24 @@ describe('isDigested', () => {
     expect(isDigested(undefined)).toBe(false);
   });
 });
+
+describe('isSynthesisCandidate', () => {
+  let isSynthesisCandidate;
+  const nowMs = Date.parse('2026-12-22T12:00:00Z');
+  beforeAll(async () => {
+    ({ isSynthesisCandidate } = await import('../../src/live-logging/ObservationConsolidator.js'));
+  });
+
+  test('a recent live digest is a candidate', () => {
+    expect(isSynthesisCandidate({ metadata: { date: '2026-12-20' } }, { nowMs, maxAgeDays: 14 })).toBe(true);
+  });
+  test('an archived digest never is', () => {
+    expect(isSynthesisCandidate({ metadata: { date: '2026-12-21', archivedAt: '2026-12-22T00:00:00Z' } }, { nowMs, maxAgeDays: 14 })).toBe(false);
+  });
+  test('history outside the window is not', () => {
+    expect(isSynthesisCandidate({ metadata: { date: '2026-09-02' } }, { nowMs, maxAgeDays: 14 })).toBe(false);
+  });
+  test('a window of 0 admits all history', () => {
+    expect(isSynthesisCandidate({ metadata: { date: '2026-02-01' } }, { nowMs, maxAgeDays: 0 })).toBe(true);
+  });
+});
