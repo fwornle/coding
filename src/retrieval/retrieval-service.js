@@ -324,8 +324,16 @@ export class RetrievalService {
       // never injected into an agent's prompt, whatever the project scope.
       const shareable = current.filter((r) => r._entity?.metadata?.private !== true);
       stage('not-private', current, shareable, 'dropped: marked private (personal, not project knowledge)');
-      const trusted = shareable.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
-      stage('trust-floor', shareable, trusted, `dropped: trust below ${TRUST_FLOOR}`);
+      // A topic insight that became evidence for a key insight (metadata.evidenceFor,
+      // written when the subsystem's key insight was built) yields to that key insight
+      // when both are candidates: the key insight is its current, curated form. Without
+      // its key insight in the running, evidence stays injectable — a close match on a
+      // detail the key insight does not carry.
+      const keyIds = new Set(shareable.filter((r) => r._entity?.metadata?.keyInsight === true).map((r) => String(r._entity.id ?? r.id)));
+      const notShadowed = shareable.filter((r) => !keyIds.has(String(r._entity?.metadata?.evidenceFor ?? '')));
+      stage('key-over-evidence', shareable, notShadowed, 'dropped: evidence for a key insight that is also a candidate');
+      const trusted = notShadowed.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
+      stage('trust-floor', notShadowed, trusted, `dropped: trust below ${TRUST_FLOOR}`);
       relevant = trusted;
     }
 
