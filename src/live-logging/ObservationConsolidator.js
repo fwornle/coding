@@ -120,6 +120,17 @@ const DIGEST_DEDUP_THRESHOLD = 0.97;
 
 const require = createRequire(import.meta.url);
 
+/**
+ * Whether an observation already went into a digest. The consolidator stamps
+ * `digested_at`; observations imported from the cold-store archive
+ * (scripts/migrate-cold-store-to-dolt.mjs) carry the archive's `digestedAt`
+ * instead. Reading only `digested_at` made the consolidator digest that whole
+ * history a second time (2026-12-20/21: ~1,300 duplicate digests).
+ */
+export function isDigested(m) {
+  return Boolean(m?.digested_at || m?.digestedAt);
+}
+
 export class ObservationConsolidator {
   /**
    * @param {Object} [options]
@@ -1514,7 +1525,7 @@ export class ObservationConsolidator {
         const created = typeof m.createdAt === 'string' ? m.createdAt : '';
         if (created.slice(0, 10) !== date) return false;
         // Option A idempotency anchor: skip rows already marked digested.
-        if (m.digested_at) return false;
+        if (isDigested(m)) return false;
         if (m.quality === 'low') return false;
         return true;
       })
@@ -1809,7 +1820,7 @@ export class ObservationConsolidator {
     const dateSet = new Set();
     for (const e of allObsEntities) {
       const m = e.metadata ?? {};
-      if (m.digested_at) continue;
+      if (isDigested(m)) continue;
       if (m.quality === 'low') continue;
       const created = typeof m.createdAt === 'string' ? m.createdAt : '';
       const day = created.slice(0, 10);
@@ -5593,7 +5604,7 @@ Produce updated/new insights. Each insight MUST be a structured reference articl
     const [totalObs, undigested, totalDigests, totalInsights] = await Promise.all([
       kmStore.countByOntologyClass('Observation'),
       kmStore.countByOntologyClass('Observation', {
-        predicate: e => !(e.metadata?.digested_at),
+        predicate: e => !isDigested(e.metadata ?? {}),
       }),
       kmStore.countByOntologyClass('Digest'),
       kmStore.countByOntologyClass('Insight'),

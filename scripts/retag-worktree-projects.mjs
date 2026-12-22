@@ -32,7 +32,14 @@
  *   node scripts/retag-worktree-projects.mjs                 # dry run
  *   node scripts/retag-worktree-projects.mjs --exclude a,b   # veto candidates
  *   node scripts/retag-worktree-projects.mjs --main integrations/semantic-analysis
+ *   node scripts/retag-worktree-projects.mjs --map homebrew=glass,ft-slidefix=fine-tuning
  *   node scripts/retag-worktree-projects.mjs --apply
+ *
+ * --map old=new[,…] folds names the prefix rule cannot see: a worktree under
+ * ~/Agentic/_work/wt/<name> carries the branch name, not the repo's, and the
+ * repo router once filed a turn under ANY git root it touched (/opt/homebrew).
+ * Each mapped name goes to its own target, which must be a known project with
+ * a Project entity. Choose the target from the files the rows touched.
  *   then: node scripts/anchor-unstructured-entities.mjs --check
  */
 
@@ -55,6 +62,12 @@ const argList = (flag) => {
   return i < 0 ? [] : String(process.argv[i + 1] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 };
 const EXCLUDE = new Set(argList('--exclude'));
+// --map old=new: explicit folds, each to its own target project.
+const MAP = new Map(argList('--map').map((pair) => {
+  const [from, to] = pair.split('=').map((x) => x.trim());
+  if (!from || !to) { process.stderr.write(`--map: expected old=new, got "${pair}"\n`); process.exit(2); }
+  return [from, to];
+}));
 // --main <dir>: fold another repo's worktrees (a submodule such as
 // integrations/semantic-analysis has worktrees of its own). Default: this one.
 const MAIN_ARG = argList('--main')[0];
@@ -101,11 +114,14 @@ const prefix = `${MAIN}-`;
 const counts = new Map();
 for (const e of entities) {
   const k = keyOf(e);
-  if (typeof k !== 'string' || !k.startsWith(prefix) || known.has(k)) continue;
+  if (typeof k !== 'string') continue;
+  if (!MAP.has(k) && (!k.startsWith(prefix) || known.has(k))) continue;
   counts.set(k, (counts.get(k) ?? 0) + 1);
 }
 
+const targetOf = (name) => MAP.get(name) ?? MAIN;
 const evidence = (name) => {
+  if (MAP.has(name)) return `--map → ${MAP.get(name)}`;
   for (const dir of [path.join(path.dirname(MAIN_DIR), name), path.join(MAIN_DIR, '.claude', 'worktrees', name.slice(prefix.length))]) {
     if (!fs.existsSync(dir)) continue;
     return mainCheckout(dir) === MAIN_DIR ? `live worktree of ${MAIN} (${dir})` : `EXISTS and is NOT a worktree of ${MAIN} (${dir})`;
@@ -126,8 +142,17 @@ for (const [k, n] of [...counts].sort()) {
 if (!candidates.size) { out('  (none)'); process.exit(0); }
 const candSlugs = new Map([...candidates].map((k) => [projectSlug(k), k]));
 
-const mainProject = entities.find((e) => classOf(e) === 'Project' && projectSlug(e.name) === projectSlug(MAIN));
-if (!mainProject) { out(`\nno Project entity for ${MAIN} — refusing to re-point edges into nothing`); process.exit(1); }
+// The Project entity of every target. Oldest wins when a slug has several
+// (a closed duplicate is not served by /api/v1/entities, so normally one).
+const projectEntityOf = new Map();
+for (const target of new Set([...candidates].map(targetOf))) {
+  const p = entities
+    .filter((e) => classOf(e) === 'Project' && projectSlug(e.name) === projectSlug(target) && !candSlugs.has(projectSlug(e.name)))
+    .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')))[0];
+  if (!p) { out(`\nno Project entity for ${target} — refusing to re-point edges into nothing`); process.exit(1); }
+  projectEntityOf.set(target, p);
+}
+const targetProjectOf = (fake) => projectEntityOf.get(targetOf(candSlugs.get(projectSlug(fake.name)) ?? keyOf(fake)));
 
 // ── 2. rows ──────────────────────────────────────────────────────────────────
 const isFakeProject = (e) => classOf(e) === 'Project'
@@ -135,11 +160,11 @@ const isFakeProject = (e) => classOf(e) === 'Project'
 const rows = entities.filter((e) => !isFakeProject(e) && candidates.has(keyOf(e)));
 
 out('');
-out(`rows to re-tag → ${MAIN}: ${rows.length}`);
+out(`rows to re-tag: ${rows.length}`);
 const byClass = {};
 for (const e of rows) byClass[classOf(e)] = (byClass[classOf(e)] ?? 0) + 1;
 out(`  by class: ${JSON.stringify(byClass)}`);
-for (const e of rows) out(`  ${classOf(e).padEnd(11)} ${keyOf(e).padEnd(30)} ${String(e.name ?? '').slice(0, 70)}`);
+for (const e of rows) out(`  ${classOf(e).padEnd(11)} ${keyOf(e).padEnd(30)} → ${targetOf(keyOf(e)).padEnd(20)} ${String(e.name ?? '').slice(0, 60)}`);
 
 // ── 3. fake Project entities ─────────────────────────────────────────────────
 const fakes = entities.filter(isFakeProject);
@@ -147,9 +172,10 @@ const hasEdge = new Set(relations.map((r) => `${r.source}\u0000${relType(r)}\u00
 const repoint = [];
 const dropped = [];
 for (const p of fakes) {
+  const to = targetProjectOf(p);
   for (const r of relations) {
     if (r.source === p.id && !isFakeProject(byId.get(r.target) ?? {})) {
-      repoint.push({ project: p, rel: r, dup: hasEdge.has(`${mainProject.id}\u0000${relType(r)}\u0000${r.target}`) });
+      repoint.push({ project: p, to, rel: r, dup: hasEdge.has(`${to.id}\u0000${relType(r)}\u0000${r.target}`) });
     } else if (r.target === p.id) {
       dropped.push({ project: p, rel: r });
     }
@@ -159,13 +185,13 @@ out('');
 out(`fake Project entities to delete: ${fakes.length}`);
 for (const p of fakes) {
   const n = repoint.filter((x) => x.project === p).length;
-  out(`  ${String(p.name).padEnd(34)} ${keyOf(p) ?? '-'}  (${n} outgoing edge(s) → ${mainProject.name})`);
+  out(`  ${String(p.name).padEnd(34)} ${keyOf(p) ?? '-'}  (${n} outgoing edge(s) → ${targetProjectOf(p).name})`);
 }
-out(`edges re-pointed to ${mainProject.name}: ${repoint.filter((x) => !x.dup).length}` +
+out(`edges re-pointed: ${repoint.filter((x) => !x.dup).length}` +
   ` (+${repoint.filter((x) => x.dup).length} already present there)`);
 for (const x of repoint) {
   const t = byId.get(x.rel.target);
-  out(`  ${x.dup ? '(exists) ' : ''}${mainProject.name} -${relType(x.rel)}-> ${classOf(t ?? {})}: ${String(t?.name ?? x.rel.target).slice(0, 60)}`);
+  out(`  ${x.dup ? '(exists) ' : ''}${x.to.name} -${relType(x.rel)}-> ${classOf(t ?? {})}: ${String(t?.name ?? x.rel.target).slice(0, 60)}`);
 }
 const droppedTypes = {};
 for (const x of dropped) {
@@ -199,10 +225,11 @@ const attempt = async (label, fn) => {
 for (const e of rows) {
   const m = { ...(e.metadata ?? {}) };
   const old = keyOf(e);
-  if (candidates.has(m.project)) m.project = MAIN;
-  if (candidates.has(m.team)) m.team = MAIN;
-  if (m.metadata && typeof m.metadata === 'object' && candidates.has(m.metadata.project)) m.metadata = { ...m.metadata, project: MAIN };
-  if (!m.project && !m.team) m.project = MAIN;
+  const to = targetOf(old);
+  if (candidates.has(m.project)) m.project = to;
+  if (candidates.has(m.team)) m.team = to;
+  if (m.metadata && typeof m.metadata === 'object' && candidates.has(m.metadata.project)) m.metadata = { ...m.metadata, project: to };
+  if (!m.project && !m.team) m.project = to;
   m.retaggedFrom = old;
   m.retaggedAt = now;
   await attempt(`re-tag ${e.id}`, () => send('PUT', `/api/v1/entities/${encodeURIComponent(e.id)}`, { metadata: m }));
@@ -210,7 +237,7 @@ for (const e of rows) {
 for (const x of repoint) {
   if (x.dup) continue;
   await attempt(`edge → ${x.rel.target}`, () => send('POST', '/api/v1/relations', {
-    from: mainProject.id, to: x.rel.target, type: relType(x.rel),
+    from: x.to.id, to: x.rel.target, type: relType(x.rel),
     metadata: { ...(x.rel.attributes?.metadata ?? {}), source: 'retag-worktree-projects', repointedFrom: x.project.name },
   }));
 }
