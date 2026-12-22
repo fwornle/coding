@@ -57,6 +57,7 @@ export function conversationTurn(turns) {
  * @param {object} o.session        live session ({ taskId, agent, intercept, started_at })
  * @param {object|null} o.db        token DB handle (.db of initTokenDb)
  * @param {{ readContextTurns: Function }} o.measurement
+ * @param {Function} [o.contextTail]  context-tail.mjs: a live session's turns, read incrementally
  * @param {string} o.egress         upstream proxy URL, '' when direct
  * @param {object} [o.network]      network facts (network.mjs facts())
  * @param {object} [o.offload]      { config, reachable } of the opt-in offload
@@ -65,17 +66,24 @@ export function conversationTurn(turns) {
  * @param {object|null} [o.costDb]  what the month's cost reads (the usage views' DB,
  *                                  coding's rows included); the session's own fields read `db`
  */
-export function statuslineData({ session, db, costDb = db, measurement, egress, network = null, glass, refusal = null, offload = null, costCfg = {}, update = null }) {
+export function statuslineData({ session, db, costDb = db, measurement, contextTail = null, egress, network = null, glass, refusal = null, offload = null, costCfg = {}, update = null }) {
   const taskId = session.taskId;
   const t = totalsByTask(db, [taskId]).get(taskId);
-  let turns = [];
-  try { turns = measurement.readContextTurns(taskId) || []; } catch { turns = []; }
-  const last = conversationTurn(turns);
+  // contextTail (context-tail.mjs) reads only what a live session's log gained
+  // since the last refresh; the whole log is read only without it, or for a
+  // session whose log is no longer plaintext.
+  let summary = contextTail ? contextTail(taskId) : null;
+  if (!summary) {
+    let turns = [];
+    try { turns = measurement.readContextTurns(taskId) || []; } catch { turns = []; }
+    summary = { count: turns.length, lastTs: turns.at(-1)?.ts || null, turn: conversationTurn(turns) };
+  }
+  const last = summary.turn;
   let ctx = null;
   if (last) {
     const used = promptTokens(last);
     const window = gauge.contextWindowFor(last.model);
-    ctx = { used, window, pct: window ? Math.min(100, (used / window) * 100) : null, model: last.model, turns: turns.length };
+    ctx = { used, window, pct: window ? Math.min(100, (used / window) * 100) : null, model: last.model, turns: summary.count };
   }
   const prompt = t ? t.input + t.cache_read + t.cache_write : 0;
   return {
@@ -87,7 +95,7 @@ export function statuslineData({ session, db, costDb = db, measurement, egress, 
     agent: session.agent,
     intercept: session.intercept,
     started_at: session.started_at,
-    last_at: turns.at(-1)?.ts || null,
+    last_at: summary.lastTs || null,
     ctx,
     tokens: {
       calls: t?.calls ?? 0, prompt, input: t?.input ?? 0, output: t?.output ?? 0,
