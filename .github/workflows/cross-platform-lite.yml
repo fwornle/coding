@@ -17,37 +17,25 @@ on:
   #   branches: [ main ]   # ← uncomment to also run on every push to main
 
 jobs:
-  # Which runners the OS matrices below use. A pull request that changes only glass
-  # (glass/, scripts/glass/, the glass UI page), the dashboard's React source
-  # (integrations/system-health-dashboard/src/) or documentation (docs/, docs-content/)
-  # skips macOS here: nothing these jobs test is in it (they test the installer, the
-  # shell scripts and the host daemons), the glass repositories' own CI runs its tests
-  # on macOS, and hosted macOS runners can queue for hours: a job cancelled with no
-  # runner after 15 min turns the run red. Every other trigger keeps all three.
+  # Which runners the OS matrices below use. A pull request runs Linux and Windows
+  # only: hosted macOS runners queue for hours, a job that never gets one is
+  # cancelled after 15 min with no steps and turns the run red, and every PR then
+  # waits on it. macOS runs where it gates something: the release (workflow_call,
+  # with release-retry.yml re-running starved jobs) and on demand
+  # (gh workflow run cross-platform-lite).
   changes:
     runs-on: ubuntu-latest
     outputs:
       os: ${{ steps.os.outputs.os }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          submodules: false
       - id: os
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          all='["ubuntu-latest","macos-latest","windows-latest"]'
-          os="$all"
+          os='["ubuntu-latest","macos-latest","windows-latest"]'
           if [ "$EVENT" = pull_request ]; then
-            changed="$(git diff --name-only "$BASE...$HEAD")" || changed=''
-            if [ -n "$changed" ] && ! printf '%s\n' "$changed" \
-                | grep -qvE '^(glass/|scripts/glass/|integrations/system-health-dashboard/(glass-ui|src)/|docs/|docs-content/)'; then
-              os='["ubuntu-latest","windows-latest"]'
-              echo "glass, dashboard UI or docs change only: macOS skipped"
-            fi
+            os='["ubuntu-latest","windows-latest"]'
+            echo "pull request: macOS runs at release and on demand, not here"
           fi
           echo "os=$os" >> "$GITHUB_OUTPUT"
 
