@@ -96,6 +96,8 @@ export interface FilterRailProps {
   visibleCount?: number
   /** Rendered rows with no Project/System above them. See graph/unanchored.ts. */
   unanchoredCount?: number
+  /** What each detail level would render, from useDetailLevelCounts. */
+  levelCounts?: Partial<Record<'full' | 'overview' | 'summary', number>>
 }
 
 const LEVELS: ReadonlyArray<{ value: Level; label: string }> = [
@@ -116,6 +118,7 @@ export function FilterRail({
   visibleIds,
   visibleCount,
   unanchoredCount,
+  levelCounts,
 }: FilterRailProps) {
   const searchQuery = useViewerStore((s) => s.searchQuery)
   const setSearch = useViewerStore((s) => s.setSearch)
@@ -203,7 +206,7 @@ export function FilterRail({
       {/* ── ESSENTIALS — everything above the fold ────────────────────────
           One question ("how much detail?"), then the key to the canvas. The
           three switches DetailLevel writes live in Advanced > Structure. */}
-      <DetailLevel visibleCount={visibleCount} unanchoredCount={unanchoredCount} />
+      <DetailLevel visibleCount={visibleCount} unanchoredCount={unanchoredCount} levelCounts={levelCounts} />
 
       {/* The legend was the LAST thing in the rail and collapsed by default,
           which put the key to the colours below ~960px of filters. It is what a

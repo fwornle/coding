@@ -34,7 +34,7 @@ import { SigmaCanvas } from '@/graph/SigmaCanvas'
 import { useGraphData } from '@/graph/useGraphData'
 import { useRefreshOnStatsChange } from '@/graph/useRefreshOnStatsChange'
 import { useVisibleEntityIds } from '@/graph/useVisibleEntityIds'
-import { useGraphVisibility } from '@/graph/useGraphVisibility'
+import { useGraphVisibility, useDetailLevelCounts } from '@/graph/useGraphVisibility'
 import { countUnanchored } from '@/graph/unanchored'
 import { deriveParents } from '@/graph/hierarchy-parents'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -371,6 +371,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
     () => entities.reduce((n, e) => n + (isVisible(e) ? 1 : 0), 0),
     [entities, isVisible],
   )
+  const levelCounts = useDetailLevelCounts(entities)
 
   // Rendered rows with no Project/System above them. Computed here, off the
   // SAME predicate and the SAME hierarchy map the canvas lays out by, so the
@@ -487,6 +488,7 @@ function ViewerCore({ system, apiClient }: ViewerCoreProps) {
             visibleCount={visibleCount}
             visibleIds={visibleIdSet}
             unanchoredCount={unanchoredCount}
+            levelCounts={levelCounts}
             bottomSlot={<LegendPanel className="pt-2" entities={legendEntities} relations={relations} ontologyRegistry={ontology} hideLayers={profile.legend.hideLayers} defaultOpen />}
           />
           <main

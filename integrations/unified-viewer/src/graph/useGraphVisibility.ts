@@ -32,9 +32,9 @@
 
 import { useMemo } from 'react'
 
-import { useViewerStore } from '@/store/viewer-store'
+import { useViewerStore, DETAIL_LEVEL_FLAGS } from '@/store/viewer-store'
 import type { Entity } from './types'
-import { isEntityVisible } from './visibility-predicate'
+import { isEntityVisible, type VisibilityFilters } from './visibility-predicate'
 
 export type VisibilityPredicate = (e: Entity) => boolean
 
@@ -43,6 +43,34 @@ export type VisibilityPredicate = (e: Entity) => boolean
  * filter state. Callers pass entities; nobody passes filters.
  */
 export function useGraphVisibility(): VisibilityPredicate {
+  const filters = useVisibilityFilters()
+  // Memoised on the filter object, which is memoised on every field it reads:
+  // the predicate keeps its reference exactly as long as the filters do.
+  return useMemo<VisibilityPredicate>(() => (e: Entity) => isEntityVisible(e, filters), [filters])
+}
+
+/**
+ * How many entities each detail-level preset would render, under every OTHER
+ * filter as it stands. The rail labels its three buttons with these, so a
+ * button says what pressing it will show instead of a target measured once on
+ * an older corpus (the "≤40" that read 487).
+ */
+export function useDetailLevelCounts(entities: readonly Entity[]): Record<keyof typeof DETAIL_LEVEL_FLAGS, number> {
+  const filters = useVisibilityFilters()
+  return useMemo(() => {
+    const out = {} as Record<keyof typeof DETAIL_LEVEL_FLAGS, number>
+    for (const [level, flags] of Object.entries(DETAIL_LEVEL_FLAGS) as [keyof typeof DETAIL_LEVEL_FLAGS, typeof DETAIL_LEVEL_FLAGS[keyof typeof DETAIL_LEVEL_FLAGS]][]) {
+      const f = { ...filters, ...flags }
+      let n = 0
+      for (const e of entities) if (isEntityVisible(e, f)) n++
+      out[level] = n
+    }
+    return out
+  }, [entities, filters])
+}
+
+/** The filter object every visibility answer is computed from. Store reads live here once. */
+function useVisibilityFilters(): VisibilityFilters {
   const selectedTeams = useViewerStore((s) => s.selectedTeams)
   const teamScope = useViewerStore((s) => s.teamScope)
   const teamProjects = useViewerStore((s) => s.teamProjects)
@@ -90,8 +118,8 @@ export function useGraphVisibility(): VisibilityPredicate {
     [hierarchyClasses],
   )
 
-  return useMemo<VisibilityPredicate>(() => {
-    const filters = {
+  return useMemo<VisibilityFilters>(() => {
+    const filters: VisibilityFilters = {
       searchQueryLowered: searchQuery.trim().toLowerCase(),
       selectedTeams,
       teamScope,
@@ -114,7 +142,7 @@ export function useGraphVisibility(): VisibilityPredicate {
       hierarchyClassOf,
       hierarchySpine,
     }
-    return (e: Entity) => isEntityVisible(e, filters)
+    return filters
   }, [
     selectedTeams,
     teamScope,

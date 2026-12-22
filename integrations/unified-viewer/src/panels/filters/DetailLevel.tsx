@@ -14,7 +14,10 @@
 //   overview   25 nodes   rolled-up hidden + sub-components collapsed
 //   summary    10 nodes   roll-up parents + architecture backbone only
 //
-// Those are the ≤40 and ≤10 targets, reached by COMPOSING flags that already
+// (Those numbers were the targets the buttons used to print as "≤40"/"≤10".
+// Nothing held the corpus to them — the label read ≤40 over 487 nodes — so
+// the buttons now show the live count each level would render.)
+// They were reached by COMPOSING flags that already
 // existed — not by a second roll-up pass. (A level-2 roll-up was measured at
 // 90 -> 72 rows, moving Coding 25 -> ~22: a full LLM pass over the corpus for
 // a 12% improvement, against ~132 rows that render unrooted for want of a
@@ -44,14 +47,14 @@ const LEVELS: ReadonlyArray<{
   {
     value: 'overview',
     label: 'Overview',
-    sub: '≤40',
-    hint: 'Rolled-up rows hidden and sub-components collapsed. The default.',
+    sub: 'folded',
+    hint: 'Key insights on the architecture: the older insights they were built from, rolled-up rows and sub-components folded away. The default.',
   },
   {
     value: 'summary',
     label: 'Summary',
-    sub: '≤10',
-    hint: 'Roll-up parents plus the architecture backbone only.',
+    sub: 'key only',
+    hint: 'Key insights and roll-up parents plus the architecture backbone only.',
   },
 ]
 
@@ -65,9 +68,15 @@ export interface DetailLevelProps {
    * Coding at 11" while 43 rows rendered under no project at all.
    */
   unanchoredCount?: number
+  /**
+   * What each level would render under the other filters as they stand. When
+   * present it replaces the static target under each label: "≤40" was measured
+   * once on the 2026-09 corpus and kept being shown over a canvas of 487.
+   */
+  levelCounts?: Partial<Record<Exclude<DetailLevel, 'custom'>, number>>
 }
 
-export function DetailLevel({ visibleCount, unanchoredCount }: DetailLevelProps) {
+export function DetailLevel({ visibleCount, unanchoredCount, levelCounts }: DetailLevelProps) {
   const hideRolledUp = useViewerStore((s) => s.hideRolledUp)
   const collapseSubComponents = useViewerStore((s) => s.collapseSubComponents)
   const aggregatesOnly = useViewerStore((s) => s.aggregatesOnly)
@@ -113,13 +122,15 @@ export function DetailLevel({ visibleCount, unanchoredCount }: DetailLevelProps)
           <ToggleGroupItem
             key={l.value}
             value={l.value}
-            aria-label={`${l.label} (${l.sub})`}
+            aria-label={`${l.label} (${typeof levelCounts?.[l.value] === 'number' ? `${levelCounts[l.value]} nodes` : l.sub})`}
             title={l.hint}
             data-testid={`detail-level-${l.value}`}
             className="flex-1 flex-col gap-0 h-auto py-1"
           >
             <span className="text-[11px] leading-tight">{l.label}</span>
-            <span className="text-[9px] leading-tight opacity-70">{l.sub}</span>
+            <span className="text-[9px] leading-tight opacity-70" data-testid={`detail-level-${l.value}-count`}>
+              {typeof levelCounts?.[l.value] === 'number' ? levelCounts[l.value]!.toLocaleString() : l.sub}
+            </span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
