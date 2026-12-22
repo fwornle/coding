@@ -130,6 +130,26 @@ describe('retrieve() selection trace (the drop-off funnel)', () => {
     expect((items || []).map((i) => String(i.id))).not.toContain('arch-1');
   });
 
+  // ── 1c. Private insights never reach injection ───────────────────────────────
+  test('a private insight is dropped at the not-private stage', async () => {
+    const svc = makeService([
+      insight('live-1', 'Knowledge Injection Quality Gate', 'retrieval budget and the relevance floor'),
+      insight('priv-1', 'Knowledge Injection Budget Notes', 'injection budget relevance floor'),
+    ]);
+    const entities = {
+      'live-1': { id: 'live-1', entityType: 'Insight', metadata: {} },
+      'priv-1': { id: 'priv-1', entityType: 'Insight', metadata: { private: true } },
+    };
+    svc._resolver = { resolve: async (rs) => { for (const r of rs) r._entity = entities[String(r.id)]; return true; } };
+
+    const { trace, items } = await svc.retrieve('knowledge injection budget relevance', { taskId: 'sess-priv' });
+
+    const st = stageNamed(trace, 'not-private');
+    expect(st).toBeTruthy();
+    expect(st.dropped.map((d) => d.id)).toEqual(['priv-1']);
+    expect((items || []).map((i) => String(i.id))).not.toContain('priv-1');
+  });
+
   // ── 2. The IDF floor names its casualties ─────────────────────────────────────
   test('off-topic candidates appear in the idf-floor stage with a recognisable title', async () => {
     const svc = makeService([

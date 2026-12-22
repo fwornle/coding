@@ -320,8 +320,12 @@ export class RetrievalService {
       // Its replacement is the thing to inject.
       const current = inKb.filter((r) => !r._entity?.metadata?.archivedAt);
       stage('not-archived', inKb, current, 'dropped: archived (rolled up or superseded)');
-      const trusted = current.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
-      stage('trust-floor', current, trusted, `dropped: trust below ${TRUST_FLOOR}`);
+      // Personal items (metadata.private) stay in the store for their owner but are
+      // never injected into an agent's prompt, whatever the project scope.
+      const shareable = current.filter((r) => r._entity?.metadata?.private !== true);
+      stage('not-private', current, shareable, 'dropped: marked private (personal, not project knowledge)');
+      const trusted = shareable.filter((r) => typeof r._trust !== 'number' || r._trust >= TRUST_FLOOR);
+      stage('trust-floor', shareable, trusted, `dropped: trust below ${TRUST_FLOOR}`);
       relevant = trusted;
     }
 
