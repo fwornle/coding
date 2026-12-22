@@ -302,18 +302,29 @@ export function isEntityVisible(e: Entity, filters: VisibilityFilters): boolean 
     archivedAt?: string | null
     rolledUpInto?: string | null
     rollUpOf?: unknown
+    keyInsight?: boolean
+    evidenceFor?: string | null
   } | undefined) ?? {}
 
   // Aggregates-only — structural backbone exempt so the parents hang off the
   // architecture instead of floating. Everything else must BE a roll-up
-  // parent: a non-empty `metadata.rollUpOf`.
+  // parent: a non-empty `metadata.rollUpOf`, or a key insight (one per
+  // subsystem-tree node, built from the topic insights it now stands for).
   if (filters.aggregatesOnly === true) {
     const ocls = e.ontologyClass
     const isStructural = ocls === 'System' || ocls === 'Project' || ocls === 'Component'
-    if (!isStructural) {
+    if (!isStructural && meta.keyInsight !== true) {
       const rollUpOf = (meta as { rollUpOf?: unknown }).rollUpOf
       if (!Array.isArray(rollUpOf) || rollUpOf.length === 0) return false
     }
+  }
+
+  // Evidence — a topic insight folded into a key insight (`evidenceFor`). It
+  // is NOT archived (retrieval may still inject it when its key insight is not
+  // a candidate), so the archived branch below never sees it; it folds under
+  // the same switch as a roll-up child, because a parent stands in for it.
+  if (filters.hideRolledUp === true && typeof meta.evidenceFor === 'string' && meta.evidenceFor.length > 0) {
+    return false
   }
 
   // SubComponent collapse — hidden unless its Component is expanded. A
