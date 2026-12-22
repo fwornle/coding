@@ -69,6 +69,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { jest } from '@jest/globals';
 
+// The fixtures are dated June 2026; synthesis only reads digests inside
+// INSIGHT_SYNTH_MAX_AGE_DAYS of now. 0 turns the window off so these tests keep
+// exercising the >=5 threshold and synthesis itself, not the calendar.
+process.env.INSIGHT_SYNTH_MAX_AGE_DAYS = '0';
+
 const origStderrWrite = process.stderr.write.bind(process.stderr);
 let _quietStderr = false;
 process.stderr.write = function quietWrap(chunk, ...rest) {
