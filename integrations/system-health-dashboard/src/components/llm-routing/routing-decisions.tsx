@@ -162,28 +162,45 @@ export function sessionLabelOf(r: DecisionRow): string {
   return last ? `${r.group} · …${last}` : ''
 }
 
-/** One subtle background per session — stable for a given session id, light and dark. */
+/**
+ * One background per session, light and dark. Six hues far apart on the wheel: at
+ * a row's low opacity, neighbours such as violet and fuchsia read as one colour.
+ */
 const SESSION_TINTS = [
-  'bg-indigo-500/5 dark:bg-indigo-400/10',
-  'bg-teal-500/5 dark:bg-teal-400/10',
-  'bg-orange-500/5 dark:bg-orange-400/10',
-  'bg-fuchsia-500/5 dark:bg-fuchsia-400/10',
-  'bg-cyan-500/5 dark:bg-cyan-400/10',
-  'bg-lime-500/5 dark:bg-lime-400/10',
-  'bg-rose-500/5 dark:bg-rose-400/10',
-  'bg-violet-500/5 dark:bg-violet-400/10',
+  'bg-blue-500/10 dark:bg-blue-400/15',
+  'bg-amber-500/10 dark:bg-amber-400/15',
+  'bg-emerald-500/10 dark:bg-emerald-400/15',
+  'bg-rose-500/10 dark:bg-rose-400/15',
+  'bg-violet-500/10 dark:bg-violet-400/15',
+  'bg-lime-500/10 dark:bg-lime-400/15',
 ]
-const SESSION_DOTS = [
-  'bg-indigo-400', 'bg-teal-400', 'bg-orange-400', 'bg-fuchsia-400',
-  'bg-cyan-400', 'bg-lime-400', 'bg-rose-400', 'bg-violet-400',
-]
-const sessionTintIndex = (key: string) => {
+const SESSION_DOTS = ['bg-blue-500', 'bg-amber-500', 'bg-emerald-500', 'bg-rose-500', 'bg-violet-500', 'bg-lime-500']
+
+/** The hue a session id prefers: stable for the id. */
+const preferredTint = (key: string) => {
   let h = 0
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
   return h % SESSION_TINTS.length
 }
-export const sessionTintOf = (key: string) => SESSION_TINTS[sessionTintIndex(key)]
-export const sessionDotOf = (key: string) => SESSION_DOTS[sessionTintIndex(key)]
+
+/**
+ * The tint of each session shown together (`keys`, most called first). A session
+ * keeps its preferred hue unless one listed before it has it; then it takes the
+ * next free one, so up to six sessions never share a colour. Past six, hues repeat.
+ */
+export function assignSessionTints(keys: readonly string[]): Map<string, number> {
+  const out = new Map<string, number>()
+  const taken = new Set<number>()
+  for (const key of keys) {
+    let i = preferredTint(key)
+    if (taken.size < SESSION_TINTS.length) while (taken.has(i)) i = (i + 1) % SESSION_TINTS.length
+    taken.add(i)
+    out.set(key, i)
+  }
+  return out
+}
+const tintClass = (tints: Map<string, number>, key: string) => SESSION_TINTS[tints.get(key) ?? preferredTint(key)]
+const dotClass = (tints: Map<string, number>, key: string) => SESSION_DOTS[tints.get(key) ?? preferredTint(key)]
 
 function CompactionDivider({ before, after, session, colSpan }: { before: number; after: number; session: string; colSpan: number }) {
   return (
@@ -263,6 +280,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
     }
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
   }, [data])
+  const tints = useMemo(() => assignSessionTints(sessions.map(([key]) => key)), [sessions])
   const p = data?.policy
 
   return (
@@ -311,8 +329,8 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
             {sessions.slice(0, 12).map(([key, s], i) => (
               <button key={key} type="button" onClick={() => setSession(session === key ? '' : key)}
                 data-testid={`decisions-session-${i}`} title={`show only ${s.label}'s calls`}
-                className={cn('rounded-md border px-2 py-0.5 max-w-44 truncate', session === key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', session !== key && sessionTintOf(key))}>
-                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', sessionDotOf(key))} />{s.label}
+                className={cn('rounded-md border px-2 py-0.5 max-w-44 truncate', session === key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', session !== key && tintClass(tints, key))}>
+                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', dotClass(tints, key))} />{s.label}
               </button>
             ))}
             {(agent || verdict || session) && (
@@ -368,7 +386,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                     <tr
                       className={open === r.id
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
-                        : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', sKey && sessionTintOf(sKey))}
+                        : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', sKey && tintClass(tints, sKey))}
                       onClick={() => setOpen(open === r.id ? null : r.id)}
                       title={open === r.id ? 'click to close the trail' : 'click for the trail'}
                       aria-expanded={open === r.id}
