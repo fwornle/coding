@@ -32,11 +32,32 @@ export async function health(port) {
 
 /**
  * A healthy daemon on `port` — started detached when none answers.
- * @returns {Promise<object|null>} its health, or null when it could not be started
+ *
+ * The daemon this starts may lose the port: every live `glass <agent>` runs
+ * keepDaemon, so after a `glass stop` (or the stop in `glass update --restart`)
+ * the sessions start one too, and a daemon that loses the port exits
+ * (daemon.mjs). Its exit therefore does not mean no daemon came up: the port is
+ * watched for `graceMs` more, as the winner already holds it and only has to
+ * answer. A child that exits for another reason (a broken install) costs that
+ * grace, not the whole `waitMs`.
+ * @returns {Promise<object|null>} its health, or null when none answered in time
  */
-export async function ensureDaemon({ home, port, env, waitMs = 8000 }) {
-  const up = await health(port);
+export async function ensureDaemon({ home, port, env, waitMs = 8000, graceMs = 3000, check = health, start = startDaemon }) {
+  const up = await check(port);
   if (up) return up;
+  const child = start({ home, port, env });
+  let deadline = Date.now() + waitMs;
+  child?.once?.('exit', () => { deadline = Math.min(deadline, Date.now() + graceMs); });
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 150));
+    const h = await check(port);
+    if (h) return h;
+  }
+  return null;
+}
+
+/** A detached `glass daemon` on `port`, logging to <home>/logs/daemon.log. */
+function startDaemon({ home, port, env }) {
   const p = glassPaths(home);
   fs.mkdirSync(p.logs, { recursive: true });
   const logFd = fs.openSync(path.join(p.logs, 'daemon.log'), 'a');
@@ -44,17 +65,9 @@ export async function ensureDaemon({ home, port, env, waitMs = 8000 }) {
     detached: true, stdio: ['ignore', logFd, logFd], env: { ...env, GLASS_HOME: home, GLASS_PORT: String(port) },
     windowsHide: true,
   });
-  let exited = false;
-  child.on('exit', () => { exited = true; });
   child.unref();
   fs.closeSync(logFd);
-  const deadline = Date.now() + waitMs;
-  while (Date.now() < deadline && !exited) {
-    await new Promise((r) => setTimeout(r, 150));
-    const h = await health(port);
-    if (h) return h;
-  }
-  return null;
+  return child;
 }
 
 /**
