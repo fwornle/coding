@@ -45,6 +45,7 @@ function fixture() {
     R('intent', 'aggregates', 'arch'),
     R('det', 'implemented in', 'proj'),
     R('sub', 'SUPERSEDED_BY', 'sub2-gone'),
+    R('lls-old-copy', 'SUPERSEDED_BY', 'lls'),
   ]
   let n = 0
   return planVocabularyMigration({ entities, relations, trees: new Map([['coding', tree]]), mintId: () => `area-${++n}` })
@@ -130,6 +131,16 @@ test('one-off types fold into related_to with the old name as reason; bookkeepin
   assert.equal(e.type, 'related_to')
   assert.equal(e.reason, 'implemented in')
   assert.ok(r.plan.some((p) => p.old.type === 'SUPERSEDED_BY' && p.action === 'keep'))
+})
+
+test('bookkeeping onto a retired legacy component follows it to the area instead of vanishing', () => {
+  const r = fixture()
+  assert.ok(r.deleteEntities.includes('lls'), 'fixture: LiveLoggingSystem is a legacy component')
+  const p = r.plan.find((x) => x.old.from === 'lls-old-copy')
+  assert.equal(p.action, 'rewrite')
+  assert.equal(p.new.type, 'SUPERSEDED_BY')
+  assert.notEqual(p.new.to, 'lls')
+  assert.ok(!after(r).some((e) => r.deleteEntities.includes(e.from) || r.deleteEntities.includes(e.to)), 'no planned edge touches a deleted node')
 })
 
 test('class repairs: an unclassed entity takes its entityType', () => {
