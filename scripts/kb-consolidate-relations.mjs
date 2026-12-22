@@ -192,7 +192,7 @@ for (const p of plan) {
 }
 const after = new Map()
 for (const p of plan) if (p.action !== 'delete') after.set(p.new.type, (after.get(p.new.type) ?? 0) + 1)
-for (const e of keyMentions.values()) after.set('mentions', (after.get('mentions') ?? 0) + 1)
+for (const _e of keyMentions.values()) after.set('mentions', (after.get('mentions') ?? 0) + 1)
 const before = new Map()
 for (const r of relRows) before.set(r.type, (before.get(r.type) ?? 0) + 1)
 const sortDesc = (m) => [...m].sort((x, y) => y[1] - x[1])
