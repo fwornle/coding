@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { Moon, Sun, Monitor } from 'lucide-react'
+import { Moon, Sun, Monitor, TriangleAlert } from 'lucide-react'
 import { TokenUsagePage } from '@/pages/token-usage'
 import type { SourcesControl } from '@/components/cost/account-selection'
 import { cycleTheme, getStoredTheme, setTheme, type Theme } from '@/lib/theme'
@@ -37,7 +37,8 @@ function coverage(coding: boolean, vscode: boolean): { short: string; long: stri
 }
 
 interface SourcesView {
-  coding?: { found: boolean; included: boolean }
+  /** `warning`: why coding's copies of glass sessions may not all be recognised */
+  coding?: { found: boolean; included: boolean; warning?: string }
   vscode?: { found: boolean; included: boolean }
 }
 
@@ -45,7 +46,7 @@ const WRITE_HEADERS = { 'x-glass-ui': '1' }
 
 // The other figures the views can add, each offered only where it exists on this
 // machine: coding's token DB, and VS Code's Copilot Chat once glass has read it.
-function useSources(): { control: SourcesControl; coding: boolean; vscode: boolean } {
+function useSources(): { control: SourcesControl; coding: boolean; vscode: boolean; warning: string } {
   const [view, setView] = useState<SourcesView>({})
   useEffect(() => {
     fetch('/api/glass/sources').then((r) => (r.ok ? r.json() : {})).then(setView).catch(() => setView({}))
@@ -73,7 +74,7 @@ function useSources(): { control: SourcesControl; coding: boolean; vscode: boole
     ],
     save,
   }), [coding, vscode, save])
-  return { control, coding: Boolean(coding?.included), vscode: Boolean(vscode?.included) }
+  return { control, coding: Boolean(coding?.included), vscode: Boolean(vscode?.included), warning: coding?.warning ?? '' }
 }
 
 const THEME_ICON = { light: Sun, dark: Moon, system: Monitor }
@@ -115,21 +116,39 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 // The Classes tab's settings live on the tab itself; the reference set comes from the CLI.
 const JOB_CLASSES = { controls: <JobClassSettings />, measureCommand: 'glass job-classes measure' }
 
+function FiguresWarning({ text }: { text: string }) {
+  if (!text) return null
+  return (
+    <div role="status" data-testid="figures-warning" className="flex items-start gap-2 border-b border-amber-500/40 bg-amber-500/10 px-6 py-2 text-sm">
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+      <span>{text}</span>
+    </div>
+  )
+}
+
 function Models() {
   const sources = useSources()
-  return <ModelsPage sources={sources.control} writeHeaders={WRITE_HEADERS} />
+  return (
+    <>
+      <FiguresWarning text={sources.warning} />
+      <ModelsPage sources={sources.control} writeHeaders={WRITE_HEADERS} />
+    </>
+  )
 }
 
 function TokenUsage() {
   const { openSettings } = useOffload()
   const sources = useSources()
   return (
+    <>
+    <FiguresWarning text={sources.warning} />
     <TokenUsagePage
       proxyBase="" tabs={['overview', 'evolution', 'cost', 'trials', 'classes', 'recent']} settings={false} onSettings={openSettings}
       coverage={coverage(sources.coding, sources.vscode)}
       sources={sources.control} writeHeaders={WRITE_HEADERS}
       jobClasses={JOB_CLASSES}
     />
+    </>
   )
 }
 

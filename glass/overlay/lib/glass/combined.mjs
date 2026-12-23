@@ -42,7 +42,8 @@
 // calls glass did not measure are added in its place, one row each. Under
 // --no-intercept glass has the CLI's totals too, one row per closing with coding's
 // key: that row is dropped from coding's, and stands for the calls it sums. That log is read once a minute and copied, never held open: its schema and
-// its file are the CLI's. Without it, the totals decide alone.
+// its file are the CLI's. Without it, the totals decide alone, and the views say so
+// (`copilotLogProblem`): the daemon's log, glass doctor and the usage pages.
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
 //
@@ -94,6 +95,12 @@ const REBUILT_COPILOT = `process = 'token-adapter-copilot' AND granularity_tier 
 /** glass's rows of the same kind: a --no-intercept session, read from the CLI's files. */
 const GLASS_CLOSING = `agent = 'copilot' AND task_id LIKE 'glass-%' AND granularity_tier = 'per-session-aggregate' AND tool_call_id <> ''`;
 
+/** An id the Copilot CLI gave a session; experiments file theirs under names of their own. */
+const CLI_SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Looks in a row that may find the CLI writing its log before that is a problem. */
+const BUSY_LOOKS = 5;
+
 /** A call logged just after the closing that counts it. */
 const CLOSING_LAG_MS = 1000;
 
@@ -110,13 +117,20 @@ const storeMs = (t) => Date.parse(/T/.test(t) ? t : `${String(t).replace(' ', 'T
  *
  * Only models coding has a row for: it leaves out calls its own proxy recorded (BYOK).
  * An unmeasured call is that row with the call's own time and tokens.
+ *
+ * Returns why the log cannot be relied on, or ''. A log the CLI stopped writing reads
+ * fine, so the newest session with an id of the CLI's own must have calls in it.
  */
 function readCallLog(db, storePath, columns) {
   const rebuilt = new Map(); // session → its models
-  for (const { task_id: id, model } of db.prepare(`SELECT task_id, model FROM coding.token_usage WHERE ${REBUILT_COPILOT}`).all()) {
+  let newest = '';
+  for (const { task_id: id, model } of db.prepare(`SELECT task_id, model FROM coding.token_usage WHERE ${REBUILT_COPILOT} ORDER BY timestamp`).all()) {
     rebuilt.set(id, (rebuilt.get(id) ?? new Set()).add(model));
+    if (CLI_SESSION.test(id)) newest = id;
   }
-  if (!rebuilt.size) return;
+  if (!rebuilt.size) return ''; // nothing to look up
+  if (!storePath) return newest ? 'not found' : '';
+  let stopped = false;
   const closings = new Map(); // session → the closings glass has as totals (--no-intercept)
   for (const c of db.prepare(`SELECT tool_call_id AS key, timestamp, model, input_tokens + cache_read_tokens + cache_write_tokens AS prompt
       FROM main.token_usage WHERE ${GLASS_CLOSING}`).all()) {
@@ -138,6 +152,7 @@ function readCallLog(db, storePath, columns) {
       const taken = new Set();
       const left = [];
       const calls = logged.all(id).map((c) => ({ ...c, t: storeMs(c.created_at) })).filter((c) => Number.isFinite(c.t)).sort((a, b) => a.t - b.t);
+      if (id === newest) stopped = !calls.length;
       // A closing sums the last calls of its model before it, back to its total.
       const summed = new Set();
       for (const closing of closings.get(id) ?? []) {
@@ -182,6 +197,7 @@ function readCallLog(db, storePath, columns) {
       WHERE ${REBUILT_COPILOT} AND task_id = ? AND model = ? LIMIT 1`);
     for (const c of unmeasured) call.run(...own.map((k) => values[k](c)), c.id, c.model);
   })();
+  return stopped ? `no calls of the latest session, ${newest.slice(0, 8)}` : '';
 }
 
 const quoteSql = (s) => `'${String(s).replace(/'/g, "''")}'`;
@@ -226,10 +242,13 @@ export function offloadTargetOf(target) {
  * as the target's name. Throws when either file cannot be opened.
  *
  * `refresh()` reads the Copilot CLI's call log for the sessions coding rebuilt, at most
- * every `recheckMs`: a holder of the handle calls it before reading.
+ * every `recheckMs`: a holder of the handle calls it before reading. `copilotLogProblem()`
+ * is why that log could not be used at the last look, or ''.
  */
 export function openCombined(glassDbPath, codingDbPath, { vscode = true, target = null, copilotStore = copilotStoreDb, recheckMs = 60_000 } = {}) {
   let refresh = () => {};
+  let logProblem = '';
+  const copilotLogProblem = () => logProblem;
   const db = openDb(glassDbPath, { readonly: true, fileMustExist: true });
   try {
     if (!codingDbPath) {
@@ -238,7 +257,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
           SELECT * FROM main.token_usage WHERE ${vscode ? '1' : `COALESCE(agent, '') <> ${quoteSql(VSCODE_AGENT)}`}
       `);
       nameTarget(db, db.prepare('PRAGMA main.table_info(token_usage)').all().map((r) => r.name), target);
-      return { db, refresh };
+      return { db, refresh, copilotLogProblem };
     }
     db.exec(`ATTACH DATABASE ${quoteSql(codingDbPath)} AS coding`);
     const cols = (schema) => db.prepare(`PRAGMA ${schema}.table_info(token_usage)`).all().map((r) => r.name);
@@ -274,13 +293,17 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
         CREATE TEMP TABLE unmeasured_calls AS SELECT ${shared} FROM coding.token_usage WHERE 0`);
       const columns = shared.split(', ').map((c) => c.slice(1, -1));
       let lookedAt = 0;
+      let busy = 0;
       refresh = () => {
         if (Date.now() - lookedAt < recheckMs) return;
         lookedAt = Date.now();
         try {
-          const store = copilotStore();
-          if (store) readCallLog(db, store, columns);
-        } catch { /* busy, or another schema: the totals decide, and the next look tries again */ }
+          logProblem = readCallLog(db, copilotStore(), columns);
+          busy = 0;
+        } catch (err) { // busy, or another schema: the totals decide, and the next look tries again
+          busy = /BUSY|LOCKED/.test(err?.code || '') ? busy + 1 : BUSY_LOOKS;
+          if (busy >= BUSY_LOOKS) logProblem = err?.message || String(err);
+        }
       };
       refresh();
       db.exec(`
@@ -345,8 +368,11 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
     try { db.close(); } catch { /* closing a failed open */ }
     throw err;
   }
-  return { db, refresh };
+  return { db, refresh, copilotLogProblem };
 }
+
+/** What an unusable Copilot call log means for the figures, for a person to read. */
+export const copilotLogWarning = (problem) => `Copilot's call log cannot be used (session-store.db: ${problem}). Copilot sessions that were resumed, retried a call or ran partly outside glass may be counted twice or not in full.`;
 
 /**
  * The handle the usage views read: the combined one while it is wanted and
@@ -361,13 +387,15 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
  * @param {() => boolean} [o.vscodeWanted] the includeVscode setting
  * @param {() => string|null} [o.locate]   coding's DB path (codingTokenDb)
  * @param {() => object|null} [o.target]   the offload target ({ provider, url })
- * @returns {{ handle: () => object|null, state: () => { found: boolean, included: boolean, path: string|null }, close: () => void }}
+ * @param {() => string|null} [o.copilotStore] the Copilot CLI's call log (copilotStoreDb)
+ * @returns {{ handle: () => object|null, state: () => { found: boolean, included: boolean, path: string|null, warning?: string }, close: () => void }}
  */
-export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () => true, locate = () => codingTokenDb(), target = () => null, recheckMs = 60_000, log = () => {} }) {
+export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () => true, locate = () => codingTokenDb(), target = () => null, copilotStore = copilotStoreDb, recheckMs = 60_000, log = () => {} }) {
   let current = null; // { key, handle }
   let checkedAt = 0;
   let found = null;
   let lastError = '';
+  let logProblem = '';
 
   const drop = () => {
     if (current) { try { current.handle.db.close(); } catch { /* already closed */ } }
@@ -392,7 +420,7 @@ export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () 
       if (current && current.key !== key) drop();
       if (!current) {
         try {
-          current = { key, handle: openCombined(glassDbPath, coding, { vscode, target: tgt }) };
+          current = { key, handle: openCombined(glassDbPath, coding, { vscode, target: tgt, copilotStore, recheckMs }) };
           lastError = '';
           if (coding) log(`usage views include coding's token DB (${coding})`);
         } catch (err) {
@@ -403,11 +431,15 @@ export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () 
         }
       }
       current.handle.refresh();
+      const problem = current.handle.copilotLogProblem();
+      if (problem !== logProblem) log(problem ? copilotLogWarning(problem) : "Copilot's call log can be read again"); // said on a change, not every read
+      logProblem = problem;
       return current.handle;
     },
     state() {
       refresh();
-      return { found: Boolean(found), included: Boolean(found) && wanted(), path: found };
+      const included = Boolean(found) && wanted();
+      return { found: Boolean(found), included, path: found, ...(included && logProblem ? { warning: copilotLogWarning(logProblem) } : {}) };
     },
     /** Forget the last look, so a changed setting or a new install shows at once. */
     recheck() { checkedAt = 0; },

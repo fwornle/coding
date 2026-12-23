@@ -121,6 +121,12 @@ export async function copilotQuotaView(port) {
   return r.ok ? r.data : null;
 }
 
+/** What the usage views include ({ coding, vscode }), coding with a `warning` when its figures may be off; or null. */
+export async function usageSources(port) {
+  const r = await call(port, 'GET', '/api/glass/sources');
+  return r.ok ? r.data : null;
+}
+
 export async function recentRows(port, limit = 5) {
   const r = await call(port, 'GET', `/api/token-usage/recent?limit=${limit}&scope=both`);
   return r.ok ? r.data.data : null;
