@@ -47,6 +47,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { opencodeConfigContent } from '../../lib/agents/proxy-routing.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -156,6 +157,17 @@ test('opencode.sh: OPENCODE_ANTHROPIC_NATIVE unset → a provider block with ban
     assert.equal(model.variants.cheap.reasoningEffort, 'low',
       `${id}: cheap must map to the effort word EFFORT_TO_BAND reads as \`small\``);
   }
+});
+
+test('models that read images are declared so; the rest stay text-only', () => {
+  // Undeclared, opencode replaces a pasted image with "this model does not support
+  // image input" before the call is sent, so no router can send it to a vision model.
+  const proxyModels = ['claude-sonnet-5', 'gemini-4-neon', 'gpt-4.1', 'qwen3.8-27b-vl', 'qwen3.8-27b', 'gpt-4o', 'gpt-3.5-turbo', 'mai-code-2'];
+  const { models } = JSON.parse(opencodeConfigContent({}, { proxyModels }).content).provider['rapid-proxy'];
+  const reads = Object.keys(models).filter((id) => models[id].modalities?.input.includes('image') && models[id].attachment);
+  assert.deepEqual(reads, ['proxy-auto', 'claude-sonnet-5', 'gemini-4-neon', 'gpt-4.1', 'qwen3.8-27b-vl']);
+  // Copilot answers 400 to an image on gpt-4o: declaring it would break the call.
+  for (const id of ['qwen3.8-27b', 'gpt-4o', 'gpt-3.5-turbo', 'mai-code-2']) assert.equal(models[id].modalities, undefined, id);
 });
 
 test('opencode.sh: no network branch — INSIDE_CN true and false render identically', () => {
