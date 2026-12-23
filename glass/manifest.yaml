@@ -123,6 +123,8 @@ select:
       - proxy-bridge/db-open.cjs
       # opt-in offload (G8): the decision, the downgrade-only classifier, the trail column
       - proxy-bridge/offload.mjs
+      # a Responses API call translated for a chat-only target, and back (imported by offload.mjs)
+      - proxy-bridge/responses-chat.mjs
       # this machine's offload settings + key, shared with coding (~/.config/llm-offload)
       - proxy-bridge/offload-settings.mjs
       - proxy-bridge/prompt-classifier.mjs
