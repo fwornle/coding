@@ -88,6 +88,44 @@ test("coding's rebuild of a glass session from the agent's own files is dropped;
   }
 });
 
+test("coding's totals of a glass Copilot session are dropped by their tokens: outside a repo, and closed long after the last call", () => {
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, cache_read_tokens, output_tokens, total_tokens, user_hash, task_id, tool_call_id, agent, project, granularity_tier)
+      VALUES (?, ?, 'copilot', ?, 'token-adapter-copilot', ?, ?, ?, 0, 'copadt', ?, ?, 'copilot', ?, ?)`);
+    list.forEach((r, i) => ins.run(i + 1, r.at, r.model ?? 'm', r.input, r.cached ?? 0, r.output, r.task, `${r.task}:${i}`, r.project, r.tier ?? 'per-session-aggregate'));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  const wire = { tier: 'per-llm-call' };
+  const glass = rows(tmp(), [
+    // Run in a plain folder: glass files the folder's name, coding no project.
+    { ...wire, at: at(300), task: 'glass-copilot-1', project: 'live', input: 24330, output: 79 },
+    { ...wire, at: at(299), task: 'glass-copilot-1', project: 'live', input: 24401, output: 18 },
+    // Run in a repo with two models and a side call, then left open for hours.
+    { ...wire, at: at(290), task: 'glass-copilot-2', project: 'rec', input: 1000, cached: 200000, output: 1000 },
+    { ...wire, at: at(280), task: 'glass-copilot-2', project: 'rec', input: 2000, cached: 98000, output: 1000 },
+    { ...wire, at: at(290), task: 'glass-copilot-2', project: 'rec', input: 1400, output: 50 },
+  ]);
+  const coding = rows(tmp(), [
+    { at: at(299), task: 'copy-1', project: '', model: 'asked-for', input: 48731, output: 97 },
+    { at: at(60), task: 'copy-2', project: 'rec', model: 'a', input: 1000, cached: 200000, output: 1000 },
+    { at: at(60), task: 'copy-2', project: 'rec', model: 'b', input: 2000, cached: 98000, output: 1000 },
+    // Sessions of their own: other tokens, another repo, closed before glass's ran, or calls seen on a wire.
+    { at: at(299), task: 'other-tokens', project: '', input: 41307, output: 60 },
+    { at: at(60), task: 'other-repo', project: 'elsewhere', input: 48731, output: 97 },
+    { at: at(400), task: 'earlier', project: '', input: 48731, output: 97 },
+    { ...wire, at: at(60), task: 'wire', project: '', input: 48731, output: 97 },
+  ]);
+  const c = openCombined(glass, coding);
+  try {
+    const tasks = c.db.prepare('SELECT DISTINCT task_id FROM token_usage ORDER BY task_id').all().map((r) => r.task_id);
+    assert.deepEqual(tasks, ['earlier', 'glass-copilot-1', 'glass-copilot-2', 'other-repo', 'other-tokens', 'wire']);
+  } finally {
+    c.db.close();
+  }
+});
+
 test('the model mix marks calls nothing answered, rather than crediting the last provider tried', async () => {
   const { modelMix } = await import('../lib/glass/ui-api.mjs');
   const rows = (dir, list) => {
