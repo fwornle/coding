@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { loadRoutingModules } from '../helpers/dashboard-ts.mjs';
 
-const { sessionLabelOf, sessionKeyOf, sessionsOf, rowKeyOf } = await loadRoutingModules({ names: ['sessions'], entry: 'sessions', prefix: 'sessions-' });
+const { sessionLabelOf, sessionKeyOf, sessionsOf, sessionsByAgent, rowKeyOf } = await loadRoutingModules({ names: ['sessions'], entry: 'sessions', prefix: 'sessions-' });
 
 const row = (taskId, extra = {}) => ({ id: 1, timestamp: '2026-12-22T10:00:00.000Z', group: 'pi', session: '', taskId, ...extra });
 
@@ -39,4 +39,15 @@ test('sessionsOf: one entry per session, most called first, with its span', () =
 
 test('rows of two databases with the same id keep separate keys', () => {
   assert.notEqual(rowKeyOf(row('a', { id: 1389 })), rowKeyOf(row('b', { id: 1389, timestamp: '2026-12-23T06:43:46.701Z' })));
+});
+
+test('sessionsByAgent: grouped by agent, the last active first', () => {
+  const at = (h) => `2026-12-22T${h}:00:00.000Z`;
+  const groups = sessionsByAgent(sessionsOf([
+    row('glass-pi-20261222-110738-df861b', { timestamp: at('10') }),
+    row('glass-pi-20261222-110738-df861b', { timestamp: at('11') }),
+    row('glass-opencode-20261222-120000-aaaaaa', { group: 'opencode', timestamp: at('12') }),
+    row('glass-pi-20261222-130000-bbbbbb', { timestamp: at('13') }),
+  ]));
+  assert.deepEqual(groups.map((g) => [g.agent, g.sessions.map((s) => s.calls)]), [['pi', [1, 2]], ['opencode', [1]]]);
 });

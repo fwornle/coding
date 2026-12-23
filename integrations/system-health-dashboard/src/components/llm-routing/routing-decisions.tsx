@@ -5,6 +5,7 @@ import { usePolledFetch } from '@/hooks/usePolledFetch'
 import { localClock, localDay, localStamp, cn } from '@/lib/utils'
 import { DayDivider } from './day-divider'
 import { rowKeyOf, sessionKeyOf, sessionLabelOf, sessionsOf, type SessionSummary } from './sessions'
+import { SessionMenu } from './session-menu'
 
 /**
  * "Was this call demoted, and if not, why not?" — the ONE view of it, in coding's
@@ -303,17 +304,8 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
               </button>
             ))}
             {sessions.length > 0 && <span className="mx-1 h-4 w-px bg-border" />}
-            {/* One chip per session in the row window; the dot matches the row tint. Selecting a
-                session keeps only its rows, so the list reads the way one session actually ran. */}
-            {sessions.slice(0, 12).map((x, i) => (
-              <button key={x.key} type="button" onClick={() => setSession(session === x.key ? '' : x.key)}
-                data-testid={`decisions-session-${i}`}
-                title={`${x.label}\n${x.calls} of the listed calls, ${localStamp(x.first)} – ${localStamp(x.last)}\n${x.taskId}`}
-                className={cn('whitespace-nowrap rounded-md border px-2 py-0.5', session === x.key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', session !== x.key && tintClass(tints, x.key))}>
-                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', dotClass(tints, x.key))} />{x.label}
-                <span className="ml-1.5 opacity-60">{x.calls}</span>
-              </button>
-            ))}
+            {/* Selecting a session keeps only its rows, so the list reads the way that session ran. */}
+            {sessions.length > 0 && <SessionMenu sessions={sessions} value={session} onChange={setSession} dot={(key) => dotClass(tints, key)} />}
             {(agent || verdict || session) && (
               <button type="button" className="text-muted-foreground underline" onClick={() => { setAgent(''); setVerdict(''); setSession('') }}>clear</button>
             )}
