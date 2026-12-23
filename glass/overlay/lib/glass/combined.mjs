@@ -39,7 +39,9 @@
 // one it retried, and when the session was resumed outside glass, or began there. The
 // CLI logs each call it counts (its session-store.db), so a session is also dropped
 // when glass measured any of those calls (same tokens, same moment), and the logged
-// calls glass did not measure are added in its place, one row each. That log is read once a minute and copied, never held open: its schema and
+// calls glass did not measure are added in its place, one row each. Under
+// --no-intercept glass has the CLI's totals too, one row per closing with coding's
+// key: that row is dropped from coding's, and stands for the calls it sums. That log is read once a minute and copied, never held open: its schema and
 // its file are the CLI's. Without it, the totals decide alone.
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
@@ -89,6 +91,12 @@ export function copilotStoreDb(env = process.env, home = os.homedir()) {
 
 const REBUILT_COPILOT = `process = 'token-adapter-copilot' AND granularity_tier = 'per-session-aggregate' AND COALESCE(task_id, '') <> ''`;
 
+/** glass's rows of the same kind: a --no-intercept session, read from the CLI's files. */
+const GLASS_CLOSING = `agent = 'copilot' AND task_id LIKE 'glass-%' AND granularity_tier = 'per-session-aggregate' AND tool_call_id <> ''`;
+
+/** A call logged just after the closing that counts it. */
+const CLOSING_LAG_MS = 1000;
+
 /** The two clocks of one call: the CLI's end of it and glass's (milliseconds apart when measured). */
 const SAME_CALL_MS = 30_000;
 
@@ -109,6 +117,12 @@ function readCallLog(db, storePath, columns) {
     rebuilt.set(id, (rebuilt.get(id) ?? new Set()).add(model));
   }
   if (!rebuilt.size) return;
+  const closings = new Map(); // session → the closings glass has as totals (--no-intercept)
+  for (const c of db.prepare(`SELECT tool_call_id AS key, timestamp, model, input_tokens + cache_read_tokens + cache_write_tokens AS prompt
+      FROM main.token_usage WHERE ${GLASS_CLOSING}`).all()) {
+    const id = c.key.split(':')[0];
+    closings.set(id, [...(closings.get(id) ?? []), { ...c, t: storeMs(c.timestamp) }]);
+  }
   const sessions = [];
   const unmeasured = [];
   const store = openDb(storePath, { readonly: true, fileMustExist: true, timeout: 200 });
@@ -118,13 +132,26 @@ function readCallLog(db, storePath, columns) {
       FROM assistant_usage_events WHERE session_id = ? AND input_tokens > 0`);
     const measured = db.prepare(`SELECT id, user_hash FROM main.token_usage
       WHERE timestamp BETWEEN ? AND ? AND agent = 'copilot' AND task_id LIKE 'glass-%'
+        AND granularity_tier <> 'per-session-aggregate'
         AND input_tokens + cache_read_tokens + cache_write_tokens = ? AND output_tokens = ?`);
     for (const [id, models] of rebuilt) {
       const taken = new Set();
       const left = [];
-      for (const c of logged.all(id)) {
-        const t = storeMs(c.created_at);
-        if (!Number.isFinite(t)) continue;
+      const calls = logged.all(id).map((c) => ({ ...c, t: storeMs(c.created_at) })).filter((c) => Number.isFinite(c.t)).sort((a, b) => a.t - b.t);
+      // A closing sums the last calls of its model before it, back to its total.
+      const summed = new Set();
+      for (const closing of closings.get(id) ?? []) {
+        taken.add(closing.key);
+        let rest = closing.prompt;
+        for (const c of calls.filter((x) => x.model === closing.model && x.t <= closing.t + CLOSING_LAG_MS).reverse()) {
+          if (rest <= 0) break;
+          rest -= c.prompt;
+          summed.add(c);
+        }
+      }
+      for (const c of calls) {
+        if (summed.has(c)) continue;
+        const { t } = c;
         const hit = measured.all(new Date(t - SAME_CALL_MS).toISOString(), new Date(t + SAME_CALL_MS).toISOString(), c.prompt, c.output)
           .map((m) => `${m.user_hash}:${m.id}`).find((k) => !taken.has(k));
         if (hit) taken.add(hit);
@@ -236,7 +263,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
           GROUP BY task_id, agent, project
       `);
     }
-    const totals = ['agent', 'project', 'process', 'timestamp', 'granularity_tier', 'cache_read_tokens', 'cache_write_tokens'].every(both);
+    const totals = ['tool_call_id', 'agent', 'project', 'process', 'timestamp', 'granularity_tier', 'cache_read_tokens', 'cache_write_tokens'].every(both);
     if (totals) {
       // Rows from before call_kind existed cannot say which they are: read as main.
       const mainCalls = cols('main').includes('call_kind') ? `AND COALESCE(call_kind, '') <> 'side'` : '';
@@ -296,7 +323,8 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
     }
     const rebuiltTotals = totals
       ? `AND NOT (c.process = 'token-adapter-copilot' AND c.granularity_tier = 'per-session-aggregate'
-           AND c.task_id IN (SELECT task_id FROM temp.rebuilt_sessions))`
+           AND (c.task_id IN (SELECT task_id FROM temp.rebuilt_sessions)
+             OR c.tool_call_id IN (SELECT tool_call_id FROM main.token_usage WHERE ${GLASS_CLOSING})))`
       : '';
     const cshared = shared.split(', ').map((c) => `c.${c}`).join(', ');
     const noVscode = (alias) => (!vscode && both('agent') ? `AND COALESCE(${alias}agent, '') <> ${quoteSql(VSCODE_AGENT)}` : '');
