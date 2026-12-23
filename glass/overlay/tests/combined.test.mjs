@@ -157,6 +157,56 @@ test("coding's totals of each Copilot conversation in one glass session are drop
   }
 });
 
+test("a Copilot session with a retried call is known by the CLI's own call log; a log that cannot be read leaves the totals to decide", async () => {
+  const { createRequire } = await import('node:module');
+  const { openDb } = createRequire(import.meta.url)('../proxy/proxy-bridge/db-open.cjs');
+  const seedRows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, cache_read_tokens, output_tokens, total_tokens, user_hash, task_id, tool_call_id, agent, project, granularity_tier, call_kind)
+      VALUES (?, ?, 'copilot', 'm', 'token-adapter-copilot', ?, ?, ?, 0, 'copadt', ?, ?, 'copilot', ?, ?, ?)`);
+    const add = (r, id) => ins.run(id, r.at, r.input, r.cached ?? 0, r.output, r.task, `${r.task}:${id}`, r.project, r.kind ? 'per-llm-call' : 'per-session-aggregate', r.kind ?? '');
+    list.forEach((r, i) => add(r, i + 1));
+    return { h, add, file: resolveTokenDbPath(dir) };
+  };
+  const call = (minAgo, input, output, cached = 0) => ({ at: at(minAgo), input, output, cached, kind: 'main', task: 'glass-copilot-1', project: 'live' });
+  const glass = seedRows(tmp(), [
+    call(59, 1000, 82), call(58, 1100, 40), call(57.9, 1100, 57), call(56, 200, 16, 1000), // the second was cut off and retried
+    call(49, 2000, 65), call(48, 2100, 9), call(47.9, 2100, 61),
+  ]);
+  const total = (task, input, output) => ({ at: at(40), task, input, output, project: '' });
+  const coding = seedRows(tmp(), [total('first', 3300, 155), total('outside', 3300, 156), total('mostly-outside', 9000, 100)]);
+
+  const storeFile = path.join(tmp(), 'session-store.db');
+  const store = openDb(storeFile);
+  store.exec('CREATE TABLE assistant_usage_events (session_id TEXT, input_tokens INTEGER, output_tokens INTEGER, created_at TEXT)');
+  const log = (session, minAgo, input, output) => store.prepare('INSERT INTO assistant_usage_events VALUES (?, ?, ?, ?)')
+    .run(session, input, output, new Date(Date.parse(at(minAgo)) + 10).toISOString());
+  log('first', 59, 1000, 82); log('first', 57.9, 1100, 57); log('first', 56, 1200, 16);
+  // The same tokens at another time are other calls; one shared call of three is not the session.
+  log('outside', 30, 1000, 82); log('outside', 29, 1100, 57); log('outside', 28, 1200, 17);
+  log('mostly-outside', 59, 1000, 82); log('mostly-outside', 20, 4000, 9); log('mostly-outside', 19, 4000, 9);
+
+  const tasks = (h) => h.db.prepare("SELECT DISTINCT task_id FROM token_usage WHERE task_id NOT LIKE 'glass-%' ORDER BY task_id").all().map((r) => r.task_id);
+  const c = openCombined(glass.file, coding.file, { copilotStore: () => storeFile, recheckMs: 0 });
+  assert.deepEqual(tasks(c), ['mostly-outside', 'outside']);
+
+  // coding rebuilds the second conversation while the handle is open.
+  coding.add(total('second', 4100, 126), 50);
+  log('second', 49, 2000, 65); log('second', 47.9, 2100, 61);
+  assert.deepEqual(tasks(c), ['mostly-outside', 'outside', 'second']);
+  c.refresh();
+  assert.deepEqual(tasks(c), ['mostly-outside', 'outside']);
+  c.db.close();
+
+  store.exec('DROP TABLE assistant_usage_events');
+  for (const copilotStore of [() => storeFile, () => null]) {
+    const without = openCombined(glass.file, coding.file, { copilotStore });
+    assert.deepEqual(tasks(without), ['first', 'mostly-outside', 'outside', 'second']);
+    without.db.close();
+  }
+  store.close(); glass.h.db.close(); coding.h.db.close();
+});
+
 test('the model mix marks calls nothing answered, rather than crediting the last provider tried', async () => {
   const { modelMix } = await import('../lib/glass/ui-api.mjs');
   const rows = (dir, list) => {
