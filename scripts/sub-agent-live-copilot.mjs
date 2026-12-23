@@ -204,6 +204,7 @@ async function main() {
   let tokenDb = null;
   let buildCopilotTokenRows = null;
   let insertTokenRowDeduped = null;
+  let taskIdOfCopilotSession = null;
   let resolveLiveTaskIdSafe = null;
   let ADAPTER_USER_HASH_COPILOT = null;
   try {
@@ -213,6 +214,7 @@ async function main() {
       await import('../lib/lsl/token/copilot-token-rows.mjs'));
     const tokenDbMod = await import('../lib/lsl/token/token-db.mjs');
     insertTokenRowDeduped = tokenDbMod.insertTokenRowDeduped;
+    taskIdOfCopilotSession = tokenDbMod.taskIdOfCopilotSession;
     ADAPTER_USER_HASH_COPILOT = tokenDbMod.ADAPTER_USER_HASH_COPILOT;
     ({ resolveLiveTaskIdSafe } = await import('../lib/lsl/token/task-id.mjs'));
 
@@ -260,8 +262,8 @@ async function main() {
       if (!rows || rows.length === 0) return;
       const liveTaskId = await resolveLiveTaskIdSafe();
       for (const row of rows) {
-        row.task_id = liveTaskId;
         row.user_hash = ADAPTER_USER_HASH_COPILOT;
+        row.task_id = liveTaskId || taskIdOfCopilotSession(tokenDb, row);
         insertTokenRowDeduped(tokenDb, row);
       }
     } catch (err) {
