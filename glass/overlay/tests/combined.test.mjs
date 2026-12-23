@@ -215,6 +215,42 @@ test("a Copilot session with a retried call is known by the CLI's own call log; 
   store.close(); glass.h.db.close(); coding.h.db.close();
 });
 
+test('a Copilot session under --no-intercept is counted once: closings by key, with or without the CLI\'s call log', async () => {
+  const { createRequire } = await import('node:module');
+  const { openDb } = createRequire(import.meta.url)('../proxy/proxy-bridge/db-open.cjs');
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, tool_call_id, agent, project, granularity_tier)
+      VALUES (?, ?, 'copilot', 'm', 'token-adapter-copilot', ?, ?, 0, 'copadt', ?, ?, 'copilot', '', ?)`);
+    list.forEach((r, i) => ins.run(i + 1, r.at, r.input, r.output, r.task, r.key, r.tier ?? 'per-session-aggregate'));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  const glass = rows(tmp(), [
+    { at: at(50), task: 'glass-copilot-1', key: 's:m', input: 3000, output: 30 }, // --no-intercept, two calls
+    { at: at(40), task: 'glass-copilot-2', key: 'wire-1', input: 1600, output: 7, tier: 'per-llm-call' }, // resumed, intercepted
+  ]);
+  const coding = rows(tmp(), [
+    { at: at(50), task: 's', key: 's:m', input: 3000, output: 30 },
+    { at: at(40), task: 's', key: 's:m:2', input: 1600, output: 7 },
+    { at: at(30), task: 's', key: 's:m:3', input: 3500, output: 9 }, // resumed outside glass, two calls
+  ]);
+  const storeFile = path.join(tmp(), 'session-store.db');
+  const store = openDb(storeFile);
+  store.exec('CREATE TABLE assistant_usage_events (session_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, reasoning_tokens INTEGER, created_at TEXT)');
+  for (const [minAgo, input, output] of [[51, 1400, 10], [50, 1600, 20], [40, 1600, 7], [31, 1700, 4], [30, 1800, 5]]) {
+    store.prepare("INSERT INTO assistant_usage_events VALUES ('s', 'm', ?, ?, NULL, NULL, NULL, ?)").run(input, output, at(minAgo));
+  }
+  store.close();
+  const read = (copilotStore) => {
+    const c = openCombined(glass, coding, { copilotStore });
+    try { return c.db.prepare('SELECT task_id AS t, input_tokens AS i FROM token_usage ORDER BY timestamp').all().map((r) => [r.t, r.i]); } finally { c.db.close(); }
+  };
+  assert.deepEqual(read(() => storeFile), [['glass-copilot-1', 3000], ['glass-copilot-2', 1600], ['s', 1700], ['s', 1800]]);
+  // Without the log the intercepted resume cannot be told from coding's copy; the closing glass has still can.
+  assert.deepEqual(read(() => null).filter(([, i]) => i === 3000), [['glass-copilot-1', 3000]]);
+});
+
 test('the model mix marks calls nothing answered, rather than crediting the last provider tried', async () => {
   const { modelMix } = await import('../lib/glass/ui-api.mjs');
   const rows = (dir, list) => {
