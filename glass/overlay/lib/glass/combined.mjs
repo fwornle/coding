@@ -32,6 +32,9 @@
 // a glass session of the same agent, in the same project or one coding could not
 // name, had finished its calls by then and measured the same tokens. The wire may
 // read slightly more: the CLI leaves its own side calls (1-2k tokens) out of them.
+// Each conversation started with /new inside one glass session is a CLI session of
+// its own, all stamped at the end: those are the ones whose totals are exactly the
+// sum of consecutive main calls of the glass session.
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
 //
@@ -149,15 +152,29 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
     }
     const totals = ['agent', 'project', 'process', 'timestamp', 'granularity_tier', 'cache_read_tokens', 'cache_write_tokens'].every(both);
     if (totals) {
+      // Rows from before call_kind existed cannot say which they are: read as main.
+      const mainCalls = cols('main').includes('call_kind') ? `AND COALESCE(call_kind, '') <> 'side'` : '';
       const sums = `task_id, agent, MAX(COALESCE(project, '')) AS project,
                  strftime('%Y-%m-%dT%H:%M:%fZ', MAX(timestamp), '-120 seconds') AS settled, MAX(timestamp) AS t1,
                  SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS prompt, SUM(output_tokens) AS output`;
       db.exec(`
         CREATE TEMP VIEW rebuilt_sessions AS
+          WITH rebuilt AS MATERIALIZED (
+            SELECT ${sums} FROM coding.token_usage
+            WHERE process = 'token-adapter-copilot' AND granularity_tier = 'per-session-aggregate' AND COALESCE(task_id, '') <> ''
+            GROUP BY task_id, agent),
+          calls AS MATERIALIZED (
+            SELECT task_id, timestamp, prompt, output,
+                   strftime('%Y-%m-%dT%H:%M:%fZ', timestamp, '-120 seconds') AS settled,
+                   MAX(project) OVER (PARTITION BY task_id) AS project,
+                   SUM(prompt) OVER (PARTITION BY task_id ORDER BY timestamp, id) AS prompt_sum,
+                   SUM(output) OVER (PARTITION BY task_id ORDER BY timestamp, id) AS output_sum
+            FROM (SELECT id, task_id, timestamp, COALESCE(project, '') AS project,
+                         input_tokens + cache_read_tokens + cache_write_tokens AS prompt, output_tokens AS output
+                  FROM main.token_usage
+                  WHERE agent = 'copilot' AND task_id LIKE 'glass-%' ${mainCalls}))
           SELECT r.task_id
-          FROM (SELECT ${sums} FROM coding.token_usage
-                WHERE process = 'token-adapter-copilot' AND granularity_tier = 'per-session-aggregate' AND COALESCE(task_id, '') <> ''
-                GROUP BY task_id, agent) r
+          FROM rebuilt r
           JOIN (SELECT ${sums} FROM main.token_usage
                 WHERE agent = 'copilot' AND task_id LIKE 'glass-%'
                 GROUP BY task_id, agent) g
@@ -165,6 +182,14 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
            AND g.settled <= r.t1
            AND r.prompt BETWEEN g.prompt * 0.99 AND g.prompt
            AND r.output BETWEEN g.output * 0.95 AND g.output
+          WHERE r.prompt > 0
+          UNION
+          SELECT r.task_id
+          FROM rebuilt r
+          JOIN calls a ON a.timestamp <= r.t1 AND (r.project = '' OR r.project = a.project)
+          JOIN calls b ON b.task_id = a.task_id AND b.settled <= r.t1
+           AND b.prompt_sum = a.prompt_sum - a.prompt + r.prompt
+           AND b.output_sum = a.output_sum - a.output + r.output
           WHERE r.prompt > 0
       `);
     }

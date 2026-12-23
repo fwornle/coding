@@ -126,6 +126,37 @@ test("coding's totals of a glass Copilot session are dropped by their tokens: ou
   }
 });
 
+test("coding's totals of each Copilot conversation in one glass session are dropped: they are the sum of consecutive main calls", () => {
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, tool_call_id, agent, project, granularity_tier, call_kind)
+      VALUES (?, ?, 'copilot', 'm', 'token-adapter-copilot', ?, ?, 0, 'copadt', ?, ?, 'copilot', ?, ?, ?)`);
+    list.forEach((r, i) => ins.run(i + 1, r.at, r.input, r.output, r.task, `${r.task}:${i}`, r.project, r.kind ? 'per-llm-call' : 'per-session-aggregate', r.kind ?? ''));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  const call = (minAgo, input, output, kind = 'main') => ({ at: at(minAgo), input, output, kind, task: 'glass-copilot-1', project: 'live' });
+  // Two conversations (/new between them) as recorded on 2026-12-23, with the CLI's side calls.
+  const glass = rows(tmp(), [
+    call(60, 220, 13, 'side'), call(59, 26576, 82), call(58, 26648, 57), call(57, 2046, 356, 'side'), call(56, 26824, 16),
+    call(50, 229, 13, 'side'), call(49, 26585, 65), call(48, 26660, 61), call(47, 26732, 77),
+  ]);
+  const total = (task, input, output, o = {}) => ({ at: at(40), task, input, output, project: '', ...o });
+  const coding = rows(tmp(), [
+    total('first', 80048, 155), total('second', 79977, 203),
+    // Not a run of calls: calls 1 and 3 without 2, other output, another repo, closed before the calls.
+    total('gap', 26576 + 26824, 98), total('other-output', 79977, 204),
+    total('other-repo', 79977, 203, { project: 'elsewhere' }), total('earlier', 80048, 155, { at: at(90) }),
+  ]);
+  const c = openCombined(glass, coding);
+  try {
+    const tasks = c.db.prepare('SELECT DISTINCT task_id FROM token_usage ORDER BY task_id').all().map((r) => r.task_id);
+    assert.deepEqual(tasks, ['earlier', 'gap', 'glass-copilot-1', 'other-output', 'other-repo']);
+  } finally {
+    c.db.close();
+  }
+});
+
 test('the model mix marks calls nothing answered, rather than crediting the last provider tried', async () => {
   const { modelMix } = await import('../lib/glass/ui-api.mjs');
   const rows = (dir, list) => {
