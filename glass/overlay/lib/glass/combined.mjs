@@ -35,6 +35,11 @@
 // Each conversation started with /new inside one glass session is a CLI session of
 // its own, all stamped at the end: those are the ones whose totals are exactly the
 // sum of consecutive main calls of the glass session.
+// Totals differ when glass measured a call the CLI does not count, such as a failed
+// one it retried. The CLI logs each call it counts (its session-store.db), so a
+// session is also dropped when glass measured most of those calls: same tokens, same
+// moment. That log is read once a minute and copied, never held open: its schema and
+// its file are the CLI's. Without it, the totals decide alone.
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
 //
@@ -73,6 +78,52 @@ export function codingTokenDb(env = process.env, home = os.homedir()) {
   const written = (f) => Math.max(...[f, `${f}-wal`].map((x) => { try { return fs.statSync(x).mtimeMs; } catch { return 0; } }));
   const found = scopes.map((s) => path.join(root, s, DB_REL)).filter(exists);
   return found.sort((a, b) => written(b) - written(a))[0] ?? null;
+}
+
+/** The Copilot CLI's own database, or null: COPILOT_HOME, else ~/.copilot. */
+export function copilotStoreDb(env = process.env, home = os.homedir()) {
+  const f = path.join(env.COPILOT_HOME || path.join(home, '.copilot'), 'session-store.db');
+  return fs.existsSync(f) ? f : null;
+}
+
+const REBUILT_COPILOT = `process = 'token-adapter-copilot' AND granularity_tier = 'per-session-aggregate' AND COALESCE(task_id, '') <> ''`;
+
+/** The two clocks of one call: the CLI's end of it and glass's (milliseconds apart when measured). */
+const SAME_CALL_MS = 30_000;
+
+/** Copilot's timestamps: ISO, or SQLite's `YYYY-MM-DD HH:MM:SS` in UTC (the column's default). */
+const storeMs = (t) => Date.parse(/T/.test(t) ? t : `${String(t).replace(' ', 'T')}Z`);
+
+/**
+ * Add to temp.measured_sessions the Copilot sessions coding rebuilt whose calls glass
+ * measured: at least half of the calls in the CLI's log, each matched to one glass call.
+ */
+function findMeasuredSessions(db, storePath) {
+  const open = db.prepare(`SELECT DISTINCT task_id FROM coding.token_usage
+    WHERE ${REBUILT_COPILOT} AND task_id NOT IN (SELECT task_id FROM temp.measured_sessions)`).all();
+  if (!open.length) return;
+  const store = openDb(storePath, { readonly: true, fileMustExist: true, timeout: 200 });
+  try {
+    const logged = store.prepare(`SELECT created_at, input_tokens AS prompt, output_tokens AS output
+      FROM assistant_usage_events WHERE session_id = ? AND input_tokens > 0`);
+    const measured = db.prepare(`SELECT id, timestamp FROM main.token_usage
+      WHERE timestamp BETWEEN ? AND ? AND agent = 'copilot' AND task_id LIKE 'glass-%'
+        AND input_tokens + cache_read_tokens + cache_write_tokens = ? AND output_tokens = ?`);
+    const add = db.prepare('INSERT OR IGNORE INTO temp.measured_sessions (task_id) VALUES (?)');
+    for (const { task_id: id } of open) {
+      const calls = logged.all(id).filter((c) => Number.isFinite(storeMs(c.created_at)));
+      const taken = new Set();
+      for (const c of calls) {
+        const t = storeMs(c.created_at);
+        const hit = measured.all(new Date(t - SAME_CALL_MS).toISOString(), new Date(t + SAME_CALL_MS).toISOString(), c.prompt, c.output)
+          .find((m) => !taken.has(m.id));
+        if (hit) taken.add(hit.id);
+      }
+      if (taken.size && taken.size * 2 >= calls.length) add.run(id);
+    }
+  } finally {
+    store.close();
+  }
 }
 
 const quoteSql = (s) => `'${String(s).replace(/'/g, "''")}'`;
@@ -115,8 +166,12 @@ export function offloadTargetOf(target) {
  * is null — and without VS Code's estimated rows when `vscode` is false. With an
  * offload `target` ({ name, host }), every provider that reached its host reads
  * as the target's name. Throws when either file cannot be opened.
+ *
+ * `refresh()` looks for newly rebuilt Copilot sessions in the CLI's log, at most
+ * every `recheckMs`: a holder of the handle calls it before reading.
  */
-export function openCombined(glassDbPath, codingDbPath, { vscode = true, target = null } = {}) {
+export function openCombined(glassDbPath, codingDbPath, { vscode = true, target = null, copilotStore = copilotStoreDb, recheckMs = 60_000 } = {}) {
+  let refresh = () => {};
   const db = openDb(glassDbPath, { readonly: true, fileMustExist: true });
   try {
     if (!codingDbPath) {
@@ -125,7 +180,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
           SELECT * FROM main.token_usage WHERE ${vscode ? '1' : `COALESCE(agent, '') <> ${quoteSql(VSCODE_AGENT)}`}
       `);
       nameTarget(db, db.prepare('PRAGMA main.table_info(token_usage)').all().map((r) => r.name), target);
-      return { db };
+      return { db, refresh };
     }
     db.exec(`ATTACH DATABASE ${quoteSql(codingDbPath)} AS coding`);
     const cols = (schema) => db.prepare(`PRAGMA ${schema}.table_info(token_usage)`).all().map((r) => r.name);
@@ -157,11 +212,22 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
       const sums = `task_id, agent, MAX(COALESCE(project, '')) AS project,
                  strftime('%Y-%m-%dT%H:%M:%fZ', MAX(timestamp), '-120 seconds') AS settled, MAX(timestamp) AS t1,
                  SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS prompt, SUM(output_tokens) AS output`;
+      db.exec('CREATE TEMP TABLE measured_sessions (task_id TEXT PRIMARY KEY)');
+      let lookedAt = 0;
+      refresh = () => {
+        if (Date.now() - lookedAt < recheckMs) return;
+        lookedAt = Date.now();
+        try {
+          const store = copilotStore();
+          if (store) findMeasuredSessions(db, store);
+        } catch { /* busy, or another schema: the totals decide, and the next look tries again */ }
+      };
+      refresh();
       db.exec(`
         CREATE TEMP VIEW rebuilt_sessions AS
           WITH rebuilt AS MATERIALIZED (
             SELECT ${sums} FROM coding.token_usage
-            WHERE process = 'token-adapter-copilot' AND granularity_tier = 'per-session-aggregate' AND COALESCE(task_id, '') <> ''
+            WHERE ${REBUILT_COPILOT}
             GROUP BY task_id, agent),
           calls AS MATERIALIZED (
             SELECT task_id, timestamp, prompt, output,
@@ -191,6 +257,8 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
            AND b.prompt_sum = a.prompt_sum - a.prompt + r.prompt
            AND b.output_sum = a.output_sum - a.output + r.output
           WHERE r.prompt > 0
+          UNION
+          SELECT task_id FROM temp.measured_sessions
       `);
     }
     const rebuiltTotals = totals
@@ -215,7 +283,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
     try { db.close(); } catch { /* closing a failed open */ }
     throw err;
   }
-  return { db };
+  return { db, refresh };
 }
 
 /**
@@ -272,6 +340,7 @@ export function createUsageSource({ own, glassDbPath, wanted, vscodeWanted = () 
           return own();
         }
       }
+      current.handle.refresh();
       return current.handle;
     },
     state() {

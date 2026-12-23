@@ -32,7 +32,10 @@ const ownHandle = () => ({ db: openDb(glassDbPath, { readonly: true, fileMustExi
 function handleFor({ coding = null, vscode = true, target = null } = {}) {
   const tgt = offloadTargetOf(target);
   const key = `${coding || ''}|${vscode}|${tgt ? `${tgt.name}@${tgt.host}` : ''}`;
-  if (current?.key === key) return current.handle;
+  if (current?.key === key) {
+    current.handle.refresh?.(); // newly rebuilt Copilot sessions (openCombined)
+    return current.handle;
+  }
   if (current) { try { current.handle.db.close(); } catch { /* already closed */ } }
   let handle;
   if (!coding && vscode && !tgt) handle = ownHandle();
