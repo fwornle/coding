@@ -910,7 +910,11 @@ export async function startDaemon({
       if (lock.pid === process.pid) fs.rmSync(p.lock, { force: true });
     } catch { /* no lock */ }
     usageSource.close();
-    usageSummary.close();
+    // Its worker holds the DB files open until its thread has ended. A summary still
+    // being computed cannot be interrupted: do not wait for that one.
+    let giveUp;
+    await Promise.race([usageSummary.close(), new Promise((r) => { giveUp = setTimeout(r, 2000); })]);
+    clearTimeout(giveUp);
     try { tokenDb.db.close(); } catch { /* already closed */ }
     resolveClosed();
   }
