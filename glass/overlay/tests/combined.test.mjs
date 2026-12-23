@@ -178,17 +178,25 @@ test("a Copilot session with a retried call is known by the CLI's own call log; 
 
   const storeFile = path.join(tmp(), 'session-store.db');
   const store = openDb(storeFile);
-  store.exec('CREATE TABLE assistant_usage_events (session_id TEXT, input_tokens INTEGER, output_tokens INTEGER, created_at TEXT)');
-  const log = (session, minAgo, input, output) => store.prepare('INSERT INTO assistant_usage_events VALUES (?, ?, ?, ?)')
-    .run(session, input, output, new Date(Date.parse(at(minAgo)) + 10).toISOString());
+  store.exec('CREATE TABLE assistant_usage_events (session_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, reasoning_tokens INTEGER, created_at TEXT)');
+  const log = (session, minAgo, input, output, { model = 'm', cached = null } = {}) => store.prepare('INSERT INTO assistant_usage_events VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
+    .run(session, model, input, output, cached, new Date(Date.parse(at(minAgo)) + 10).toISOString());
   log('first', 59, 1000, 82); log('first', 57.9, 1100, 57); log('first', 56, 1200, 16);
-  // The same tokens at another time are other calls; one shared call of three is not the session.
+  // The same tokens at another time are other calls; of a session with one shared call, the others count.
   log('outside', 30, 1000, 82); log('outside', 29, 1100, 57); log('outside', 28, 1200, 17);
-  log('mostly-outside', 59, 1000, 82); log('mostly-outside', 20, 4000, 9); log('mostly-outside', 19, 4000, 9);
+  log('mostly-outside', 59, 1000, 82); log('mostly-outside', 20, 4000, 9, { cached: 3000 }); log('mostly-outside', 19, 4000, 9);
+  log('mostly-outside', 18, 7000, 7, { model: 'byok' }); // recorded by coding's proxy: no such model in its rebuilt rows
 
   const tasks = (h) => h.db.prepare("SELECT DISTINCT task_id FROM token_usage WHERE task_id NOT LIKE 'glass-%' ORDER BY task_id").all().map((r) => r.task_id);
   const c = openCombined(glass.file, coding.file, { copilotStore: () => storeFile, recheckMs: 0 });
   assert.deepEqual(tasks(c), ['mostly-outside', 'outside']);
+  // Resumed outside glass after coding stored it: the calls made there, at their own time, and no others.
+  const outside = () => c.db.prepare("SELECT timestamp, input_tokens AS i, cache_read_tokens AS c, output_tokens AS o, total_tokens AS t, granularity_tier AS g FROM token_usage WHERE task_id = 'mostly-outside' ORDER BY timestamp").all().map((r) => ({ ...r }));
+  const later = (minAgo) => new Date(Date.parse(at(minAgo)) + 10).toISOString();
+  assert.deepEqual(outside(), [
+    { timestamp: later(20), i: 1000, c: 3000, o: 9, t: 1009, g: 'per-llm-call' },
+    { timestamp: later(19), i: 4000, c: 0, o: 9, t: 4009, g: 'per-llm-call' },
+  ]);
 
   // coding rebuilds the second conversation while the handle is open.
   coding.add(total('second', 4100, 126), 50);

@@ -36,9 +36,10 @@
 // its own, all stamped at the end: those are the ones whose totals are exactly the
 // sum of consecutive main calls of the glass session.
 // Totals differ when glass measured a call the CLI does not count, such as a failed
-// one it retried. The CLI logs each call it counts (its session-store.db), so a
-// session is also dropped when glass measured most of those calls: same tokens, same
-// moment. That log is read once a minute and copied, never held open: its schema and
+// one it retried, and when the session was resumed outside glass, or began there. The
+// CLI logs each call it counts (its session-store.db), so a session is also dropped
+// when glass measured any of those calls (same tokens, same moment), and the logged
+// calls glass did not measure are added in its place, one row each. That log is read once a minute and copied, never held open: its schema and
 // its file are the CLI's. Without it, the totals decide alone.
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
@@ -95,35 +96,65 @@ const SAME_CALL_MS = 30_000;
 const storeMs = (t) => Date.parse(/T/.test(t) ? t : `${String(t).replace(' ', 'T')}Z`);
 
 /**
- * Add to temp.measured_sessions the Copilot sessions coding rebuilt whose calls glass
- * measured: at least half of the calls in the CLI's log, each matched to one glass call.
+ * Fill temp.measured_sessions with the Copilot sessions coding rebuilt of which glass
+ * measured a call, and temp.unmeasured_calls with the calls of those sessions it did
+ * not: the CLI's log against glass's rows, each logged call matched to one row.
+ *
+ * Only models coding has a row for: it leaves out calls its own proxy recorded (BYOK).
+ * An unmeasured call is that row with the call's own time and tokens.
  */
-function findMeasuredSessions(db, storePath) {
-  const open = db.prepare(`SELECT DISTINCT task_id FROM coding.token_usage
-    WHERE ${REBUILT_COPILOT} AND task_id NOT IN (SELECT task_id FROM temp.measured_sessions)`).all();
-  if (!open.length) return;
+function readCallLog(db, storePath, columns) {
+  const rebuilt = new Map(); // session → its models
+  for (const { task_id: id, model } of db.prepare(`SELECT task_id, model FROM coding.token_usage WHERE ${REBUILT_COPILOT}`).all()) {
+    rebuilt.set(id, (rebuilt.get(id) ?? new Set()).add(model));
+  }
+  if (!rebuilt.size) return;
+  const sessions = [];
+  const unmeasured = [];
   const store = openDb(storePath, { readonly: true, fileMustExist: true, timeout: 200 });
   try {
-    const logged = store.prepare(`SELECT created_at, input_tokens AS prompt, output_tokens AS output
+    const logged = store.prepare(`SELECT created_at, model, input_tokens AS prompt, output_tokens AS output,
+        COALESCE(cache_read_tokens, 0) AS cacheRead, COALESCE(cache_write_tokens, 0) AS cacheWrite, COALESCE(reasoning_tokens, 0) AS reasoning
       FROM assistant_usage_events WHERE session_id = ? AND input_tokens > 0`);
-    const measured = db.prepare(`SELECT id, timestamp FROM main.token_usage
+    const measured = db.prepare(`SELECT id, user_hash FROM main.token_usage
       WHERE timestamp BETWEEN ? AND ? AND agent = 'copilot' AND task_id LIKE 'glass-%'
         AND input_tokens + cache_read_tokens + cache_write_tokens = ? AND output_tokens = ?`);
-    const add = db.prepare('INSERT OR IGNORE INTO temp.measured_sessions (task_id) VALUES (?)');
-    for (const { task_id: id } of open) {
-      const calls = logged.all(id).filter((c) => Number.isFinite(storeMs(c.created_at)));
+    for (const [id, models] of rebuilt) {
       const taken = new Set();
-      for (const c of calls) {
+      const left = [];
+      for (const c of logged.all(id)) {
         const t = storeMs(c.created_at);
+        if (!Number.isFinite(t)) continue;
         const hit = measured.all(new Date(t - SAME_CALL_MS).toISOString(), new Date(t + SAME_CALL_MS).toISOString(), c.prompt, c.output)
-          .find((m) => !taken.has(m.id));
-        if (hit) taken.add(hit.id);
+          .map((m) => `${m.user_hash}:${m.id}`).find((k) => !taken.has(k));
+        if (hit) taken.add(hit);
+        else if (models.has(c.model)) left.push({ ...c, id, at: new Date(t).toISOString() });
       }
-      if (taken.size && taken.size * 2 >= calls.length) add.run(id);
+      if (taken.size) { sessions.push(id); unmeasured.push(...left); }
     }
   } finally {
     store.close();
   }
+  const values = {
+    timestamp: (c) => c.at,
+    input_tokens: (c) => Math.max(0, c.prompt - c.cacheRead - c.cacheWrite),
+    output_tokens: (c) => c.output ?? 0,
+    total_tokens: (c) => Math.max(0, c.prompt - c.cacheRead - c.cacheWrite) + (c.output ?? 0),
+    cache_read_tokens: (c) => c.cacheRead,
+    cache_write_tokens: (c) => c.cacheWrite,
+    reasoning_tokens: (c) => c.reasoning,
+    granularity_tier: () => 'per-llm-call',
+  };
+  const own = columns.filter((c) => values[c]);
+  db.transaction(() => {
+    db.exec('DELETE FROM temp.measured_sessions; DELETE FROM temp.unmeasured_calls');
+    const session = db.prepare('INSERT INTO temp.measured_sessions (task_id) VALUES (?)');
+    for (const id of sessions) session.run(id);
+    const call = db.prepare(`INSERT INTO temp.unmeasured_calls (${columns.map((c) => `"${c}"`).join(', ')})
+      SELECT ${columns.map((c) => (values[c] ? '?' : `"${c}"`)).join(', ')} FROM coding.token_usage
+      WHERE ${REBUILT_COPILOT} AND task_id = ? AND model = ? LIMIT 1`);
+    for (const c of unmeasured) call.run(...own.map((k) => values[k](c)), c.id, c.model);
+  })();
 }
 
 const quoteSql = (s) => `'${String(s).replace(/'/g, "''")}'`;
@@ -167,7 +198,7 @@ export function offloadTargetOf(target) {
  * offload `target` ({ name, host }), every provider that reached its host reads
  * as the target's name. Throws when either file cannot be opened.
  *
- * `refresh()` looks for newly rebuilt Copilot sessions in the CLI's log, at most
+ * `refresh()` reads the Copilot CLI's call log for the sessions coding rebuilt, at most
  * every `recheckMs`: a holder of the handle calls it before reading.
  */
 export function openCombined(glassDbPath, codingDbPath, { vscode = true, target = null, copilotStore = copilotStoreDb, recheckMs = 60_000 } = {}) {
@@ -212,14 +243,16 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
       const sums = `task_id, agent, MAX(COALESCE(project, '')) AS project,
                  strftime('%Y-%m-%dT%H:%M:%fZ', MAX(timestamp), '-120 seconds') AS settled, MAX(timestamp) AS t1,
                  SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS prompt, SUM(output_tokens) AS output`;
-      db.exec('CREATE TEMP TABLE measured_sessions (task_id TEXT PRIMARY KEY)');
+      db.exec(`CREATE TEMP TABLE measured_sessions (task_id TEXT PRIMARY KEY);
+        CREATE TEMP TABLE unmeasured_calls AS SELECT ${shared} FROM coding.token_usage WHERE 0`);
+      const columns = shared.split(', ').map((c) => c.slice(1, -1));
       let lookedAt = 0;
       refresh = () => {
         if (Date.now() - lookedAt < recheckMs) return;
         lookedAt = Date.now();
         try {
           const store = copilotStore();
-          if (store) findMeasuredSessions(db, store);
+          if (store) readCallLog(db, store, columns);
         } catch { /* busy, or another schema: the totals decide, and the next look tries again */ }
       };
       refresh();
@@ -277,6 +310,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
           ${rebuiltCopy}
           ${rebuiltTotals}
           ${noVscode('c.')}
+        ${totals ? `UNION ALL SELECT ${shared} FROM temp.unmeasured_calls` : ''}
     `);
     nameTarget(db, shared.split(', ').map((c) => c.slice(1, -1)), target);
   } catch (err) {
