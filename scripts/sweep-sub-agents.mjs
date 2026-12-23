@@ -216,7 +216,7 @@ async function emitCopilotCompletedSessionTokenRows(discovered) {
   let db = null;
   try {
     const { buildCopilotTokenRows } = await import('../lib/lsl/token/copilot-token-rows.mjs');
-    const { openTokenDb, insertTokenRow, ADAPTER_USER_HASH_COPILOT } = await import('../lib/lsl/token/token-db.mjs');
+    const { openTokenDb, insertTokenRow, taskIdOfCopilotSession, ADAPTER_USER_HASH_COPILOT } = await import('../lib/lsl/token/token-db.mjs');
     const { runSweep, loadArchivedSpans } = await import('./backfill-task-id-by-timestamp.mjs');
 
     // Was cwd-relative when LLM_PROXY_DATA_DIR was unset — a sweep run from any
@@ -244,7 +244,8 @@ async function emitCopilotCompletedSessionTokenRows(discovered) {
       }
       for (const tokenRow of rows || []) {
         tokenRow.user_hash = ADAPTER_USER_HASH_COPILOT;
-        tokenRow.task_id = ''; // the sweep stamps task_id via the join below.
+        // A resumed session's later closing goes with its earlier rows; '' is stamped by the join below.
+        tokenRow.task_id = taskIdOfCopilotSession(db, tokenRow);
         // Dedup: skip if live capture already inserted this (user_hash, tool_call_id).
         const hit = existsStmt.get(tokenRow.user_hash, tokenRow.tool_call_id);
         if (hit) {

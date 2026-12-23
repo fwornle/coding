@@ -171,6 +171,40 @@ describe('BYOK calls (coding routes them through the proxy)', () => {
     }
   });
 
+  test('a resumed session gets a row per closing, with what was added since the one before', () => {
+    const closing = (at, metrics) => ({ ...shutdown(metrics), timestamp: at });
+    const { dir, dst } = write([
+      // Totals as the CLI wrote them on 2026-12-23: each closing repeats those before.
+      closing('2026-12-23T07:29:17.561Z', { m: { usage: { inputTokens: 97938, outputTokens: 290, cacheReadTokens: 0, reasoningTokens: 79 } } }),
+      { type: 'session.resume', data: {} },
+      closing('2026-12-23T07:29:24.679Z', { m: { usage: { inputTokens: 118901, outputTokens: 297, cacheReadTokens: 19968, reasoningTokens: 79 } } }),
+      { type: 'session.resume', data: {} },
+      // Nothing used: no row, but it was a closing.
+      closing('2026-12-23T07:29:26.000Z', { m: { usage: { inputTokens: 118901, outputTokens: 297, cacheReadTokens: 19968, reasoningTokens: 79 } } }),
+      { type: 'session.resume', data: {} },
+      usage('m', true, 1000, 10), // a BYOK call after a resume stays the proxy's
+      closing('2026-12-23T07:29:30.873Z', {
+        m: { usage: { inputTokens: 169958, outputTokens: 410, cacheReadTokens: 19968, reasoningTokens: 115 } },
+        other: { usage: { inputTokens: 7, outputTokens: 1 } },
+      }),
+      { type: 'session.resume', data: {} },
+      // Counted from zero again: all of it is new.
+      closing('2026-12-23T08:00:00.000Z', { m: { usage: { inputTokens: 1500, outputTokens: 20 } } }),
+    ]);
+    try {
+      const rows = buildCopilotTokenRows(dst, { project: 'p' });
+      expect(rows.map((r) => [r.tool_call_id.slice(SID.length), r.timestamp.slice(11, 19), r.input_tokens, r.cache_read_tokens, r.output_tokens, r.reasoning_tokens])).toEqual([
+        [':m', '07:29:17', 97938, 0, 290, 79],
+        [':m:2', '07:29:24', 995, 19968, 7, 0],
+        [':m:4', '07:29:30', 50057, 0, 103, 36],
+        [':other:4', '07:29:30', 7, 0, 1, 0],
+        [':m:5', '08:00:00', 1500, 0, 20, 0],
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('byokMetered: false keeps BYOK calls (glass, where nothing else recorded them)', () => {
     const { dir, dst } = write([
       usage('m', true, 1000, 10),

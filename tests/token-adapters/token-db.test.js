@@ -31,6 +31,7 @@ const Database = require('better-sqlite3');
 const {
   openTokenDb,
   insertTokenRow,
+  taskIdOfCopilotSession,
   ADAPTER_USER_HASH_CLAUDE,
   ADAPTER_USER_HASH_COPILOT,
 } = await import('../../lib/lsl/token/token-db.mjs');
@@ -298,6 +299,26 @@ test('insertTokenRow drops (no retry) on a genuine (user_hash, tool_call_id) dup
       .prepare("SELECT COUNT(*) AS n FROM token_usage WHERE tool_call_id = 'req-dup'")
       .get().n;
     expect(n).toBe(1);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('taskIdOfCopilotSession: the id a session\'s earlier rows were filed under, for any model', () => {
+  const { dir, dbPath } = makeTempDb();
+  const db = openTokenDb(dbPath);
+  try {
+    const row = (key, taskId) => ({
+      timestamp: '2026-12-23T07:29:17.561Z', provider: 'copilot', model: 'm', process: 'token-adapter-copilot',
+      user_hash: ADAPTER_USER_HASH_COPILOT, tool_call_id: key, task_id: taskId,
+    });
+    insertTokenRow(db, row('aaaa:m', 'aaaa'));
+    insertTokenRow(db, row('bbbb:m', ''));
+    expect(taskIdOfCopilotSession(db, row('aaaa:m:2', ''))).toBe('aaaa');
+    expect(taskIdOfCopilotSession(db, row('aaaa:other:2', ''))).toBe('aaaa');
+    expect(taskIdOfCopilotSession(db, row('aaaab:m', ''))).toBe('');
+    expect(taskIdOfCopilotSession(db, row('bbbb:m:2', ''))).toBe('');
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
