@@ -1640,7 +1640,7 @@ export function TokenUsagePage({ proxyBase = PROXY_BASE, tabs = ALL_TABS, settin
                 </TableHeader>
                 <TableBody>
                   {recent.map(call => (
-                    <TableRow key={call.id}>
+                    <TableRow key={`${call.id}|${call.timestamp}`}>
                       <TableCell className="text-xs text-muted-foreground">
                         {new Date(call.timestamp).toLocaleTimeString()}
                       </TableCell>

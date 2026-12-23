@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { usePolledFetch } from '@/hooks/usePolledFetch'
 import { localClock, localDay, localStamp, cn } from '@/lib/utils'
 import { DayDivider } from './day-divider'
+import { rowKeyOf, sessionKeyOf, sessionLabelOf, sessionsOf, type SessionSummary } from './sessions'
 
 /**
  * "Was this call demoted, and if not, why not?" — the ONE view of it, in coding's
@@ -82,8 +83,8 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 
 export const VERDICT_HELP: Record<Verdict, string> = {
   demoted: 'sent to the local cluster',
-  standard: 'answered by the standard model (or the route\u2019s own model)',
-  picked: 'a model picked in the agent — never demoted',
+  standard: 'the routing decided, and kept the call off the cluster: the standard model (or the agent\u2019s own) answered — see Why',
+  picked: 'you decided: a specific model was selected in the agent instead of auto, so the call was never up for demotion',
   fallback: 'meant for the cluster, which could not serve it',
   failed: 'nothing answered',
 }
@@ -130,8 +131,8 @@ export const COMPACTION_MIN_DROP = 0.5 // context fell to less than half
 export const COMPACTION_MIN_BEFORE = 20_000 // ignore jitter on small contexts
 export const COMPACTION_MIN_AFTER = 1_000 // a compacted context still holds the system prompt
 
-export function findCompactions(rows: DecisionRow[]): Map<number, { before: number; after: number }> {
-  const out = new Map<number, { before: number; after: number }>()
+export function findCompactions(rows: DecisionRow[]): Map<string, { before: number; after: number }> {
+  const out = new Map<string, { before: number; after: number }>()
   const newer = new Map<string, DecisionRow>() // taskId → the next-newer call already seen
   for (const r of rows) {
     const ctx = r.inputTokens + (r.cacheReadTokens || 0)
@@ -141,25 +142,11 @@ export function findCompactions(rows: DecisionRow[]): Map<number, { before: numb
     const n = newer.get(r.taskId)
     if (n) {
       const after = n.inputTokens + (n.cacheReadTokens || 0)
-      if (ctx >= COMPACTION_MIN_BEFORE && after < ctx * COMPACTION_MIN_DROP) out.set(n.id, { before: ctx, after })
+      if (ctx >= COMPACTION_MIN_BEFORE && after < ctx * COMPACTION_MIN_DROP) out.set(rowKeyOf(n), { before: ctx, after })
     }
     newer.set(r.taskId, r)
   }
   return out
-}
-
-/** The value ?session= is asked with: the short name, or the raw task id. */
-export const sessionKeyOf = (r: DecisionRow) => r.session || r.taskId || ''
-
-/**
- * What a session is shown as: the short name, or — for sessions started before
- * glass 0.1.144, whose task id has no tmux name — the agent and the id's last
- * hex group, e.g. 'pi · …df861b'. '' when the row belongs to no known session.
- */
-export function sessionLabelOf(r: DecisionRow): string {
-  if (r.session) return r.session
-  const last = String(r.taskId || '').split('-').pop() || ''
-  return last ? `${r.group} · …${last}` : ''
 }
 
 /**
@@ -241,7 +228,10 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   const [verdict, setVerdict] = useState<Verdict | ''>('')
   const [kind, setKind] = useState<'fg' | 'bg' | 'all'>('fg')
   const [session, setSession] = useState('')
-  const [open, setOpen] = useState<number | null>(null)
+  // The sessions to choose from. Kept while one is selected: the rows are then that
+  // session's alone, and the others must stay one click away.
+  const [sessions, setSessions] = useState<SessionSummary[]>([])
+  const [open, setOpen] = useState<string | null>(null)
 
   const hoursNum = hours === 'all' ? 24 * 90 : Number(hours) || 24
   const fetcher = useCallback(async () => {
@@ -257,6 +247,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
       const j = await r.json()
       if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`)
       setData(j); setErr('')
+      if (!session) setSessions(sessionsOf(j.rows || []))
     } catch (e) {
       setErr(String((e as Error).message || e))
     }
@@ -268,19 +259,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
 
   const compactions = useMemo(() => findCompactions(data?.rows || []), [data])
   const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
-  // The sessions in the row window, most called first — the filter chips and the tints share them.
-  const sessions = useMemo(() => {
-    const m = new Map<string, { label: string; n: number }>()
-    for (const r of data?.rows || []) {
-      const key = sessionKeyOf(r)
-      if (!key) continue
-      const e = m.get(key) || { label: sessionLabelOf(r) || key, n: 0 }
-      e.n++
-      m.set(key, e)
-    }
-    return [...m.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
-  }, [data])
-  const tints = useMemo(() => assignSessionTints(sessions.map(([key]) => key)), [sessions])
+  const tints = useMemo(() => assignSessionTints(sessions.map((x) => x.key)), [sessions])
   const p = data?.policy
 
   return (
@@ -326,11 +305,13 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
             {sessions.length > 0 && <span className="mx-1 h-4 w-px bg-border" />}
             {/* One chip per session in the row window; the dot matches the row tint. Selecting a
                 session keeps only its rows, so the list reads the way one session actually ran. */}
-            {sessions.slice(0, 12).map(([key, s], i) => (
-              <button key={key} type="button" onClick={() => setSession(session === key ? '' : key)}
-                data-testid={`decisions-session-${i}`} title={`show only ${s.label}'s calls`}
-                className={cn('rounded-md border px-2 py-0.5 max-w-44 truncate', session === key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', session !== key && tintClass(tints, key))}>
-                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', dotClass(tints, key))} />{s.label}
+            {sessions.slice(0, 12).map((x, i) => (
+              <button key={x.key} type="button" onClick={() => setSession(session === x.key ? '' : x.key)}
+                data-testid={`decisions-session-${i}`}
+                title={`${x.label}\n${x.calls} of the listed calls, ${localStamp(x.first)} – ${localStamp(x.last)}\n${x.taskId}`}
+                className={cn('whitespace-nowrap rounded-md border px-2 py-0.5', session === x.key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', session !== x.key && tintClass(tints, x.key))}>
+                <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', dotClass(tints, x.key))} />{x.label}
+                <span className="ml-1.5 opacity-60">{x.calls}</span>
               </button>
             ))}
             {(agent || verdict || session) && (
@@ -378,21 +359,24 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
               <tbody>
                 {data.rows.map((r, i) => {
                   const sKey = sessionKeyOf(r)
+                  const rKey = rowKeyOf(r)
+                  // the session, or the id a call outside any session came with; the agent is named before it
+                  const from = (sessionLabelOf(r) || r.taskId || '').replace(`${r.group} · `, '')
                   return (
-                  <Fragment key={r.id}>
+                  <Fragment key={rKey}>
                     {(i === 0 || localDay(data.rows[i - 1].timestamp) !== localDay(r.timestamp)) && (
                       <DayDivider ts={r.timestamp} colSpan={compact ? 5 : 9} className="pl-2" />
                     )}
                     <tr
-                      className={open === r.id
+                      className={open === rKey
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
                         : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', sKey && tintClass(tints, sKey))}
-                      onClick={() => setOpen(open === r.id ? null : r.id)}
-                      title={open === r.id ? 'click to close the trail' : 'click for the trail'}
-                      aria-expanded={open === r.id}
+                      onClick={() => setOpen(open === rKey ? null : rKey)}
+                      title={open === rKey ? 'click to close the trail' : 'click for the trail'}
+                      aria-expanded={open === rKey}
                       data-testid="decisions-row">
                       <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp, { date: true })}</td>
-                      <td className="py-1 pr-2 whitespace-nowrap" data-testid="decisions-agent">{r.group}{r.session && <span className="text-muted-foreground" title={r.taskId}> · {r.session}</span>}</td>
+                      <td className="py-1 pr-2 whitespace-nowrap" data-testid="decisions-agent">{r.group}{from && <span className="text-muted-foreground" title={r.taskId}> · {from}</span>}</td>
                       {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}
                       <td className="py-1 pr-2"><VerdictBadge verdict={r.verdict} /></td>
@@ -407,7 +391,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       {!compact && <td className="py-1 pr-2 text-right whitespace-nowrap">{fmtTokens(r.inputTokens + (r.cacheReadTokens || 0))} / {fmtTokens(r.outputTokens)}</td>}
                       {!compact && <td className="py-1 text-right whitespace-nowrap">{(r.latencyMs / 1000).toFixed(1)}s</td>}
                     </tr>
-                    {open === r.id && (
+                    {open === rKey && (
                       <tr className="bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]">
                         <td colSpan={compact ? 5 : 9} className="px-2 py-1.5">
                           <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}{r.taskId && <> · task <span className="font-mono">{r.taskId}</span></>}</div>
@@ -415,8 +399,8 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                         </td>
                       </tr>
                     )}
-                    {compactions.has(r.id) && (
-                      <CompactionDivider before={compactions.get(r.id)!.before} after={compactions.get(r.id)!.after} session={sessionLabelOf(r)} colSpan={compact ? 5 : 9} />
+                    {compactions.has(rKey) && (
+                      <CompactionDivider before={compactions.get(rKey)!.before} after={compactions.get(rKey)!.after} session={sessionLabelOf(r)} colSpan={compact ? 5 : 9} />
                     )}
                   </Fragment>
                   )
