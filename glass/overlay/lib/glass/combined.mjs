@@ -25,6 +25,14 @@
 // saw on a wire, and adapter rows of another project — a second session at the
 // same time, outside glass — are kept.
 //
+// A Copilot CLI session is rebuilt as its totals, one row per model stamped when
+// the CLI closed. That test misses it twice over: the CLI may be closed hours after
+// its last call, and outside a repo coding files no project where glass files the
+// folder's name. The totals identify it instead: such a session is also dropped when
+// a glass session of the same agent, in the same project or one coding could not
+// name, had finished its calls by then and measured the same tokens. The wire may
+// read slightly more: the CLI leaves its own side calls (1-2k tokens) out of them.
+//
 // cost.json `includeCoding: false` switches it off (it is on when absent).
 //
 // The offload target is one account under one name. Another router may send to
@@ -139,6 +147,31 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
           GROUP BY task_id, agent, project
       `);
     }
+    const totals = ['agent', 'project', 'process', 'timestamp', 'granularity_tier', 'cache_read_tokens', 'cache_write_tokens'].every(both);
+    if (totals) {
+      const sums = `task_id, agent, MAX(COALESCE(project, '')) AS project,
+                 strftime('%Y-%m-%dT%H:%M:%fZ', MAX(timestamp), '-120 seconds') AS settled, MAX(timestamp) AS t1,
+                 SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS prompt, SUM(output_tokens) AS output`;
+      db.exec(`
+        CREATE TEMP VIEW rebuilt_sessions AS
+          SELECT r.task_id
+          FROM (SELECT ${sums} FROM coding.token_usage
+                WHERE process = 'token-adapter-copilot' AND granularity_tier = 'per-session-aggregate' AND COALESCE(task_id, '') <> ''
+                GROUP BY task_id, agent) r
+          JOIN (SELECT ${sums} FROM main.token_usage
+                WHERE agent = 'copilot' AND task_id LIKE 'glass-%'
+                GROUP BY task_id, agent) g
+            ON g.agent = r.agent AND (r.project = '' OR r.project = g.project)
+           AND g.settled <= r.t1
+           AND r.prompt BETWEEN g.prompt * 0.99 AND g.prompt
+           AND r.output BETWEEN g.output * 0.95 AND g.output
+          WHERE r.prompt > 0
+      `);
+    }
+    const rebuiltTotals = totals
+      ? `AND NOT (c.process = 'token-adapter-copilot' AND c.granularity_tier = 'per-session-aggregate'
+           AND c.task_id IN (SELECT task_id FROM temp.rebuilt_sessions))`
+      : '';
     const cshared = shared.split(', ').map((c) => `c.${c}`).join(', ');
     const noVscode = (alias) => (!vscode && both('agent') ? `AND COALESCE(${alias}agent, '') <> ${quoteSql(VSCODE_AGENT)}` : '');
     db.exec(`
@@ -149,6 +182,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
         WHERE (COALESCE(c.task_id, '') = ''
            OR c.task_id NOT IN (SELECT task_id FROM main.token_usage WHERE COALESCE(task_id, '') <> ''))
           ${rebuiltCopy}
+          ${rebuiltTotals}
           ${noVscode('c.')}
     `);
     nameTarget(db, shared.split(', ').map((c) => c.slice(1, -1)), target);
