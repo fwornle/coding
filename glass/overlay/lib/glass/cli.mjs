@@ -15,7 +15,7 @@ import { AGENTS, sessionEnv } from './wiring.mjs';
 import { ensurePiCompaction, removePiCompaction } from './pi-settings.mjs';
 import {
   ensureDaemon, health, openSession, closeSession, listSessions, recentRows, stopDaemon, statusline as fetchStatusline, contextTurns,
-  copilotQuotaView, keepDaemon,
+  copilotQuotaView, usageSources, keepDaemon,
 } from './client.mjs';
 import { ghDoctorLines, ghEnvIn, runGh } from './copilot-quota.mjs';
 import { runAgent, cmdLine } from './spawn.mjs';
@@ -540,6 +540,8 @@ async function doctor() {
   })) out(l);
   // Warnings, not problems: glass still runs, it just measures less (or twice).
   const warnings = coexistWarnings({ port });
+  const figures = h ? (await usageSources(port))?.coding?.warning : '';
+  if (figures) warnings.push(figures);
   if (warnings.length) out('warnings (glass runs, but measures less or twice):');
   for (const w of warnings) out(`  ! ${w}`);
   return problems ? 1 : 0;

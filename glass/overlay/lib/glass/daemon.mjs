@@ -425,6 +425,7 @@ export async function startDaemon({
   };
   const sourcesView = () => {
     const found = vscodeFound();
+    usageSource.handle(); // looks at Copilot's call log, so state() can say it is unusable
     return { coding: usageSource.state(), vscode: { found, included: found && loadCostDefaults(home).includeVscode !== false } };
   };
   // [N:… P:…]: probed only while a session is live (nothing else reads it).

@@ -251,6 +251,48 @@ test('a Copilot session under --no-intercept is counted once: closings by key, w
   assert.deepEqual(read(() => null).filter(([, i]) => i === 3000), [['glass-copilot-1', 3000]]);
 });
 
+test("an unusable Copilot call log is said once, and again when it is back; one the CLI stopped writing counts as unusable", async () => {
+  const { createRequire } = await import('node:module');
+  const { openDb } = createRequire(import.meta.url)('../proxy/proxy-bridge/db-open.cjs');
+  const session = '3fb5633e-dfb5-417a-9f7f-22f6a8cb7e3d';
+  const own = initTokenDb(tmp());
+  const glass = own.db.prepare('PRAGMA database_list').all()[0].file;
+  const codingDir = tmp();
+  const coding = initTokenDb(codingDir);
+  const add = (id, task, minAgo) => coding.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, user_hash, task_id, tool_call_id, agent, granularity_tier)
+    VALUES (?, ?, 'copilot', 'm', 'token-adapter-copilot', 10, 1, 'copadt', ?, ?, 'copilot', 'per-session-aggregate')`).run(id, at(minAgo), task, `${task}:m`);
+  add(1, 'an-experiment--r0', 30);
+  let store = null;
+  const logs = [];
+  const src = createUsageSource({
+    own: () => own, glassDbPath: glass, wanted: () => true, locate: () => resolveTokenDbPath(codingDir), copilotStore: () => store, recheckMs: 0, log: (l) => logs.push(l),
+  });
+  const warning = () => { src.handle(); return src.state().warning ?? ''; };
+  assert.equal(warning(), '', 'no session of the CLI: nothing to look up');
+  add(2, session, 20);
+  assert.match(warning(), /not found.*counted twice/);
+  assert.match(warning(), /not found/);
+
+  store = path.join(tmp(), 'session-store.db');
+  const log = openDb(store);
+  log.exec('CREATE TABLE something_else (x)');
+  assert.match(warning(), /no such table/);
+  log.exec('CREATE TABLE assistant_usage_events (session_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, reasoning_tokens INTEGER, created_at TEXT)');
+  assert.match(warning(), /no calls of the latest session, 3fb5633e/);
+  log.prepare("INSERT INTO assistant_usage_events VALUES (?, 'm', 10, 1, 0, 0, 0, ?)").run(session, at(20));
+  assert.equal(warning(), '');
+
+  // The CLI writing at that moment is no problem, until it lasts.
+  log.exec('BEGIN EXCLUSIVE');
+  assert.deepEqual([1, 2, 3, 4].map(warning), ['', '', '', '']);
+  assert.match(warning(), /locked/);
+  log.exec('COMMIT');
+  assert.equal(warning(), '');
+  const said = logs.filter((l) => /call log/.test(l));
+  assert.deepEqual(said.map((l) => /again/.test(l)), [false, false, false, true, false, true]);
+  src.close(); log.close(); coding.db.close(); own.db.close();
+});
+
 test('the model mix marks calls nothing answered, rather than crediting the last provider tried', async () => {
   const { modelMix } = await import('../lib/glass/ui-api.mjs');
   const rows = (dir, list) => {
