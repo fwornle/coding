@@ -68,3 +68,10 @@ export function sessionsOf(rows: readonly SessionRow[]): SessionSummary[] {
   }
   return [...m.values()].sort((a, b) => b.calls - a.calls || a.key.localeCompare(b.key))
 }
+
+/** Sessions by agent, for a menu: the agent whose session was last active first, and so within an agent. */
+export function sessionsByAgent(sessions: readonly SessionSummary[]): { agent: string; sessions: SessionSummary[] }[] {
+  const m = new Map<string, SessionSummary[]>()
+  for (const s of [...sessions].sort((a, b) => b.last.localeCompare(a.last))) m.set(s.group, [...(m.get(s.group) ?? []), s])
+  return [...m.entries()].map(([agent, list]) => ({ agent, sessions: list }))
+}

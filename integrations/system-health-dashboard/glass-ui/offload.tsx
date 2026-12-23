@@ -85,8 +85,8 @@ export interface OffloadView {
   keyProblem?: string
   /** Where the key lives: the machine's shared offload .env. */
   keyPath?: string
-  /** unloaded: models the endpoint lists as not serving (a gateway's `loaded: false`). */
-  health: { url: string; reachable: boolean; checkedAt: number; latencyMs: number; models: string[]; unloaded?: string[]; error: string; current: boolean }
+  /** unloaded: models the endpoint lists as not serving (a gateway's `loaded: false`); servers: how many behind a router serve each model. */
+  health: { url: string; reachable: boolean; checkedAt: number; latencyMs: number; models: string[]; unloaded?: string[]; servers?: Record<string, number> | null; error: string; current: boolean }
   /** glass's daemon only: what its offloader did since it started. */
   counters?: { offloaded: number; fellBack: number; classified: number; downgraded: number }
   inFlight?: number
@@ -450,10 +450,10 @@ export function OffloadForm({ editor, view, variant, coding }: {
               placeholder={keyClear ? 'removed on save' : view.keySet ? 'set — type to replace' : 'none'} autoComplete="off" data-testid="offload-key" />
             {view.keySet && !keyClear && <Button variant="outline" size="sm" onClick={() => { setKeyClear(true); setKey('') }}>Clear</Button>}
           </div>
-          <span className="text-muted-foreground">Calls at once</span>
+          <span className="text-muted-foreground">Calls at once per server</span>
           <div className="flex items-center gap-2">
             <NumberInput className="w-24" value={draft.maxInFlight} onNumber={(n) => set({ maxInFlight: Math.round(n) })} testId="offload-max-in-flight" />
-            <span className="text-xs text-muted-foreground">more go to the agent&apos;s provider instead of queueing</span>
+            <span className="text-xs text-muted-foreground">{(health?.servers && Math.max(0, ...Object.values(health.servers)) > 1) ? 'behind a router: times the servers that have the model; ' : ''}more go to the agent&apos;s provider</span>
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
