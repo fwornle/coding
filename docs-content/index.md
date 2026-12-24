@@ -3,6 +3,8 @@
 **A self-learning experience layer for AI coding assistants** — it captures your sessions,
 builds knowledge from them, and stops known mistakes before they happen.
 
+[:material-play-circle: Watch it explained in 2:44](video.md){ .md-button }
+
 === "⚡ Quick (~3 min)"
 
     ## In one paragraph
