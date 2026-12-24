@@ -9,11 +9,15 @@ import { glassPaths } from './home.mjs';
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'glass.mjs');
 
+// Every request gets its own connection. The daemon closes a kept-alive one after
+// 5 s idle, and a process busy with synchronous work (`glass ab` copying a trial's
+// repository) does not see that: its next request went out on the closed connection
+// and failed with ECONNRESET.
 async function call(port, method, route, body, timeoutMs = 3000) {
   try {
     const res = await fetch(`http://127.0.0.1:${port}${route}`, {
       method,
-      headers: body ? { 'content-type': 'application/json' } : {},
+      headers: { connection: 'close', ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -100,9 +104,12 @@ export function keepDaemon({
   return () => clearInterval(timer);
 }
 
-export async function openSession(port, body) {
+/** The opened session, or null; `onError` then gets the reason as text. */
+export async function openSession(port, body, onError = () => {}) {
   const r = await call(port, 'POST', '/sessions', body);
-  return r.ok ? r.data : null;
+  if (r.ok) return r.data;
+  onError(r.data?.error || r.error?.cause?.message || r.error?.message || `HTTP ${r.status}`);
+  return null;
 }
 
 export async function closeSession(port, token) {
