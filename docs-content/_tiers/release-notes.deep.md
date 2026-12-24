@@ -24,6 +24,43 @@ full notes are on its GitHub release page.
 
 ---
 
+## Release 8.9.0 (2026-12-24)
+
+- **One relation vocabulary, and one command to run after updating.** The knowledge graph's edges
+  are now seven types: `contains`, `about`, `mentions`, `derived_from`, `serves`, `supersedes` and
+  `related_to`. Each observation, digest and insight has one home, an `about` edge to its project
+  or subsystem area. The old `capturedBy` edge pointed at whatever had written the row, not at what
+  the row was about. New rows use the new types at once, but **an existing knowledge base is not
+  converted by the update**. Until it is, the viewer does not place older rows in the tree, because
+  it no longer reads `includes`, `parent-child`, `has_insight` or `capturedBy` as placement. With
+  the `knowledge` feature on, run this once after updating, while no consolidation is running:
+  `node ~/.coding/releases/current/scripts/kb-consolidate-relations.mjs --apply`. In a git checkout,
+  run `node scripts/kb-consolidate-relations.mjs --apply`. Without `--apply` it only prints what it
+  would change. Running it again changes nothing. (`eb0da7488`, `4752060f0`, `a88c99658`,
+  `02d8f08f6`)
+- **Key insights are the default view.** The Insights tab and the viewer's condensed levels show
+  one key insight per subsystem. The topic insights it was built from fold behind it, and
+  retrieval prefers the key insight when both match. (`f9f7450ae`, `68289a14b`, `94e2a4930`)
+- **Private and archived insights are never injected.** Archived insights had kept their search
+  entries, so one could be injected in place of the insight that replaced it. (`144edaf05`,
+  `15f331ece`)
+- **Imported history is not digested twice.** The consolidator read only `digested_at`, not the
+  archive's `digestedAt`, and wrote about 1,300 digests over observations that already had one.
+  Insight synthesis now reads live digests from the last 14 days; `INSIGHT_SYNTH_MAX_AGE_DAYS`
+  changes the window (0 = no limit). (`5133c1a4a`, `737ea4123`)
+- **Learning or session logging can be off for one project.** In `~/.coding/features.yaml`,
+  `projects: { <id>: { observations: off } }` keeps a repo's sessions out of the knowledge base;
+  `lsl: off` stops its session log too. A project can only turn these off. (`28394f200`,
+  `60a204c98`)
+- **Images reach a model that can read them.** The Offload settings have an Image model row, and
+  opencode's config now says which models read images. Before, opencode replaced a pasted image
+  with an error sentence. The Image model row needs a rapid-llm-proxy with `target.vision`; an
+  existing proxy checkout is not updated by `coding update`. (`66ca2a4a3`, `5f9de44b5`)
+- **Routing view.** Agent sessions are in one menu, every row is dated, and compactions are marked.
+  (`64b411313`, `54a9f57db`, `d372a21d6`)
+- **Resumed Copilot sessions are stored in full.** Only the first closing of a session was stored;
+  each later one now adds what was used since. (`e0ec8da91`)
+
 ## Release 8.8.0 (2026-12-21)
 
 - **Agent turns are demoted to the cluster or answered by one standard model.** pi, opencode
