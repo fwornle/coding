@@ -15,7 +15,7 @@ import { RoutingDecisions } from '@/components/llm-routing/routing-decisions'
  * the expandable trail. Left out: per-route tables, policy drafts, turn grouping.
  */
 
-export type Outcome = 'offloaded' | 'failed' | 'kept' | 'routed'
+export type Outcome = 'offloaded' | 'failed' | 'kept' | 'routed' | 'experiment'
 
 export interface RoutingRow {
   ts: string
@@ -29,6 +29,8 @@ export interface RoutingRow {
   upstream: string
   host: string
   outcome: Outcome
+  /** the A/B trial the call belongs to (outcome `experiment`) */
+  trial?: { id: string; label: string; variant: string; trial: number }
   from: string
   reason: string
   classifier: string
@@ -182,18 +184,20 @@ const OUTCOME: Record<Outcome, { label: string; cls: string; dot: string }> = {
   failed: { label: 'fell back', cls: 'text-status-warning border-status-warning-line bg-status-warning-subtle', dot: 'bg-status-warning' },
   kept: { label: 'kept', cls: 'text-muted-foreground border-border bg-muted/40', dot: 'bg-muted-foreground' },
   routed: { label: 'routed', cls: 'text-status-info border-status-info-line bg-status-info-subtle', dot: 'bg-status-info' },
+  experiment: { label: 'A/B test', cls: 'text-white border-blue-600 bg-blue-600', dot: 'bg-blue-600' },
 }
 
 /**
  * What a history card is on the cluster, given by the Cluster page (a card off the cluster has none):
- * LLM work in faint blues — offloaded calls, agents configured with a cluster model, LLM jobs —,
+ * LLM work in faint blues — offloaded calls, A/B trials (a stronger blue, with a bar at the edge), agents configured with a cluster model, LLM jobs —,
  * any other job in faint green; a call an adapter served keeps its colour and gets a dashed frame.
  */
-export type CardKind = 'offload' | 'agent' | 'llm-job' | 'other-job'
+export type CardKind = 'offload' | 'ab' | 'agent' | 'llm-job' | 'other-job'
 export interface CardCategory { kind: CardKind; adapter: boolean }
 // cls tints a card faintly; swatch is the same hue, strong enough to read in the legend.
 export const CARD_KIND: Record<CardKind, { label: string; cls: string; swatch: string }> = {
   offload: { label: 'offload', cls: 'bg-sky-500/10', swatch: 'bg-sky-500/50' },
+  ab: { label: 'A/B test', cls: 'bg-blue-600/20 shadow-[inset_3px_0_0_#2563eb]', swatch: 'bg-blue-600' },
   agent: { label: 'agent model', cls: 'bg-indigo-500/10', swatch: 'bg-indigo-500/50' },
   'llm-job': { label: 'LLM job', cls: 'bg-blue-500/10', swatch: 'bg-blue-500/50' },
   'other-job': { label: 'non-LLM job', cls: 'bg-emerald-500/10', swatch: 'bg-emerald-500/50' },
@@ -230,6 +234,7 @@ export function OutcomeBadge({ outcome, unserved }: { outcome: Outcome; unserved
 
 /** One line of why: the router's reason, the endpoint's failure, or where the call came from. */
 export function whyOf(r: RoutingRow): string {
+  if (r.outcome === 'experiment') return r.trial ? `${r.trial.variant}${r.trial.label ? ` of ${r.trial.label}` : ''} (trial ${r.trial.trial})` : ''
   if (r.outcome === 'offloaded') return r.from ? `instead of ${r.from}` : ''
   if (r.outcome === 'failed') {
     const a = r.attempts[0]
@@ -244,7 +249,7 @@ export function whyOf(r: RoutingRow): string {
   return r.skipped.map((s) => `${s.provider}: ${s.reason}`).join('; ')
 }
 
-type Filter = 'all' | 'offloaded' | 'not'
+type Filter = 'all' | 'offloaded' | 'not' | 'ab'
 
 const rowId = (r: RoutingRow) => `${r.ts}-${r.taskId}-${r.routeKey}-${r.provider}`
 
@@ -312,7 +317,8 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
   const rows = useMemo(() => (view?.rows ?? []).filter((r) => {
     if (hostFilter && r.host !== hostFilter) return false
     if (filter === 'offloaded') return r.outcome === 'offloaded'
-    if (filter === 'not') return r.outcome !== 'offloaded'
+    if (filter === 'not') return r.outcome !== 'offloaded' && r.outcome !== 'experiment'
+    if (filter === 'ab') return r.outcome === 'experiment'
     return true
   }), [view, filter, hostFilter])
   // Jobs are no routing decisions: only "All" shows them, between the calls by time.
@@ -341,7 +347,7 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
           ))}
         </div>
         <div className="flex rounded border overflow-hidden" role="group" aria-label="Outcome">
-          {([['all', 'All'], ['offloaded', 'Offloaded'], ['not', 'Kept / fell back']] as const).map(([k, label]) => (
+          {([['all', 'All'], ['offloaded', 'Offloaded'], ['not', 'Kept / fell back'], ['ab', 'A/B']] as const).map(([k, label]) => (
             <button
               key={k}
               onClick={() => setFilter(k)}
@@ -352,13 +358,13 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
       </div>
 
       {c && (
-        <div className="grid grid-cols-4 gap-2 text-center">
-          {(['offloaded', 'failed', 'kept', 'routed'] as const).map((k) => (
+        <div className="grid grid-cols-5 gap-2 text-center">
+          {(['offloaded', 'failed', 'kept', 'routed', 'experiment'] as const).map((k) => (
             <div key={k} className="rounded-md border bg-muted/20 px-2 py-1.5">
               <div className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
                 <span className={cn('h-1.5 w-1.5 rounded-full', OUTCOME[k].dot)} />{OUTCOME[k].label}
               </div>
-              <div className="text-lg font-semibold tabular-nums">{c[k]}</div>
+              <div className="text-lg font-semibold tabular-nums">{c[k] ?? 0}</div>
             </div>
           ))}
         </div>
@@ -429,7 +435,7 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
                 data-testid="history-call"
                 data-kind={c?.kind ?? ''}
                 data-adapter={c?.adapter ? 'true' : undefined}
-                onMouseEnter={() => onHoverHost?.(r.outcome === 'offloaded' ? r.host : null)}
+                onMouseEnter={() => onHoverHost?.(r.outcome === 'offloaded' || r.outcome === 'experiment' ? r.host : null)}
                 onMouseLeave={() => onHoverHost?.(null)}
                 onClick={() => setOpen(expanded ? null : id)}
                 className={cn('cursor-pointer space-y-0.5 px-2.5 py-2 hover:bg-muted/40', cardCls(c))}

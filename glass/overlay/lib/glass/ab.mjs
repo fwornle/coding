@@ -133,6 +133,23 @@ export function listExperiments(dataDir) {
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
 
+/**
+ * Whose call a task id is, for the routing views: task id → { id, label, variant, trial } of
+ * every trial that ran, and of the running ones (`live`: open sessions with their `ab` tag).
+ */
+export function trialsByTask(dataDir, live = []) {
+  const out = new Map();
+  const labels = new Map();
+  for (const e of listExperiments(dataDir)) {
+    labels.set(e.id, e.label || '');
+    for (const t of e.trials || []) if (t.task_id) out.set(t.task_id, { id: e.id, label: e.label || '', variant: t.variant, trial: t.n });
+  }
+  for (const s of live) {
+    if (s.ab) out.set(s.taskId, { id: s.ab.experiment, label: labels.get(s.ab.experiment) || '', variant: s.ab.variant, trial: s.ab.trial });
+  }
+  return out;
+}
+
 const pidAlive = (pid) => {
   if (!pid) return false;
   try { process.kill(pid, 0); return true; } catch (err) { return err.code === 'EPERM'; }

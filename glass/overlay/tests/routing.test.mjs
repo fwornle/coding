@@ -58,7 +58,7 @@ test('decisions in a window, newest first, each with its outcome and reason', ()
   const h = routingHistory(fixture(), { hours: 1, now: NOW });
   assert.equal(h.available, true);
   assert.deepEqual(h.rows.map((r) => r.outcome), ['offloaded', 'failed', 'kept'], 'the non-routing row and the old one are left out');
-  assert.deepEqual(h.counts, { offloaded: 1, failed: 1, kept: 1, routed: 0, unserved: 0 });
+  assert.deepEqual(h.counts, { offloaded: 1, failed: 1, kept: 1, routed: 0, experiment: 0, unserved: 0 });
 
   const [off, failed, kept] = h.rows;
   assert.equal(off.upstream, '192.0.2.1:8000');
@@ -118,4 +118,24 @@ test('offloaded_from naming the provider that answered is a fallback, not an off
   const off = routingRowOf({ timestamp: ago(0), route_key: 'fg-chat/pi', provider: 'cluster', model: 'base-model', upstream: 'http://192.0.2.10:8000/v1', offloaded_from: 'gh-copilot', attempt_trail: '' });
   assert.equal(off.outcome, 'offloaded');
   assert.equal(off.host, '192.0.2.10');
+});
+
+test('the calls of A/B trials are listed as experiments, whichever provider answered, and stay out of the fallback share', async () => {
+  const { routingStats } = await import('../lib/glass/routing.mjs');
+  const trail = await import('../proxy/proxy-bridge/routing-trail.mjs');
+  const d = fixture();
+  const call = { timestamp: ago(5), agent: 'pi', input_tokens: 10, output_tokens: 1, cache_read_tokens: 0, cache_write_tokens: 0, latency_ms: 10 };
+  insert(d, { ...call, task_id: 'ab1', provider: 'cluster', model: 'base-model', upstream: '10.0.0.7:8080' });
+  insert(d, { ...call, task_id: 'ab2', provider: 'github-copilot', model: 'claude-x', upstream: 'api.githubcopilot.com' });
+  const without = routingHistory(d, { hours: 1, now: NOW, trail });
+  assert.equal(without.total, 3, 'without the trials their rows are no routing rows');
+  const trials = new Map([['ab1', { id: 'ab-1', label: 'cron', variant: 'qwen', trial: 1 }], ['ab2', { id: 'ab-1', label: 'cron', variant: 'opus', trial: 2 }]]);
+  const h = routingHistory(d, { hours: 1, now: NOW, trail, trials });
+  assert.equal(h.counts.experiment, 2);
+  const [q, o] = h.rows.filter((r) => r.outcome === 'experiment').sort((a, b) => a.taskId.localeCompare(b.taskId));
+  assert.deepEqual([q.trial.variant, q.target, o.trial.variant, o.target], ['qwen', 'local', 'opus', 'cloud']);
+  const s = routingStats(h, trail), s0 = routingStats(without, trail);
+  assert.equal(s.experiments, 2);
+  assert.equal(s.requests.local, s0.requests.local + 1, 'work the endpoint did');
+  assert.equal(s.fallback.candidates, s0.fallback.candidates, 'but no router meant it for the endpoint');
 });

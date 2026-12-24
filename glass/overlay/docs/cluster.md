@@ -89,11 +89,12 @@ follow every call the offload router sent there, kept back, or let fall back.
     !!! note "Screenshot to come"
         `images/ui-routing.png` — the Routing tab over 24 h.
 
-    One row per call: when, which agent, the decision (**offloaded**, **fell back**, **kept**),
+    One row per call: when, which agent, the decision (**offloaded**, **fell back**, **kept**, or
+    **A/B test** in solid blue for a call of a `glass ab` trial),
     the band and who chose it, the model and host that answered, why, latency and tokens.
     Pick a window (1 h to 30 days) and filter to offloaded calls or the rest.
 
-    The four counts (offloaded, fell back, kept, routed) and the three totals below them cover
+    The counts (offloaded, fell back, kept, routed, A/B test) and the three totals below them cover
     every call in the window; the list shows the newest 500 of them. Totals: **Served by**
     (`local` = your endpoint, `cloud` = a hosted provider, `none` = neither answered), **Not served as intended** (calls meant for a local endpoint that
     it did not serve — tried and failed, or kept back while it was down or busy — and why:

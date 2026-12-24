@@ -93,6 +93,10 @@ setting). Under tmux an agent may hand the text to tmux, which passes it to the 
 OSC 52 (iTerm2: allow *Applications in terminal may access clipboard*). Copilot's
 scrollbar is its own; `/settings` turns it off.
 
+A terminal can lose the mouse mode tmux set in it (seen in VS Code's): clicks still arrive,
+drags do not. tmux does not notice, so every click in a pane asks the terminal for the mode
+again, and the next drag works.
+
 `GLASS_AGENT_MOUSE=off` starts Claude Code and opencode with their mouse handling off
 (`CLAUDE_CODE_DISABLE_MOUSE`, `OPENCODE_DISABLE_MOUSE`; pi and Copilot have no such switch).
 A drag over them is then tmux's: it selects whole screen rows, side panels included, and

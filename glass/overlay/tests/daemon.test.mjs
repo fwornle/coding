@@ -696,6 +696,18 @@ test('offload: an easy intercepted copilot call is answered by the target; pi (l
   await intercepted({ host: 'api.githubcopilot.com', token: p.token, route: '/chat/completions', body: easy });
   assert.equal(upSeen.at(-1).headers.authorization, 'Bearer agent-own-login');
 
+  // A `glass ab` trial measures the model its variant names, whatever offload is set to.
+  const ab = { experiment: 'ab-20261224-080000-abcdef', variant: 'haiku', trial: 1 };
+  const trial = await open('copilot', { ab });
+  const seenBefore = offloadTarget.seen.length;
+  await intercepted({ host: 'copilot-api.acme.ghe.com', token: trial.token, route: '/chat/completions', body: easy });
+  assert.equal(offloadTarget.seen.length, seenBefore, 'a trial is never offloaded');
+  await eventually(() => rowsFor(trial.taskId), (rows) => rows.length === 1);
+  const mark = (await api('GET', '/api/routing?hours=1')).body.rows.find((x) => x.taskId === trial.taskId);
+  assert.equal(mark?.outcome, 'experiment', 'and is listed as an A/B call');
+  const dec = (await api('GET', '/api/token-usage/decisions?hours=1&verdict=experiment')).body;
+  assert.equal(dec.rows.find((x) => x.taskId === trial.taskId)?.detail, 'haiku (trial 1)');
+
   await uiWrite('PATCH', '/api/offload', { enabled: false });
   const n = offloadTarget.seen.length;
   await intercepted({ host: 'copilot-api.acme.ghe.com', token: s.token, route: '/chat/completions', body: easy });

@@ -22,7 +22,7 @@ import { SessionMenu } from './session-menu'
  * is one click away on every row.
  */
 
-export type Verdict = 'demoted' | 'standard' | 'picked' | 'fallback' | 'failed'
+export type Verdict = 'demoted' | 'experiment' | 'standard' | 'picked' | 'fallback' | 'failed'
 
 export interface DecisionRow {
   id: number
@@ -72,10 +72,11 @@ export interface DecisionsResponse {
   rows: DecisionRow[]
 }
 
-export const VERDICT_ORDER: Verdict[] = ['demoted', 'standard', 'picked', 'fallback', 'failed']
+export const VERDICT_ORDER: Verdict[] = ['demoted', 'experiment', 'standard', 'picked', 'fallback', 'failed']
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
   demoted: 'Demoted',
+  experiment: 'A/B test',
   standard: 'Standard',
   picked: 'Picked',
   fallback: 'Fallback',
@@ -84,6 +85,7 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 
 export const VERDICT_HELP: Record<Verdict, string> = {
   demoted: 'sent to the local cluster',
+  experiment: 'a trial of an A/B experiment (glass ab): sent to the model under test, offload does not apply',
   standard: 'the routing decided, and kept the call off the cluster: the standard model (or the agent\u2019s own) answered — see Why',
   picked: 'you decided: a specific model was selected in the agent instead of auto, so the call was never up for demotion',
   fallback: 'meant for the cluster, which could not serve it',
@@ -93,6 +95,7 @@ export const VERDICT_HELP: Record<Verdict, string> = {
 /** Bar and badge colours per verdict (bar fill, badge classes). */
 export const VERDICT_STYLE: Record<Verdict, { bar: string; badge: string }> = {
   demoted: { bar: 'bg-emerald-500', badge: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  experiment: { bar: 'bg-blue-600', badge: 'border-blue-600 bg-blue-600 text-white' },
   standard: { bar: 'bg-slate-400 dark:bg-slate-500', badge: 'border-slate-400/40 bg-slate-500/10 text-slate-700 dark:text-slate-300' },
   picked: { bar: 'bg-sky-500', badge: 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300' },
   fallback: { bar: 'bg-amber-500', badge: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
@@ -189,6 +192,9 @@ export function assignSessionTints(keys: readonly string[]): Map<string, number>
 }
 const tintClass = (tints: Map<string, number>, key: string) => SESSION_TINTS[tints.get(key) ?? preferredTint(key)]
 const dotClass = (tints: Map<string, number>, key: string) => SESSION_DOTS[tints.get(key) ?? preferredTint(key)]
+
+/** A trial's row: blue whatever its session, with a bar at its left edge. */
+const EXPERIMENT_ROW = 'bg-blue-600/15 dark:bg-blue-500/20 shadow-[inset_3px_0_0_#2563eb]'
 
 function CompactionDivider({ before, after, session, colSpan }: { before: number; after: number; session: string; colSpan: number }) {
   return (
@@ -297,7 +303,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
               </button>
             ))}
             <span className="mx-1 h-4 w-px bg-border" />
-            {VERDICT_ORDER.map((v) => (
+            {VERDICT_ORDER.filter((v) => v !== 'experiment' || verdict === v || groups.some((g) => g.verdicts.experiment)).map((v) => (
               <button key={v} type="button" onClick={() => setVerdict(verdict === v ? '' : v)} title={VERDICT_HELP[v]}
                 className={cn('rounded-md border px-2 py-0.5', verdict === v ? VERDICT_STYLE[v].badge : 'hover:bg-muted')}>
                 <span className={cn('mr-1 inline-block h-2 w-2 rounded-full', VERDICT_STYLE[v].bar)} />{VERDICT_LABEL[v]}
@@ -362,7 +368,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                     <tr
                       className={open === rKey
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
-                        : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', sKey && tintClass(tints, sKey))}
+                        : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', r.verdict === 'experiment' ? EXPERIMENT_ROW : sKey && tintClass(tints, sKey))}
                       onClick={() => setOpen(open === rKey ? null : rKey)}
                       title={open === rKey ? 'click to close the trail' : 'click for the trail'}
                       aria-expanded={open === rKey}

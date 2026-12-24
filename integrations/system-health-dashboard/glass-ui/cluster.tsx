@@ -449,13 +449,13 @@ function heartbeat(nodes: NodeView[]): (number | null)[] {
 /** Calls each node's gateway answered, by host — the row's upstream host is the node's. */
 function servedByHost(rows: RoutingRow[]): Map<string, number> {
   const m = new Map<string, number>()
-  for (const r of rows) if (r.outcome === 'offloaded' && r.host) m.set(r.host, (m.get(r.host) ?? 0) + 1)
+  for (const r of rows) if ((r.outcome === 'offloaded' || r.outcome === 'experiment') && r.host) m.set(r.host, (m.get(r.host) ?? 0) + 1)
   return m
 }
 
 /** Hosts whose gateway answered an agent configured with the cluster as its provider, not the router. */
 function agentHostsOf(rows: RoutingRow[], byHost: Map<string, string>): Set<string> {
-  return new Set(rows.filter((r) => r.outcome !== 'offloaded' && r.host && byHost.has(r.host)).map((r) => r.host!))
+  return new Set(rows.filter((r) => r.outcome !== 'offloaded' && r.outcome !== 'experiment' && r.host && byHost.has(r.host)).map((r) => r.host!))
 }
 
 type Mode = 'nodes' | 'architecture'
@@ -479,11 +479,11 @@ export function ClusterPage() {
   const offNet = view?.reach === 'unreachable'
   const detail = selected ? nodes.find((n) => n.host === selected) ?? null : null
   const adapters = useMemo(() => new Set(nodes.flatMap((n) => n.models?.adapters ?? [])), [nodes])
-  // A card is cluster work when a node's gateway answered it: offloaded by the router, else an
-  // agent configured with a cluster model; either may be served by an adapter.
+  // A card is cluster work when a node's gateway answered it: offloaded by the router, an A/B
+  // trial's, else an agent configured with a cluster model; any may be served by an adapter.
   const categoryOf = useCallback((r: RoutingRow): CardCategory | null => {
     if (!r.host || !byHost.has(r.host)) return null
-    return { kind: r.outcome === 'offloaded' ? 'offload' : 'agent', adapter: adapters.has(r.model) }
+    return { kind: r.outcome === 'experiment' ? 'ab' : r.outcome === 'offloaded' ? 'offload' : 'agent', adapter: adapters.has(r.model) }
   }, [byHost, adapters])
 
   if (view && !view.configured) {

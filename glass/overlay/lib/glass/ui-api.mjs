@@ -21,7 +21,7 @@ import path from 'node:path';
 import { readTimeline } from '../experiments/timeline-read.mjs';
 import { routingHistory, routingStats } from './routing.mjs';
 import * as routingTrail from '../../proxy/proxy-bridge/routing-trail.mjs';
-import { callsByTask, effectiveStatus, experimentReport, experimentSummary, isExperimentId, listExperiments, readExperiment } from './ab.mjs';
+import { callsByTask, effectiveStatus, experimentReport, experimentSummary, isExperimentId, listExperiments, readExperiment, trialsByTask } from './ab.mjs';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2',
@@ -252,6 +252,7 @@ function serveStatic(uiDir, urlPath, res) {
  */
 export function createUiApi({ uiDir, dataDir, tokenDb, usageDb = tokenDb, dbPath, measurement, liveSessions, accountFilter = () => ({ sql: '', params: [] }) }) {
   const ui = path.resolve(uiDir);
+  const trials = () => trialsByTask(dataDir, liveSessions());
   return async function handleUi(req, res) {
     if (req.method !== 'GET') return false;
     const u = new URL(req.url || '/', 'http://localhost');
@@ -270,13 +271,13 @@ export function createUiApi({ uiDir, dataDir, tokenDb, usageDb = tokenDb, dbPath
     if (p === '/api/routing') {
       const h = Number(u.searchParams.get('hours') ?? 24);
       const limit = Number(u.searchParams.get('limit') ?? 500);
-      json(res, 200, routingHistory(usageDb()?.db, { hours: Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 366) : 24, limit, trail: routingTrail }));
+      json(res, 200, routingHistory(usageDb()?.db, { hours: Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 366) : 24, limit, trail: routingTrail, trials: trials() }));
       return true;
     }
     if (p === '/api/routing/stats') {
       const h = Number(u.searchParams.get('hours') ?? 24);
       // Over the same window as /api/routing's counts (routingHistory reads all of it).
-      json(res, 200, routingStats(routingHistory(usageDb()?.db, { hours: Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 366) : 24, limit: 1, trail: routingTrail }), routingTrail));
+      json(res, 200, routingStats(routingHistory(usageDb()?.db, { hours: Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 366) : 24, limit: 1, trail: routingTrail, trials: trials() }), routingTrail));
       return true;
     }
     if (p === '/api/ab') {

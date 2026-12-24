@@ -45,6 +45,13 @@ export function hostPortOf(raw) {
   try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `http://${s}`).host; } catch { return ''; }
 }
 
+/** An address on this machine or a private network. */
+export function isPrivateHost(host) {
+  const h = String(host || '').toLowerCase();
+  return h === 'localhost' || h === '::1' || /^(127|10)(\.\d{1,3}){3}$/.test(h) || /^192\.168(\.\d{1,3}){2}$/.test(h)
+    || /^172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}$/.test(h);
+}
+
 function parseTrail(raw) {
   if (!raw || typeof raw !== 'string') return null;
   try {
@@ -62,11 +69,12 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
  *   failed     the endpoint was tried and failed; the agent's provider answered
  *   kept       the router looked and left the call where it was (reason says why)
  *   routed     a routing row with nothing unusual (a fallback chain of coding's proxy)
+ *   experiment a trial of `glass ab` (`trial` given): no decision — the variant names the model
  *
  * `unserved` is a separate flag, not an outcome: a call nothing answered keeps the outcome of
  * its route (the UI's outcome badges only know the four above).
  */
-export function routingRowOf(r, vocab = null) {
+export function routingRowOf(r, vocab = null, trial = null) {
   const trail = parseTrail(r.attempt_trail);
   const attempts = Array.isArray(trail?.attempts) ? trail.attempts.map((a) => ({
     provider: String(a?.provider || ''), model: String(a?.model || ''), error: String(a?.error || ''),
@@ -87,6 +95,7 @@ export function routingRowOf(r, vocab = null) {
   if (from && from !== String(r.provider || '') && !trail?.finalStatus) outcome = 'offloaded';
   else if (attempts.length || from) outcome = 'failed';
   else if (reason) outcome = 'kept';
+  if (trial && !trail?.finalStatus) outcome = 'experiment';
   const upstream = hostPortOf(r.upstream);
   const base = {
     ts: String(r.timestamp || ''),
@@ -100,6 +109,7 @@ export function routingRowOf(r, vocab = null) {
     upstream,
     host: upstream ? upstream.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') : '',
     outcome,
+    ...(trial ? { trial } : {}),
     from,
     reason,
     classifier: String(trail?.classifier || ''),
@@ -112,7 +122,7 @@ export function routingRowOf(r, vocab = null) {
 }
 
 /** The telemetry fields of one row (see the header): recorded, or derived from older fields. */
-function telemetryOf(r, trail, { outcome, attempts, reason, from, provider, skipped }, vocab) {
+function telemetryOf(r, trail, { outcome, attempts, reason, from, provider, skipped, host }, vocab) {
   const { TARGETS, FALLBACK_REASONS } = vocab;
   const finalStatus = String(trail?.finalStatus || '');
   // Recorded by the router/chain, or derived from what an older row did record. A backfilled
@@ -120,7 +130,9 @@ function telemetryOf(r, trail, { outcome, attempts, reason, from, provider, skip
   // were never observed, so it is left out of the statistics.
   const derived = !TARGETS.includes(trail?.target);
   const recorded = String(r.routing_source || '') !== 'backfill';
-  const target = !derived ? trail.target : finalStatus ? 'none' : outcome === 'offloaded' ? 'local' : 'cloud';
+  // A trial's call was not routed, so its row names no target: a private address is a self-hosted endpoint.
+  const target = !derived ? trail.target : finalStatus ? 'none'
+    : outcome === 'offloaded' || (outcome === 'experiment' && isPrivateHost(host)) ? 'local' : 'cloud';
   const fallbackReason = trail?.fallbackReason && FALLBACK_REASONS.includes(trail.fallbackReason)
     ? trail.fallbackReason
     : derived ? (attempts.length ? classOf(vocab, attempts[0].error)
@@ -153,6 +165,7 @@ export const WINDOW_CAP = 100_000;
 /**
  * The routing decisions of the last `hours` (0 = all time), newest first.
  *
+ *   trials     task id → A/B trial (ab.mjs trialsByTask): its calls are listed too, as `experiment`
  *   counts     per outcome (and unserved), over every call in the window
  *   total      how many calls of the window the counts cover
  *   truncated  the window holds more than `windowCap` calls: counts and total cover the
@@ -163,8 +176,8 @@ export const WINDOW_CAP = 100_000;
  * A DB from before the routing columns has no decisions to show (`available: false`),
  * which the page says rather than showing an empty list.
  */
-export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, windowCap = WINDOW_CAP, now = Date.now(), trail = null } = {}) {
-  const empty = { hours, available: false, truncated: false, total: 0, counts: { offloaded: 0, failed: 0, kept: 0, routed: 0, unserved: 0 }, rows: [] };
+export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, windowCap = WINDOW_CAP, now = Date.now(), trail = null, trials = new Map() } = {}) {
+  const empty = { hours, available: false, truncated: false, total: 0, counts: { offloaded: 0, failed: 0, kept: 0, routed: 0, experiment: 0, unserved: 0 }, rows: [] };
   if (!db) return empty;
   let have;
   try {
@@ -182,12 +195,13 @@ export function routingHistory(db, { hours = 24, limit = 500, maxLimit = 5000, w
            ${col('latency_ms', 'NULL')}, ${col('cache_reported', 'NULL')}, ${col('routing_source')}
     FROM token_usage
     WHERE timestamp >= ?
-      AND (route_key LIKE 'fg-chat/%' OR COALESCE(offloaded_from, '') <> '' OR COALESCE(attempt_trail, '') <> '')
+      AND (route_key LIKE 'fg-chat/%' OR COALESCE(offloaded_from, '') <> '' OR COALESCE(attempt_trail, '') <> ''
+        ${have.has('task_id') ? 'OR task_id IN (SELECT value FROM json_each(?))' : ''})
     ORDER BY timestamp DESC LIMIT ?
-  `).all(since, cap + 1);
+  `).all(since, ...(have.has('task_id') ? [JSON.stringify([...trials.keys()])] : []), cap + 1);
   const truncated = rows.length > cap;
-  const window = rows.slice(0, cap).map((r) => routingRowOf(r, trail));
-  const counts = { offloaded: 0, failed: 0, kept: 0, routed: 0, unserved: 0 };
+  const window = rows.slice(0, cap).map((r) => routingRowOf(r, trail, trials.get(r.task_id) ?? null));
+  const counts = { offloaded: 0, failed: 0, kept: 0, routed: 0, experiment: 0, unserved: 0 };
   for (const r of window) {
     counts[r.outcome] += 1;
     if (r.unserved) counts.unserved += 1;
@@ -261,11 +275,13 @@ export function routingStats(history, { FALLBACK_REASONS }) {
     const prompt = c.cachedTokens + c.freshInputTokens + c.cacheWriteTokens;
     c.hitRatio = prompt > 0 ? Math.round((c.cachedTokens / prompt) * 1000) / 1000 : null;
   }
-  const candidates = requests.local + events;
+  // No router meant a trial for the local endpoint: it says nothing about fallbacks.
+  const experiments = rows.filter((r) => r.outcome === 'experiment');
+  const candidates = requests.local - experiments.filter((r) => r.target === 'local').length + events;
   return {
     hours: history?.hours ?? 0, truncated: Boolean(history?.truncated), available: Boolean(history?.available),
     rows: all.length, recorded: rows.length, backfilled: all.length - rows.length, derived,
-    requests,
+    requests, experiments: experiments.length,
     fallback: { events, candidates, pctOfCandidates: pct(events, candidates), pctOfRequests: pct(events, rows.length) },
     reasons,
     cache,
