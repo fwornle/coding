@@ -5,7 +5,7 @@
  * unscoped machine refuses one write or cannot start at all:
  *
  *   in a default-parameter position   every construction throws, including on
- *                                     read-only paths — `new CoordinatorAgent(repo)`
+ *                                     read-only paths — `new WaveController(...)`
  *                                     would stop working
  *   at module top level               a long-lived daemon becomes unstartable.
  *                                     obs-api dying at import reads as "process

@@ -549,12 +549,12 @@ determine_insights {
 
 # Generate project documentation (full analysis)
 execute_workflow {
-  "workflow_name": "complete-analysis"
+  "workflow_name": "wave-analysis"
 }
 
 # Incremental analysis (faster, recent changes)
 execute_workflow {
-  "workflow_name": "incremental-analysis"
+  "workflow_name": "wave-analysis"
 }
 ```
 

@@ -19,6 +19,10 @@
  * injected, obs-api exposes the in-process run, and tools.ts routes to it
  * instead of spawning.
  *
+ * wave-analysis is the only workflow. The older commit-by-commit pipeline
+ * (batch-, incremental- and complete-analysis) was removed on 2026-12-24; the
+ * last group here keeps it from coming back as a second kind of "batch".
+ *
  * Runner: node --test tests/ukb/wave-analysis-single-owner.test.mjs
  */
 
@@ -67,16 +71,13 @@ function readOrNull(p) {
 const waveController = readOrNull(path.join(SA, 'agents', 'wave-controller.ts'));
 const waveTypes = readOrNull(path.join(SA, 'types', 'wave-types.ts'));
 const runWave = readOrNull(path.join(SA, 'run-wave-analysis.ts'));
-const runner = readOrNull(path.join(SA, 'workflow-runner.ts'));
 const tools = readOrNull(path.join(SA, 'tools.ts'));
-const runCoord = readOrNull(path.join(SA, 'run-coordinator-workflow.ts'));
 const runConfig = readOrNull(path.join(SA, 'run-config.ts'));
-const coordinator = readOrNull(path.join(SA, 'agents', 'coordinator.ts'));
 const semanticAnalyzer = readOrNull(path.join(SA, 'agents', 'semantic-analyzer.ts'));
 // This one is in THIS repo, so it is always present and never gates a skip.
 const obsApi = readFileSync(path.join(REPO_ROOT, 'scripts', 'observations-api-server.mjs'), 'utf8');
 
-const HAVE_SUBMODULE = [waveController, waveTypes, runWave, runner, tools, runCoord, runConfig, coordinator, semanticAnalyzer].every(Boolean);
+const HAVE_SUBMODULE = [waveController, waveTypes, runWave, tools, runConfig, semanticAnalyzer].every(Boolean);
 const SKIP_NO_SUBMODULE = HAVE_SUBMODULE
   ? false
   : 'integrations/semantic-analysis is not checked out (CI uses submodules: false)';
@@ -158,76 +159,18 @@ describe('one shared run implementation', { skip: SKIP_NO_SUBMODULE }, () => {
     assert.match(flat, /return \{ success: false, totalEntities: 0, waves: 0, error: message \}/);
   });
 
-  test('the runner delegates rather than keeping a second copy', () => {
-    assert.match(runner, /const \{ runWaveAnalysis \} = await import\('\.\/run-wave-analysis\.js'\)/);
-    // The old inline construction must be gone from the runner.
-    assert.doesNotMatch(code(runner), /new WaveController\(/);
-  });
-
-  test('the runner hands its resolved debug config over, so `ukb debug` survives', () => {
-    const flat = runner.replace(/\s+/g, ' ');
-    assert.match(flat, /const runConfig = \{ singleStepMode: presetConfig\.singleStepMode/);
-    assert.equal((code(runner).match(/config: runConfig/g) || []).length, 2, 'both branches get it');
-    assert.match(runWave, /opts\.config\?\.singleStepMode \?\? false/);
-    assert.match(runWave, /opts\.config\?\.mockLLM \?\? false/);
-  });
-
-  test('the runner keeps no progress subscriber of its own', () => {
-    // Two writers racing on the terminal state is what the single-writer
-    // guarantee (Phase 42 Plan 07 SC#4) exists to prevent. Both run functions
-    // own the state machine and the file, so the runner must not subscribe at
-    // all (it used to subscribe and then stand down for the wave branch only).
-    assert.doesNotMatch(code(runner), /subscribe\(/);
-  });
-
   test('every run writes its debug config itself, explicitly', () => {
     // The progress subscriber lets the FILE's debug fields win over the start
     // event, so a stale `mockLLM: true` from an earlier `ukb debug` would turn a
     // production run into a mock one unless each field is written — false too.
-    for (const [name, src] of [['run-wave-analysis', runWave], ['run-coordinator-workflow', runCoord]]) {
-      const c = code(src);
-      const write = c.indexOf('writeRunConfig(progressFile, opts.config)');
-      const sub = c.indexOf('subscribe(createProgressFileSubscriber');
-      assert.ok(write > -1 && write < sub, `${name}: config written before subscribing`);
-    }
+    const c = code(runWave);
+    const write = c.indexOf('writeRunConfig(progressFile, opts.config)');
+    const sub = c.indexOf('subscribe(createProgressFileSubscriber');
+    assert.ok(write > -1 && write < sub, 'config written before subscribing');
+    assert.match(runWave, /opts\.config\?\.singleStepMode \?\? false/);
+    assert.match(runWave, /opts\.config\?\.mockLLM \?\? false/);
     assert.match(runConfig, /mockLLM,\n/);
     assert.match(runConfig, /singleStepMode: !!config\.singleStepMode/);
-  });
-});
-
-describe('the coordinator workflows share one run implementation too', { skip: SKIP_NO_SUBMODULE }, () => {
-  test('CoordinatorAgent forwards an injected store instead of opening its own', () => {
-    // Raw source, not code(): coordinator.ts holds glob strings like `**/*.ts`
-    // that the comment stripper reads as a comment opener and eats code with.
-    const flat = coordinator.replace(/\s+/g, ' ');
-    assert.match(flat, /constructor\(repositoryPath: string = '\.', team\?: string, opts: \{ kmStore\?: object \} = \{\}\)/);
-    assert.match(flat, /injected: this\.injectedKmStore/);
-  });
-
-  test('run-coordinator-workflow passes the store and never exits the process', () => {
-    const c = code(runCoord);
-    assert.match(c, /new CoordinatorAgent\(repositoryPath, opts\.team, \{ kmStore: opts\.kmStore \}\)/);
-    assert.doesNotMatch(c, /process\.exit\(/);
-  });
-
-  test('a thrown run lands a terminal state rather than propagating', () => {
-    const flat = code(runCoord).replace(/\s+/g, ' ');
-    assert.match(flat, /writeTerminalState\(progressFile, 'failed', undefined, \{ error: message/);
-    assert.match(flat, /return \{ success: false, status: 'failed', error: message \}/);
-  });
-
-  test('the run\'s own repository wins over a path the caller sent', () => {
-    // A request relayed from the container carries `/coding`, which on the host
-    // names nothing — and the coordinator prefers parameters.repositoryPath.
-    const flat = code(runCoord).replace(/\s+/g, ' ');
-    assert.match(flat, /\.\.\.callerParameters, repositoryPath, \}/);
-  });
-
-  test('the runner delegates rather than keeping a second copy', () => {
-    const c = code(runner);
-    assert.match(c, /await runCoordinatorWorkflow\(\{/);
-    assert.doesNotMatch(c, /new CoordinatorAgent\(/);
-    assert.doesNotMatch(c, /executeBatchWorkflow\(/);
   });
 });
 
@@ -239,9 +182,7 @@ describe('obs-api exposes the in-process run', () => {
 
   test('the runnable workflows are an explicit list, not whatever the submodule defines', () => {
     const flat = obsApi.replace(/\s+/g, ' ');
-    for (const w of ['wave-analysis', 'batch-analysis', 'incremental-analysis', 'complete-analysis']) {
-      assert.match(flat, new RegExp(`'${w}': `), `${w} is registered`);
-    }
+    assert.match(flat, /'wave-analysis': /);
     assert.match(flat, /for \(const workflow of Object\.keys\(WORKFLOW_RUNNERS\)\)/);
   });
 
@@ -270,7 +211,6 @@ describe('obs-api exposes the in-process run', () => {
   test('the imports are lazy so an unbuilt dist cannot stop obs-api booting', () => {
     const flat = obsApi.replace(/\s+/g, ' ');
     assert.match(flat, /await import\(`\$\{SA_DIST\}\/run-wave-analysis\.js`\)/);
-    assert.match(flat, /await import\(`\$\{SA_DIST\}\/run-coordinator-workflow\.js`\)/);
     assert.doesNotMatch(obsApi, /^import .*semantic-analysis\/dist/m);
   });
 });
@@ -295,13 +235,6 @@ describe('an in-process run can be cancelled', { skip: SKIP_NO_SUBMODULE }, () =
     assert.ok(call > -1 && call < reset, 'obs-api is asked first');
   });
 
-  test('the coordinator checks the state machine, not only its own legacy file', () => {
-    // isWorkflowCancelled() read workflow-progress-legacy.json, which nothing
-    // ever writes 'cancelled' into — its eight checkpoints could not fire.
-    const fn = coordinator.slice(coordinator.indexOf('private isWorkflowCancelled(): boolean {'));
-    assert.match(fn.slice(0, 1200), /getWorkflowState\(\)\.status === 'cancelled'/);
-  });
-
   test('a paused wave run stops waiting when cancelled', () => {
     const loop = waveController.slice(waveController.indexOf('// Poll for resume signal'));
     const cancel = loop.indexOf("getState().status === 'cancelled'");
@@ -309,9 +242,8 @@ describe('an in-process run can be cancelled', { skip: SKIP_NO_SUBMODULE }, () =
     assert.ok(cancel > -1 && cancel < advance, 'cancel is checked before the Step check');
   });
 
-  test('both run functions end a cancelled run as cancelled, not failed', () => {
+  test('a cancelled run ends as cancelled, not failed', () => {
     assert.match(runWave, /writeTerminalState\(progressFile, 'cancelled'\)/);
-    assert.match(runCoord, /writeTerminalState\(progressFile, 'cancelled'\)/);
   });
 });
 
@@ -353,17 +285,17 @@ describe('`ukb debug` mock mode makes no real LLM calls', { skip: SKIP_NO_SUBMOD
 });
 
 describe('tools.ts routes the UKB workflows to the owner', { skip: SKIP_NO_SUBMODULE }, () => {
-  const branchStart = () => tools.indexOf('if (OBS_API_WORKFLOWS.has(workflow_name)) {');
-  const branch = () => tools.slice(branchStart(), tools.indexOf('// CRITICAL: Clean up any existing running workflows'));
+  const handlerStart = tools ? tools.indexOf('async function handleExecuteWorkflow(') : -1;
+  const handler = () => tools.slice(handlerStart, tools.indexOf('\n}\n', handlerStart));
 
   test('it dispatches over HTTP instead of spawning a child', () => {
-    assert.ok(branchStart() > -1);
-    assert.match(branch(), /\/api\/workflows\/\$\{workflow_name\}\/run/);
+    assert.ok(handlerStart > -1);
+    assert.match(handler(), /\/api\/workflows\/\$\{workflow_name\}\/run/);
   });
 
   test('it routes exactly the workflows obs-api runs', () => {
     // Drift either way is a bug: a name only tools.ts routes gets a 404, a name
-    // only obs-api runs is still spawned into a child that cannot open the store.
+    // only obs-api runs is refused as unknown.
     const routed = tools.match(/const OBS_API_WORKFLOWS = new Set\(\[([^\]]*)\]\)/);
     assert.ok(routed, 'OBS_API_WORKFLOWS literal');
     const names = (s) => [...s.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort();
@@ -373,18 +305,16 @@ describe('tools.ts routes the UKB workflows to the owner', { skip: SKIP_NO_SUBMO
   });
 
   test('a refused or failed handoff touches nothing local first', () => {
-    // obs-api may answer 409 for a run it is protecting; cancelling that run,
-    // killing runner PIDs or rewriting its debug flags before asking would
-    // wreck exactly what the 409 exists to protect.
-    assert.ok(branchStart() < tools.indexOf('const cleanup = await cleanupExistingWorkflows('));
-    assert.ok(branchStart() < tools.indexOf("dispatch({\n        type: 'start',"));
-    assert.match(branch(), /resp\.status === 409/);
+    // obs-api may answer 409 for a run it is protecting; cancelling that run or
+    // rewriting its debug flags would wreck exactly what the 409 protects.
+    assert.doesNotMatch(handler(), /dispatch\(|writeFileSync\(|process\.kill\(/);
+    assert.match(handler(), /resp\.status === 409/);
   });
 
   test('an unreachable obs-api fails loudly instead of falling back to the spawn', () => {
     // Falling back would reproduce the original failure with an error naming
     // the database rather than the daemon — the reason this went unnoticed.
-    const b = branch();
+    const b = handler();
     assert.match(b, /isError: true/);
     assert.match(b, /com\.coding\.obs-api/);
     assert.doesNotMatch(b, /spawn\(/);
@@ -404,16 +334,10 @@ describe('the host run sees the host filesystem', { skip: SKIP_NO_SUBMODULE }, (
 
 });
 
-describe('both callers get trace history', { skip: SKIP_NO_SUBMODULE }, () => {
+describe('a run leaves trace history', { skip: SKIP_NO_SUBMODULE }, () => {
   test('run-wave-analysis owns saveTraceHistory', () => {
     assert.match(runWave, /export function saveTraceHistory\(/);
     assert.match(runWave, /saveTraceHistory\(repositoryPath, progressSnapshot, 'wave-analysis', logLine/);
-  });
-
-  test('the runner no longer keeps its own copy', () => {
-    // A second copy is how the obs-api path ended up writing a workflow report
-    // with no trace beside it.
-    assert.doesNotMatch(code(runner), /saveTraceHistory/);
   });
 
   test('the trace is snapshotted BEFORE the terminal write', () => {
@@ -439,5 +363,20 @@ describe('both callers get trace history', { skip: SKIP_NO_SUBMODULE }, () => {
   test('only a successful run is recorded', () => {
     const flat = runWave.replace(/\s+/g, ' ');
     assert.match(flat, /if \(result\.success\) \{ saveTraceHistory\(/);
+  });
+});
+
+describe('wave-analysis is the only workflow', () => {
+  const RETIRED = /(?:batch|incremental|complete)-analysis/;
+
+  test('no entry point in this repo starts a retired workflow', () => {
+    for (const f of ['bin/semantic', 'scripts/observations-api-server.mjs', 'scripts/ukb-process-manager.js', '.claude/commands/semantic.md']) {
+      assert.doesNotMatch(readFileSync(path.join(REPO_ROOT, f), 'utf8'), RETIRED, f);
+    }
+  });
+
+  test('execute_workflow accepts wave-analysis only', { skip: SKIP_NO_SUBMODULE }, () => {
+    assert.match(tools, /const OBS_API_WORKFLOWS = new Set\(\['wave-analysis'\]\)/);
+    assert.doesNotMatch(tools, RETIRED);
   });
 });

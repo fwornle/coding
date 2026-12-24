@@ -31,10 +31,8 @@ const CONSUMERS = [
   'lib/adapters/copilot.js',
   'scripts/sync-graph-to-qdrant.js',
   'integrations/semantic-analysis/src/tools.ts',
-  'integrations/semantic-analysis/src/agents/coordinator.ts',
   'integrations/semantic-analysis/src/agents/wave-controller.ts',
   'integrations/semantic-analysis/src/sse-server.ts',
-  'integrations/semantic-analysis/src/workflow-runner.ts',
   'integrations/semantic-analysis/src/agents/content-validation-agent.ts',
   'integrations/semantic-analysis/src/storage/km-store-host.ts',
 ];

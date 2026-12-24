@@ -76,7 +76,7 @@ Coding Agent → MCP Protocol → Semantic Analysis Server → CoordinatorAgent 
 
 **Workflow Execution:**
 
-1. MCP tool invoked (e.g., `execute_workflow "complete-analysis"`)
+1. MCP tool invoked (e.g., `execute_workflow "wave-analysis"`)
 2. Coordinator loads workflow definition with steps and dependencies
 3. For each step:
    - Resolves dependencies from previous steps
@@ -85,7 +85,7 @@ Coding Agent → MCP Protocol → Semantic Analysis Server → CoordinatorAgent 
    - Stores results for dependent steps
 4. Returns final aggregated results
 
-**Example Data Flow (complete-analysis workflow):**
+**Example Data Flow (the pipeline removed on 2026-12-24; wave-analysis replaced it):**
 
 ```text
 Step 1: GitHistory.analyze() → {{git_results}}
@@ -136,7 +136,7 @@ determine_insights {
 
 # Execute complete analysis workflow (persists to graph DB)
 execute_workflow {
-  "workflow_name": "complete-analysis"
+  "workflow_name": "wave-analysis"
 }
 
 # Extract patterns from code

@@ -32,25 +32,23 @@ usage() {
 semantic — knowledge-base analysis, UKB workflows and ontology management
 
 Usage:
-  semantic workflow run <name> [--team <t>] [--debug] [--sync] [--param k=v ...]
+  semantic workflow run <name> [--team <t>] [--debug] [--param k=v ...]
   semantic workflow status
   semantic ontology status|classes|inject|suggest [--team <t>] [flags]
   semantic refresh <entity>|'*' --team <t> [--dry-run] [--parallel <n>]
-  semantic checkpoint reset [--days-ago <n>] [--team <t>]
   semantic insights <file|-> [--type general|code|patterns|architecture]
   semantic analyze code <file> [--focus patterns|quality|security|performance|architecture]
   semantic analyze repo <path> [--max-files <n>]
   semantic tools                       # list every available tool
-  semantic tool <name> --json '{...}'  # generic escape hatch, reaches all 19
+  semantic tool <name> --json '{...}'  # generic escape hatch, reaches all of them
 
-Workflow names: wave-analysis (the UKB pass), batch-analysis,
-                incremental-analysis, complete-analysis
+Workflow names: wave-analysis (the UKB pass, i.e. the full batch analysis)
 
 Flags:
   --json    print the raw JSON envelope instead of just the tool's text
   --url <u> override the server (default $SEMANTIC_ANALYSIS_SSE_URL or :3848)
 
-'workflow run' is async for the long workflows: it returns the workflow id and
+'workflow run' is async: it returns the workflow id and
 leaves the run going. Watch it on the dashboard (Performance → UKB) or poll
 'semantic workflow status'.
 USAGE
@@ -147,11 +145,10 @@ case "$GROUP" in
         run)
             [[ $# -ge 1 ]] || die "workflow run needs a workflow name (e.g. wave-analysis)"
             NAME="$1"; shift
-            DEBUG=false; ASYNC=true; PARAMS=()
+            DEBUG=false; PARAMS=()
             while [[ $# -gt 0 ]]; do
                 case "$1" in
                     --debug)  DEBUG=true; shift ;;
-                    --sync)   ASYNC=false; shift ;;
                     --team)   PARAMS+=("team=$2"); shift 2 ;;
                     --param)  PARAMS+=("$2"); shift 2 ;;
                     *) die "unexpected argument to 'workflow run': $1" ;;
@@ -167,10 +164,9 @@ case "$GROUP" in
             call execute_workflow "$(node -e '
               process.stdout.write(JSON.stringify({
                 workflow_name: process.argv[1],
-                async_mode: process.argv[2] === "true",
-                debug: process.argv[3] === "true",
-                parameters: JSON.parse(process.argv[4]),
-              }));' "$NAME" "$ASYNC" "$DEBUG" "$PARAM_JSON")"
+                debug: process.argv[2] === "true",
+                parameters: JSON.parse(process.argv[3]),
+              }));' "$NAME" "$DEBUG" "$PARAM_JSON")"
             ;;
         status) call get_workflow_status '{}' ;;
         *) die "workflow: expected 'run' or 'status'" ;;
@@ -212,20 +208,6 @@ case "$GROUP" in
           esac
       done
       call refresh_entity "$(kv_json "${PAIRS[@]}")"
-      ;;
-
-  checkpoint)
-      [[ "${1:-}" == "reset" ]] || die "checkpoint: only 'reset' is supported"
-      shift
-      PAIRS=()
-      while [[ $# -gt 0 ]]; do
-          case "$1" in
-              --days-ago) PAIRS+=("days_ago=$2"); shift 2 ;;
-              --team)     PAIRS+=("team=$2"); shift 2 ;;
-              *) die "unexpected argument to 'checkpoint reset': $1" ;;
-          esac
-      done
-      call reset_analysis_checkpoint "$(kv_json ${PAIRS[@]+"${PAIRS[@]}"})"
       ;;
 
   insights)

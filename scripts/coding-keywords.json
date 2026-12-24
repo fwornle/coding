@@ -13,7 +13,7 @@
       "batch facility", "generate-lsl", "ukb-cli.js", "vkb-cli.js"
     ],
     "secondary": [
-      "DeduplicationAgent", "DocumentationAgent", "CoordinatorAgent",
+      "DeduplicationAgent", "DocumentationAgent", "WaveController",
       "WebSearchAgent", "KnowledgeGraphAgent", "SemanticAnalysisAgent",
       "JSON-RPC", "MQTT broker", "json-rpc server",
       "vscode-km-copilot",

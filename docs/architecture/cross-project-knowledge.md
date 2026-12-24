@@ -63,7 +63,7 @@ Assistant: [provides solution]
 User: "ukb"
 
 # Claude detects request and runs:
-semantic workflow run incremental-analysis --team coding
+semantic workflow run wave-analysis --team coding
 
 # 14-Agent System executes:
 1. GitHistoryAgent - analyzes recent commits
