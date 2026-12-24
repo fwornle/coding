@@ -368,6 +368,19 @@ targets:
         find: "    click on its node opens the switch.\n"
         replace: "    click on its node opens the switch.\n\n    Ordered **by contribution**, with a vendor group opened to its models:\n\n    ![Models flow over 30 days ordered by contribution: the Anthropic group opened to its seven models, OpenAI folded, one open-weight model answered by the offload endpoint local in green](images/ui-models-flow-anthropic.png)\n\n    Click the endpoint's node and its paths stay lit while the rest fades; its card says\n    what offload does now and holds the switch:\n\n    ![Models flow with the offload endpoint selected: its green paths from opencode, pi and coding's background services stay lit, and its card reads offload on, local reachable, with Turn offload off and Settings](images/ui-models-flow-endpoint-card.png)\n"
         count: 1
+      # The YouTube explainer (docs/video.md in this target's overlay), public site only.
+      - file: mkdocs.yml
+        find: "  - Home: index.md\n"
+        replace: "  - Home: index.md\n  - Video: video.md\n"
+        count: 1
+      - file: mkdocs.yml
+        find: "  decks:\n"
+        replace: "  decks:\n    - title: Watch — glass explained in 2:15\n      link: video/\n      icon: material/play-circle-outline\n"
+        count: 1
+      - file: docs/index.md
+        find: "buttons in the header.\n"
+        replace: "buttons in the header.\n\n[Watch it explained in 2:15](video.md){ .md-button }\n"
+        count: 1
     deny:
       - 'bmw'
       - 'aimaad'
