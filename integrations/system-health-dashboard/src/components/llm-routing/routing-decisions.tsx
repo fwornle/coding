@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { usePolledFetch } from '@/hooks/usePolledFetch'
@@ -53,6 +53,24 @@ export interface DecisionRow {
   conversationKey?: string
   /** 'main' = the agent's own turn; 'side' = an aside such as a compaction summary */
   callKind?: string
+  /** the A/B trial the call belongs to (glass ab) */
+  trial?: TrialInfo
+  /** the call within its trial: number n of the trial's calls so far, and what was measured */
+  trialCall?: { n: number; of: number; ttftMs: number | null; toolCalls: number | null; reasoningTokens: number | null }
+}
+
+/** glass's ab.mjs trialsByTask */
+export interface TrialInfo {
+  id: string
+  label: string
+  variant: string
+  trial: number
+  trials: number | null
+  model: string
+  /** passed | failed (the --check), finished (no check), timed out, agent failed, contaminated, running */
+  result: string
+  /** the agent's run time; null while it runs */
+  wallMs: number | null
 }
 
 export interface DecisionGroup {
@@ -219,6 +237,55 @@ const prettyTrail = (t: string) => {
   try { return JSON.stringify(JSON.parse(t), null, 2) } catch { return t }
 }
 
+const RESULT_STYLE: Record<string, string> = {
+  passed: 'text-emerald-700 dark:text-emerald-400',
+  failed: 'text-red-700 dark:text-red-400',
+  'timed out': 'text-red-700 dark:text-red-400',
+  'agent failed': 'text-red-700 dark:text-red-400',
+}
+
+/** The trial's result; "check" says what passed or failed. */
+function TrialResult({ result }: { result: string }) {
+  const checked = result === 'passed' || result === 'failed'
+  return <span className={cn('font-medium', RESULT_STYLE[result])}>{checked ? `check ${result}` : result}</span>
+}
+
+/** Why a trial's row is there, told apart from its neighbours: which call of which trial, and how that ended. */
+function TrialWhy({ t, call }: { t: TrialInfo; call: DecisionRow['trialCall'] }) {
+  return (
+    <>
+      {t.label || t.id} · {t.variant}
+      <span className="text-muted-foreground"> · trial {t.trial}{t.trials ? `/${t.trials}` : ''}{call && ` · call ${call.n}/${call.of}`} · </span>
+      <TrialResult result={t.result} />
+    </>
+  )
+}
+
+const fmtDuration = (ms: number) => (ms >= 120_000 ? `${(ms / 60_000).toFixed(1)} min` : `${(ms / 1000).toFixed(1)} s`)
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** A trial call's details: no router chose for it, so there is a trial to show and no trail. */
+function TrialDetail({ r, t }: { r: DecisionRow; t: TrialInfo }) {
+  const c = r.trialCall
+  const measured = [
+    c?.ttftMs != null && `first token after ${(c.ttftMs / 1000).toFixed(1)} s`,
+    c?.toolCalls != null && count(c.toolCalls, 'tool call'),
+    Boolean(c?.reasoningTokens) && `${fmtTokens(c!.reasoningTokens!)} thinking tokens`,
+  ].filter(Boolean).join(' · ')
+  const lines: [string, ReactNode][] = [
+    ['Experiment', <>{t.label && <>{t.label} · </>}<a className="font-mono text-blue-700 underline dark:text-blue-400" href={`#/ab?id=${encodeURIComponent(t.id)}`}>{t.id}</a></>],
+    ['Trial', <>{t.trial}{t.trials && ` of ${t.trials}`} · {t.variant} · <TrialResult result={t.result} />{t.wallMs != null && ` · agent ran ${fmtDuration(t.wallMs)}`}</>],
+    ['Model', <><span className="font-mono">{t.model || '—'}</span> under test · <span className="font-mono">{r.model}</span> answered</>],
+    ['This call', <>{c && `${c.n} of ${c.of}`}{measured && ` · ${measured}`}</>],
+    ['Session', <span className="font-mono">{r.taskId}</span>],
+  ]
+  return (
+    <dl className="grid grid-cols-[80px_1fr] gap-x-3 gap-y-0.5 text-[11px]" data-testid="decisions-trial">
+      {lines.map(([k, v]) => <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></Fragment>)}
+    </dl>
+  )
+}
+
 const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n || 0))
 
 export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decisions', compact = false }: {
@@ -370,7 +437,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
                         : cn('cursor-pointer border-t border-border/50 hover:bg-muted/40', r.verdict === 'experiment' ? EXPERIMENT_ROW : sKey && tintClass(tints, sKey))}
                       onClick={() => setOpen(open === rKey ? null : rKey)}
-                      title={open === rKey ? 'click to close the trail' : 'click for the trail'}
+                      title={`click ${open === rKey ? 'to close' : 'for'} the ${r.trial ? 'details' : 'trail'}`}
                       aria-expanded={open === rKey}
                       data-testid="decisions-row">
                       <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp, { date: true })}</td>
@@ -383,7 +450,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                         title={r.reason === 'too_slow'
                           ? "A turn's first call is kept when its cold prefill on the cluster would use more than 80% of the band's answer budget; the other 20% is left for the first tokens and the network, so the call cannot time out there and be forwarded anyway."
                           : undefined}>
-                        {r.reasonText || (r.verdict === 'demoted' ? '—' : '')}
+                        {r.trial ? <TrialWhy t={r.trial} call={r.trialCall} /> : r.reasonText || (r.verdict === 'demoted' ? '—' : '')}
                         {r.reason === 'too_slow' && <span className="ml-1 cursor-help text-muted-foreground" aria-label="why 80%">ⓘ</span>}
                       </td>
                       {!compact && <td className="py-1 pr-2 text-right whitespace-nowrap">{fmtTokens(r.inputTokens + (r.cacheReadTokens || 0))} / {fmtTokens(r.outputTokens)}</td>}
@@ -392,8 +459,8 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                     {open === rKey && (
                       <tr className="bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]">
                         <td colSpan={compact ? 5 : 9} className="px-2 py-1.5">
-                          <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}{r.taskId && <> · task <span className="font-mono">{r.taskId}</span></>}</div>
-                          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[11px]">{prettyTrail(r.trail)}</pre>
+                          {r.trial ? <TrialDetail r={r} t={r.trial} /> : <div className="text-[11px] text-muted-foreground">route <span className="font-mono">{r.routeKey || r.process}</span> · band source {r.bandSource || '—'}{r.taskId && <> · task <span className="font-mono">{r.taskId}</span></>}</div>}
+                          {(!r.trial || r.trail) && <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[11px]">{prettyTrail(r.trail)}</pre>}
                         </td>
                       </tr>
                     )}
