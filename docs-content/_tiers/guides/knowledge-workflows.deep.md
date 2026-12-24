@@ -63,10 +63,8 @@ existing graph: entities it already knows are updated, not duplicated. There is 
 incremental mode and no checkpoint for wave-analysis, so "ukb" and "ukb full" mean the same
 run.
 
-The coordinator workflows — `batch-analysis`, `incremental-analysis` and
-`complete-analysis` — are separate workflows that do keep a checkpoint in
-`.data/workflow-checkpoints.json` (`semantic checkpoint reset --days-ago <n>` moves it).
-They are not the "ukb" pass.
+"Batch analysis" is another name for this run: wave-analysis is the only analysis workflow.
+Between runs, online learning keeps the graph current from sessions.
 
 ## Running it
 
@@ -87,9 +85,8 @@ store and is its only writer; a separate process could not open it. This has con
 
 - **The command is asynchronous.** It returns a workflow id immediately; the run goes on in
   obs-api.
-- **One analysis run at a time.** Asking for the workflow that is already running attaches
-  to it. Asking for a *different* analysis workflow is refused with "Workflow NOT
-  started: <x> is running".
+- **One analysis run at a time.** Starting it again while it runs attaches to the run in
+  progress.
 - **obs-api must be up.** If it is not, the CLI reports "Could not reach obs-api" and does
   not start anything. Restart it with `launchctl kickstart -k gui/$(id -u)/com.coding.obs-api`.
 - **Restarting obs-api kills a run in progress.**

@@ -29,18 +29,16 @@ and leave the UI blind to it.
 - Long workflows are async by default: the command returns a workflow id and leaves the run going.
   Watch it on the dashboard or poll `semantic workflow status`. Do not wait on it.
 
-Workflow names: `wave-analysis` (the UKB pass), `batch-analysis`, `incremental-analysis`,
-`complete-analysis`.
+There is one workflow, `wave-analysis`. "Batch", "full" and "complete" analysis all mean this
+run; the only other way knowledge gets in is online learning (observations → digests → insights).
 
-### All four run inside obs-api (:12436), one at a time
+### It runs inside obs-api (:12436), one run at a time
 
-km-core's knowledge store has a single writer, obs-api, so the container hands every one of these
+km-core's knowledge store has a single writer, obs-api, so the container hands the run
 to obs-api over HTTP (`POST /api/workflows/<name>/run`) instead of spawning a runner — a spawned
 child cannot open the store. Consequences worth knowing:
 
-- **One run at a time, across all four.** Asking for the workflow already running attaches to it;
-  asking for a *different* one is refused with **409** and "Workflow NOT started: <x> is running".
-  That is the lock working, not a failure — wait, or cancel, then retry.
+- **One run at a time.** Starting it again while it runs attaches to the run in flight.
 - **Cancel** with the dashboard's Cancel button or `curl -X POST localhost:12436/api/workflows/cancel`.
   It is cooperative: the run stops at its next step boundary, which can take as long as the step
   in flight. `GET /api/workflows/<name>/status` → `activeWorkflow` says who still holds the lock.
@@ -53,7 +51,6 @@ child cannot open the store. Consequences worth knowing:
 ```bash
 semantic workflow run wave-analysis --team coding          # production UKB pass
 semantic workflow run wave-analysis --team coding --debug  # mock LLM + single-step
-semantic workflow run batch-analysis --param fullAnalysis=true
 semantic workflow status                                   # progress of the current run
 
 semantic ontology status --team coding      # config, paths, validation mode, registered teams
@@ -65,13 +62,11 @@ semantic refresh KnowledgePersistencePattern --team coding
 semantic refresh '*' --team coding --dry-run          # preview a batch refresh
 semantic refresh '*' --team coding --parallel 8
 
-semantic checkpoint reset --days-ago 7      # re-analyse from N days back
-
 semantic insights notes.md --type architecture
 semantic analyze code src/foo.ts --focus security
 semantic analyze repo "$CODING_REPO" --max-files 200
 
-semantic tools                              # names + descriptions of all 19 tools
+semantic tools                              # names + descriptions of all tools
 semantic tool <name> '{"key":"value"}'      # generic escape hatch for anything unmapped
 ```
 

@@ -250,7 +250,7 @@ determine_insights {
 
 # Generate comprehensive report
 execute_workflow {
-  "workflow_name": "complete-analysis"
+  "workflow_name": "wave-analysis"
 }
 
 # Extract reusable patterns

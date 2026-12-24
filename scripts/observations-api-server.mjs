@@ -4734,7 +4734,7 @@ app.get('/api/coding/lsl/sessions', async (req, res) => {
 //
 // Same reasoning as the LSL resolver above. This process is the knowledge
 // graph's single writer (it has KeepAlive=true and a coordinator auto-heal),
-// so a workflow run — wave-, batch-, incremental- and complete-analysis —
+// so a wave-analysis run (the full, or "batch", analysis of the repo)
 // comes here and borrows the open store rather than opening its own.
 //
 // ONE LOCK ACROSS ALL OF THEM. The workflow state machine is module-level
@@ -4765,18 +4765,6 @@ async function resolveRunTenant(team) {
 // runner never throws on a failed run — it writes the terminal state itself.
 // Imported lazily so a broken or unbuilt semantic-analysis dist cannot stop
 // obs-api from starting — it only breaks these endpoints.
-async function runCoordinatorInProcess(workflowName, store, body) {
-  const { runCoordinatorWorkflow } = await import(`${SA_DIST}/run-coordinator-workflow.js`);
-  return runCoordinatorWorkflow({
-    repositoryPath: REPO_ROOT,
-    workflowName,
-    team: await resolveRunTenant(body.team),
-    parameters: body.parameters || {},
-    progressFile: WORKFLOW_PROGRESS_FILE,
-    kmStore: store,
-    config: body.config,
-  });
-}
 const WORKFLOW_RUNNERS = {
   'wave-analysis': async (store, body) => {
     const { runWaveAnalysis } = await import(`${SA_DIST}/run-wave-analysis.js`);
@@ -4789,9 +4777,6 @@ const WORKFLOW_RUNNERS = {
       logLine: (m) => process.stderr.write(`[obs-api] ${m}\n`),
     });
   },
-  'batch-analysis': (store, body) => runCoordinatorInProcess('batch-analysis', store, body),
-  'incremental-analysis': (store, body) => runCoordinatorInProcess('incremental-analysis', store, body),
-  'complete-analysis': (store, body) => runCoordinatorInProcess('complete-analysis', store, body),
 };
 
 let _workflowRun = null;     // { workflow, jobId, startedAt, promise } while one is in flight

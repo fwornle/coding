@@ -59,7 +59,11 @@ The workflow uses a **hub-and-spoke topology** with the Coordinator at the cente
 | Dedup | Finalization | Removes duplicates |
 | Validate | Finalization | Content validation |
 
-## Batch Processing Workflow
+## Batch Processing Workflow (removed)
+
+> The commit-by-commit pipeline described in this section was removed on 2026-12-24. The only
+> analysis workflow is `wave-analysis`; see `docs-content/guides/knowledge-workflows.md`. Reports
+> of old runs remain readable in the dashboard's History tab.
 
 The batch-analysis workflow processes git history in chronological batches:
 
@@ -117,11 +121,11 @@ For comprehensive debugging, start workflows with all debug flags enabled:
 
 ```bash
 # Via the CLI (--debug implies mockLLM + singleStepMode + stepIntoSubsteps)
-semantic workflow run batch-analysis --team coding --debug
+semantic workflow run wave-analysis --team coding --debug
 
 # Equivalent long form, if you need to vary one of the debug flags:
 semantic tool execute_workflow '{
-  "workflow_name": "batch-analysis",
+  "workflow_name": "wave-analysis",
   "async_mode": true,
   "debug": true,
   "parameters": {
@@ -171,7 +175,7 @@ When `stepIntoSubsteps` is enabled, the workflow pauses at each substep boundary
 ```json
 {
   "workflowId": "wf_123456",
-  "workflowName": "batch-analysis",
+  "workflowName": "wave-analysis",
   "status": "running",
   "currentStep": "batch_semantic_analysis",
   "stepsCompleted": 5,

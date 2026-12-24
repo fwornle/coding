@@ -21,7 +21,7 @@ Claude detects knowledge update request
                           ↓
 Claude decides: incremental or full analysis
                           ↓
-Claude runs: semantic workflow run incremental-analysis --team coding
+Claude runs: semantic workflow run wave-analysis --team coding
                           ↓
 14-Agent workflow executes
                           ↓
@@ -246,13 +246,12 @@ Git pull → JSON import (on startup) → LevelDB → Graphology
 Primary tool for running semantic analysis workflows.
 
 ```bash
-semantic workflow run incremental-analysis --team coding   # or complete-analysis
+semantic workflow run wave-analysis --team coding
 semantic workflow run wave-analysis --team coding --debug  # mock LLM, single-step
 ```
 
 **Workflows Available**:
-- `incremental-analysis`: Gap-based processing (default)
-- `complete-analysis`: Full history processing
+- `wave-analysis`: Full (batch) analysis of the repository
 
 ### create_ukb_entity_with_insight
 
@@ -293,9 +292,9 @@ The constraint monitor enforces that `ukb` is never executed as a shell command:
 ```javascript
 // When user types "ukb", Claude's internal logic:
 if (message.includes("ukb full")) {
-  workflow = "complete-analysis";
+  workflow = "wave-analysis";
 } else if (message.includes("ukb")) {
-  workflow = "incremental-analysis";
+  workflow = "wave-analysis";
 }
 
 // Claude calls MCP tool:
@@ -426,7 +425,7 @@ For automation or scripting, use MCP tools directly:
 # Example: any script, no MCP client needed — the service speaks plain JSON.
 curl -s -X POST localhost:3848/tool/execute_workflow \
   -H 'Content-Type: application/json' \
-  -d '{"workflow_name":"incremental-analysis","async_mode":true}' | jq -r .text
+  -d '{"workflow_name":"wave-analysis","async_mode":true}' | jq -r .text
 ```
 
 ### Custom Workflows

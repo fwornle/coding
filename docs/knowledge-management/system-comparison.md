@@ -66,7 +66,7 @@ Provides **deep, on-demand code analysis** through 10 specialized AI agents via 
 ```javascript
 // Via MCP tools in Claude Code
 await mcp.execute_workflow({
-  workflow_name: 'complete-analysis'
+  workflow_name: 'wave-analysis'
 });
 
 await mcp.analyze_repository({
@@ -178,7 +178,7 @@ The three systems work together in a complementary pipeline:
 2. **After implementation** (Semantic Analysis):
    ```
    Developer: "Analyze the auth patterns in this codebase"
-   Claude uses MCP: execute_workflow({workflow_name: 'complete-analysis'})
+   Claude uses MCP: execute_workflow({workflow_name: 'wave-analysis'})
 
    → GitHistoryAgent analyzes auth-related commits
    → SemanticAnalysisAgent correlates code with patterns

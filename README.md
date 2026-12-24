@@ -340,7 +340,7 @@ Capture, organize, and visualize development insights with git-based team collab
 
 11 specialized agents for comprehensive code analysis:
 
-1. **CoordinatorAgent** - Workflow orchestration
+1. **WaveController** - Workflow orchestration
 2. **GitHistoryAgent** - Git commits and architectural decisions
 3. **VibeHistoryAgent** - Conversation file processing
 4. **SemanticAnalysisAgent** - Deep code analysis (uses LLM)

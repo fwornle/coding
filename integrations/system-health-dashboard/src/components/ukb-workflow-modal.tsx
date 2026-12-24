@@ -1240,7 +1240,7 @@ export default function UKBWorkflowModal({ open, onOpenChange, processes, apiBas
               )}
             </div>
             <div className="text-xs text-muted-foreground bg-muted p-3 rounded-lg font-mono">
-              semantic workflow run incremental-analysis --team coding
+              semantic workflow run wave-analysis --team coding
             </div>
           </div>
         </div>

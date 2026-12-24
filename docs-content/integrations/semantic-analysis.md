@@ -1,6 +1,6 @@
 # Semantic Analysis
 
-14-agent AI-powered code analysis via MCP.
+AI-powered, multi-agent code analysis.
 
 ![Semantic Analysis Overview](../images/semantic-analysis-system-overview.png)
 
@@ -14,15 +14,15 @@
 | Startup Time | ~2s |
 | Memory | ~200MB |
 
-## 14 Intelligent Agents
+## Agents
 
-### Orchestration (1)
+### Orchestration
 
 | Agent | Function |
 |-------|----------|
-| CoordinatorAgent | Orchestrates all agents via workflow definitions |
+| WaveController | Runs the analysis waves in sequence, with parallel agents inside each wave |
 
-### LLM-Powered (10)
+### LLM-Powered
 
 | Agent | Function |
 |-------|----------|
@@ -30,7 +30,6 @@
 | InsightGenerationAgent | Generates insights with PlantUML diagrams |
 | QualityAssuranceAgent | LLM-powered validation with feedback loops |
 | VibeHistoryAgent | Processes conversation files for context |
-| ObservationGenerationAgent | Creates UKB-compatible observations |
 | ContentValidationAgent | Staleness detection and entity refresh |
 | GitHistoryAgent | Commit pattern analysis and theme extraction |
 | WebSearchAgent | External research via DuckDuckGo |
@@ -61,45 +60,23 @@
 | `analyze_repository` | Repository-wide architecture analysis |
 | `extract_patterns` | Design pattern identification |
 | `create_ukb_entity_with_insight` | Knowledge base entity creation |
-| `execute_workflow` | Coordinated multi-agent workflows |
+| `execute_workflow` | Start wave-analysis |
 | `generate_documentation` | Automated documentation generation |
 | `create_insight_report` | Detailed analysis reports |
 | `generate_plantuml_diagrams` | Architecture diagram generation |
-| `reset_analysis_checkpoint` | Reset analysis checkpoints |
 | `refresh_entity` | Refresh specific knowledge entity |
 | `analyze_code_graph` | AST-based code analysis |
 
-## Workflows
+## Workflow
 
-### Complete Analysis
+There is one workflow, **wave-analysis**. It is the full (batch) analysis of the repository:
 
-```
-execute_workflow { "workflow_name": "complete-analysis" }
-```
-
-Steps:
-
-1. GitHistory.analyze()
-2. VibeHistory.analyze()
-3. Semantic.analyze()
-4. WebSearch.research()
-5. Insights.generate()
-6. Observations.generate()
-7. Ontology.classify()
-8. CodeGraph.index()
-9. DocLinker.analyze()
-10. QA.validate()
-11. Persistence.save() — `persistWithKmCore()` writes through the shared `@fwornle/km-core` `GraphKMStore`
-12. Deduplication.merge() — km-core `LayeredDeduplicator` (Jaccard → Cosine → LLM) + `mergeEntities()`
-13. ContentValidation.refresh()
-
-### Incremental Analysis
-
-```
-execute_workflow { "workflow_name": "incremental-analysis" }
+```bash
+semantic workflow run wave-analysis --team coding
 ```
 
-Faster analysis focusing on recent changes.
+See [Knowledge workflows](../guides/knowledge-workflows.md) for its waves, inputs and how to watch
+a run.
 
 ## Quality Assurance
 
@@ -145,9 +122,9 @@ determine_insights {
   "depth": 10
 }
 
-# Execute complete analysis
+# Run the full analysis
 execute_workflow {
-  "workflow_name": "complete-analysis"
+  "workflow_name": "wave-analysis"
 }
 
 # Extract patterns

@@ -3,17 +3,16 @@
 /**
  * UKB Process Manager
  *
- * Manages background UKB (Update Knowledge Base) workflow processes.
+ * Tracks background UKB (Update Knowledge Base) workflow processes. It starts
+ * none: runs are started with `semantic workflow run` and execute in obs-api.
  * Features:
- * - Spawns workflows as background processes with logging
  * - Maintains process registry for monitoring
  * - Detects stale/frozen processes via heartbeat
  * - Provides cleanup mechanism for orphaned processes
  * - Integrates with status line and health dashboard
  */
 
-import { spawn, execSync } from 'child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, readdirSync, statSync, unlinkSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -31,26 +30,6 @@ const CONFIG = {
   maxLogAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   maxConcurrentProcesses: 3,
 };
-
-/**
- * Process registry entry
- */
-class UKBProcessEntry {
-  constructor(pid, workflowName, team, repositoryPath) {
-    this.pid = pid;
-    this.workflowName = workflowName;
-    this.team = team;
-    this.repositoryPath = repositoryPath;
-    this.startTime = new Date().toISOString();
-    this.lastHeartbeat = new Date().toISOString();
-    this.lastProgress = null;
-    this.status = 'running';
-    this.completedSteps = 0;
-    this.totalSteps = 0;
-    this.currentStep = null;
-    this.logFile = null;
-  }
-}
 
 /**
  * UKB Process Manager
@@ -139,101 +118,6 @@ class UKBProcessManager {
     }
 
     return { running, stale, frozen, total: running + stale + frozen };
-  }
-
-  /**
-   * Start a new UKB workflow process
-   */
-  async startWorkflow(workflowName, team, repositoryPath) {
-    const registry = this.loadRegistry();
-
-    // Check concurrent limit
-    const activeCount = this.getActiveCount();
-    if (activeCount >= CONFIG.maxConcurrentProcesses) {
-      throw new Error(`Max concurrent UKB processes reached (${CONFIG.maxConcurrentProcesses}). Wait for current processes to complete.`);
-    }
-
-    // Create log file
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const logFile = join(CONFIG.logsDir, `ukb-${workflowName}-${team}-${timestamp}.log`);
-
-    // Log header
-    appendFileSync(logFile, `=== UKB Workflow: ${workflowName} ===\n`);
-    appendFileSync(logFile, `Team: ${team}\n`);
-    appendFileSync(logFile, `Repository: ${repositoryPath}\n`);
-    appendFileSync(logFile, `Started: ${new Date().toISOString()}\n`);
-    appendFileSync(logFile, `${'='.repeat(50)}\n\n`);
-
-    // Spawn the workflow process
-    const mcpServerPath = join(codingRoot, 'integrations', 'semantic-analysis', 'dist', 'cli.js');
-
-    // Create a wrapper script that calls the MCP tool
-    // Note: Both executeWorkflow() and executeBatchWorkflow() handle initialization internally via initializeAgents()
-    // For batch workflows (batch-analysis, complete-analysis, incremental-analysis), use executeBatchWorkflow()
-    const batchWorkflows = ['batch-analysis', 'complete-analysis', 'incremental-analysis'];
-    const isBatchWorkflow = batchWorkflows.includes(workflowName);
-
-    const wrapperScript = `
-      import { CoordinatorAgent } from '${join(codingRoot, 'integrations', 'semantic-analysis', 'dist', 'agents', 'coordinator.js')}';
-
-      const coordinator = new CoordinatorAgent('${repositoryPath}', '${team}');
-      // Use executeBatchWorkflow for batch workflows, executeWorkflow for standard workflows
-      const isBatch = ${isBatchWorkflow};
-      const result = isBatch
-        ? await coordinator.executeBatchWorkflow('${workflowName}', {
-            repositoryPath: '${repositoryPath}',
-            team: '${team}'
-          })
-        : await coordinator.executeWorkflow('${workflowName}', {
-            repositoryPath: '${repositoryPath}',
-            team: '${team}'
-          });
-      console.log(JSON.stringify(result, null, 2));
-    `;
-
-    const child = spawn('node', ['--input-type=module', '-e', wrapperScript], {
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        CODING_REPO: codingRoot,
-        UKB_LOG_FILE: logFile,
-        UKB_REGISTRY_PATH: CONFIG.registryPath,
-      }
-    });
-
-    // Create process entry
-    const entry = new UKBProcessEntry(child.pid, workflowName, team, repositoryPath);
-    entry.logFile = logFile;
-    registry.processes.push(entry);
-    this.saveRegistry(registry);
-
-    // Pipe output to log file
-    child.stdout.on('data', (data) => {
-      appendFileSync(logFile, `[STDOUT] ${data}`);
-      this.updateHeartbeat(child.pid);
-    });
-
-    child.stderr.on('data', (data) => {
-      appendFileSync(logFile, `[STDERR] ${data}`);
-      this.updateHeartbeat(child.pid);
-    });
-
-    child.on('close', (code) => {
-      appendFileSync(logFile, `\n${'='.repeat(50)}\n`);
-      appendFileSync(logFile, `Process exited with code: ${code}\n`);
-      appendFileSync(logFile, `Completed: ${new Date().toISOString()}\n`);
-      this.markCompleted(child.pid, code === 0 ? 'completed' : 'failed');
-    });
-
-    // Detach the child
-    child.unref();
-
-    return {
-      pid: child.pid,
-      logFile,
-      message: `Started UKB workflow '${workflowName}' for team '${team}' (PID: ${child.pid})`
-    };
   }
 
   /**
@@ -434,20 +318,6 @@ async function main() {
   const command = args[0];
 
   switch (command) {
-    case 'start': {
-      const workflow = args[1] || 'complete-analysis';
-      const team = args[2] || 'coding';
-      const repoPath = args[3] || codingRoot;
-      try {
-        const result = await manager.startWorkflow(workflow, team, repoPath);
-        console.log(JSON.stringify(result, null, 2));
-      } catch (error) {
-        console.error(`Error: ${error.message}`);
-        process.exit(1);
-      }
-      break;
-    }
-
     case 'status':
       console.log(JSON.stringify(manager.getDetailedStatus(), null, 2));
       break;
@@ -490,7 +360,6 @@ Usage:
   node ukb-process-manager.js <command> [options]
 
 Commands:
-  start [workflow] [team] [repo]  Start a new UKB workflow
   status                          Get detailed process status (JSON)
   summary                         Get process count summary
   count                           Get active process count only
@@ -499,7 +368,6 @@ Commands:
   prune [keepLast]                Prune completed processes from registry
 
 Examples:
-  node ukb-process-manager.js start complete-analysis coding /path/to/repo
   node ukb-process-manager.js status
   node ukb-process-manager.js cleanup --dry-run
 `);
