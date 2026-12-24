@@ -133,20 +133,37 @@ export function listExperiments(dataDir) {
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
 
+/** How a trial that ran ended, in one word or two: what the per-trial table's columns add up to. */
+export function trialResult(t) {
+  if (t.leak?.contaminated === true) return 'contaminated';
+  if (t.timed_out === true) return 'timed out';
+  if (agentFailed(t)) return 'agent failed';
+  if (!t.check) return 'finished';
+  return t.check.passed === true ? 'passed' : 'failed';
+}
+
 /**
  * Whose call a task id is, for the routing views: task id → { id, label, variant, trial } of
  * every trial that ran, and of the running ones (`live`: open sessions with their `ab` tag).
+ * With what a call's details show: `trials` planned, the `model` under test as the agent
+ * names it, the trial's `result` (trialResult, or 'running') and its agent's `wallMs`.
  */
 export function trialsByTask(dataDir, live = []) {
   const out = new Map();
-  const labels = new Map();
+  const experiments = new Map();
+  const entry = (id, variant, trial, result, wallMs) => {
+    const e = experiments.get(id);
+    const v = e?.variants?.find((x) => x.label === variant);
+    return {
+      id, label: e?.label || '', variant, trial, trials: e?.plan?.length ?? null,
+      model: v ? [v.provider, v.model].filter(Boolean).join('/') : '', result, wallMs,
+    };
+  };
   for (const e of listExperiments(dataDir)) {
-    labels.set(e.id, e.label || '');
-    for (const t of e.trials || []) if (t.task_id) out.set(t.task_id, { id: e.id, label: e.label || '', variant: t.variant, trial: t.n });
+    experiments.set(e.id, e);
+    for (const t of e.trials || []) if (t.task_id) out.set(t.task_id, entry(e.id, t.variant, t.n, trialResult(t), t.wall_ms ?? null));
   }
-  for (const s of live) {
-    if (s.ab) out.set(s.taskId, { id: s.ab.experiment, label: labels.get(s.ab.experiment) || '', variant: s.ab.variant, trial: s.ab.trial });
-  }
+  for (const s of live) if (s.ab) out.set(s.taskId, entry(s.ab.experiment, s.ab.variant, s.ab.trial, 'running', null));
   return out;
 }
 

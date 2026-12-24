@@ -92,6 +92,9 @@ follow every call the offload router sent there, kept back, or let fall back.
     One row per call: when, which agent, the decision (**offloaded**, **fell back**, **kept**, or
     **A/B test** in solid blue for a call of a `glass ab` trial),
     the band and who chose it, the model and host that answered, why, latency and tokens.
+    A call of a `glass ab` trial says which call of which trial it is and how the trial ended.
+    Click it for the model under test, the agent's run time, the time to the call's first token,
+    its tool calls and thinking tokens, and a link to the experiment.
     Pick a window (1 h to 30 days) and filter to offloaded calls or the rest.
 
     The counts (offloaded, fell back, kept, routed, A/B test) and the three totals below them cover

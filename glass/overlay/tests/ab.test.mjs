@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   agentArgs, callsByTask, effectiveStatus, outputRate, speedAdvice, experimentId, experimentReport, formatReport, isExperimentId, listExperiments,
-  mean, parseVariant, percentile, readExperiment, reportCsv, runExperiment, saveExperiment, schedule, seededRandom, stddev, trialDir,
+  mean, parseVariant, percentile, readExperiment, reportCsv, runExperiment, saveExperiment, schedule, seededRandom, stddev, trialDir, trialResult, trialsByTask,
 } from '../lib/glass/ab.mjs';
 import { createTrialRunner, experimentFromArgs, prepareWorkspace, runBeforeTrial } from '../lib/glass/ab-cli.mjs';
 import { abTagOf } from '../lib/glass/ui-api.mjs';
@@ -49,6 +49,31 @@ test('schedule: every round runs each variant once, in an order that varies; a s
   const firsts = new Set(plan.filter((p, i) => i % 3 === 0).map((p) => p.variant));
   assert.ok(firsts.size > 1, 'the first slot is not always the same variant');
   assert.deepEqual(schedule(variants, 20, seededRandom(7)), plan);
+});
+
+test('trials by task: what the routing views say about a trial, finished or running', () => {
+  const dir = path.join(tmp, 'by-task');
+  const id = 'ab-20261224-080000-abcdef';
+  saveExperiment(dir, {
+    id, label: 'cron', status: 'done', created_at: '2026-12-24T08:00:00Z',
+    variants: [{ label: 'qwen', provider: 'cluster', model: 'q' }, { label: 'opus', provider: '', model: 'o' }],
+    plan: [{ n: 1 }, { n: 2 }, { n: 3 }],
+    trials: [
+      { n: 1, variant: 'qwen', task_id: 'a', agent_exit: 0, wall_ms: 5000, check: { exit: 1, passed: false } },
+      { n: 2, variant: 'opus', error: 'no session' },
+    ],
+  });
+  const by = trialsByTask(dir, [{ taskId: 'b', ab: { experiment: id, variant: 'opus', trial: 3 } }, { taskId: 'c' }]);
+  assert.deepEqual([...by.keys()], ['a', 'b']);
+  assert.deepEqual(by.get('a'), { id, label: 'cron', variant: 'qwen', trial: 1, trials: 3, model: 'cluster/q', result: 'failed', wallMs: 5000 });
+  assert.deepEqual(by.get('b'), { id, label: 'cron', variant: 'opus', trial: 3, trials: 3, model: 'o', result: 'running', wallMs: null });
+
+  const passed = { agent_exit: 0, check: { passed: true } };
+  assert.equal(trialResult(passed), 'passed');
+  assert.equal(trialResult({ agent_exit: 0 }), 'finished', 'no --check: no verdict');
+  assert.equal(trialResult({ ...passed, timed_out: true }), 'timed out');
+  assert.equal(trialResult({ ...passed, agent_exit: 2 }), 'agent failed');
+  assert.equal(trialResult({ ...passed, leak: { contaminated: true } }), 'contaminated');
 });
 
 test('statistics: mean, sample sd, interpolated percentiles; nulls are skipped, not zeros', () => {

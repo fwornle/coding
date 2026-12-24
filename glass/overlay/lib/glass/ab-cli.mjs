@@ -383,12 +383,13 @@ export function createTrialRunner({
       }
     }
     const relays = sessionRelays(exp.agent, { env: baseEnv, cwd, port, intercept: true });
+    let reason = '';
     const session = await openSession(port, {
       agent: exp.agent, intercept: true, cwd, project, pid: process.pid, relays, proxyEnv: proxyEnvOf(baseEnv),
       ab: { experiment: exp.id, variant: variant.label, trial: trial.n },
       ...(leakPath ? { leak: leakPath } : {}),
-    });
-    if (!session) throw new Error(`the glass daemon on 127.0.0.1:${port} did not open a session`);
+    }, (why) => { reason = why; });
+    if (!session) throw new Error(`the glass daemon on 127.0.0.1:${port} did not open a session: ${reason}`);
     const { env } = sessionEnv(exp.agent, baseEnv, {
       port, taskId: session.taskId, token: session.token, caPath: session.caPath, project, intercept: true, relays,
     });

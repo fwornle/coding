@@ -99,6 +99,7 @@ extra_javascript:
 
 nav:
   - Home: index.md
+  - Video: video.md
   - Release Notes: release-notes.md
   - Getting Started:
     - Overview: getting-started/index.md
@@ -180,6 +181,9 @@ nav:
 extra:
   # Presentations, opened from icon buttons in the header (glass/overlay/overrides/main.html).
   decks:
+    - title: Watch — coding explained in 2:44
+      link: video/
+      icon: material/play-circle-outline
     - title: coding overview — the layer
       link: overview/
       icon: material/presentation

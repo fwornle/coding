@@ -706,7 +706,11 @@ test('offload: an easy intercepted copilot call is answered by the target; pi (l
   const mark = (await api('GET', '/api/routing?hours=1')).body.rows.find((x) => x.taskId === trial.taskId);
   assert.equal(mark?.outcome, 'experiment', 'and is listed as an A/B call');
   const dec = (await api('GET', '/api/token-usage/decisions?hours=1&verdict=experiment')).body;
-  assert.equal(dec.rows.find((x) => x.taskId === trial.taskId)?.detail, 'haiku (trial 1)');
+  const decRow = dec.rows.find((x) => x.taskId === trial.taskId);
+  assert.equal(decRow?.detail, 'haiku (trial 1)');
+  assert.equal(decRow.trial.id, ab.experiment, 'its details name the experiment');
+  assert.equal(decRow.trial.result, 'running');
+  assert.deepEqual([decRow.trialCall.n, decRow.trialCall.of], [1, 1]);
 
   await uiWrite('PATCH', '/api/offload', { enabled: false });
   const n = offloadTarget.seen.length;
