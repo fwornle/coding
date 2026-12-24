@@ -1678,6 +1678,12 @@ class SystemHealthAPIServer {
      * Returns null if the input is not in state machine format (already legacy).
      */
     bridgeStateMachineToLegacy(state) {
+        // The batch coordinator writes the flat format itself. Its terminal
+        // snapshot carries a workflowId too, so without this check it would be
+        // taken for a bare state-machine state and shown as a 4-wave run.
+        // Only the flat format has a numeric totalSteps.
+        if (typeof state?.totalSteps === 'number') return null;
+
         // Detect state machine format: has nested 'progress' object with 'completedSteps' as array
         if (!state || !state.progress || !Array.isArray(state.progress?.completedSteps)) {
             // Check for terminal states that lack a progress object
