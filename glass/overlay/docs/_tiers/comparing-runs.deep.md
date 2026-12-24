@@ -50,6 +50,8 @@ glass ab report [<id>|latest] [--json|--csv]
    trial number (the tag is on the session record in `data/measurements/`). Every call
    of the trial is a row under the session's task id; the experiment file records which
    task id each trial had. That is the join.
+   [Offload](offload.md) does not apply to it: a trial's calls go to the model its variant
+   names, and the Routing tab shows them as **A/B test**.
 4. **The agent, non-interactively**, with stdout and stderr kept in the trial's
    `agent.log`. Each agent gets the flag it needs to act without asking, because a
    question nobody can answer would hang the run:

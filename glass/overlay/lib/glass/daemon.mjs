@@ -55,6 +55,7 @@ import { captureForegroundTokens } from '../lsl/token/stop-adapter-registry.mjs'
 import { sweepVscodeTokenRows } from '../lsl/token/vscode-token-rows.mjs';
 import { glassPaths, PKG_ROOT } from './home.mjs';
 import { createEgressFetch, upstreamProxy, proxyEnvOf, noProxyOf, egressEnvFor } from './egress.mjs';
+import { trialsByTask } from './ab.mjs';
 import { createUiApi, abTagOf } from './ui-api.mjs';
 import { createLeakScanner } from './ab-leak.mjs';
 import { statuslineData, renderReport, TAGS } from './statusline.mjs';
@@ -307,10 +308,13 @@ export async function startDaemon({
       source: { coding: st.included ? st.path : null, vscode: loadCostDefaults(home).includeVscode !== false, target: offloadTarget() },
     });
   };
+  // The A/B trials by task id, for the routing views: running ones from their open sessions.
+  const abTrials = () => trialsByTask(p.data, [...sessions.values()]);
   const usageRead = createUsageApi({
     tokenDb: () => usageSource.handle(),
     summarize: summarizeUsage,
     measurement,
+    abTrials,
     // What /api/token-usage/decisions says glass's policy is: it offloads to its
     // endpoint and keeps everything else on the agent's own model (no standard model).
     policy: () => {
@@ -351,6 +355,8 @@ export async function startDaemon({
   });
   const offloader = createOffloader({ fetch: targetFetch, getConfig: offloadStore.getConfig, getKey: offloadStore.getKey, health: offloadHealth });
   const offload = { offloader, getConfig: offloadStore.getConfig };
+  // A `glass ab` trial measures the model its variant names: offload would answer with another.
+  const offloadFor = (s) => (s?.ab ? null : offload);
   // A GPU cluster's nodes (cluster.mjs): only with cluster.json, polled only while the page reads it.
   const cluster = createCluster({ home, fetch: targetFetch, log, store: clusterStore });
   // Probed only while offload is on: a switched-off feature makes no network call.
@@ -562,7 +568,7 @@ export async function startDaemon({
     }
     if (req.method === 'POST' && openAIWireOf(req.url)) {
       return handleOpenAIPassthrough(req, res, {
-        measurement, fetch: egress, upstreamBase, provider, agent, taskId, project: s?.project || '', logErr, offload, onTurn,
+        measurement, fetch: egress, upstreamBase, provider, agent, taskId, project: s?.project || '', logErr, offload: offloadFor(s), onTurn,
       });
     }
     return forwardPlain(req, res, { fetch: egress, upstreamBase, logErr });
@@ -595,7 +601,7 @@ export async function startDaemon({
       });
     }
     return handleOpenAIPassthrough(req, res, {
-      measurement, fetch: via, upstreamBase, provider, agent: s.agent, taskId: s.taskId, project: s.project, logErr, offload, onTurn,
+      measurement, fetch: via, upstreamBase, provider, agent: s.agent, taskId: s.taskId, project: s.project, logErr, offload: offloadFor(s), onTurn,
     });
   }
 

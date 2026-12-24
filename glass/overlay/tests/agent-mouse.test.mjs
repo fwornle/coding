@@ -71,7 +71,7 @@ async function underTmux(argv, { env = process.env, ready }, body) {
       for (const seq of seqs) { outer.t('send-keys', '-t', 's', '-l', seq); await sleep(150); }
     };
     const buffer = () => { const r = inner.t('show-buffer'); return r.status === 0 ? r.stdout : ''; };
-    return await body({ inner, screen, drag, buffer, dir });
+    return await body({ inner, outer, screen, drag, buffer, dir });
   } finally {
     Object.assign(process.env, saved);
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
@@ -120,6 +120,24 @@ test('routing: over a pane without the mouse, tmux selects', { skip: !hasTmux &&
   const r = await dragOverStub('release');
   assert.match(r.buffer, /alpha bravo/, `the dragged span is in tmux's buffer: ${JSON.stringify(r.buffer)}`);
   assert.equal(r.agentGot, '', 'the agent hears nothing');
+});
+
+test('a terminal that lost its mouse mode gets it back with a click', { skip: !hasTmux && 'no tmux' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-stub-'));
+  const stub = path.join(dir, 'stub.cjs');
+  fs.writeFileSync(stub, STUB);
+  try {
+    await underTmux([process.execPath, stub, path.join(dir, 'agent.log'), 'own'], { ready: (s, text) => s.flag('#{mouse_any_flag}') === '1' && text.includes('line-9') }, async ({ inner, outer }) => {
+      // The outer pane is the terminal: its flags are the modes it was asked for.
+      const motion = () => outer.flag('#{mouse_all_flag}');
+      assert.ok(await until(() => motion() === '1'), 'tmux asked for motion');
+      fs.writeFileSync(inner.t('list-clients', '-F', '#{client_tty}').stdout.trim(), '\x1b[?1003l\x1b[?1000h');
+      assert.ok(await until(() => motion() === '0'), 'lost: clicks only');
+      for (const seq of ['\x1b[<0;3;2M', '\x1b[<0;3;2m']) outer.t('send-keys', '-t', 's', '-l', seq);
+      assert.ok(await until(() => motion() === '1', 3000), 'the click asked for it again');
+      assert.equal(outer.flag('#{mouse_sgr_flag}'), '1');
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 // ── contract: the installed agents ─────────────────────────────────────────────

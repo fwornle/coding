@@ -58,6 +58,7 @@ The page polls on, and fills in with the first poll that reaches a node.
 | Card | When | Colour |
 |---|---|---|
 | offload | a routing row with `offloaded` whose host is a node | faint sky blue |
+| A/B test | a call of a `glass ab` trial whose host is a node | blue, with a bar at the left edge |
 | agent model | any other routing row whose host is a node | faint indigo |
 | … with adapter | the row's model is one a node's gateway lists with a `parent` (its base model) | the same colour, dashed frame |
 | LLM job | a job a status service reports with `kind: "llm"` | faint blue |
@@ -65,6 +66,9 @@ The page polls on, and fills in with the first poll that reaches a node.
 
 A routing row counts as `offloaded` only when a provider other than the agent's own
 answered; a row whose offload target failed and whose own provider answered is `fell back`.
+
+A `glass ab` trial's call was not routed: it shows as `A/B test`, counts as `local` when its
+endpoint has a private address, and stays out of the *Not served as intended* share.
 
 Jobs come from the job log (`jobLog` in `/api/cluster`): every job a status service
 reported while the page was open, with when it was first and last seen — at most 200,

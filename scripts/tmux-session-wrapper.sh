@@ -196,8 +196,10 @@ tmux_session_wrapper() {
   #
   # The bindings are written out rather than left to tmux's defaults because the
   # defaults stop at tmux's buffer; here a selection reaches the clipboard. CLICK
-  # (MouseDown1Pane) stays at its default, so an agent that uses clicks keeps
-  # them.
+  # (MouseDown1Pane) does what its default does, so an agent that uses clicks
+  # keeps them, and then asks the terminal for the mouse mode again: a terminal
+  # can lose it (VS Code's does at times: clicks arrive, drags do not) and tmux
+  # sends a mode only when it changes. glass binds the same (lib/glass/tmux.mjs).
   #
   # #{pane_in_mode} stays in the condition: once copy-mode is open, `send-keys -M`
   # is what routes the drag to the copy-mode table so the selection extends.
@@ -255,6 +257,7 @@ tmux_session_wrapper() {
     local snippet
     snippet="$(mktemp "${TMPDIR:-/tmp}/coding-mouse-copy.XXXXXX")" || return 0
     cat > "$snippet" <<EOF_MOUSE_COPY
+bind-key -T root MouseDown1Pane { select-pane -t = ; send-keys -M ; run-shell -b 'printf "\\033[?1006h\\033[?#{?mouse_all_flag,1003,1002}h" > "#{client_tty}"' }
 bind-key -T root MouseDrag1Pane if-shell -F "#{||:#{pane_in_mode},#{mouse_any_flag}}" { send-keys -M } { copy-mode -M }
 bind-key -T root DoubleClick1Pane {
   select-pane -t =

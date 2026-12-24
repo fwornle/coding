@@ -180,6 +180,8 @@ test('tmux selection: agents keep the mouse and select by themselves; GLASS_AGEN
   assert.equal(b['root MouseDrag1Pane'].replace('copy-mode -M'), false, "a user's own binding is not");
   assert.equal(b['copy-mode MouseDragEnd1Pane'].replace('send-keys -X copy-pipe-and-cancel'), true);
   assert.equal(b['copy-mode MouseDragEnd1Pane'].replace('send-keys -X copy-pipe-and-cancel "pbcopy"'), false, "coding's is kept");
+  assert.equal(b['root MouseDown1Pane'].replace('select-pane -t = \\; send-keys -M'), true, "tmux's own click is replaced");
+  assert.equal(b['root MouseDown1Pane'].replace('select-pane -t ='), false, "a user's is not");
   assert.equal(b['prefix S'].replace('choose-session'), false, 'prefix+S only where nothing is bound');
 });
 

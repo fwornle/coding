@@ -167,6 +167,11 @@ function sourceSnippet(tmpDir, name, text) {
 // at its buffer — and hand the wheel to an agent started with its mouse off as
 // PageUp / PageDown.
 //
+// A terminal can lose the mouse mode tmux set (seen in VS Code's: clicks still
+// arrive, drags no longer do). tmux sends a mode only when it changes, so it never
+// repairs that; the click does — it asks for the mode again. Not on a timer: asking
+// clears a selection the terminal itself holds.
+//
 // prefix + S switches the mouse off for the session: the terminal's own
 // selection (scrollback, survives repaints) at the price of status-line clicks.
 
@@ -191,6 +196,12 @@ export function clipboardCommand(which) {
 }
 
 /**
+ * Ask the client's terminal for the mouse reports tmux believes are on: SGR
+ * coordinates, and any motion (1003) for an agent that wants it, else drags (1002).
+ */
+const MOUSE_AGAIN = `run-shell -b 'printf "\\033[?1006h\\033[?#{?mouse_all_flag,1003,1002}h" > "#{client_tty}"'`;
+
+/**
  * Each selection binding: the table and key, when the current binding may be
  * replaced (tmux's default, or nothing), and glass's line. A binding the user
  * changed is left as it is. Replaceable too: a drag-to-copy-mode line glass and
@@ -203,7 +214,10 @@ export function mouseCopyBindings(copy) {
   const isDefaultSelect = (cur) => cur.includes('mouse_any_flag') || cur.includes('if-shell -F "#{pane_in_mode}"');
   const isDefaultWheel = (cur) => cur.includes('mouse_any_flag') && !cur.includes('PageUp') && !cur.includes('PageDown');
   const isDefaultDragEnd = (cur) => /^send-keys -X copy-pipe-and-cancel\s*$/.test(cur.trim());
+  const isDefaultClick = (cur) => /^select-pane -t = \\; send-keys -M\s*$/.test(cur.trim());
   return [
+    { table: 'root', key: 'MouseDown1Pane', replace: isDefaultClick,
+      line: `bind-key -T root MouseDown1Pane { select-pane -t = ; send-keys -M ; ${MOUSE_AGAIN} }` },
     { table: 'root', key: 'MouseDrag1Pane', replace: isDefaultSelect,
       line: `bind-key -T root MouseDrag1Pane if-shell -F "${toAgent}" { send-keys -M } { copy-mode -M }` },
     { table: 'root', key: 'DoubleClick1Pane', replace: isDefaultSelect,
