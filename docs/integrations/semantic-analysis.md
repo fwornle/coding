@@ -67,41 +67,23 @@ The Semantic Analysis Server is a standalone Node.js application that provides c
 The MCP server integrates with any MCP-compatible coding agent through the Model Context Protocol:
 
 ```
-Coding Agent → MCP Protocol → Semantic Analysis Server → CoordinatorAgent → 14 Worker Agents → Analysis Results
+Coding Agent → MCP Protocol → Semantic Analysis Server → obs-api → WaveController → Wave Agents → Analysis Results
 ```
 
 ### Agent Coordination Model
 
-**CRITICAL**: The `CoordinatorAgent` is the **ONLY** component that directly invokes other agents. Agents do NOT call each other directly.
+The `WaveController` is the only component that invokes the wave agents. Agents do not call each
+other directly.
 
 **Workflow Execution:**
 
-1. MCP tool invoked (e.g., `execute_workflow "wave-analysis"`)
-2. Coordinator loads workflow definition with steps and dependencies
-3. For each step:
-   - Resolves dependencies from previous steps
-   - Injects results via templating: `{{step_name.result}}`
-   - Executes agent with prepared parameters
-   - Stores results for dependent steps
-4. Returns final aggregated results
+1. `execute_workflow "wave-analysis"` hands the run to obs-api, which owns the knowledge store
+2. Wave 1 analyses the project and its top-level components
+3. Wave 2 expands each component into subcomponents
+4. Wave 3 extracts the details below the subcomponents
+5. Wave 4 writes the insight documents and diagrams
 
-**Example Data Flow (the pipeline removed on 2026-12-24; wave-analysis replaced it):**
-
-```text
-Step 1: GitHistory.analyze() → {{git_results}}
-Step 2: VibeHistory.analyze() → {{vibe_results}}
-Step 3: Semantic.analyze({{git_results}}, {{vibe_results}}) → {{semantic_results}}
-Step 4: WebSearch.research({{semantic_results}}) → {{web_results}}
-Step 5: Insights.generate({{semantic_results}}, {{web_results}}) → {{insights}}
-Step 6: Observations.generate({{insights}}) → {{observations}}
-Step 7: Ontology.classify({{observations}}) → {{ontology_results}}
-Step 8: CodeGraph.index() → {{code_graph_results}}
-Step 9: DocLinker.analyze() → {{doc_links}}
-Step 10: QA.validate({{all_results}}) → {{qa_results}}
-Step 11: Persistence.save({{all_results}}) → saved
-Step 12: Deduplication.merge() → deduplicated
-Step 13: ContentValidation.refresh() → validated
-```
+Entities are classified against the ontology and persisted after each of the first three waves.
 
 ### Configuration
 

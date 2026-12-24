@@ -18,10 +18,8 @@ The UKB workflow system consists of:
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| Workflow Runner | `semantic-analysis/src/workflow-runner.ts` | Standalone process for resilient execution |
-| Coordinator Agent | `semantic-analysis/src/agents/coordinator.ts` | Orchestrates 14+ specialized agents |
-| Smart Orchestrator | `semantic-analysis/src/orchestrator/smart-orchestrator.ts` | LLM-powered routing decisions |
-| Batch Scheduler | `semantic-analysis/src/agents/batch-scheduler.ts` | Plans chronological batches |
+| Workflow host | `scripts/observations-api-server.mjs` | Runs the workflow inside obs-api, which owns the knowledge store |
+| Wave Controller | `semantic-analysis/src/agents/wave-controller.ts` | Runs the four waves, persists after each analysis wave |
 | SSE Server | `semantic-analysis/src/sse-server.ts` | Real-time update streaming |
 
 ### Frontend Components
@@ -59,35 +57,18 @@ The workflow uses a **hub-and-spoke topology** with the Coordinator at the cente
 | Dedup | Finalization | Removes duplicates |
 | Validate | Finalization | Content validation |
 
-## Batch Processing Workflow (removed)
+## Wave Analysis Workflow
 
-> The commit-by-commit pipeline described in this section was removed on 2026-12-24. The only
-> analysis workflow is `wave-analysis`; see `docs-content/guides/knowledge-workflows.md`. Reports
-> of old runs remain readable in the dashboard's History tab.
+`wave-analysis` is the analysis workflow. It walks the component hierarchy from the top down:
 
-The batch-analysis workflow processes git history in chronological batches:
+1. **Project and components**: surveys the project and its top-level components
+2. **Subcomponents**: expands each component
+3. **Details**: extracts the details below the subcomponents
+4. **Insight documents**: writes the insight documents and their diagrams
 
-![Batch Processing](../images/ukb-workflow-batch-processing.png)
-
-### Three Phases
-
-1. **Initialization Phase**
-   - `plan_batches`: Segments git history into 50-commit batches
-
-2. **Batch Phase** (repeats for each batch)
-   - Extract commits and sessions
-   - Semantic analysis with LLM
-   - Generate observations
-   - Ontology classification
-   - Tree-KG operations
-   - Quality assurance
-   - Save checkpoint
-
-3. **Finalization Phase** (runs once after all batches)
-   - Graphify code graph indexing
-   - Documentation linking
-   - Insight synthesis
-   - Final persistence and validation
+Entities are classified against the ontology and persisted after each of the first three waves.
+One run is active at a time. See `docs-content/guides/knowledge-workflows.md` for how to start,
+watch and cancel it.
 
 ## Data Flow
 
@@ -273,12 +254,13 @@ These enable more accurate ETA predictions on subsequent runs.
 ```
 integrations/semantic-analysis/
 ├── src/
-│   ├── workflow-runner.ts       # Standalone runner
-│   ├── agents/coordinator.ts    # Main orchestrator
-│   ├── agents/batch-scheduler.ts
-│   └── orchestrator/smart-orchestrator.ts
-└── config/workflows/
-    └── batch-analysis.yaml      # Workflow definition
+│   ├── agents/wave-controller.ts          # Runs the four waves
+│   ├── agents/wave1-project-agent.ts      # Project and components
+│   ├── agents/wave2-component-agent.ts    # Subcomponents
+│   ├── agents/wave3-detail-agent.ts       # Details
+│   └── agents/insight-generation-agent.ts # Insight documents and diagrams
+└── config/
+    └── component-manifest.yaml            # Component hierarchy
 ```
 
 ### Frontend
