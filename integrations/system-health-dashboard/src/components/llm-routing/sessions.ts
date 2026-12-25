@@ -6,12 +6,16 @@
  * anything else is shown on its row as it is, without a filter chip or a tint.
  */
 
-export interface SessionRow {
-  id: number
-  timestamp: string
+/** What names a call's session. */
+export interface SessionRef {
   group: string
   session?: string
   taskId?: string
+}
+
+export interface SessionRow extends SessionRef {
+  id: number
+  timestamp: string
 }
 
 /** glass-pi-20261222-110738-df861b, or with a tmux name glass-pi-e2fe-20261222-171705-65a1b0. The stamp is local time. */
@@ -28,7 +32,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  * one, the agent and when it started (pi · Dec 22 11:07); for an agent's own id,
  * the agent and enough of the id to find it. '' when the call is in no session.
  */
-export function sessionLabelOf(r: SessionRow): string {
+export function sessionLabelOf(r: SessionRef): string {
   if (r.session) return r.session
   const id = String(r.taskId || '')
   const glass = GLASS_ID.exec(id)
@@ -40,7 +44,7 @@ export function sessionLabelOf(r: SessionRow): string {
 }
 
 /** The value ?session= is asked with: the short name, or the raw task id; '' for a call in no session. */
-export const sessionKeyOf = (r: SessionRow): string => (sessionLabelOf(r) ? r.session || r.taskId || '' : '')
+export const sessionKeyOf = (r: SessionRef): string => (sessionLabelOf(r) ? r.session || r.taskId || '' : '')
 
 /**
  * A key no two rows share. `id` alone repeats: glass lists its own token DB and
@@ -51,20 +55,26 @@ export const rowKeyOf = (r: SessionRow): string => `${r.id}|${r.timestamp}|${r.t
 
 export interface SessionSummary { key: string; label: string; taskId: string; group: string; calls: number; first: string; last: string }
 
-/** The sessions in `rows`, most called first. */
-export function sessionsOf(rows: readonly SessionRow[]): SessionSummary[] {
+/** The calls of one task id, as the decisions API counts them over the whole window. */
+export interface TaskCalls extends SessionRef { calls: number; first: string; last: string }
+
+/** A listed row as the calls of its task: what there is to count from without the API's own `sessions`. */
+export const callOf = (r: SessionRow): TaskCalls => ({ group: r.group, session: r.session, taskId: r.taskId, calls: 1, first: r.timestamp, last: r.timestamp })
+
+/** The sessions among `tasks`, most called first. One session may span several task ids. */
+export function sessionsOf(tasks: readonly TaskCalls[]): SessionSummary[] {
   const m = new Map<string, SessionSummary>()
-  for (const r of rows) {
-    const key = sessionKeyOf(r)
+  for (const t of tasks) {
+    const key = sessionKeyOf(t)
     if (!key) continue
     const s = m.get(key)
     if (!s) {
-      m.set(key, { key, label: sessionLabelOf(r), taskId: r.taskId || key, group: r.group, calls: 1, first: r.timestamp, last: r.timestamp })
+      m.set(key, { key, label: sessionLabelOf(t), taskId: t.taskId || key, group: t.group, calls: t.calls, first: t.first, last: t.last })
       continue
     }
-    s.calls++
-    if (r.timestamp < s.first) s.first = r.timestamp
-    if (r.timestamp > s.last) s.last = r.timestamp
+    s.calls += t.calls
+    if (t.first < s.first) s.first = t.first
+    if (t.last > s.last) s.last = t.last
   }
   return [...m.values()].sort((a, b) => b.calls - a.calls || a.key.localeCompare(b.key))
 }
