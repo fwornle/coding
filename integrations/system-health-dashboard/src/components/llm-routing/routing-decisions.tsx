@@ -290,13 +290,15 @@ function TrialDetail({ r, t }: { r: DecisionRow; t: TrialInfo }) {
 
 const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n || 0))
 
-export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decisions', compact = false }: {
+export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decisions', compact = false, windowControl }: {
   /** The decisions API: `${proxyBase}/api/token-usage/decisions` (coding) or `/api/token-usage/decisions` (glass). */
   endpoint: string
   hours?: number | string
   title?: string
   /** A side panel: summary lines and the last few calls only. */
   compact?: boolean
+  /** What picks `hours`, shown beside the title in place of the window's name. */
+  windowControl?: ReactNode
 }) {
   const [data, setData] = useState<DecisionsResponse | null>(null)
   const [err, setErr] = useState('')
@@ -347,7 +349,9 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
       <CardHeader className="pb-2">
         <CardTitle className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base">
           <span>{title}</span>
-          <span className="text-xs font-normal text-muted-foreground">last {hoursNum >= 24 * 90 ? '90d' : `${hoursNum}h`}</span>
+          {windowControl
+            ? <div className="self-center font-normal">{windowControl}</div>
+            : <span className="text-xs font-normal text-muted-foreground">last {hoursNum >= 24 * 90 ? '90d' : `${hoursNum}h`}</span>}
         </CardTitle>
         {p && (
           <p className="text-xs text-muted-foreground" data-testid="decisions-policy">
