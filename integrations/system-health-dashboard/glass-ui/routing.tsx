@@ -271,7 +271,8 @@ function Trail({ r }: { r: RoutingRow }) {
 
 export interface RoutingHistoryProps {
   hours: number
-  onHours: (h: number) => void
+  /** picks the time window here; without it the page around has the buttons */
+  onHours?: (h: number) => void
   view: RoutingView | null
   error: string
   /** compact = the Cluster page's side panel */
@@ -309,6 +310,23 @@ export function useEscape(active: boolean, onEscape: () => void, first = false) 
   }, [active, onEscape, first])
 }
 
+/** The time windows to choose from, the current one marked. */
+function WindowButtons({ hours, onHours }: { hours: number; onHours: (h: number) => void }) {
+  return (
+    <div className="flex rounded border overflow-hidden" role="group" aria-label="Time window">
+      {ROUTING_WINDOWS.map((w) => (
+        <button
+          key={w.hours}
+          type="button"
+          aria-pressed={hours === w.hours}
+          onClick={() => onHours(w.hours)}
+          className={cn('text-[11px] px-2 py-0.5', hours === w.hours ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60')}
+        >{w.label}</button>
+      ))}
+    </div>
+  )
+}
+
 export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, onHoverHost, hostFilter, onClearHost, categoryOf, jobs }: RoutingHistoryProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<string | null>(null)
@@ -337,15 +355,7 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
   return (
     <div className={cn('flex flex-col gap-3', compact && 'min-h-0')} data-testid="routing-history">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex rounded border overflow-hidden" role="group" aria-label="Time window">
-          {ROUTING_WINDOWS.map((w) => (
-            <button
-              key={w.hours}
-              onClick={() => onHours(w.hours)}
-              className={cn('text-[11px] px-2 py-0.5', hours === w.hours ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60')}
-            >{w.label}</button>
-          ))}
-        </div>
+        {onHours && <WindowButtons hours={hours} onHours={onHours} />}
         <div className="flex rounded border overflow-hidden" role="group" aria-label="Outcome">
           {([['all', 'All'], ['offloaded', 'Offloaded'], ['not', 'Kept / fell back'], ['ab', 'A/B']] as const).map(([k, label]) => (
             <button
@@ -529,13 +539,14 @@ export function RoutingPage() {
           same view coding&apos;s dashboard shows. Click a row for its trail.
         </p>
       </div>
-      <RoutingDecisions endpoint="/api/token-usage/decisions" hours={hours} />
+      <RoutingDecisions endpoint="/api/token-usage/decisions" hours={hours}
+        windowControl={<WindowButtons hours={hours} onHours={setHours} />} />
       <details className="rounded-md border" data-testid="routing-history-details">
         <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium">
           Endpoint call log <span className="font-normal text-muted-foreground">— which host served each call, fallbacks, cache</span>
         </summary>
         <div className="p-3 pt-0">
-          <RoutingHistory hours={hours} onHours={setHours} view={view} error={error} />
+          <RoutingHistory hours={hours} view={view} error={error} />
         </div>
       </details>
     </div>
