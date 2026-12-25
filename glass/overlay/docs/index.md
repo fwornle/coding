@@ -9,6 +9,8 @@ how it works, and your first measured run. [Connectivity](connectivity.md) shows
 path a call takes to the model and how each failure is recovered. Both decks are also the
 buttons in the header.
 
+[Watch it explained in 2:15](video.md){ .md-button }
+
 === "⚡ Quick (~3 min)"
 
     ## What glass gives you
