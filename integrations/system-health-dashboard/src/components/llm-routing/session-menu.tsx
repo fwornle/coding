@@ -33,7 +33,7 @@ export function SessionMenu({ sessions, value, onChange, dot }: {
             <SelectLabel className="pb-0.5 pt-2 text-[11px] font-medium text-muted-foreground">{g.agent}</SelectLabel>
             {g.sessions.map((s) => (
               <SelectItem key={s.key} value={s.key} className="py-1 text-xs" data-testid="decisions-session"
-                title={`${s.label}\n${s.calls} of the listed calls, ${localStamp(s.first)} – ${localStamp(s.last)}\n${s.taskId}`}>
+                title={`${s.label}\n${s.calls} ${s.calls === 1 ? 'call' : 'calls'}, ${localStamp(s.first)} – ${localStamp(s.last)}\n${s.taskId}`}>
                 <span className="whitespace-nowrap">
                   <Dot className={dot(s.key)} />{s.label.replace(`${g.agent} · `, '')}
                   <span className="ml-2 text-muted-foreground">{s.calls} {s.calls === 1 ? 'call' : 'calls'} · {localClock(s.last, { seconds: false })}</span>

@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { usePolledFetch } from '@/hooks/usePolledFetch'
 import { localClock, localDay, localStamp, cn } from '@/lib/utils'
 import { DayDivider } from './day-divider'
-import { rowKeyOf, sessionKeyOf, sessionLabelOf, sessionsOf, type SessionSummary } from './sessions'
+import { callOf, rowKeyOf, sessionKeyOf, sessionLabelOf, sessionsOf, type SessionSummary, type TaskCalls } from './sessions'
 import { SessionMenu } from './session-menu'
 
 /**
@@ -87,6 +87,8 @@ export interface DecisionsResponse {
   policy: { standardModel: string | null; standardNote?: string; offload: boolean; targets: { provider: string; network: string | null }[]; network: string | null } | null
   summary: DecisionGroup[]
   total: number
+  /** Every task id the filters leave, over the whole window and whatever session is selected. A proxy may not send it. */
+  sessions?: TaskCalls[]
   rows: DecisionRow[]
 }
 
@@ -302,8 +304,8 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   const [verdict, setVerdict] = useState<Verdict | ''>('')
   const [kind, setKind] = useState<'fg' | 'bg' | 'all'>('fg')
   const [session, setSession] = useState('')
-  // The sessions to choose from. Kept while one is selected: the rows are then that
-  // session's alone, and the others must stay one click away.
+  // The sessions to choose from. Without the API's own list they come from the rows,
+  // which are one session's alone while it is selected: the list before is then kept.
   const [sessions, setSessions] = useState<SessionSummary[]>([])
   const [open, setOpen] = useState<string | null>(null)
 
@@ -321,7 +323,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
       const j = await r.json()
       if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`)
       setData(j); setErr('')
-      if (!session) setSessions(sessionsOf(j.rows || []))
+      if (j.sessions || !session) setSessions(sessionsOf(j.sessions ?? (j.rows || []).map(callOf)))
     } catch (e) {
       setErr(String((e as Error).message || e))
     }
@@ -333,7 +335,11 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
 
   const compactions = useMemo(() => findCompactions(data?.rows || []), [data])
   const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
-  const tints = useMemo(() => assignSessionTints(sessions.map((x) => x.key)), [sessions])
+  // The sessions with rows on the page pick their hue first, so those stay apart.
+  const tints = useMemo(() => {
+    const listed = sessionsOf((data?.rows || []).map(callOf)).map((x) => x.key)
+    return assignSessionTints([...new Set([...listed, ...sessions.map((x) => x.key)])])
+  }, [data, sessions])
   const p = data?.policy
 
   return (
