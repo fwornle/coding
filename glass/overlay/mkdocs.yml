@@ -84,6 +84,7 @@ validation:
 
 nav:
   - Home: index.md
+  - Video: video.md
   - Getting Started: getting-started.md
   - Tutorials:
     - Job Classes, step by step: tutorial-job-classes.md
@@ -109,6 +110,9 @@ nav:
 extra:
   # Presentations, opened from icon buttons in the header (overrides/main.html).
   decks:
+    - title: Watch — glass explained in 2:15
+      link: video/
+      icon: material/play-circle-outline
     - title: glass overview
       link: overview/
       icon: material/presentation
