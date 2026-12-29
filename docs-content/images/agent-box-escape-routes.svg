@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 892" width="1500" height="892" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">How an agent could get out of its box, and what stops it</title>
-<desc id="d">Break the container (stopped): Linux container, your user id, no capabilities, no Docker socket, system calls filtered. On native Linux the kernel is shared: prefer rootless Podman. Approve its own exception (stopped): Signed approval, outside the box, needs your fingerprint, phone, security key or password. It can still try to talk you into it: check the reason. Switch off its guard (narrowed, something gets through): Root-owned guard, baked into the image; files checked again after each call and in CI. Keep the after-call check’s records where the agent cannot write. Send data out (narrowed, something gets through): Network gate, no route out, no outside DNS; login hosts and known git remotes only. Scan what leaves by allowed ways: model calls, git push. Misuse a host service (narrowed, something gets through): Broker and relays, fixed commands, model calls only, view-only pages, all else refused. Check the arguments of every brokered command. Read what is not its business (narrowed, something gets through): Few folders mounted, no home folder, no keys, only this project’s transcripts. Limit Copilot to this project’s sessions. Host pages: --strict-box hides them. Leave something for the host to run (narrowed, something gets through): Locked settings, and a copy of coding, git and tool settings are read-only; coding’s own code changes only after your review. New editor and agent settings are only listed: lock them too.</desc>
+<desc id="d">Break the container (stopped): Linux container, your user id, no capabilities, no Docker socket, system calls filtered. On native Linux the kernel is shared: prefer rootless Podman. Approve its own exception (stopped): Signed approval, outside the box, needs your fingerprint, phone, security key or password. It can still try to talk you into it: check the reason. Switch off its guard (narrowed, something gets through): Root-owned guard, baked into the image; files checked again after each call and in CI. Keep the after-call check’s records where the agent cannot write. Send data out (narrowed, something gets through): Network gate, no route out, no outside DNS; login hosts and known git remotes only. Scan what leaves by allowed ways: model calls, git push. Misuse a host service (narrowed, something gets through): Broker and relays, fixed commands, model calls only, view-only pages, all else refused. Check the arguments of every brokered command. Read what is not its business (narrowed, something gets through): Few folders mounted, no home folder, no keys, only this project’s transcripts. Limit Copilot to this project’s sessions. Host pages: --strict-box hides them. Leave something for the host to run (narrowed, something gets through): Locked settings, own copy, git and tool settings are read-only; coding’s own code changes only after your review. New editor and agent settings are only listed: lock them too.</desc>
 <rect x="0" y="0" width="1500" height="892" rx="18" fill="#ffffff" stroke="none" stroke-width="0"/>
 <text x="24" y="46" font-size="28" font-weight="700" fill="#1b2430" text-anchor="start">How an agent could get out, and what stops it</text>
 <g><circle cx="34" cy="80" r="10" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 30 80 l 3 3.333333333333333 l 5.333333333333333 -6.666666666666666" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
 <text x="51" y="85" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">stopped</text>
 <g><circle cx="145.4" cy="80" r="10" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 145.4 75.33333333333333 v 5.333333333333333" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="145.4" cy="84" r="1.2666666666666666" fill="#fff"/></g>
 <text x="162.4" y="85" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">narrowed, something gets through</text>
+<circle cx="602" cy="80" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/><circle cx="617" cy="80" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<text x="632" y="85" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">one dot per known technique: filled = stopped, hollow = something is left</text>
 <rect x="24" y="108" width="520" height="712" rx="16" fill="#eef4fc" stroke="#1565c0" stroke-width="4"/>
 <text x="44" y="136" font-size="17" font-weight="700" fill="#1565c0" text-anchor="start">Agent box</text>
 <text x="212" y="136" font-size="15" font-weight="700" fill="#4a5562" text-anchor="start">The agent tries to …</text>
@@ -19,6 +21,10 @@
 <line x1="512" y1="190" x2="596" y2="190" stroke="#2e7d32" stroke-width="3"/>
 <rect x="596" y="150" width="420" height="80" rx="12" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.8"/>
 <text x="626" y="177" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Linux container</text>
+<circle cx="953" cy="171" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="968" cy="171" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="983" cy="171" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="998" cy="171" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="197" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">your user id, no capabilities, no Docker socket,</text>
 <text x="626" y="215" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">system calls filtered</text>
 <g><circle cx="544" cy="190" r="18" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 536.8 190 l 5.3999999999999995 6 l 9.6 -12" fill="none" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round" stroke-linejoin="round"/></g>
@@ -33,6 +39,9 @@
 <line x1="512" y1="284" x2="596" y2="284" stroke="#2e7d32" stroke-width="3"/>
 <rect x="596" y="244" width="420" height="80" rx="12" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.8"/>
 <text x="626" y="271" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Signed approval, outside the box</text>
+<circle cx="968" cy="265" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="983" cy="265" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="998" cy="265" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="291" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">needs your fingerprint, phone, security key or</text>
 <text x="626" y="309" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">password</text>
 <g><circle cx="544" cy="284" r="18" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 536.8 284 l 5.3999999999999995 6 l 9.6 -12" fill="none" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round" stroke-linejoin="round"/></g>
@@ -47,6 +56,10 @@
 <line x1="512" y1="378" x2="596" y2="378" stroke="#b26a00" stroke-width="3"/>
 <rect x="596" y="338" width="420" height="80" rx="12" fill="#fff4e0" stroke="#b26a00" stroke-width="1.8"/>
 <text x="626" y="365" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Root-owned guard</text>
+<circle cx="953" cy="359" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="968" cy="359" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="983" cy="359" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="998" cy="359" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="385" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">baked into the image; files checked again after</text>
 <text x="626" y="403" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">each call and in CI</text>
 <g><circle cx="544" cy="378" r="18" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 544 369.6 v 9.6" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round"/><circle cx="544" cy="385.2" r="2.28" fill="#fff"/></g>
@@ -64,6 +77,11 @@
 <line x1="512" y1="472" x2="596" y2="472" stroke="#b26a00" stroke-width="3"/>
 <rect x="596" y="432" width="420" height="80" rx="12" fill="#fff4e0" stroke="#b26a00" stroke-width="1.8"/>
 <text x="626" y="459" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Network gate</text>
+<circle cx="938" cy="453" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="953" cy="453" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="968" cy="453" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="983" cy="453" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="998" cy="453" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="479" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">no route out, no outside DNS; login hosts and</text>
 <text x="626" y="497" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">known git remotes only</text>
 <g><circle cx="544" cy="472" r="18" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 544 463.6 v 9.6" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round"/><circle cx="544" cy="479.2" r="2.28" fill="#fff"/></g>
@@ -81,6 +99,9 @@
 <line x1="512" y1="566" x2="596" y2="566" stroke="#b26a00" stroke-width="3"/>
 <rect x="596" y="526" width="420" height="80" rx="12" fill="#fff4e0" stroke="#b26a00" stroke-width="1.8"/>
 <text x="626" y="553" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Broker and relays</text>
+<circle cx="968" cy="547" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="983" cy="547" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="998" cy="547" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="573" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">fixed commands, model calls only, view-only</text>
 <text x="626" y="591" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">pages, all else refused</text>
 <g><circle cx="544" cy="566" r="18" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 544 557.6 v 9.6" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round"/><circle cx="544" cy="573.2" r="2.28" fill="#fff"/></g>
@@ -98,6 +119,12 @@
 <line x1="512" y1="660" x2="596" y2="660" stroke="#b26a00" stroke-width="3"/>
 <rect x="596" y="620" width="420" height="80" rx="12" fill="#fff4e0" stroke="#b26a00" stroke-width="1.8"/>
 <text x="626" y="647" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Few folders mounted</text>
+<circle cx="923" cy="641" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="938" cy="641" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="953" cy="641" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="968" cy="641" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="983" cy="641" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="998" cy="641" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="667" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">no home folder, no keys, only this project’s</text>
 <text x="626" y="685" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">transcripts</text>
 <g><circle cx="544" cy="660" r="18" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 544 651.6 v 9.6" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round"/><circle cx="544" cy="667.2" r="2.28" fill="#fff"/></g>
@@ -116,7 +143,14 @@
 <text x="228" y="782" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">a git hook, a script, a poisoned memory</text>
 <line x1="512" y1="754" x2="596" y2="754" stroke="#b26a00" stroke-width="3"/>
 <rect x="596" y="714" width="420" height="80" rx="12" fill="#fff4e0" stroke="#b26a00" stroke-width="1.8"/>
-<text x="626" y="741" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Locked settings, and a copy of coding</text>
+<text x="626" y="741" font-size="17" font-weight="700" fill="#1b2430" text-anchor="start">Locked settings, own copy</text>
+<circle cx="908" cy="735" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="923" cy="735" r="5" fill="#2e7d32" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="938" cy="735" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="953" cy="735" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="968" cy="735" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="983" cy="735" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
+<circle cx="998" cy="735" r="5" fill="#ffffff" stroke="#b26a00" stroke-width="2"/>
 <text x="626" y="761" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">git and tool settings are read-only; coding’s own</text>
 <text x="626" y="779" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code changes only after your review</text>
 <g><circle cx="544" cy="754" r="18" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 544 745.6 v 9.6" stroke="#fff" stroke-width="3.5999999999999996" stroke-linecap="round"/><circle cx="544" cy="761.2" r="2.28" fill="#fff"/></g>

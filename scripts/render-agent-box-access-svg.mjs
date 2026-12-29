@@ -218,7 +218,7 @@ export function withTable(doc) {
   const a = doc.indexOf(START);
   const b = doc.indexOf(END);
   if (a === -1 || b === -1 || b < a) throw new Error(`${path.relative(REPO, DOC)}: markers ${START} … ${END} not found`);
-  return `${doc.slice(0, a + START.length)}\n${table()}\n${doc.slice(b)}`;
+  return `${doc.slice(0, a + START.length)}\n\n${table()}\n\n${doc.slice(b)}`;
 }
 
 if (isMainEntry(import.meta.url)) {

@@ -21,6 +21,7 @@ describe('agent-box escape routes', () => {
     assert.equal(read('docs-content/images/agent-box-escape-routes.svg'), renderRoutes(), RUN);
     assert.equal(read('docs-content/images/agent-box-escape-catalogue.svg'), renderCatalogue(), RUN);
     const doc = read('docs-content/_tiers/core-systems/agent-box-escapes.deep.md');
+    assert.match(doc, /:start [^\n]*-->\n\n\| /, 'without the blank line the table renders as text');
     assert.equal(withTable(doc), doc, RUN);
   });
 
