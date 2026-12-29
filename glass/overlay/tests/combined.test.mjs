@@ -521,6 +521,24 @@ test('the offload target is one account: a router\'s name for the same host read
   assert.equal(getSummary(h, { hours: 1, exclude: ['local'] }).total_calls, 1, 'the account selection sees one account too');
   h.db.close();
 
+  // The names are read once and kept, not looked up in every row by every query; a refresh finds a new one.
+  const kept = openCombined(glass, coding, { target, recheckMs: 0 });
+  const plan = kept.db.prepare("EXPLAIN QUERY PLAN SELECT provider FROM token_usage WHERE task_id = 'x'").all().map((p) => p.detail).join('; ');
+  assert.match(plan, /target_aliases/);
+  assert.doesNotMatch(plan, /SCAN (c|coding\.token_usage)\b/, "coding's rows are not read through");
+  const late = initTokenDb(path.dirname(path.dirname(coding)));
+  late.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, total_tokens, user_hash, task_id, upstream)
+    VALUES (99, ?, 'third-name', 'm', 'p', 7, 0, 7, 'cladpt', '', '10.0.0.5:8000')`).run(at(5));
+  late.db.close();
+  assert.equal(byProvider(kept)['third-name'], 7);
+  kept.refresh();
+  assert.equal(byProvider(kept)['third-name'], undefined);
+  assert.equal(byProvider(kept).local, 11118);
+  kept.db.close();
+  const undo = initTokenDb(path.dirname(path.dirname(coding)));
+  undo.db.prepare('DELETE FROM token_usage WHERE id = 99').run();
+  undo.db.close();
+
   // glass's own figures alone: nothing there says the router's name reached the
   // target's host (that row went to 127.0.0.1), so it stands as recorded.
   const own = openCombined(glass, null, { target });

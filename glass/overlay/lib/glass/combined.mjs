@@ -246,14 +246,28 @@ export const VSCODE_AGENT = 'vscode';
 /**
  * `token_usage` over `usage_rows`, the target's aliases read under its name.
  * Rows without an `upstream` column cannot say where they went: read as they are.
+ *
+ * Which providers those are takes a read of every row, so it is kept in a table:
+ * returns the function that fills it again, at most every `recheckMs`.
  */
-function nameTarget(db, columns, target) {
+function nameTarget(db, columns, target, recheckMs) {
   const aliased = target && columns.includes('upstream') && columns.includes('provider');
   const list = columns.map((c) => (aliased && c === 'provider'
-    ? `CASE WHEN provider IN (SELECT provider FROM temp.usage_rows WHERE upstream = ${quoteSql(target.host)})
+    ? `CASE WHEN provider IN (SELECT provider FROM temp.target_aliases)
          THEN ${quoteSql(target.name)} ELSE provider END AS provider`
     : `"${c}"`)).join(', ');
   db.exec(`CREATE TEMP VIEW token_usage AS SELECT ${list} FROM temp.usage_rows`);
+  if (!aliased) return () => {};
+  db.exec('CREATE TEMP TABLE target_aliases (provider TEXT PRIMARY KEY)');
+  let readAt = 0;
+  const read = () => {
+    if (Date.now() - readAt < recheckMs) return;
+    readAt = Date.now();
+    // Only ever added to: a name that reached the target stays one of its names.
+    db.prepare('INSERT OR IGNORE INTO temp.target_aliases SELECT DISTINCT provider FROM temp.usage_rows WHERE upstream = ?').run(target.host);
+  };
+  read();
+  return () => { try { read(); } catch { /* busy: the names known so far, until the next look */ } };
 }
 
 /**
@@ -279,8 +293,8 @@ export function offloadTargetOf(target) {
  * offload `target` ({ name, host }), every provider that reached its host reads
  * as the target's name. Throws when either file cannot be opened.
  *
- * `refresh()` reads the Copilot CLI's call log for the sessions coding rebuilt, at most
- * every `recheckMs`: a holder of the handle calls it before reading. `copilotLogProblem()`
+ * `refresh()` reads the Copilot CLI's call log for the sessions coding rebuilt, and which
+ * providers reached the target, at most every `recheckMs`: a holder of the handle calls it before reading. `copilotLogProblem()`
  * is why that log could not be used at the last look, or ''.
  */
 export function openCombined(glassDbPath, codingDbPath, { vscode = true, target = null, copilotStore = copilotStoreDb, recheckMs = 60_000 } = {}) {
@@ -294,7 +308,7 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
         CREATE TEMP VIEW usage_rows AS
           SELECT * FROM main.token_usage WHERE ${vscode ? '1' : `COALESCE(agent, '') <> ${quoteSql(VSCODE_AGENT)}`}
       `);
-      nameTarget(db, db.prepare('PRAGMA main.table_info(token_usage)').all().map((r) => r.name), target);
+      refresh = nameTarget(db, db.prepare('PRAGMA main.table_info(token_usage)').all().map((r) => r.name), target, recheckMs);
       return { db, refresh, copilotLogProblem };
     }
     db.exec(`ATTACH DATABASE ${quoteSql(codingDbPath)} AS coding`);
@@ -401,7 +415,9 @@ export function openCombined(glassDbPath, codingDbPath, { vscode = true, target 
           ${noVscode('c.')}
         ${totals ? `UNION ALL SELECT ${shared} FROM temp.unmeasured_calls` : ''}
     `);
-    nameTarget(db, shared.split(', ').map((c) => c.slice(1, -1)), target);
+    const readLog = refresh;
+    const readNames = nameTarget(db, shared.split(', ').map((c) => c.slice(1, -1)), target, recheckMs);
+    refresh = () => { readLog(); readNames(); };
   } catch (err) {
     try { db.close(); } catch { /* closing a failed open */ }
     throw err;
