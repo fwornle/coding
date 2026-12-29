@@ -1091,7 +1091,9 @@ class SystemHealthAPIServer {
                 // what changed, when) — the bare status alone would not say where to look.
                 const detail = { retired_leveldb_untouched: state.databases.retired_leveldb?.message };
                 for (const subKey of ['qdrant_availability', 'dolt_availability', 'retired_leveldb_untouched', 'graph_integrity']) {
-                    const sub = state.databases[subKey];
+                    // The graph probe reports in its own slice; databases.graph_integrity
+                    // is only the rule's placeholder and never leaves 'unknown'.
+                    const sub = (subKey === 'graph_integrity' && state.graph_integrity?.status) || state.databases[subKey];
                     if (sub != null && typeof sub === 'string') {
                         checks.push({ check: subKey, name: `databases.${subKey}`, category: 'databases', status: toUiStatus(sub), raw_status: sub, timestamp: stamp, message: detail[subKey] || `${subKey} ${sub}` });
                     }
