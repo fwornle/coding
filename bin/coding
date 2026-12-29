@@ -137,6 +137,8 @@ SUBCOMMANDS:
   sync [--push]      Pull / commit the learning checkouts; --push publishes (asks first)
   job-classes ...    A team's shared job-class taxonomy (status, init, join, validate, ...)
   box build|status   Build / check the agent box image (bakes in the COMMITTED guard)
+  box changes|apply  What an agent changed in its own copy of coding; bring it here after a look
+  box discard        Throw that copy's changes away
   box redteam        Run agents against bypass scenarios inside the box (verdict per cell)
   guard status|pending|approve|deny|audit
                      Override requests from the box and the guard's audit log

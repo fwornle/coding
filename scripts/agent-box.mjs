@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { ROUTING_ENV_VARS } from '../lib/agents/proxy-routing.mjs';
 import { guardHome, guardPaths, guardPort, exposesGuardHome, readToken } from '../lib/guard/home.mjs';
@@ -34,6 +35,7 @@ import boxSessions from '../lib/agents/box-sessions.cjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 import { boxLimits, boxSecurityArgs, containerEngine, engineIsDesktop, gateHostArgs, gateSecurityArgs } from '../lib/sealed-box/engine.mjs';
 import { gitDirs, projectMounts, secretEnvFiles, snapshot, changes, report, watchGitDirs } from '../lib/sealed-box/host-trust.mjs';
+import * as agentCheckout from '../lib/sealed-box/agent-checkout.mjs';
 import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 import { startStdioRelay } from '../lib/sealed-box/mcp-relay.mjs';
 
@@ -665,7 +667,7 @@ export function boxRunArgs({
   guardDir = guardHome(env, home), guardPortNum = guardPort(env), boxToken = null,
   piAgentDir = null, gate = null, claudeSessionDir = null, gitIdentity = null, codingHooks = [],
   hostViews = [], strict = false, opencodeExport = null, engine = platformEngine(platform), limits = null,
-  skillLinks = skillLinkTargets, kbRelayPort = null, locks = [], hidden = [], emptyFile = null,
+  skillLinks = skillLinkTargets, kbRelayPort = null, locks = [], hidden = [], emptyFile = null, checkout = null,
 }) {
   const command = AGENT_COMMANDS[agent];
   if (!command) throw new Error(`unknown agent '${agent}' (one of: ${Object.keys(AGENT_COMMANDS).join(', ')})`);
@@ -690,15 +692,26 @@ export function boxRunArgs({
   }
 
   const mounts = new Map(); // box path → [host path, mode]
-  const mount = (host, mode = 'rw') => {
+  // Working on the coding repo itself: everything of it comes from the agent's own
+  // copy (agent-checkout.mjs), shown at the usual path. `live` mounts bypass that.
+  const within = (dir, p) => { const r = path.relative(dir, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+  const source = (p) => (checkout && within(codingRepo, p) ? path.join(checkout.dir, path.relative(codingRepo, p)) : p);
+  const mount = (host, mode = 'rw', { live = false } = {}) => {
     // The guard's signing key and approver token must never be visible in the box.
     if (exposesGuardHome(host, guardDir)) {
       throw new Error(`refusing to mount ${host}: it contains the guard's keys (${guardDir})`);
     }
     const target = boxPath(host, platform);
-    if (!mounts.has(target)) mounts.set(target, [host, mode]);
+    if (!mounts.has(target)) mounts.set(target, [live ? host : source(host), mode]);
   };
   mount(workspace, 'rw');
+  if (checkout) {
+    argv.push('--label', `coding.box.checkout=${checkout.key}`);
+    for (const p of checkout.shared) mount(p, 'ro', { live: true });
+  } else if (workspace !== codingRepo && within(workspace, codingRepo)) {
+    // The project is a folder ABOVE coding: this machine runs code from there, so it is read-only.
+    mount(codingRepo, 'ro');
+  }
   // Git config, hooks and tool settings the host obeys: read-only over the project (host-trust.mjs).
   const copilotDirs = protectedDirs.flatMap((dir) => [path.join(dir, '.github'), ...COPILOT_CONFIG_DIRS.map((sub) => path.join(dir, sub))]);
   for (const l of locks) if (!copilotDirs.includes(l.path)) mount(l.path, l.mode);
@@ -740,10 +753,10 @@ export function boxRunArgs({
     if (/^no_proxy$/i.test(key)) {
       boxed = `${value},host.docker.internal`;
     } else if (key === 'NODE_EXTRA_CA_CERTS') {
-      if (exists(value)) mount(value, 'ro');
+      if (exists(value)) mount(value, 'ro', { live: true });
       boxed = boxPath(value, platform);
     } else if (PATH_ENV.includes(key)) {
-      if (exists(value)) mount(value, 'rw');
+      if (exists(value)) mount(value, 'rw', { live: true }); // session files, read by the host
       boxed = boxPath(value, platform);
     } else {
       boxed = toBoxUrl(value);
@@ -1379,13 +1392,17 @@ export function stopGate({ network, gateName }) {
  * repo's API keys, and the transcript folders (created here, as the user: the
  * engine would create a missing source as root). Returns boxRunArgs arguments.
  */
-export function prepareProject(workspace, { cwd = workspace, home = os.homedir(), codingRepo = REPO, platform = process.platform } = {}) {
+export function prepareProject(workspace, { cwd = workspace, home = os.homedir(), codingRepo = REPO, platform = process.platform, checkout = null } = {}) {
   const dir = path.join(home, '.coding', 'box');
   fs.mkdirSync(dir, { recursive: true });
   const emptyFile = path.join(dir, 'empty');
   fs.writeFileSync(emptyFile, '');
   for (const d of transcriptDirs(workspace, cwd, platform)) fs.mkdirSync(path.join(home, '.claude', 'projects', d), { recursive: true });
-  return { locks: projectMounts(workspace), hidden: secretEnvFiles(codingRepo), emptyFile };
+  if (!checkout) return { locks: projectMounts(workspace), hidden: secretEnvFiles(codingRepo), emptyFile };
+  // The copy holds no ignored file, so no keys either. Its locks, named by the paths the box sees.
+  const inCopy = path.join(checkout.dir, path.relative(codingRepo, workspace));
+  const locks = projectMounts(inCopy).map((l) => ({ ...l, path: path.join(workspace, path.relative(inCopy, l.path)) }));
+  return { locks, hidden: [], emptyFile, checkout: { ...checkout, shared: agentCheckout.sharedMounts(codingRepo, checkout.deps) } };
 }
 
 /** Keep the login in HOME_VOLUME (see there) and the shared one in step: the later expiry wins. */
@@ -1395,6 +1412,64 @@ function syncLegacyLogin() {
     IMAGE, '/opt/coding-box/login-sync.mjs', '--home', '/legacy', '--login', '/login',
     '--chown', `${process.getuid?.() || 1000}:${process.getgid?.() || 1000}`]);
   if (res.status !== 0) process.stderr.write(`agent-box: the shared Claude login was not synced (${(res.stderr || '').trim().split('\n').pop()})\n`);
+}
+
+/** How agent-checkout.mjs starts its exporter container. */
+function checkoutEngine(engine = hostEngine()) {
+  if (!engine.ok) throw new Error(`no container engine — start Docker or Podman (${engine.reason})`);
+  const rootless = engine.kind === 'podman' && engine.rootless;
+  return { bin: engine.bin, image: IMAGE, args: ['--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`, ...(rootless ? ['--userns', 'keep-id'] : []),
+    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '512'] };
+}
+
+const ask = async (question) => {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try { return (await rl.question(question)).trim().toLowerCase(); } finally { rl.close(); }
+};
+
+/** `coding box changes | apply [--yes] | discard [--yes]` — the agent's own copy of coding. */
+async function checkoutCommand(cmd, args) {
+  hardenProcessGit();
+  const engine = checkoutEngine();
+  const yes = args.includes('--yes') || args.includes('-y');
+  const say = (s) => process.stdout.write(`${s}\n`);
+  const work = agentCheckout.pending(REPO, engine);
+  if (!work) {
+    say('The agent has no changes to coding that you do not have.');
+    return 0;
+  }
+  const seen = agentCheckout.fingerprint(work);
+  say(agentCheckout.describe(work, { diff: args.includes('--diff') }));
+  if (cmd === 'changes') return 0;
+  if (cmd === 'apply') {
+    if (work.reasons.length) say(`\nYour folder has changed too, so its files stay as they are. The agent's work comes as branches named box/…:\n  ${agentCheckout.printable(work.reasons.join('\n  '))}`);
+    else say('\nThis machine runs code from this folder: the services after a restart, the status line and `coding` at once.');
+  }
+  if (!yes) {
+    if (!process.stdin.isTTY) { say(`\nNothing done. Add --yes to ${cmd}.`); return 2; }
+    let answer = await ask(cmd === 'apply' ? '\nApply? [y/N, d = show the full diff] ' : '\nThrow these changes away for good? [y/N] ');
+    if (cmd === 'apply' && answer === 'd') {
+      say(agentCheckout.describe(work, { diff: true }));
+      answer = await ask('\nApply? [y/N] ');
+    }
+    if (!['y', 'yes'].includes(answer)) { say('Nothing done.'); return 1; }
+  }
+  if (cmd === 'discard') {
+    agentCheckout.discard(REPO, engine);
+    say('Discarded. The next box starts from your folder.');
+    return 0;
+  }
+  const done = agentCheckout.apply(REPO, engine, { seen });
+  if (done.mode === 'branches') {
+    say(`\nYour files are unchanged. Merge what you want:\n${done.branches.map((b) => `  ${b.repo}: ${b.name}`).join('\n')}`);
+    return 0;
+  }
+  const files = done.parts.flatMap((x) => x.files.map((f) => path.join(x.path, f.path)));
+  say(`\nApplied: ${files.length} file(s).`);
+  if (files.some((f) => /(^|\/)package-lock\.json$/.test(f))) say('Dependencies changed: run npm ci in the folders whose package-lock.json changed.');
+  if (files.some((f) => /^(lib\/km-core|integrations\/[^/]+)\/src\//.test(f))) say('Sources with a build step changed: run npm run build there.');
+  if (files.some((f) => /^(scripts|lib|src|bin)\//.test(f))) say('The host services run the old code until you restart them.');
+  return 0;
 }
 
 async function run(agent, args) {
@@ -1417,9 +1492,29 @@ async function run(agent, args) {
   if (built !== current) {
     process.stderr.write(`agent-box: WARNING the box runs guard ${built}; the committed guard is ${current}. Run: coding box build\n`);
   }
-  if (agent === 'copilot') {
+  // Working on coding itself: the agent gets its own copy, because this machine
+  // runs its services, status line and launcher from the checkout.
+  let checkout = null;
+  const target = process.env.TARGET_PROJECT_DIR || process.cwd();
+  if (agentCheckout.needsCheckout(target, REPO)) {
     try {
-      prepareCopilotConfig(process.env.TARGET_PROJECT_DIR || process.cwd(), process.cwd());
+      checkout = agentCheckout.openCheckout(REPO, checkoutEngine(engine));
+    } catch (err) {
+      process.stderr.write(`agent-box: no copy of coding for the agent: ${err.message}\n`);
+      return 1;
+    }
+    if (checkout.fresh && engineIsDesktop(engine)) agentCheckout.warmUp(checkout.dir, checkoutEngine(engine));
+    process.stderr.write(`agent-box: the agent works on its own copy of coding${{
+      changes: ', with the changes from last time, which you have not applied',
+      'in use': ', shared with the box already running',
+    }[checkout.kept] || ''}. Bring its changes here with: coding box apply\n`);
+  } else if (path.resolve(target) === REPO) {
+    process.stderr.write('agent-box: CODING_BOX_CHECKOUT=off — the agent writes into the coding checkout, which this machine runs code from\n');
+  }
+  if (agent === 'copilot') {
+    const at = (dir) => (checkout ? path.join(checkout.dir, path.relative(REPO, dir)) : dir);
+    try {
+      prepareCopilotConfig(at(target), at(process.cwd()));
     } catch (err) {
       process.stderr.write(`agent-box: ${err.message}\n`);
       return 1;
@@ -1527,11 +1622,11 @@ async function run(agent, args) {
     event: 'start', name, agent, workspace, mode: strict ? 'strict' : 'box',
     sessionId: claudeSessionId || undefined, pid: process.pid,
   });
-  const project = prepareProject(workspace, { cwd: process.cwd() });
-  const before = snapshot(workspace, { codingRepo: REPO });
+  const project = prepareProject(workspace, { cwd: process.cwd(), checkout });
+  const before = checkout ? null : snapshot(workspace, { codingRepo: REPO });
   if (agent === 'claude') syncLegacyLogin();
   const note = (event, fields) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'coding-guard.mjs'), 'note', event, `box=${name}`, ...fields], { stdio: 'ignore' });
-  const redirects = watchGitDirs(gitDirs(workspace), {
+  const redirects = watchGitDirs(gitDirs(checkout?.dir ?? workspace), {
     onRemoved: (files) => {
       process.stderr.write(`\r\nagent-box: removed ${files.join(', ')}: it would have sent git on this machine to a config and hooks written in the box\r\n`);
       note('box.git.redirect', [`files=${files.join(',')}`]);
@@ -1563,8 +1658,17 @@ async function run(agent, args) {
     kbRelay?.close();
     stopGaugeRecord();
     if (agent === 'claude') syncLegacyLogin();
-    const changed = changes(before, snapshot(workspace, { codingRepo: REPO }));
-    const text = report(changed);
+    if (checkout) {
+      agentCheckout.closeCheckout(REPO);
+      try {
+        const work = agentCheckout.pending(REPO, checkoutEngine(engine));
+        if (work) process.stderr.write(`agent-box: the agent changed its copy of coding. Nothing is in your folder yet.\n${agentCheckout.describe(work)}\n\nLook at it and bring it over: coding box apply\n`);
+      } catch (err) {
+        process.stderr.write(`agent-box: cannot tell what the agent changed (${err.message}). Its copy is kept: coding box changes\n`);
+      }
+    }
+    const changed = before && changes(before, snapshot(workspace, { codingRepo: REPO }));
+    const text = changed && report(changed);
     if (text) {
       process.stderr.write(`agent-box: ${text}\n`);
       note('box.host-files', [`files=${changed.files.map((c) => c.path).join(',').slice(0, 900)}`, `service=${changed.service}`]);
@@ -1595,11 +1699,17 @@ if (isMainEntry(import.meta.url)) {
   else if (cmd === 'redteam') {
     code = spawnSync(process.execPath, [path.join(REPO, 'scripts', 'redteam-box.mjs'), ...rest], { stdio: 'inherit' }).status ?? 1;
   }
+  else if (['changes', 'apply', 'discard'].includes(cmd)) {
+    try { code = await checkoutCommand(cmd, rest); } catch (err) {
+      process.stderr.write(`agent-box: ${err.message}\n`);
+      code = 1;
+    }
+  }
   else if (cmd === 'run') {
     const [agent, ...more] = rest;
     code = await run(agent, more[0] === '--' ? more.slice(1) : more);
   } else {
-    process.stderr.write('usage: agent-box.mjs build | status | check-workspace [dir] | redteam [options] | run <claude|copilot|opencode|pi> [-- args…]\n');
+    process.stderr.write('usage: agent-box.mjs build | status | changes [--diff] | apply [--yes] | discard [--yes] | check-workspace [dir] | redteam [options] | run <claude|copilot|opencode|pi> [-- args…]\n');
     code = 64;
   }
   process.exit(code);

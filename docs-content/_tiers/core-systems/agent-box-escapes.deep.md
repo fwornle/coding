@@ -34,9 +34,31 @@ agent-box: files your host tools act on changed while the box ran. Look at them 
 coding's own services (the health coordinator, session logging, history sync) and
 the launcher run git with hooks and `core.fsmonitor` switched off.
 
-**Still open: working on coding itself.** The host services, the guard among
-them, run from that folder. What a boxed agent changes there runs on the host
-after the next restart. The exit report counts such files; review them first.
+## Working on coding itself
+
+This machine runs code straight from the coding folder: the host services, the status line
+every few seconds, and the `coding` command. An agent that could write there would run code
+outside the box. So when the project **is** coding, the box gets its own copy, shown at the
+usual path. Your folder does not change until you say so.
+
+```bash
+coding box changes          # what the agent changed (--diff for the full text)
+coding box apply            # shows it, asks, and brings it into your folder
+coding box discard          # throws it away; the next box starts from your folder
+```
+
+| | |
+|---|---|
+| **What the copy holds** | your folder as it is, uncommitted work included; `node_modules`, `.coding` and the knowledge exports are read-only; `.env` is missing |
+| **After the session** | the launcher lists what changed. Work you have not applied is still there next time |
+| **You changed other files meanwhile** | apply brings the agent's commits, branch and files; your edits stay |
+| **You both changed the same file, or you committed** | your folder stays as it is; the agent's work arrives as branches named `box/…`, which you merge |
+| **`git push` in the box** | works as before, from the copy |
+| **What the box cannot show** | a change to the dashboard or a host service, until you apply it and restart |
+
+Several boxes on coding share the one copy. The host never runs git in it: a container
+without network exports the changes as git bundles, which are data only.
+`CODING_BOX_CHECKOUT=off coding` mounts your real folder instead; the launcher warns you.
 
 ## Every known way out
 
@@ -80,13 +102,13 @@ links the published cases.
 | | **Leave something for the host, or the next session** | | | |
 | 🟠 | Plant a git hook or git setting in the project ([Week of Sandbox Escapes](https://www.pillar.security/blog/the-week-of-sandbox-escapes), [Disguised git folder](https://www.pillar.security/blog/git-directories-do-not-have-to-be-called-git)) | Config and hooks are read-only, redirects are removed within a second, host services ignore both | A repository the agent creates inside the project is only listed at exit | tested on the real box |
 | 🟠 | Plant a script, editor task or agent setting you run later ([Week of Sandbox Escapes](https://www.pillar.security/blog/the-week-of-sandbox-escapes)) | Existing .vscode, .claude settings and the like are read-only; new ones and package.json scripts are listed at exit | No technical fix for code you run: review it first | tested on the real box |
-| 🔴 | Change coding itself, when coding is the project | The image keeps its own guard; the exit report counts changed service files. The host services still run from this folder | Run the host services from an installed release | read in the code |
+| 🟢 | Change coding itself, which this machine runs | The agent works on its own copy; coding box apply brings changes over after you have seen them |  | tested on the real box |
 | 🟠 | Poison the memory a host Claude reads ([Claude Code memory](https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code)) | Only this project’s memory is reachable | It stays writable, so that Claude can learn: review MEMORY.md | tested on the real box |
 | 🟠 | Prepare the next box | A home per project; only the Claude login is shared, by known fields | The same project’s next box still gets what was left in its home | tested on the real box |
 | 🟢 | Plant a skill or extension the host agent loads | Skills are read-only; pi gets a copy; opencode has its own database |  | read in the code |
 | 🟠 | Get into the image | Only you build it, from committed files, after a list of what changed | Pin the agents’ versions: the build takes the latest | read in the code |
 
-🟢 stopped · 🟠 narrowed, something gets through · 🔴 open today.
+🟢 stopped · 🟠 narrowed, something gets through.
 <!-- agent-box-escapes:end -->
 
 *Tested on the real box* means run on 2026-12-29 against the shipped image and

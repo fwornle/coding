@@ -18,6 +18,8 @@ in between:
   (read-write, for session logging), Copilot's session folder in a Copilot box,
   your installed skills (read-only) and, when you work elsewhere, the coding
   repo (read-only, its `.env` covered by an empty file). Nothing else is mounted.
+- When the project is coding itself, the agent works on a copy (see
+  [Working on coding itself](agent-box-escapes.md#working-on-coding-itself)).
 - It works the same on macOS, Linux, WSL and Windows, because inside the box it
   is always Linux.
 
@@ -194,6 +196,7 @@ instead of asking you for a screenshot:
 | `scripts/box-opencode-sync.mjs`, `lib/lsl/opencode-dbs.cjs` | OpenCode in the box: the database export, and where the host's readers find it |
 | `lib/agents/box-sessions.cjs` | the box-run registry (`~/.coding/box/sessions.jsonl`) and the box/host label on observations |
 | `lib/sealed-box/host-trust.mjs`, `lib/history/host-git-env.mjs` | locked project files, the exit report, and safe git for host services |
+| `lib/sealed-box/agent-checkout.mjs`, `checkout-export.mjs` | the agent's own copy of coding: create, compare, apply |
 | `docker/agent-box/login-sync.mjs` | the shared Claude login |
 | `scripts/render-agent-box-escapes-svg.mjs` | the escape-route pictures and the table on Escape Routes |
 | `docker/agent-box/gate/gate.mjs`, `egress-allow.json` | the box's network gate and the login hosts it allows |
