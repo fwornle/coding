@@ -24,6 +24,39 @@ full notes are on its GitHub release page.
 
 ---
 
+## Release 8.10.0 (2026-12-29)
+
+**After updating, run `coding box build`.** The launcher and the box image changed together, and
+an older image does not know the new gate settings. The launcher offers the rebuild too.
+
+- **The agent box closes known ways out.** Published escapes from other coding agents mostly left
+  the sandbox alone: the agent wrote a file that a trusted program outside then ran. The box had
+  the same gap. A git setting written inside it ran a script on the host at the next `git status`.
+  Now git config, hooks and existing editor and agent settings are read-only in the box, and the
+  launcher lists other changed files that your tools act on. coding's host services run git
+  without repository hooks. [Escape Routes](core-systems/agent-box-escapes.md) shows every known
+  way out, what stops it, and what is still to do. (`c111c1241`, `cec3427d7`, `faf708b7e`)
+- **The box sees less.** coding's `.env` is covered, and only the current project's Claude
+  transcripts are mounted. Before, every project's were, with `--strict-box` too. Of the LLM proxy
+  only the model calls are reachable; its routing and settings were as well. (`c111c1241`)
+- **One box home per project.** Boxes of all projects used to share one home folder. Only the Claude
+  login is still shared. If Copilot does not go through the LLM proxy, log it in once per project,
+  and `opencode --continue` in a box starts fresh. In a box, `git config`, `git remote add` and
+  `git branch -m` now fail or complain: run them in a host shell. (`c111c1241`)
+- **Work on coding itself happens in a copy.** The host runs its services, status line and launcher
+  from a coding checkout, so a boxed agent no longer writes there. `coding box changes` shows its
+  work, `coding box apply` brings it over after you have seen it, and `coding box discard` drops it.
+  This concerns git checkouts of coding only. (`8699c67f0`)
+- **The old batch pipeline is gone (breaking).** "batch" now means wave-analysis everywhere.
+  `semantic checkpoint reset` and `semantic workflow run --sync` no longer exist, and batch-,
+  incremental- and complete-analysis cannot be started. Reports of old runs stay in History.
+  (`b454609d6`, `48bd69ee0`)
+- **Routing view.** The Sessions menu lists every session of the time window. It was built from at
+  most 200 calls, so a busy agent pushed the others out. The window buttons are at the top of the
+  tab. (`323b95643`, `1abf47e60`)
+- **Agent box docs in five short pages**, each with a Quick and a Full tab. On every tabbed page, a
+  link to a heading in a closed tab now opens that tab. (`af0f292df`)
+
 ## Release 8.9.0 (2026-12-24)
 
 - **One relation vocabulary, and one command to run after updating.** The knowledge graph's edges
