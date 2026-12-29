@@ -55,7 +55,7 @@ beforeAll(() => {
   // reads are added — so the denominator has to be a constant of the test, not
   // of whichever models.json the developer's machine happens to have cached.
   // Pointing both catalogue sources at paths that do not exist forces
-  // contextWindowFor onto its regex table, where claude-* is a flat 200000.
+  // contextWindowFor onto its regex table, where claude-sonnet-4-6 is 200000.
   // The catalogue path gets its own describe block, with its own fixture.
   process.env.OPENCODE_MODELS_JSON = path.join(tmp, 'no-catalogue.json');
   process.env.OPENCODE_CONFIG = path.join(tmp, 'no-config.json');
@@ -253,6 +253,21 @@ describe('contextWindowFor', () => {
     expect(gauge.contextWindowFor('claude-opus-5[1m]')).toBe(1_000_000);
   });
 
+  // No catalogue here (see the top-level beforeAll): a plain Claude Code install.
+  test.each([
+    'claude-opus-5-6', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4.7', 'claude-sonnet-5-6',
+    'claude-sonnet-5-20260629', 'claude-fable-5-2', 'claude-mythos-5-2', 'claude-haiku-5-5',
+  ])('%s is 1M by default, without a [1m] suffix', (model) => {
+    expect(gauge.contextWindowFor(model)).toBe(1_000_000);
+  });
+
+  test.each([
+    'claude-opus-4-6', 'claude-opus-4-20250514', 'claude-sonnet-4-6', 'claude-sonnet-4-20250514',
+    'claude-haiku-4-5-20251001', 'claude-3-5-sonnet-20241022',
+  ])('%s stays at 200K', (model) => {
+    expect(gauge.contextWindowFor(model)).toBe(200_000);
+  });
+
   test('unknown models fall back to the documented default, never to zero', () => {
     // Zero would make pctFromTokens divide by zero and render a nonsense gauge.
     expect(gauge.contextWindowFor('some-model-nobody-has-heard-of')).toBe(
@@ -381,7 +396,7 @@ describe('contextWindowFor — the model catalogue outranks the regex table', ()
   test('no catalogue on the machine falls back to the table, never to zero', () => {
     process.env.OPENCODE_MODELS_JSON = path.join(dir, 'absent.json');
     limits._resetForTests();
-    expect(gauge.contextWindowFor('claude-sonnet-5', 'github-copilot')).toBe(200_000);
+    expect(gauge.contextWindowFor('claude-sonnet-4-6', 'github-copilot')).toBe(200_000);
   });
 
   test('a corrupt catalogue is survivable — it falls back, it does not throw', () => {
@@ -389,7 +404,7 @@ describe('contextWindowFor — the model catalogue outranks the regex table', ()
     fs.writeFileSync(file, '{not json');
     process.env.OPENCODE_MODELS_JSON = file;
     limits._resetForTests();
-    expect(gauge.contextWindowFor('claude-sonnet-5', 'github-copilot')).toBe(200_000);
+    expect(gauge.contextWindowFor('claude-sonnet-4-6', 'github-copilot')).toBe(200_000);
   });
 
   test('the derived cache is written once and reused, not re-derived per tick', () => {
@@ -474,10 +489,10 @@ describeSqlite('copilot reader — OpenAI wire', () => {
       INSERT INTO sessions VALUES ('s1', '/proj');
       -- 100000 of the 100000 input tokens are cache reads (OpenAI reports the
       -- total in input_tokens). Correct occupancy is 100000 = 50% of 200000.
-      -- claude-sonnet-5 (200000 window) is what copilot actually routes to here.
+      -- claude-sonnet-4-6 (200000 window) is what copilot actually routes to here.
       INSERT INTO assistant_usage_events
         (session_id, model, input_tokens, cache_read_tokens, created_at)
-        VALUES ('s1', 'claude-sonnet-5', 100000, 99000, '2026-09-03T10:00:00Z');
+        VALUES ('s1', 'claude-sonnet-4-6', 100000, 99000, '2026-09-03T10:00:00Z');
     `);
     d.close();
 
@@ -534,7 +549,7 @@ describeSqlite('opencode reader — Anthropic wire', () => {
     d.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?)').run(
       session.id ?? 's1',
       session.directory ?? '/proj',
-      session.model ?? '{"id":"claude-sonnet-5"}',
+      session.model ?? '{"id":"claude-sonnet-4-6"}',
       session.parent_id ?? null,
       session.time_created ?? 100,
       session.time_updated ?? 100,
@@ -572,7 +587,7 @@ describeSqlite('opencode reader — Anthropic wire', () => {
 
   test('adds cache reads to input, because opencode reports them separately', () => {
     const db = path.join(tmp, 'oc-wire.db');
-    seed(db, [{ role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 40000, cache: { read: 60000 } } }]);
+    seed(db, [{ role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 40000, cache: { read: 60000 } } }]);
     process.env.OPENCODE_DB_PATH = db;
     try {
       // 40000 + 60000 = 100000 of a 200000 window.
@@ -589,8 +604,8 @@ describeSqlite('opencode reader — Anthropic wire', () => {
     // conversation shrinking — hence the max over a trailing window.
     const db = path.join(tmp, 'oc-dip.db');
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 100000, cache: { read: 0 } } },
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 300, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 100000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 300, cache: { read: 0 } } },
     ]);
     process.env.OPENCODE_DB_PATH = db;
     try {
@@ -604,7 +619,7 @@ describeSqlite('opencode reader — Anthropic wire', () => {
   test('user messages are ignored — only assistant turns carry a prompt size', () => {
     const db = path.join(tmp, 'oc-roles.db');
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 100000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 100000, cache: { read: 0 } } },
       { role: 'user', tokens: { input: 999999, cache: { read: 0 } } },
     ]);
     process.env.OPENCODE_DB_PATH = db;
@@ -631,16 +646,16 @@ describeSqlite('opencode reader — Anthropic wire', () => {
     const db = path.join(tmp, 'oc-model-pairing.db');
     seed(db, [
       // The big reading, on a 200K model.
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 100000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 100000, cache: { read: 0 } } },
       // Newest, small, on a 128K model — a mid-session /model switch.
       { role: 'assistant', modelID: 'gpt-4o', tokens: { input: 10000, cache: { read: 0 } } },
     ]);
     process.env.OPENCODE_DB_PATH = db;
     try {
       const r = gauge.readContextUsage({ agent: 'opencode', projectPath: '/proj' });
-      // 100000 of claude-sonnet-5's 200000. NOT 100000 of gpt-4o's 128000 (78%).
+      // 100000 of claude-sonnet-4-6's 200000. NOT 100000 of gpt-4o's 128000 (78%).
       expect(r.usedPct).toBeCloseTo(50, 5);
-      expect(r.model).toBe('claude-sonnet-5');
+      expect(r.model).toBe('claude-sonnet-4-6');
     } finally {
       delete process.env.OPENCODE_DB_PATH;
     }
@@ -655,9 +670,9 @@ describeSqlite('opencode reader — Anthropic wire', () => {
   test('the trailing window does not reach back past a compaction', () => {
     const db = path.join(tmp, 'oc-compaction-boundary.db');
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 190000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 190000, cache: { read: 0 } } },
       compaction(110000),
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 40000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 40000, cache: { read: 0 } } },
     ]);
     process.env.OPENCODE_DB_PATH = db;
     try {
@@ -673,7 +688,7 @@ describeSqlite('opencode reader — Anthropic wire', () => {
   test('a compaction with nothing after it yet reads zero, and says why', () => {
     const db = path.join(tmp, 'oc-compaction-only.db');
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 190000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 190000, cache: { read: 0 } } },
       compaction(110000),
     ]);
     process.env.OPENCODE_DB_PATH = db;
@@ -695,9 +710,9 @@ describeSqlite('opencode reader — Anthropic wire', () => {
   ])('a compaction is recognised by its %s marker alone', (_name, marker) => {
     const db = path.join(tmp, `oc-compaction-${_name}.db`);
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 190000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 190000, cache: { read: 0 } } },
       { role: 'assistant', modelID: 'gpt-4o', tokens: { input: 110000, cache: { read: 0 } }, ...marker },
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 40000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 40000, cache: { read: 0 } } },
     ]);
     process.env.OPENCODE_DB_PATH = db;
     try {
@@ -719,11 +734,11 @@ describeSqlite('opencode reader — Anthropic wire', () => {
     const db = path.join(tmp, 'oc-placeholders.db');
     const placeholder = {
       role: 'assistant',
-      modelID: 'claude-sonnet-5',
+      modelID: 'claude-sonnet-4-6',
       tokens: { input: 0, output: 0, cache: { read: 0, write: 0 } },
     };
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 100000, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 100000, cache: { read: 0 } } },
       placeholder, placeholder, placeholder, placeholder, placeholder,
     ]);
     process.env.OPENCODE_DB_PATH = db;
@@ -739,7 +754,7 @@ describeSqlite('opencode reader — Anthropic wire', () => {
   test('a session of nothing but placeholders is still fresh, not a hole', () => {
     const db = path.join(tmp, 'oc-placeholders-only.db');
     seed(db, [
-      { role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: 0, cache: { read: 0 } } },
+      { role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: 0, cache: { read: 0 } } },
     ]);
     process.env.OPENCODE_DB_PATH = db;
     try {
@@ -775,7 +790,7 @@ describeSqlite('opencode reader — which session belongs to this pane', () => {
     `);
     const si = d.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?)');
     for (const s of sessions) {
-      si.run(s.id, s.directory ?? '/proj', '{"id":"claude-sonnet-5"}',
+      si.run(s.id, s.directory ?? '/proj', '{"id":"claude-sonnet-4-6"}',
         s.parent_id ?? null, s.time_created, s.time_updated ?? s.time_created,
         s.time_archived ?? null, s.permission ?? null, 0);
     }
@@ -800,7 +815,7 @@ describeSqlite('opencode reader — which session belongs to this pane', () => {
     return repo;
   }
 
-  const big = (n) => ({ role: 'assistant', modelID: 'claude-sonnet-5', tokens: { input: n, cache: { read: 0 } } });
+  const big = (n) => ({ role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: n, cache: { read: 0 } } });
 
   /**
    * A user message at a given instant — the evidence that a human was in this
@@ -1088,7 +1103,7 @@ describeSqlite('opencode reader — which session belongs to this pane', () => {
                             time_created INTEGER, data TEXT);
     `);
     d.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?)')
-      .run('only', '/proj', '{"id":"claude-sonnet-5"}', null, 6000, 7000, null, 0);
+      .run('only', '/proj', '{"id":"claude-sonnet-4-6"}', null, 6000, 7000, null, 0);
     d.prepare('INSERT INTO message VALUES (?,?,?,?)')
       .run('only-m0', 'only', 0, JSON.stringify(big(100000)));
     d.close();
@@ -1130,9 +1145,9 @@ describe('pi reader', () => {
     const dir = path.join(cfg, 'sessions', gauge.encodePiSessionDir(projectPath));
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, '2026-09-03T00-00-00Z_a.jsonl'), [
-      JSON.stringify({ usage: { input: 10, cacheRead: 0 }, model: 'claude-sonnet-5' }),
+      JSON.stringify({ usage: { input: 10, cacheRead: 0 }, model: 'claude-sonnet-4-6' }),
       // Anthropic wire: 40000 + 60000 = 100000 of a 200000 window.
-      JSON.stringify({ usage: { input: 40000, cacheRead: 60000 }, model: 'claude-sonnet-5' }),
+      JSON.stringify({ usage: { input: 40000, cacheRead: 60000 }, model: 'claude-sonnet-4-6' }),
     ].join('\n') + '\n');
 
     process.env.PI_CODING_AGENT_DIR = cfg;
@@ -1155,7 +1170,7 @@ describe('pi reader', () => {
     fs.mkdirSync(path.join(stale, gauge.encodePiSessionDir(projectPath)), { recursive: true });
     fs.writeFileSync(
       path.join(stale, gauge.encodePiSessionDir(projectPath), 'old.jsonl'),
-      `${JSON.stringify({ usage: { input: 100000, cacheRead: 0 }, model: 'claude-sonnet-5' })}\n`,
+      `${JSON.stringify({ usage: { input: 100000, cacheRead: 0 }, model: 'claude-sonnet-4-6' })}\n`,
     );
     fs.writeFileSync(path.join(repo, '.env'), 'CODING_AGENT_SCOPE=global\n');
 
@@ -1382,7 +1397,7 @@ describe('readClaude transcript fallback', () => {
   const sid = '11111111-2222-3333-4444-555555555555';
   const entry = (usage, extra = {}) => JSON.stringify({
     type: 'assistant', timestamp: new Date().toISOString(),
-    message: { model: 'claude-opus-5-5', usage }, ...extra,
+    message: { model: 'claude-opus-4-6', usage }, ...extra,
   });
 
   beforeEach(() => {

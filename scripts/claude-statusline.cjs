@@ -145,6 +145,35 @@ function recordSessionForGauge(raw) {
   }
 }
 
+/**
+ * Write the context bridge the tmux gauge reads, from Claude Code's own figures.
+ *
+ * gsd-statusline.js writes this file too, and then owns it. With any other status
+ * line nobody did, and the gauge had to estimate from the transcript. Best-effort,
+ * like the recording above.
+ */
+function writeContextBridge(raw, upstream) {
+  if (upstream.includes('gsd-statusline')) return;
+  try {
+    const data = JSON.parse(raw);
+    const ctx = data?.context_window;
+    const used = ctx?.used_percentage;
+    if (!/^[\w-]+$/.test(data?.session_id || '') || !Number.isFinite(used)) return;
+    const file = path.join(os.tmpdir(), `claude-ctx-${data.session_id}.json`);
+    const partial = `${file}.${process.pid}`;
+    fs.writeFileSync(partial, JSON.stringify({
+      session_id: data.session_id,
+      used_percentage: used,
+      remaining_percentage: ctx.remaining_percentage ?? 100 - used,
+      total_tokens: ctx.context_window_size ?? null,
+      timestamp: Math.floor(Date.now() / 1000),
+    }), { mode: 0o600 });
+    fs.renameSync(partial, file); // the gauge never sees a half-written file
+  } catch {
+    /* the gauge falls back on its own */
+  }
+}
+
 let stdin = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (c) => { stdin += c; });
@@ -167,7 +196,10 @@ process.stdin.on('end', () => {
 
   recordSessionForGauge(stdin);
 
-  const child = spawn(resolveUpstream(), {
+  const upstream = resolveUpstream();
+  writeContextBridge(stdin, upstream);
+
+  const child = spawn(upstream, {
     shell: true,
     stdio: ['pipe', 'pipe', 'inherit'],
   });
@@ -185,5 +217,7 @@ process.stdin.on('end', () => {
     process.exit(0);
   });
 
+  // A command that never reads its stdin closes the pipe early: EPIPE, not a crash.
+  child.stdin.on('error', () => {});
   child.stdin.end(stdin);
 });

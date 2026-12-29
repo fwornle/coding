@@ -203,7 +203,9 @@ test('the shim strips the context meter but keeps the milestone bar', () => {
     // say — it failed on exactly that. The env layer is last-wins, so this
     // holds regardless of repo or per-machine config. That the shim DOES go
     // quiet when off is covered in tests/features/surface-gating.test.mjs.
-    env: { ...process.env, CODING_UPSTREAM_STATUSLINE: fake, CODING_FEATURE_STATUSLINE: 'on' },
+    // TMUX empty: run from a coding session, this would record its fake session id
+    // for the developer's own pane, and their live gauge would read 0%.
+    env: { ...process.env, TMUX: '', CODING_UPSTREAM_STATUSLINE: fake, CODING_FEATURE_STATUSLINE: 'on' },
   });
   assert.equal(res.status, 0, res.stderr);
 
@@ -214,4 +216,34 @@ test('the shim strips the context meter but keeps the milestone bar', () => {
   assert.ok(!meterRe.test(res.stdout), `meter survived: ${res.stdout}`);
   assert.match(res.stdout, /\[[█░]{10}\] 95%/, `milestone bar was eaten: ${res.stdout}`);
   assert.match(res.stdout, /Opus 5/);
+});
+
+/** Run the shim with its own temp dir; returns the bridge it wrote, or null. */
+function bridgeFrom(contextWindow, { sessionId = 'bridge-unit', upstream = 'cat >/dev/null; echo line' } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-bridge-'));
+  try {
+    const res = spawnSync(process.execPath, [SHIM], {
+      input: JSON.stringify({ session_id: sessionId, context_window: contextWindow }),
+      encoding: 'utf8',
+      env: { ...process.env, TMUX: '', TMPDIR: dir, TEMP: dir, TMP: dir, CODING_UPSTREAM_STATUSLINE: upstream, CODING_FEATURE_STATUSLINE: 'on' },
+    });
+    assert.equal(res.status, 0, res.stderr);
+    const files = fs.readdirSync(dir).filter((f) => f.startsWith('claude-ctx-'));
+    return files.length ? JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8')) : null;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the shim hands Claude Code\'s own context figures to the gauge', () => {
+  const b = bridgeFrom({ used_percentage: 18, remaining_percentage: 82, context_window_size: 1_000_000 });
+  assert.equal(b.used_percentage, 18);
+  assert.equal(b.remaining_percentage, 82);
+  assert.equal(b.total_tokens, 1_000_000);
+});
+
+test('no bridge without a percentage, for an unsafe session id, or when GSD writes it', () => {
+  assert.equal(bridgeFrom({ used_percentage: null }), null);
+  assert.equal(bridgeFrom({ used_percentage: 18 }, { sessionId: '../escape' }), null);
+  assert.equal(bridgeFrom({ used_percentage: 18 }, { upstream: 'true gsd-statusline.js' }), null);
 });
