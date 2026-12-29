@@ -110,7 +110,7 @@ unless you pass `--no-box` (`lib/kgbench/box.mjs` over `lib/sealed-box/`):
 - the run tree is mounted at its own path, and the home is fresh (tmpfs) holding only the
   agent's login, copied from the `coding-box-home` volume;
 - the network has no route out except a gate, one per agent per run, which offers:
-  - the LLM proxy's port, so model calls stay measured;
+  - the LLM proxy's model routes, so model calls stay measured; its settings are refused;
   - graphify's `/mcp`, relayed with only the tools the arms grant;
   - the arms' stdio MCP servers. codegraph's `docker exec … codegraph serve` runs on the
     host, one process per connection, and the box reaches it through a TCP relay. The box
