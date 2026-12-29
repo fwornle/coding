@@ -136,6 +136,12 @@ function readConfig(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; }
 }
 
+/** The model hosts the daemon of `home` decrypts: config.json's interceptHosts, else the default list. */
+export function interceptHostsOf(home) {
+  const { interceptHosts } = readConfig(glassPaths(home).config);
+  return Array.isArray(interceptHosts) && interceptHosts.length ? interceptHosts : [...DEFAULT_INTERCEPT_HOSTS];
+}
+
 /** A user-supplied upstream for claude: https anywhere, http only on loopback. */
 function safeUpstream(raw) {
   if (!raw) return '';
@@ -552,6 +558,13 @@ export async function startDaemon({
 
   async function onIntercepted(req, res, { host, binding }) {
     touch();
+    // The request goes where the agent connected to, not where its Host header points:
+    // naming another host inside a decrypted connection would make this an open forwarder.
+    const connected = req.socket.glassHost;
+    if (connected && host.toLowerCase() !== connected.toLowerCase()) {
+      logErr(`intercept ${connected}: refused a request for host ${host}`);
+      return json(res, 421, { error: `connected to ${connected}, asked for ${host}` });
+    }
     const s = sessionForBinding(binding);
     const agent = s?.agent || 'unknown';
     const taskId = s?.taskId || '';
@@ -804,7 +817,7 @@ export async function startDaemon({
 
   const intercept = attachIntercept(server, {
     caDir: p.ca,
-    hosts: Array.isArray(config.interceptHosts) && config.interceptHosts.length ? config.interceptHosts : DEFAULT_INTERCEPT_HOSTS,
+    hosts: interceptHostsOf(home),
     upstreamProxy: upstreamProxy(egressEnv, port),
     noProxy: noProxyOf(egressEnv),
     onRequest: onIntercepted,

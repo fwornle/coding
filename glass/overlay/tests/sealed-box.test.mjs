@@ -223,10 +223,10 @@ test('the check: a sealed box of its own on the trial copy, with no login and no
   const work = path.join(tmp, 'check', 'work');
   const { bin, args, env } = boxedShell({
     command: 'npm test && echo ok', env: { PWD: work }, baseEnv: { SECRET: 's', PATH: '/bin' }, work, name: 'n-check',
-    box: { image: 'img', volume: 'vol', uid: 501, gid: 20, limits: { args: ['--cpus', '2'] } }, net: { network: 'net1', ip: '10.0.0.2' }, platform: 'linux',
+    box: { image: 'img', volume: 'vol', uid: 501, gid: 20, limits: { args: ['--cpus', '2'] } }, platform: 'linux',
   });
   assert.equal(bin, 'docker');
-  assert.match(args.join(' '), /--cap-drop ALL .*--security-opt no-new-privileges .*--cpus 2 --network net1/);
+  assert.match(args.join(' '), /--cap-drop ALL .*--security-opt no-new-privileges .*--cpus 2 --network none/);
   assert.deepEqual(args.filter((a, i) => args[i - 1] === '-v'), [`${work}:${work}`], 'the copy is the only mount');
   assert.deepEqual(args.filter((a, i) => args[i - 1] === '-e' && !a.includes('=')), ['PWD'], 'SECRET stays out');
   assert.deepEqual(args.slice(-5), [work, 'img', 'sh', '-c', 'npm test && echo ok']);
@@ -272,6 +272,9 @@ test('the command line: --box with its image and volume; not together with --con
   assert.deepEqual(experimentFromArgs([...base, '--box-image', 'i:2', '--box-home', 'v2']).box, { image: 'i:2', volume: 'v2' });
   assert.equal(experimentFromArgs([...base, '--box', '--check-on-host']).box.check_on_host, true);
   assert.throws(() => experimentFromArgs([...base, '--check-on-host']), /goes with --box/);
+  assert.deepEqual(experimentFromArgs([...base, '--box', '--box-allow', 'openrouter.ai', '--box-allow', 'llm.corp:8443']).box.allow, ['openrouter.ai', 'llm.corp:8443']);
+  assert.throws(() => experimentFromArgs([...base, '--box', '--box-allow', 'https://x/']), /give a host name/);
+  assert.throws(() => experimentFromArgs([...base, '--box-allow', 'x.y']), /goes with --box/);
   assert.throws(() => experimentFromArgs([...base, '--box', '--confine']), /give one/);
 });
 

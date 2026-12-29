@@ -124,11 +124,25 @@ export function copilotHttpProviders(env = process.env) {
   return { [COPILOT_BYOK]: url };
 }
 
+const piDir = (env, home) => env.PI_CODING_AGENT_DIR || path.join(home, '.pi', 'agent');
+
+/** pi's own providers (models.json): id → provider. */
+export function piProviders(env = process.env, home = os.homedir()) {
+  return readJson(path.join(piDir(env, home), 'models.json'))?.providers || {};
+}
+
+/** The GitHub Enterprise domain of opencode's or pi's github-copilot login, or null. Never reads its tokens out. */
+export function copilotEnterprise(agent, env = process.env, home = os.homedir()) {
+  const file = agent === 'opencode' ? path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'opencode', 'auth.json')
+    : agent === 'pi' ? path.join(piDir(env, home), 'auth.json') : null;
+  const url = file && readJson(file)?.['github-copilot']?.enterpriseUrl;
+  return url ? String(url).replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase() || null : null;
+}
+
 /** pi providers (models.json) with a plain-HTTP base URL: id → URL. glass relays these for a run. */
 export function piHttpProviders(env = process.env, home = os.homedir()) {
-  const dir = env.PI_CODING_AGENT_DIR || path.join(home, '.pi', 'agent');
   const out = {};
-  for (const [id, p] of Object.entries(readJson(path.join(dir, 'models.json'))?.providers || {})) {
+  for (const [id, p] of Object.entries(piProviders(env, home))) {
     const url = p?.baseUrl;
     if (typeof url === 'string' && /^http:\/\//i.test(url)) out[id] = url;
   }
