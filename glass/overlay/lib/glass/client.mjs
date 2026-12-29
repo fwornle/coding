@@ -28,9 +28,12 @@ async function call(port, method, route, body, timeoutMs = 3000) {
   }
 }
 
-/** The daemon's /health, or null when nothing glass answers on the port. */
-export async function health(port) {
-  const r = await call(port, 'GET', '/health', null, 1500);
+/**
+ * The daemon's /health, or null when nothing glass answers on the port. A stopped daemon
+ * refuses at once; a busy one may need more than the default `timeoutMs`.
+ */
+export async function health(port, timeoutMs = 1500) {
+  const r = await call(port, 'GET', '/health', null, timeoutMs);
   return r.ok && r.data?.ok && r.data.glass ? r.data : null;
 }
 
@@ -147,8 +150,8 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (err) 
  * @returns {Promise<boolean>} whether a daemon answered
  */
 export async function stopDaemon(port, { waitMs = 0 } = {}) {
-  const pid = waitMs ? (await health(port))?.pid : null;
-  const r = await call(port, 'POST', '/stop');
+  const pid = waitMs ? (await health(port, waitMs))?.pid : null;
+  const r = await call(port, 'POST', '/stop', null, waitMs || undefined);
   const deadline = Date.now() + waitMs;
   while (r.ok && pid && alive(pid) && Date.now() < deadline) await new Promise((res) => setTimeout(res, 100));
   return r.ok;
