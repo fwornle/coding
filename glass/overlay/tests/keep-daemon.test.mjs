@@ -68,3 +68,26 @@ test('stop() ends the watch', async () => {
   await tick(30);
   assert.equal(checks, seen);
 });
+
+test('a daemon started while the port is held leaves before it opens the databases', async () => {
+  const net = await import('node:net');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-second-'));
+  const busy = net.createServer(() => {}); // takes connections, answers nothing
+  await new Promise((r) => busy.listen(0, '127.0.0.1', r));
+  const port = busy.address().port;
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/glass.mjs', import.meta.url)), 'daemon'],
+    { env: { ...process.env, GLASS_HOME: home, GLASS_PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = '';
+  child.stderr.on('data', (d) => { err += d; });
+  const code = await new Promise((r) => child.once('close', r));
+  await new Promise((r) => { busy.close(r); busy.closeAllConnections?.(); });
+  assert.equal(code, 1);
+  assert.match(err, new RegExp(`port ${port} is in use`));
+  assert.deepEqual(fs.readdirSync(home), [], 'nothing opened');
+  fs.rmSync(home, { recursive: true, force: true });
+});
