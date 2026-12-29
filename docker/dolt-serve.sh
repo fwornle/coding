@@ -8,6 +8,9 @@
 #   3. The `knowledge` and `experiments` databases are created when missing.
 #   4. Binds 0.0.0.0 INSIDE the container; compose publishes the port on the
 #      host's 127.0.0.1 only.
+#   5. root may log in from inside the container and from the host. Dolt alone
+#      creates root@localhost only, and the host's services (obs-api) arrive
+#      from the container network's gateway, so they were refused.
 set -e
 
 DATA="${CODING_DATA_HOME:-/coding/data}/var/dolt"
@@ -22,6 +25,39 @@ give_back() {
     _owner="$(stat -c %u:%g /coding/data 2>/dev/null)" || return 0
     [ -n "${_owner}" ] && [ "${_owner}" != "0:0" ] || return 0
     chown -R "${_owner}" "$@" 2>/dev/null || true
+}
+
+# The default gateway's IPv4: the address the host's connections come from.
+# /proc/net/route holds it as little-endian hex (010012AC = 172.18.0.1).
+host_gateway() {
+    _hex="$(awk '$2 == "00000000" && $3 != "00000000" { print $3; exit }' /proc/net/route 2>/dev/null)"
+    [ "${#_hex}" -eq 8 ] || return 0
+    printf '%d.%d.%d.%d' \
+        "0x$(echo "${_hex}" | cut -c7-8)" "0x$(echo "${_hex}" | cut -c5-6)" \
+        "0x$(echo "${_hex}" | cut -c3-4)" "0x$(echo "${_hex}" | cut -c1-2)"
+}
+
+# Lets the host log in as root, through the running server: Dolt creates
+# root@localhost itself on a first start, but only while no other account exists,
+# so granting before the server is up would lock out the container's own clients.
+# Runs on every start, which covers existing data and a changed subnet.
+allow_host_login() {
+    _host="$(host_gateway)"
+    if [ -z "${_host}" ]; then
+        echo "[dolt] WARNING: no default gateway found, the host cannot log in" >&2
+        return 0
+    fi
+    _try=0
+    while [ "${_try}" -lt 60 ]; do
+        if ( cd /tmp && dolt --host 127.0.0.1 --port "${PORT}" --user root --password "" --no-tls sql \
+            -q "CREATE USER IF NOT EXISTS 'root'@'${_host}'; GRANT ALL PRIVILEGES ON *.* TO 'root'@'${_host}' WITH GRANT OPTION;" ) >/dev/null 2>&1; then
+            echo "[dolt] root may log in from the host (${_host})"
+            return 0
+        fi
+        _try=$((_try + 1))
+        sleep 1
+    done
+    echo "[dolt] WARNING: could not allow root logins from the host (${_host})" >&2
 }
 
 mkdir -p "${DATA}" "${DOLT_ROOT_PATH}"
@@ -46,4 +82,6 @@ done
 give_back "${DATA}"
 
 echo "[dolt] serving ${DATA} on 0.0.0.0:${PORT} (MySQL protocol)"
+# Doubly forked, so the container's init reaps it and not dolt.
+( allow_host_login & )
 exec dolt sql-server --host 0.0.0.0 --port "${PORT}" --data-dir "${DATA}"
