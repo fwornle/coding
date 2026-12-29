@@ -116,9 +116,10 @@ trial box differs from a session box in what it leaves out:
 | | session box (`coding --<agent> --box`) | trial box (`glass ab run --box`) |
 |---|---|---|
 | project | your workspace, read-write | the trial's copy, read-write; nothing else |
-| home | the project's home volume | an empty tmpfs with the agent's login only, copied from the `coding-box-home` volume (claude) or the host (opencode, pi); copilot logs in with `COPILOT_GITHUB_TOKEN` |
+| home | the project's home volume | an empty tmpfs with the agent's login only, copied from the `coding-box-home` volume (claude) or the host (opencode, pi); copilot logs in with `COPILOT_GITHUB_TOKEN`. The volume itself is never mounted where an agent runs |
 | transcripts | mounted from the host, for session logging | none: earlier sessions hold earlier trials' answers |
 | network | the gate: LLM proxy, guard, view-only UIs, the agent's login | the gate: the glass daemon's port, so every model call passes glass and its leak scan; claude's login hosts |
+| what the agent leaves behind | in your project; read the exit report | in the copy, which is deleted. The `--check` that runs on it gets a box of its own, unless you give `--check-on-host` |
 
 The trial box's gate forwards the daemon's whole port, not only its model routes.
 

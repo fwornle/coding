@@ -95,7 +95,7 @@ test('session: one network per agent with the proxy port; a command per process,
     id: 'Exp-R1', agents: ['claude', 'claude', 'pi'], proxyPort: '12435', home: path.join(tmp, 'nohome'),
     support: () => ({ ok: true, image: 'img', volume: 'vol', uid: 501, gid: 20 }),
     startNet: async (o) => { nets.push(o); return { network: `net-${o.agent}`, ip: '10.0.0.2', engine: 'Docker Desktop', stop: () => docker.push(['net-stop', o.agent]) }; },
-    run: (bin, args) => { docker.push(args); return { status: 0 }; },
+    run: (bin, args) => { docker.push(args); return { status: 0, stdout: args.includes('--export') ? '{".claude/.credentials.json":"{}"}' : '' }; },
   });
   assert.deepEqual(nets.map((n) => [n.id, n.agent, n.ports]), [['exp-r1-claude', 'claude', [12435]], ['exp-r1-pi', 'pi', [12435]]]);
 
@@ -107,6 +107,8 @@ test('session: one network per agent with the proxy port; a command per process,
   assert.equal(cmd.env.ANTHROPIC_BASE_URL, 'http://host.docker.internal:12435');
   assert.ok(!passed.includes('SECRET') && !passed.includes('PATH'), 'the host\'s own env stays out');
   assert.ok(cmd.args.includes(`${work}:${work}`), 'the tree, at its own path');
+  assert.ok(!cmd.args.some((a) => a.startsWith('vol:')), 'the login volume never enters a box an agent runs in');
+  assert.ok(cmd.args.some((a) => a.endsWith(':/mnt/glass-ab/login')), 'its own login, copied, does');
   assert.ok(cmd.args.includes('--network') && cmd.args[cmd.args.indexOf('--network') + 1] === 'net-claude');
   assert.ok(BOX_KEEP_ENV.includes('COPILOT_PROVIDER_BASE_URL') && BOX_KEEP_ENV.includes('CODING_KNOWLEDGE_INJECTION'));
   cmd.cleanup();

@@ -291,8 +291,9 @@ Your SSH keys, Docker and the guard stay out of the agent's reach.
 
 ## How an agent could get out {#overview-escape}
 
-A box is only as good as its weakest exit. These are the principal ones:
-what stops each, and what is still to do.
+A box is only as good as its weakest exit. These are the principal ones of
+**coding's** agent box: what stops each, and what is still to do. `glass` runs
+agents on your machine, without this box.
 
 **The container holds.** The agent is not root, has no Docker socket and no
 route to the internet, and cannot approve its own exceptions.

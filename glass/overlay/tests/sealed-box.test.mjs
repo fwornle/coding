@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { BOX_HOME, MCP_RELAY_IN_BOX, boxPath, boxSupport, boxedCommand, bridgeAddress, engineReach, stageHostConfig, startBoxNet, toBoxUrls } from '../lib/sealed-box/box.mjs';
-import { claudeAccount, stage, writeBack } from '../lib/sealed-box/stage.mjs';
+import { BOX_HOME, MCP_RELAY_IN_BOX, boxPath, boxSupport, boxedCommand, boxedShell, bridgeAddress, engineReach, returnLogin, stageHostConfig, startBoxNet, takeLogin, toBoxUrls } from '../lib/sealed-box/box.mjs';
+import { claudeAccount, exportLogin, importLogin, stage, writeBack } from '../lib/sealed-box/stage.mjs';
 import { experimentFromArgs } from '../lib/glass/ab-cli.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sealed-box-'));
@@ -62,7 +62,7 @@ test('support on podman: the engine is podman, rootless keeps your uid, limits f
   assert.match(cmd.args.join(' '), /--memory 4g --memory-swap 4g --pids-limit 4096/);
 });
 
-test('the command line: the copy, a fresh home, the login volume, the gate — and none of the host env', () => {
+test('the command line: the copy, a fresh home, the login copy, the gate — and none of the host env', () => {
   const dir = path.join(tmp, 'trial');
   const work = path.join(dir, 'work');
   fs.mkdirSync(path.join(work, 'sub'), { recursive: true });
@@ -77,7 +77,7 @@ test('the command line: the copy, a fresh home, the login volume, the gate — a
   };
   const { bin, args, env: dockerEnv } = boxedCommand({
     agent: 'pi', args: ['-e', ext, '--add-dir', tmp, '-p', 'hello'], env, baseEnv, work, cwd: path.join(work, 'sub'), dir, name: 'glass-ab-x-1', argFiles: [ext],
-    box: { image: 'img:1', volume: 'vol', uid: 501, gid: 20 }, net: { network: 'net1', ip: '10.0.0.2' }, read: [ca], piDir: path.join(dir, 'pi-agent'),
+    box: { image: 'img:1', volume: 'vol', uid: 501, gid: 20 }, net: { network: 'net1', ip: '10.0.0.2' }, read: [ca], piDir: path.join(dir, 'pi-agent'), login: { dir: path.join(dir, 'login'), files: {} },
     platform: 'darwin', stager: '/glass/lib/sealed-box/stage.mjs',
   });
   assert.equal(bin, 'docker');
@@ -89,7 +89,8 @@ test('the command line: the copy, a fresh home, the login volume, the gate — a
   assert.match(s, new RegExp(`--tmpfs ${BOX_HOME}:rw,exec,mode=0700`));
   assert.match(s, /-e CODING_BOX_UID=501 -e CODING_BOX_GID=20/);
   assert.ok(args.includes(`${work}:${work}`), 'the copy, read-write, at its own path');
-  assert.ok(args.includes('vol:/mnt/glass-ab/login'), 'the login volume, not as the home');
+  assert.ok(args.includes(`${path.join(dir, 'login')}:/mnt/glass-ab/login`), 'the copied login');
+  assert.ok(!args.some((a) => a.startsWith('vol:')), 'never the volume: it holds the other logins and old sessions');
   assert.ok(args.includes(`${ca}:${ca}:ro`));
   assert.ok(args.includes(`${ext}:${ext}:ro`), 'a file glass names in the arguments is mounted read-only');
   assert.ok(!args.includes(`${tmp}:${tmp}:ro`) && !args.includes(`${tmp}:${tmp}`), 'a path in the user\'s arguments is not: the box sees its copy only');
@@ -122,7 +123,7 @@ test('the command line: the copy, a fresh home, the login volume, the gate — a
   assert.equal(claudeCmd.env.ANTHROPIC_BASE_URL, 'http://host.docker.internal:12445');
   assert.equal(claudeCmd.env.HTTPS_PROXY, 'http://host.docker.internal:3128', "claude's login refresh: the gate's allow-listed proxy");
   assert.ok(claude.includes(`-w`) && claude[claude.indexOf('-w') + 1] === boxPath(work, 'win32'));
-  assert.ok(!claude.some((a) => a.endsWith(':/mnt/glass-ab/login')), 'no volume, no login mount');
+  assert.ok(!claude.some((a) => a.endsWith(':/mnt/glass-ab/login')), 'no login, no login mount');
 });
 
 test('staging: the login only — never history, sessions or project state — and a refreshed token written back', () => {
@@ -155,6 +156,81 @@ test('staging: the login only — never history, sessions or project state — a
   const piHome = path.join(tmp, 'home-pi');
   stage({ agent: 'pi', login, host: path.join(tmp, 'none'), home: piHome });
   assert.deepEqual(fs.existsSync(piHome) ? files(piHome) : [], [], 'pi takes nothing from the volume');
+});
+
+// The helper container, played by the functions stage.mjs runs in it, on a directory as the volume.
+const helper = (volume, calls = []) => (bin, args, opts) => {
+  calls.push(args);
+  const verb = args.find((a) => a === '--export' || a === '--import');
+  const agent = args[args.indexOf(verb) + 1];
+  if (verb === '--export') return { status: 0, stdout: JSON.stringify(exportLogin({ agent, login: volume })) };
+  importLogin({ agent, login: volume, files: JSON.parse(opts.input) });
+  return { status: 0, stdout: '' };
+};
+
+test("the login copy: this agent's files only, from a helper with no network; a refreshed token goes back, a link does not", () => {
+  const volume = path.join(tmp, 'take-volume');
+  const put = (rel, text) => { const f = path.join(volume, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+  put('.claude/.credentials.json', '{"token":"a"}');
+  put('.claude.json', '{"oauthAccount":{},"projects":{"/w":{"history":["the answer"]}}}');
+  put('.claude/history.jsonl', 'the answer');
+  put('.copilot/config.json', '{"token":"copilot"}');
+  put('.local/share/opencode/auth.json', '{"token":"opencode"}');
+  const box = { image: 'img', volume: 'vol', uid: 501, gid: 20 };
+  const calls = [];
+  const run = helper(volume, calls);
+  const cred = path.join('.claude', '.credentials.json');
+  const take = (n) => takeLogin({ agent: 'claude', box, dir: path.join(tmp, n), name: n, run });
+
+  const login = take('take-1');
+  const files = fs.readdirSync(login.dir, { recursive: true }).filter((f) => fs.statSync(path.join(login.dir, f)).isFile()).sort();
+  assert.deepEqual(files, ['.claude.json', cred]);
+  assert.ok(!fs.readFileSync(path.join(login.dir, '.claude.json'), 'utf8').includes('the answer'));
+  assert.match(calls[0].join(' '), /--network none .*-v vol:\/mnt\/glass-ab\/login:ro img node/);
+  assert.deepEqual(returnLogin({ agent: 'claude', box, login, name: 'take-1', run }), [], 'unchanged: no write');
+  assert.equal(calls.length, 1);
+  assert.equal(fs.existsSync(login.dir), false, 'the copy is deleted');
+
+  const refreshed = take('take-2');
+  fs.writeFileSync(path.join(refreshed.dir, cred), '{"token":"b"}');
+  fs.mkdirSync(path.join(refreshed.dir, '.copilot'), { recursive: true });
+  fs.writeFileSync(path.join(refreshed.dir, '.copilot', 'config.json'), '{"token":"planted"}');
+  assert.deepEqual(returnLogin({ agent: 'claude', box, login: refreshed, name: 'take-2', run }), ['.claude/.credentials.json']);
+  assert.equal(fs.readFileSync(path.join(volume, cred), 'utf8'), '{"token":"b"}');
+  assert.equal(fs.readFileSync(path.join(volume, '.copilot/config.json'), 'utf8'), '{"token":"copilot"}', "another agent's login cannot be changed");
+
+  if (process.platform !== 'win32') {
+    const secret = path.join(tmp, 'host-secrets');
+    fs.mkdirSync(secret, { recursive: true });
+    fs.writeFileSync(path.join(secret, '.credentials.json'), '{"host":"secret"}');
+    const linkFile = take('take-3');
+    fs.rmSync(path.join(linkFile.dir, cred));
+    fs.symlinkSync(path.join(secret, '.credentials.json'), path.join(linkFile.dir, cred));
+    assert.deepEqual(returnLogin({ agent: 'claude', box, login: linkFile, name: 'take-3', run }), [], 'a link to a host file is not read');
+    const linkDir = take('take-4');
+    fs.rmSync(path.join(linkDir.dir, '.claude'), { recursive: true });
+    fs.symlinkSync(secret, path.join(linkDir.dir, '.claude'));
+    assert.deepEqual(returnLogin({ agent: 'claude', box, login: linkDir, name: 'take-4', run }), [], 'nor one reached through a linked directory');
+    assert.equal(fs.existsSync(path.join(secret, '.credentials.json')), true, 'deleting the copy does not follow the link');
+  }
+
+  assert.equal(takeLogin({ agent: 'pi', box, dir: tmp, name: 'n', run: () => assert.fail('pi takes nothing from the volume') }), null);
+  assert.equal(takeLogin({ agent: 'claude', box: { ...box, volume: null }, dir: tmp, name: 'n', run: () => assert.fail('no volume') }), null);
+  assert.throws(() => takeLogin({ agent: 'claude', box, dir: tmp, name: 'n', run: () => ({ status: 125, stderr: 'no such image' }) }), /could not be read .*no such image/);
+});
+
+test('the check: a sealed box of its own on the trial copy, with no login and none of the host env', () => {
+  const work = path.join(tmp, 'check', 'work');
+  const { bin, args, env } = boxedShell({
+    command: 'npm test && echo ok', env: { PWD: work }, baseEnv: { SECRET: 's', PATH: '/bin' }, work, name: 'n-check',
+    box: { image: 'img', volume: 'vol', uid: 501, gid: 20, limits: { args: ['--cpus', '2'] } }, net: { network: 'net1', ip: '10.0.0.2' }, platform: 'linux',
+  });
+  assert.equal(bin, 'docker');
+  assert.match(args.join(' '), /--cap-drop ALL .*--security-opt no-new-privileges .*--cpus 2 --network net1/);
+  assert.deepEqual(args.filter((a, i) => args[i - 1] === '-v'), [`${work}:${work}`], 'the copy is the only mount');
+  assert.deepEqual(args.filter((a, i) => args[i - 1] === '-e' && !a.includes('=')), ['PWD'], 'SECRET stays out');
+  assert.deepEqual(args.slice(-5), [work, 'img', 'sh', '-c', 'npm test && echo ok']);
+  assert.equal(env.PWD, work);
 });
 
 test("the host's provider config: pi's agent dir without its sessions, opencode's config with loopback URLs for the box", () => {
@@ -194,6 +270,8 @@ test('the command line: --box with its image and volume; not together with --con
   assert.equal(experimentFromArgs(base).box, null);
   assert.deepEqual(experimentFromArgs([...base, '--box']).box, { image: 'coding-agent-box:latest', volume: 'coding-box-home' });
   assert.deepEqual(experimentFromArgs([...base, '--box-image', 'i:2', '--box-home', 'v2']).box, { image: 'i:2', volume: 'v2' });
+  assert.equal(experimentFromArgs([...base, '--box', '--check-on-host']).box.check_on_host, true);
+  assert.throws(() => experimentFromArgs([...base, '--check-on-host']), /goes with --box/);
   assert.throws(() => experimentFromArgs([...base, '--box', '--confine']), /give one/);
 });
 
