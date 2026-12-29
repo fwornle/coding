@@ -76,7 +76,7 @@ All four agents generate observations:
 | **Pi** | ETM reads pi's native session JSONL | `path.basename(projectPath)` |
 
 The same holds for an agent running in the agent box; how each store reaches
-the host is in [Agent Box → Session logs from the box](agent-box.md#session-logs-from-the-box).
+the host is in [Agent Box → Session logs from the box](agent-box-runtime.md#session-logs-from-the-box).
 Each observation also records where its agent ran — `box`, `strict` or `host`.
 
 ## Dashboard Features
