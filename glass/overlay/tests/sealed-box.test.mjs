@@ -308,6 +308,13 @@ test('the gate: the ports, MCP relays and stdio relay ports the caller names —
   const gate = calls.find((a) => a[0] === 'run').join(' ');
   assert.match(gate, /--forward 12435 --forward 40001 --mcp 3851:\/mcp:get_node,query_graph --connect 3128/);
   assert.deepEqual(net.mcpPorts, [40001]);
+  calls.length = 0;
+  await startBoxNet({ id: 'kg-2', agent: 'pi', image: 'img', llm: [12435], env: {}, run, reach: { engine: 'Docker Desktop', forward: false } });
+  const filtered = calls.find((a) => a[0] === 'run').join(' ');
+  assert.match(filtered, / --llm 12435 /);
+  assert.ok(!filtered.includes('--forward'), 'an LLM proxy port is not forwarded as it is');
+  const old = (bin, args) => (args[0] === 'logs' ? { status: 0, stdout: '', stderr: '{"fatal":"gate: unknown argument --llm"}' } : run(bin, args));
+  await assert.rejects(startBoxNet({ id: 'kg-3', agent: 'pi', image: 'img', llm: [12435], env: {}, run: old, reach: { engine: 'Docker Desktop', forward: false } }), /coding box build/);
 
   const dir = path.join(tmp, 'gate-trial');
   const work = path.join(dir, 'work');

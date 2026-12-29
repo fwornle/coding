@@ -137,8 +137,8 @@ them on the host instead.
 
 - The run tree is mounted at its own path. The home is a fresh tmpfs that holds only the
   agent's login, copied from the `coding-box-home` volume.
-- The box's network has one way out, a gate. The gate offers the LLM proxy's port, so tokens
-  are measured as on the host, and graphify's MCP endpoint, which passes only the tools the
+- The box's network has one way out, a gate. The gate offers the LLM proxy's model routes, so tokens
+  are measured as on the host, but not the proxy's settings, routing or usage records, and graphify's MCP endpoint, which passes only the tools the
   arms grant. For claude it also offers its login hosts.
 - A stdio MCP server, such as codegraph's `docker exec … codegraph serve`, runs on the host,
   one process per connection. The box reaches it through a TCP relay; the box itself has no

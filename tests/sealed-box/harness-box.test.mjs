@@ -97,7 +97,8 @@ test('session: one network per agent with the proxy port; a command per process,
     startNet: async (o) => { nets.push(o); return { network: `net-${o.agent}`, ip: '10.0.0.2', engine: 'Docker Desktop', stop: () => docker.push(['net-stop', o.agent]) }; },
     run: (bin, args) => { docker.push(args); return { status: 0, stdout: args.includes('--export') ? '{".claude/.credentials.json":"{}"}' : '' }; },
   });
-  assert.deepEqual(nets.map((n) => [n.id, n.agent, n.ports]), [['exp-r1-claude', 'claude', [12435]], ['exp-r1-pi', 'pi', [12435]]]);
+  assert.deepEqual(nets.map((n) => [n.id, n.agent, n.llm, n.ports]), [['exp-r1-claude', 'claude', [12435], undefined], ['exp-r1-pi', 'pi', [12435], undefined]],
+    'the proxy through the gate\'s model-route filter, never its whole port');
 
   const hostEnv = { PATH: '/usr/bin', ANTHROPIC_BASE_URL: 'http://127.0.0.1:12435', SECRET: 's' };
   const cmd = session.command({ agent: 'claude', args: ['-p', 'x'], env: { ...hostEnv, TASK_ID: 't1' }, cwd: work, baseEnv: hostEnv });
