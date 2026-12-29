@@ -252,14 +252,42 @@ function TrialResult({ result }: { result: string }) {
   return <span className={cn('font-medium', RESULT_STYLE[result])}>{checked ? `check ${result}` : result}</span>
 }
 
-/** Why a trial's row is there, told apart from its neighbours: which call of which trial, and how that ended. */
+/** Why a trial's row is there, told apart from its neighbours: which call of which trial. How the trial ended is on its TrialDivider. */
 function TrialWhy({ t, call }: { t: TrialInfo; call: DecisionRow['trialCall'] }) {
   return (
     <>
       {t.label || t.id} · {t.variant}
-      <span className="text-muted-foreground"> · trial {t.trial}{t.trials ? `/${t.trials}` : ''}{call && ` · call ${call.n}/${call.of}`} · </span>
-      <TrialResult result={t.result} />
+      <span className="text-muted-foreground"> · trial {t.trial}{t.trials ? `/${t.trials}` : ''}{call && ` · call ${call.n}/${call.of}`}</span>
     </>
+  )
+}
+
+/** The rows a trial's divider goes above: each trial's newest listed call. Rows are newest first. */
+export function findTrialHeads(rows: DecisionRow[]): Set<string> {
+  const heads = new Set<string>()
+  const seen = new Set<string>()
+  for (const r of rows) {
+    if (!r.trial) continue
+    const key = `${r.trial.id}#${r.trial.trial}`
+    if (!seen.has(key)) heads.add(rowKeyOf(r))
+    seen.add(key)
+  }
+  return heads
+}
+
+/** A trial's result, once above its calls: it is the verdict on the trial, not on any one call. */
+function TrialDivider({ t, call, colSpan }: { t: TrialInfo; call: DecisionRow['trialCall']; colSpan: number }) {
+  return (
+    <tr data-testid="trial-divider" className={EXPERIMENT_ROW}>
+      <td colSpan={colSpan} className="border-t border-blue-600/60 py-1.5 pl-2 pr-2 text-[11px]"
+        title="The result is the whole trial's, not one call's">
+        <a className="font-medium text-blue-700 underline dark:text-blue-400" href={`#/ab?id=${encodeURIComponent(t.id)}`}>{t.label || t.id}</a>
+        {' · '}trial {t.trial}{t.trials && ` of ${t.trials}`} · {t.variant} · <TrialResult result={t.result} />
+        <span className="text-muted-foreground">
+          {call && ` · ${count(call.of, 'call')}`}{t.wallMs != null && ` · agent ran ${fmtDuration(t.wallMs)}`}
+        </span>
+      </td>
+    </tr>
   )
 }
 
@@ -336,6 +364,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   usePolledFetch(fetcher, { intervalMs: 30_000 })
 
   const compactions = useMemo(() => findCompactions(data?.rows || []), [data])
+  const trialHeads = useMemo(() => findTrialHeads(data?.rows || []), [data])
   const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
   // The sessions with rows on the page pick their hue first, so those stay apart.
   const tints = useMemo(() => {
@@ -442,6 +471,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                     {(i === 0 || localDay(data.rows[i - 1].timestamp) !== localDay(r.timestamp)) && (
                       <DayDivider ts={r.timestamp} colSpan={compact ? 5 : 9} className="pl-2" />
                     )}
+                    {r.trial && trialHeads.has(rKey) && <TrialDivider t={r.trial} call={r.trialCall} colSpan={compact ? 5 : 9} />}
                     <tr
                       className={open === rKey
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
