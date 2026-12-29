@@ -30,7 +30,7 @@ chown "$uid:$gid" "$home"
 # the agent cannot write its own config there: /login fails for claude, and
 # copilot exits at once (it writes ~/.copilot/config.json on start). Only the
 # directory itself — never the mount below it.
-for dir in "$home/.claude" "$home/.copilot" "$home/.pi" "$home/.agents"; do
+for dir in "$home/.claude" "$home/.claude/projects" "$home/.copilot" "$home/.pi" "$home/.agents"; do
   if [ -d "$dir" ] && ! mountpoint -q "$dir"; then chown "$uid:$gid" "$dir"; fi
 done
 # Tools that look the user up (git, ssh, npm) need a passwd/group entry.
@@ -38,6 +38,16 @@ if ! getent group "$gid" >/dev/null; then echo "agent:x:$gid:" >> /etc/group; fi
 if ! getent passwd "$uid" >/dev/null; then echo "agent:x:$uid:$gid:agent:$home:/bin/bash" >> /etc/passwd; fi
 
 export HOME="$home"
+# The home belongs to one project; the Claude login is shared by all of them
+# (login-sync.mjs): fetched before Claude starts, kept in step while it runs.
+login=/var/lib/coding-box/login
+if [ $# -gt 0 ] && [ "$(basename "$1")" = claude ] && mountpoint -q "$login"; then
+  chown "$uid:$gid" "$login"
+  setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs -- \
+    node /opt/coding-box/login-sync.mjs --home "$home" --login "$login" || echo "agent-box: the shared Claude login could not be read; /login may be needed" >&2
+  setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs -- \
+    node /opt/coding-box/login-sync.mjs --home "$home" --login "$login" --watch >/tmp/coding-box-login-sync.log 2>&1 &
+fi
 # A fresh box home has no Claude onboarding, and Claude Code's first start runs
 # a connectivity check against api.anthropic.com before it offers /login. The
 # gate refuses that host on purpose (model calls go through the LLM proxy;

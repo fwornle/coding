@@ -51,6 +51,14 @@ describe('lib/lsl/opencode-dbs.cjs — which stores the host reads', () => {
     assert.equal(stores.boxOpencodeDb({ home: '/h', env: { CODING_BOX_OPENCODE_EXPORT: '/x' } }), '/x/opencode.db');
   });
 
+  test('one snapshot per project home, next to the one from before', () => {
+    const home = tmpdir();
+    const one = path.join(home, '.coding/box/opencode/coding-box-home-a-1/opencode.db');
+    walDb(one).close();
+    walDb(stores.boxOpencodeDb({ home, env: {} })).close();
+    assert.deepEqual(stores.opencodeDbs({ home, env: {} }), [stores.boxOpencodeDb({ home, env: {} }), one]);
+  });
+
   test('an override (test fixture, --db) means exactly that store', () => {
     const home = tmpdir();
     walDb(stores.hostOpencodeDb({ home })).close();

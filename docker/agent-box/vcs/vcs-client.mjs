@@ -126,6 +126,16 @@ function remoteUrl(cwd, remote, push = false) {
   return url;
 }
 
+/** Record the upstream, where the box may write the repository's config (it is read-only for the project itself). */
+function setUpstream(cwd, remote, dst, src) {
+  const config = path.resolve(cwd, out(['rev-parse', '--git-path', 'config'], { cwd }));
+  try { fs.accessSync(config, fs.constants.W_OK); } catch {
+    say(`note: .git/config is read-only in the box, so the upstream is not recorded; git push and git pull use ${remote}/${dst} by name`);
+    return;
+  }
+  git(['branch', `--set-upstream-to=${remote}/${dst}`, src], { cwd, allowFail: true });
+}
+
 async function push(cwd, args) {
   const o = parsePush(args);
   const here = o.specs.length ? null : currentBranch(cwd);
@@ -147,7 +157,7 @@ async function push(cwd, args) {
     const old = tryOut(['rev-parse', '--verify', '--quiet', tracking], { cwd });
     if (old === sha) {
       if (!o.quiet) say('Everything up-to-date');
-      if (o.upstream) git(['branch', `--set-upstream-to=${remote}/${dst}`, src], { cwd, allowFail: true });
+      if (o.upstream) setUpstream(cwd, remote, dst, src);
       continue;
     }
     if (o.verify) {
@@ -172,7 +182,7 @@ async function push(cwd, args) {
       continue;
     }
     git(['update-ref', tracking, sha], { cwd });
-    if (o.upstream) git(['branch', `--set-upstream-to=${remote}/${dst}`, src], { cwd, allowFail: true });
+    if (o.upstream) setUpstream(cwd, remote, dst, src);
     if (!o.quiet) say(`To ${url}\n   ${old ? `${old.slice(0, 7)}..${sha.slice(0, 7)}` : '* [new branch]     '}  ${src} -> ${dst}`);
   }
   return code;
@@ -285,7 +295,9 @@ async function pull(cwd, args) {
   const o = parsePull(args);
   const here = currentBranch(cwd);
   const remote = o.remote || tryOut(['config', '--get', `branch.${here}.remote`], { cwd }) || 'origin';
-  const branch = o.branch || (tryOut(['config', '--get', `branch.${here}.merge`], { cwd }) || '').replace(/^refs\/heads\//, '') || null;
+  const branch = o.branch || (tryOut(['config', '--get', `branch.${here}.merge`], { cwd }) || '').replace(/^refs\/heads\//, '')
+    // No upstream recorded (the box cannot write the config): the branch of the same name, if it was pushed.
+    || (tryOut(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${here}`], { cwd }) ? here : null);
   if (!branch) throw new UsageError(`no upstream for '${here}' — git pull <remote> <branch>`);
   const code = await fetchRemote(cwd, remote, { quiet: o.quiet, specs: [branch] });
   if (code) return code;

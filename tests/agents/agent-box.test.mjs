@@ -19,7 +19,7 @@ import path from 'node:path';
 import {
   boxRunArgs, boxPath, toBoxUrl, guardSource, staleReport, configRoots, prepareCopilotConfig, stageBoxPiDir, boxOpencodeConfig, opencodeConfigFile, PROXY_NO_AUTH,
   boxClaudeSettings, claudeMcpConfigPath, stageClaudeSession, hostGitIdentity, gitIdentityEnv, boxCodingHooks, BOX_CODING_HOOKS,
-  IMAGE, HOME_VOLUME, BOX_HOME, BOX_GUARD_KEYS, BOX_PI_DIR, BOX_CLAUDE_SESSION, HOST_COMMAND_SETTINGS, proxyBuildArgs,
+  IMAGE, HOME_VOLUME, LOGIN_VOLUME, BOX_LOGIN, homeVolume, transcriptDirs, prepareProject, BOX_HOME, BOX_GUARD_KEYS, BOX_PI_DIR, BOX_CLAUDE_SESSION, HOST_COMMAND_SETTINGS, proxyBuildArgs,
   skillLinkTargets, kbRelayCommand, kbRelayMcpEntry, gateRunArgs,
 } from '../../scripts/agent-box.mjs';
 import { hookScript, HOOK_SCRIPTS } from '../../docker/agent-box/coding-hook.mjs';
@@ -89,14 +89,52 @@ describe('boxRunArgs — boundary', () => {
 
   test('host mounts: workspace rw, coding repo ro, transcripts, the home volume, skills ro, guard PUBLIC key — nothing else', () => {
     assert.deepStrictEqual(volumes(argv).sort(), [
-      `${HOME_VOLUME}:${BOX_HOME}`,
+      `${homeVolume('/Users/u/proj')}:${BOX_HOME}`,
+      `${LOGIN_VOLUME}:${BOX_LOGIN}`,
       `/Users/u/.claude/skills:${BOX_HOME}/.claude/skills:ro`,
       `/Users/u/.agents/skills:${BOX_HOME}/.agents/skills:ro`,
       `/Users/u/.coding/guard/public:${BOX_GUARD_KEYS}:ro`,
-      `/Users/u/.claude/projects:${BOX_HOME}/.claude/projects`,
+      `/Users/u/.claude/projects/-Users-u-proj:${BOX_HOME}/.claude/projects/-Users-u-proj`,
       '/Users/u/coding:/Users/u/coding:ro',
       '/Users/u/proj:/Users/u/proj',
     ].sort());
+  });
+
+  test('each project has its own home; the old shared one is mounted by no session', () => {
+    assert.notStrictEqual(homeVolume('/Users/u/a/app'), homeVolume('/Users/u/b/app'), 'same name, other path');
+    assert.match(homeVolume('/Users/u/My Project!'), /^coding-box-home-my-project-[0-9a-f]{10}$/);
+    assert.ok(!volumes(argv).some((v) => v.startsWith(`${HOME_VOLUME}:`)));
+    assert.ok(!volumes(boxRunArgs({ ...base, agent: 'pi' })).some((v) => v.startsWith(LOGIN_VOLUME)), 'only claude gets the claude login');
+  });
+
+  test('only this project\'s transcripts, never the folder that holds every project\'s', () => {
+    assert.deepStrictEqual(transcriptDirs('/Users/u/Agentic/_work/x', '/Users/u/Agentic/_work/x/sub'), ['-Users-u-Agentic--work-x', '-Users-u-Agentic--work-x-sub']);
+    for (const agent of ['claude', 'copilot', 'opencode', 'pi']) {
+      assert.ok(!volumes(boxRunArgs({ ...base, agent })).some((v) => /\.claude\/projects(:|\/:)/.test(v)), agent);
+    }
+  });
+
+  test('git config, hooks and tool settings are locked over the project; the coding keys are covered', () => {
+    const v = volumes(boxRunArgs({ ...base, hidden: ['/Users/u/coding/.env'], emptyFile: '/Users/u/.coding/box/empty', locks: [
+      { path: '/Users/u/proj/.git', mode: 'rw' }, { path: '/Users/u/proj/.git/config', mode: 'ro' }, { path: '/Users/u/proj/.claude', mode: 'rw' },
+    ] }));
+    assert.ok(v.includes('/Users/u/proj/.git:/Users/u/proj/.git'));
+    assert.ok(v.includes('/Users/u/proj/.git/config:/Users/u/proj/.git/config:ro'));
+    assert.ok(v.includes('/Users/u/.coding/box/empty:/Users/u/coding/.env:ro'));
+    const copilot = volumes(boxRunArgs({ ...base, agent: 'copilot', locks: [{ path: '/Users/u/proj/.claude', mode: 'rw' }] }));
+    assert.ok(copilot.includes('/Users/u/proj/.claude:/Users/u/proj/.claude:ro'), 'copilot keeps its stricter lock');
+  });
+
+  test('prepareProject: folders exist as the user, .env found, example files not covered', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'box-prepare-'));
+    const repo = path.join(home, 'coding');
+    fs.mkdirSync(repo);
+    for (const f of ['.env', '.env.local', '.env.example', '.env.ports']) fs.writeFileSync(path.join(repo, f), 'A=1\n');
+    const p = prepareProject(repo, { home, codingRepo: repo });
+    assert.deepStrictEqual(p.hidden.map((f) => path.basename(f)).sort(), ['.env', '.env.local']);
+    assert.strictEqual(fs.statSync(p.emptyFile).size, 0);
+    assert.ok(fs.statSync(path.join(home, '.claude', 'projects', transcriptDirs(repo)[0])).isDirectory());
+    fs.rmSync(home, { recursive: true, force: true });
   });
 
   test('the coding repo is the workspace itself → mounted once, writable', () => {
