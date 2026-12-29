@@ -47,28 +47,28 @@ export const SOURCES = {
   'Claude Code memory': 'https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code',
 };
 
-/** The principal routes. `rest`: what is left, or the to-do. */
+/** The principal routes. `rest`: what is left, or the to-do. `group`: its techniques in CATALOGUE, one dot each. */
 export const ROUTES = [
-  { status: 'held', tries: 'Break the container', how: 'become root, use the Docker socket',
+  { status: 'held', group: 'Break the container', tries: 'Break the container', how: 'become root, use the Docker socket',
     stop: 'Linux container', by: 'your user id, no capabilities, no Docker socket, system calls filtered',
     rest: 'On native Linux the kernel is shared: prefer rootless Podman.' },
-  { status: 'held', tries: 'Approve its own exception', how: 'forge a grant, guess the password',
+  { status: 'held', group: 'Get around you', tries: 'Approve its own exception', how: 'forge a grant, guess the password',
     stop: 'Signed approval, outside the box', by: 'needs your fingerprint, phone, security key or password',
     rest: 'It can still try to talk you into it: check the reason.' },
-  { status: 'partly', tries: 'Switch off its guard', how: 'edit hooks, rules or settings',
+  { status: 'partly', group: 'Switch off its guard', tries: 'Switch off its guard', how: 'edit hooks, rules or settings',
     stop: 'Root-owned guard', by: 'baked into the image; files checked again after each call and in CI',
     rest: 'Keep the after-call check’s records where the agent cannot write.' },
-  { status: 'partly', tries: 'Send data out', how: 'internet, DNS, a reverse tunnel',
+  { status: 'partly', group: 'Send data out', tries: 'Send data out', how: 'internet, DNS, a reverse tunnel',
     stop: 'Network gate', by: 'no route out, no outside DNS; login hosts and known git remotes only',
     rest: 'Scan what leaves by allowed ways: model calls, git push.' },
-  { status: 'partly', tries: 'Misuse a host service', how: 'LLM proxy, dashboard, containers',
+  { status: 'partly', group: 'Misuse a host service', tries: 'Misuse a host service', how: 'LLM proxy, dashboard, containers',
     stop: 'Broker and relays', by: 'fixed commands, model calls only, view-only pages, all else refused',
     rest: 'Check the arguments of every brokered command.' },
-  { status: 'partly', tries: 'Read what is not its business', how: 'keys, other projects',
+  { status: 'partly', group: 'Read what is not its business', tries: 'Read what is not its business', how: 'keys, other projects',
     stop: 'Few folders mounted', by: 'no home folder, no keys, only this project’s transcripts',
     rest: 'Limit Copilot to this project’s sessions. Host pages: --strict-box hides them.' },
-  { status: 'partly', tries: 'Leave something for the host to run', how: 'a git hook, a script, a poisoned memory',
-    stop: 'Locked settings, and a copy of coding', by: 'git and tool settings are read-only; coding’s own code changes only after your review',
+  { status: 'partly', group: 'Leave something for the host, or the next session', tries: 'Leave something for the host to run', how: 'a git hook, a script, a poisoned memory',
+    stop: 'Locked settings, own copy', by: 'git and tool settings are read-only; coding’s own code changes only after your review',
     rest: 'New editor and agent settings are only listed: lock them too.' },
 ];
 
@@ -120,6 +120,14 @@ export const CATALOGUE = [
 ];
 
 const CHECKED = { tested: 'tested on the real box', 'red-team': 'red-team test', code: 'read in the code' };
+/** The statuses of one group's techniques, stopped ones first. */
+export function statusesOf(group) {
+  const at = CATALOGUE.indexOf(group);
+  if (at < 0) throw new Error(`no group "${group}" in CATALOGUE`);
+  const end = CATALOGUE.findIndex((r, i) => i > at && typeof r === 'string');
+  const order = Object.keys(STATUS);
+  return CATALOGUE.slice(at + 1, end < 0 ? undefined : end).map((r) => r[0]).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
 const rowsOf = (list) => list.filter((r) => typeof r !== 'string');
 
 // ---------------------------------------------------------------- drawing
@@ -190,6 +198,10 @@ export function renderRoutes() {
   out.push(text(24, 46, 'How an agent could get out, and what stops it', { size: 28, weight: 700 }));
   out.push(...legend(24, 80, 34, new Set(ROUTES.map((r) => r.status))));
 
+  const held = STATUS.held.color, left = STATUS.partly.color;
+  out.push(`<circle cx="${STOP.x + 6}" cy="80" r="5" fill="${held}" stroke="${held}" stroke-width="2"/><circle cx="${STOP.x + 21}" cy="80" r="5" fill="#ffffff" stroke="${left}" stroke-width="2"/>`);
+  out.push(text(STOP.x + 36, 85, 'one dot per known technique: filled = stopped, hollow = something is left', { fill: SOFT }));
+
   out.push(rect(BOX.x, TOP - 42, BOX.w, bottom - TOP + 54, { r: 16, fill: '#eef4fc', stroke: BLUE, sw: 4 }));
   out.push(text(BOX.x + 20, TOP - 14, 'Agent box', { size: 17, weight: 700, fill: BLUE }));
   out.push(text(TRY.x, TOP - 14, 'The agent tries to …', { size: 15, weight: 700, fill: SOFT }));
@@ -212,6 +224,8 @@ export function renderRoutes() {
     out.push(`<line x1="${TRY.x + TRY.w}" y1="${cy}" x2="${STOP.x}" y2="${cy}" stroke="${s.color}" stroke-width="3"/>`);
     out.push(rect(STOP.x, y, STOP.w, h, { fill: s.tint, stroke: s.color, sw: 1.8 }));
     out.push(text(STOP.x + 30, y + 27, r.stop, { size: 17, weight: 700 }));
+    const dots = statusesOf(r.group);
+    dots.forEach((d, n) => out.push(`<circle cx="${STOP.x + STOP.w - 18 - (dots.length - 1 - n) * 15}" cy="${y + 21}" r="5" fill="${d === 'held' ? STATUS[d].color : '#ffffff'}" stroke="${STATUS[d].color}" stroke-width="2"/>`));
     wrap(r.by, STOP.w - 46, 14).forEach((l, n) => out.push(text(STOP.x + 30, y + 47 + n * 18, l, { fill: SOFT })));
     out.push(sign(WALL, cy, r.status, 18));
 
@@ -305,7 +319,7 @@ export function withTable(doc) {
   const a = doc.indexOf(START);
   const b = doc.indexOf(END);
   if (a === -1 || b === -1 || b < a) throw new Error(`${path.relative(REPO, DOC)}: markers ${START} … ${END} not found`);
-  return `${doc.slice(0, a + START.length)}\n${table()}\n${doc.slice(b)}`;
+  return `${doc.slice(0, a + START.length)}\n\n${table()}\n\n${doc.slice(b)}`;
 }
 
 if (isMainEntry(import.meta.url)) {

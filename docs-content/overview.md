@@ -308,7 +308,7 @@ rest is listed when the box exits.
 
 [![The principal ways out of the agent box. Stopped: breaking the container, approving its own exception. Narrowed: switching off its guard, sending data out, misusing a host service, reading what is not its business, leaving something in the project that the host runs later.](images/agent-box-escape-routes.svg)](images/agent-box-escape-routes.svg){: target="_blank" rel="noopener" title="Open full-size image" }
 
-<figcaption>Green is stopped; amber is narrowed, with what is left to do.</figcaption>
+<figcaption>Green is stopped; amber is narrowed, with what is left to do. Each dot is one known technique; a filled one is stopped.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
 Review what a boxed agent changed before you run it.

@@ -23,6 +23,7 @@ describe('agent-box access diagram', () => {
 
   test('the Agent Box page table is what the rows render', () => {
     const doc = read('docs-content/_tiers/core-systems/agent-box-access.deep.md');
+    assert.match(doc, /:start [^\n]*-->\n\n\| /, 'without the blank line the table renders as text');
     assert.equal(withTable(doc), doc, 'run: node scripts/render-agent-box-access-svg.mjs');
   });
 
