@@ -188,10 +188,10 @@ async function main() {
   const dbPath = args.dbPath || defaultDbPath();
   const projectRoot = args.projectRoot || defaultProjectRoot();
   const stateFile = args.stateFile || defaultStateFile();
-  // The agent box's exported snapshot (lib/lsl/opencode-dbs.cjs) is a second
-  // store with its own cursor (`box_cursor`). --db / LSL_OPENCODE_DB pin one.
-  const boxDb = (args.dbPath || process.env.LSL_OPENCODE_DB) ? null : opencodeStores.boxOpencodeDb();
-  const anyStore = () => fs.existsSync(dbPath) || Boolean(boxDb && fs.existsSync(boxDb));
+  // The agent box's exported snapshots (lib/lsl/opencode-dbs.cjs), one per project
+  // home, are further stores with a cursor each (`box_cursor`, `box_cursor:<home>`). --db / LSL_OPENCODE_DB pin one.
+  const boxDbs = () => ((args.dbPath || process.env.LSL_OPENCODE_DB) ? [] : opencodeStores.boxOpencodeDbs());
+  const anyStore = () => [dbPath, ...boxDbs()].some((p) => fs.existsSync(p));
 
   // No db = opencode is not installed, or has never run. Wait for it instead of
   // exiting: under KeepAlive / Restart=always an exit is a restart every
@@ -254,8 +254,16 @@ async function main() {
   // One watcher per store, started as soon as its store exists (a store that
   // appears later — the first boxed session — is picked up by the recheck).
   const stores = [{ dbPath, cursorKey: 'cursor', label: 'host', handle: null }];
-  if (boxDb) stores.push({ dbPath: boxDb, cursorKey: 'box_cursor', label: 'box', handle: null });
+  const boxRoot = opencodeStores.boxOpencodeExportDir();
+  function findBoxStores() {
+    for (const p of boxDbs()) {
+      if (stores.some((s) => s.dbPath === p)) continue;
+      const home = path.dirname(p) === boxRoot ? '' : path.basename(path.dirname(p));
+      stores.push({ dbPath: p, cursorKey: home ? `box_cursor:${home}` : 'box_cursor', label: home || 'box', handle: null });
+    }
+  }
   async function ensureWatchers() {
+    findBoxStores();
     for (const store of stores) {
       if (store.handle || store.starting || !fs.existsSync(store.dbPath)) continue;
       store.starting = true;
@@ -289,7 +297,7 @@ async function main() {
     }
   }
   await ensureWatchers();
-  const recheckTimer = stores.length > 1 ? setInterval(() => { ensureWatchers(); }, 60_000) : null;
+  const recheckTimer = boxDbs().length ? setInterval(() => { ensureWatchers(); }, 60_000) : null;
   recheckTimer?.unref?.();
 
   // ---- Heartbeat loop -----------------------------------------------------

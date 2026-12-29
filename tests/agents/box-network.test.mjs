@@ -8,7 +8,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  boxRunArgs, boxNetworkMode, gatePorts, gateRunArgs, gateRelays, gateMcpRelays, healthCoordinatorPort, gateUpstream, gateDenials, gateExitReason, watchGate, GATE_CONNECT_PORT, IMAGE,
+  boxRunArgs, boxNetworkMode, gatePorts, llmPort, gateRunArgs, gateRelays, gateMcpRelays, healthCoordinatorPort, gateUpstream, gateDenials, gateExitReason, watchGate, GATE_CONNECT_PORT, IMAGE,
 } from '../../scripts/agent-box.mjs';
 
 const base = {
@@ -65,9 +65,13 @@ describe('locked box network — the gate', () => {
     assert.equal(boxNetworkMode({ CODING_BOX_NETWORK: 'OPEN' }), 'open');
   });
 
-  test('the gate forwards the LLM proxy and the guard — and nothing else', () => {
-    assert.deepEqual(gatePorts({}, 3035), [12435, 3035]);
-    assert.deepEqual(gatePorts({ LLM_CLI_PROXY_PORT: '22435' }, 61399), [22435, 61399]);
+  test('the gate forwards the guard whole, and only model routes of the LLM proxy', () => {
+    assert.deepEqual(gatePorts({}, 3035), [3035]);
+    assert.equal(llmPort({}), 12435);
+    assert.equal(llmPort({ LLM_CLI_PROXY_PORT: '22435' }), 22435);
+    const argv = gateRunArgs({ name: 'b', agent: 'claude', ports: [3035], llm: 12435, network: 'n', platform: 'darwin' });
+    assert.deepEqual(flag(argv, '--llm'), ['12435']);
+    assert.deepEqual(flag(argv, '--forward'), ['3035'], 'the proxy is never a raw forward');
   });
 
   test('gate argv: nobody, read-only, no capabilities, labelled with its launcher', () => {

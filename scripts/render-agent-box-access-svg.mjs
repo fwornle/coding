@@ -43,9 +43,9 @@ export const KINDS = {
 export const ROWS = [
   'Files and folders',
   ['rw',    'Your project (the workspace)',          'read-write, same path',    'what you launched in; the agent works here in both cases'],
-  ['ro',    'The coding repo, when you work elsewhere', 'read-only',             'tools, plugins and extensions the agent runs'],
+  ['ro',    'The coding repo, when you work elsewhere', 'read-only',             'tools, plugins and extensions the agent runs; its .env with API keys is covered'],
   ['ro',    'Your installed skills',                 'read-only',                '~/.claude/skills, ~/.agents/skills and the skill folders they link to'],
-  ['rw',    'Session transcripts',                  'read-write → session logs', '~/.claude/projects, ~/.copilot/session-state; pi writes into the project'],
+  ['rw',    'Session transcripts',                  'read-write → session logs', 'this project’s folder in ~/.claude/projects, with Claude’s memory; copilot: ~/.copilot/session-state'],
   ['own',   'Agent settings and logins',             'its own, not yours',       'host: ~/.claude, ~/.copilot, Keychain · box: own login in a volume; pi gets a copy'],
   ['block', 'The rest of your home folder',          'not visible',              'other repos, ~/.ssh, cloud credentials, ~/.coding data, shell config'],
   ['ro',    'The guard: hooks, rules, hook settings', 'root-owned, read-only',   'on the host the agent can edit them, or switch its hooks off'],
@@ -54,12 +54,12 @@ export const ROWS = [
   ['block', 'Docker socket',                         'no socket',                'host: start, stop, rebuild any container, mount any folder'],
   ['guard', 'coding containers',                     'via coding svc',           'box: status, logs, restart, graphify; up / rebuild need your approval'],
   ['block', 'Host processes and daemons',            'not visible',              'host: kill, launchctl / systemctl, restart services'],
-  ['block', 'Knowledge injection',                   'not loaded',               'loaded for the host agent only'],
   'Network',
-  ['rw',    'LLM proxy  :12435',                     'every model call',         'routed, metered and logged; from the box through the network gate'],
+  ['rw',    'LLM proxy  :12435',                     'every model call',         'routed, metered and logged; the gate passes model calls only, not the proxy’s settings'],
   ['guard', 'Guard daemon  :3035',                   'can ask, never approve',   'override requests and coding svc; approving needs your factor'],
   ['ro',    'Health coordinator  :3034',             'GET /health/state only',   'the health line on each prompt; every other route refused at the gate'],
   ['ro',    'Graphify MCP  :3851',                   'read tools, default graph', 'the coding code graph; other tools and other projects refused at the gate'],
+  ['ro',    'Knowledge: kb, injected insights',      'host relay, own teams',    'one server per box on the host; the agent can propose a change, never write one'],
   ['view',  'Host web UIs  :3032 :3033 :12436',       'look, never change',       'dashboard, its API, knowledge viewer: GET only; writes, WebSocket, cookies refused'],
   ['block', 'Other host services',                   'refused at the gate',      'Qdrant :6333, Redis, the containers\' own ports …'],
   ['rw',    'A browser in the box',                  'Chromium, Playwright, mkdocs', 'screenshots of pages served in the box, the docs it builds, the UIs above'],
@@ -72,7 +72,7 @@ export const ROWS = [
 
 const FOOTNOTE = [
   'Levels: --no-box (grey, on the host) · --box, the default (all colours) · --strict-box (no dashed light-blue rows: those UIs show every repo).',
-  'Box network: an internal Docker network; its gate forwards the LLM proxy and the guard and relays the listed reads. CODING_BOX_NETWORK=open lifts it (recorded).',
+  'Box network: an internal Docker network; its gate forwards the guard and the knowledge relay, and passes model calls and the listed reads. CODING_BOX_NETWORK=open lifts it (recorded).',
   'Default: every agent (claude, copilot, opencode, pi) runs in the box. --no-box is recorded in the guard audit log. Planned (Phase 3): result-check state out of the agent’s reach.',
 ];
 

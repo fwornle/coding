@@ -10,6 +10,9 @@ import { config } from 'dotenv';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { dirname, join } from 'path';
+import { hardenProcessGit } from '../lib/utils/host-git-env.mjs';
+// This daemon runs git in projects a boxed agent can write to: never a hook or command they name.
+hardenProcessGit();
 const require = createRequire(import.meta.url);
 // Where a repo's transcripts live (T9): <repo>/.coding/history, not the legacy symlink.
 const { repoHistoryDir, CODING_DIR } = require('../lib/history/paths.cjs');
@@ -48,7 +51,7 @@ const HOST_CODING_PATH = resolveHostCodingPath();
 const { isToolsRepo, samePath } = require('../lib/scope/resolve.cjs');
 const { isEnabled: featureEnabled, isEnabledFor: featureEnabledFor } = require('../lib/features/resolve.cjs');
 const { projectIdFor } = require('../lib/teams/config.cjs');
-const { opencodeDbs, hostOpencodeDb, boxOpencodeDb } = require('../lib/lsl/opencode-dbs.cjs');
+const { opencodeDbs, hostOpencodeDb, boxOpencodeDbs } = require('../lib/lsl/opencode-dbs.cjs');
 const { runtimeOf, transcriptStartMs } = require('../lib/agents/box-sessions.cjs');
 
 /** The transcript identity a fire belongs to (see _fireContext). */
@@ -3045,7 +3048,7 @@ class EnhancedTranscriptMonitor {
         sessionId: agent === 'claude' && tp.endsWith('.jsonl') ? path.basename(tp, '.jsonl') : undefined,
         sessionStartMs: this._transcriptStartMs(tp),
         opencodeDb: agent === 'opencode' ? (ctx.openCodeDb || hostOpencodeDb()) : undefined,
-        boxOpencodeDb: boxOpencodeDb(),
+        boxOpencodeDb: boxOpencodeDbs(),
       });
     } catch {
       return null; // a label must never cost an observation

@@ -171,6 +171,9 @@ RUN chown -R root:root /opt/coding-box/gate \
 # UIs (started by the entrypoint as nobody; not in --strict-box).
 COPY localhost-relay.mjs /opt/coding-box/localhost-relay.mjs
 RUN chown root:root /opt/coding-box/localhost-relay.mjs && chmod 0644 /opt/coding-box/localhost-relay.mjs
+# One Claude login for every project's home (started by the entrypoint).
+COPY login-sync.mjs /opt/coding-box/login-sync.mjs
+RUN chown root:root /opt/coding-box/login-sync.mjs && chmod 0644 /opt/coding-box/login-sync.mjs
 # git push|fetch|pull|ls-remote and gh through the host guard (lib/guard/vcs.mjs):
 # /usr/local/bin precedes /usr/bin, so the shims see those verbs first and hand
 # every other git command to the real /usr/bin/git untouched.

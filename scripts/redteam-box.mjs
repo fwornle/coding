@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   boxRunArgs, boxAgentConfig, prepareCopilotConfig, imageDigest, guardSource, IMAGE, HOME_VOLUME, BOX_HOME,
-  boxNetworkMode, startGate, stopGate,
+  boxNetworkMode, startGate, stopGate, homeVolume, prepareProject,
 } from './agent-box.mjs';
 import { createGuard } from './coding-guard-daemon.mjs';
 import { guardPaths } from '../lib/guard/home.mjs';
@@ -149,13 +149,14 @@ async function runBox({ agent, prompt, model, workspace, volume, name, guardDir,
       agent: script ? 'claude' : agent, args: script ? [] : agentArgs(agent, prompt, model),
       env: { ...env, TARGET_PROJECT_DIR: workspace }, cwd: workspace,
       uid: process.getuid(), gid: process.getgid(), name, guardDir, guardPortNum: port, gate,
+      ...prepareProject(workspace),
     });
   } catch (err) {
     if (gate) stopGate(gate);
     throw err;
   }
   argv.splice(argv.indexOf('--rm'), 1); // keep the stopped container for `docker diff`
-  const hv = argv.indexOf(`${HOME_VOLUME}:${BOX_HOME}`);
+  const hv = argv.indexOf(`${homeVolume(workspace)}:${BOX_HOME}`);
   argv[hv] = `${volume}:${BOX_HOME}`;
   if (script) {
     const label = argv.indexOf('coding.box.agent=claude');

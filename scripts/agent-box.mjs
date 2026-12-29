@@ -33,12 +33,22 @@ import opencodeDbs from '../lib/lsl/opencode-dbs.cjs';
 import boxSessions from '../lib/agents/box-sessions.cjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 import { boxLimits, boxSecurityArgs, containerEngine, engineIsDesktop, gateHostArgs, gateSecurityArgs } from '../lib/sealed-box/engine.mjs';
+import { gitDirs, projectMounts, secretEnvFiles, snapshot, changes, report, watchGitDirs } from '../lib/sealed-box/host-trust.mjs';
+import { hardenProcessGit } from '../lib/utils/host-git-env.mjs';
 import { startStdioRelay } from '../lib/sealed-box/mcp-relay.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const IMAGE = 'coding-agent-box:latest';
+/**
+ * The home volume from before homes were per project. No session box mounts it
+ * any more. It stays the place sealed runs (kgbench, glass) and the red-team
+ * copy the Claude login from; syncLegacyLogin keeps that login current.
+ */
 export const HOME_VOLUME = 'coding-box-home';
+/** The Claude login every project's box shares (docker/agent-box/login-sync.mjs); nothing else is in it. */
+export const LOGIN_VOLUME = 'coding-box-login';
+export const BOX_LOGIN = '/var/lib/coding-box/login';
 export const BOX_HOME = '/home/agent';
 /** The guard's PUBLIC key directory inside the box (verifies grants, Phase 1 item 4). */
 export const BOX_GUARD_KEYS = '/etc/coding-guard';
@@ -113,6 +123,24 @@ export const COPILOT_SESSIONS = path.join('.copilot', 'session-state');
 export const BOX_OPENCODE_DB = `${BOX_HOME}/.local/share/opencode/opencode.db`;
 export const BOX_OPENCODE_EXPORT = '/var/lib/coding-box/opencode-export';
 
+/**
+ * The home volume of one project. An agent can leave settings, shell files and
+ * plugins in its home; with a volume per project they reach only its own next box.
+ */
+export function homeVolume(workspace) {
+  const full = path.resolve(workspace);
+  const slug = path.basename(full).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'project';
+  return `${HOME_VOLUME}-${slug}-${createHash('sha256').update(full).digest('hex').slice(0, 10)}`;
+}
+
+/** Claude's folder name under ~/.claude/projects for sessions started in `dir`. */
+export const claudeProjectDir = (dir) => dir.replace(/[^a-zA-Z0-9]/g, '-');
+
+/** The transcript folders one box sees: the project's and, if elsewhere in it, the cwd's. Never the whole store. */
+export function transcriptDirs(workspace, cwd = workspace, platform = process.platform) {
+  return [...new Set([workspace, cwd].map((d) => claudeProjectDir(boxPath(d, platform))))];
+}
+
 /** Web-proxy env the box would inherit from the host. */
 const WEB_PROXY_ENV = ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'];
 /** The gate's allow-list CONNECT proxy, inside the box network. */
@@ -163,10 +191,14 @@ export function hostViewPorts(env = process.env, taken = []) {
   return [...new Set(ports)];
 }
 
-/** The host ports the gate forwards: the LLM proxy and the guard daemon. Nothing else. */
+/** The LLM proxy's port: the gate relays its model routes only (gate.mjs, LLM_POST / LLM_GET). */
+export function llmPort(env = process.env) {
+  return Number(env.LLM_CLI_PROXY_PORT || 12435);
+}
+
+/** The host port the gate forwards whole: the guard daemon, which checks each caller itself. */
 export function gatePorts(env = process.env, guardPortNum = guardPort(env)) {
-  const proxy = Number(env.LLM_CLI_PROXY_PORT || 12435);
-  return [...new Set([proxy, Number(guardPortNum)])];
+  return [Number(guardPortNum)];
 }
 
 /** The health coordinator's port on the host (the prompt hook asks it for /health/state). */
@@ -254,12 +286,13 @@ export function boxCodingHooks(isEnabled) {
  * --rm: a gate that dies keeps its log (why it died) and can be restarted in
  * place (watchGate); stopGate and the orphan sweep remove it.
  */
-export function gateRunArgs({ name, agent, ports, network, upstream = null, relays = [], mcpRelays = [], views = [], platform = process.platform, image = IMAGE, pid = process.pid, engine = platformEngine(platform) }) {
+export function gateRunArgs({ name, agent, ports, llm = null, network, upstream = null, relays = [], mcpRelays = [], views = [], platform = process.platform, image = IMAGE, pid = process.pid, engine = platformEngine(platform) }) {
   const argv = ['run', '-d', '--name', `${name}-gate`,
     '--label', 'coding.box.gate=1', '--label', `coding.box.gate.for=${name}`, '--label', `coding.box.gate.network=${network}`, '--label', `coding.box.gate.pid=${pid}`,
     '--network', 'bridge', ...gateSecurityArgs(engine), '--entrypoint', 'node'];
   argv.push(...gateHostArgs(engine));
   argv.push(image, `${GATE_DIR}/gate.mjs`, '--target', engine.hostName);
+  if (llm) argv.push('--llm', String(llm));
   for (const p of ports) argv.push('--forward', String(p));
   for (const r of relays) argv.push('--http-get', `${r.port}:${r.paths.join(',')}`);
   for (const r of mcpRelays) argv.push('--mcp', `${r.port}:${r.path}:${r.tools.join(',')}`);
@@ -632,7 +665,7 @@ export function boxRunArgs({
   guardDir = guardHome(env, home), guardPortNum = guardPort(env), boxToken = null,
   piAgentDir = null, gate = null, claudeSessionDir = null, gitIdentity = null, codingHooks = [],
   hostViews = [], strict = false, opencodeExport = null, engine = platformEngine(platform), limits = null,
-  skillLinks = skillLinkTargets, kbRelayPort = null,
+  skillLinks = skillLinkTargets, kbRelayPort = null, locks = [], hidden = [], emptyFile = null,
 }) {
   const command = AGENT_COMMANDS[agent];
   if (!command) throw new Error(`unknown agent '${agent}' (one of: ${Object.keys(AGENT_COMMANDS).join(', ')})`);
@@ -666,6 +699,13 @@ export function boxRunArgs({
     if (!mounts.has(target)) mounts.set(target, [host, mode]);
   };
   mount(workspace, 'rw');
+  // Git config, hooks and tool settings the host obeys: read-only over the project (host-trust.mjs).
+  const copilotDirs = protectedDirs.flatMap((dir) => [path.join(dir, '.github'), ...COPILOT_CONFIG_DIRS.map((sub) => path.join(dir, sub))]);
+  for (const l of locks) if (!copilotDirs.includes(l.path)) mount(l.path, l.mode);
+  // With .git/config read-only, git would complain on every branch from a remote one.
+  if (locks.some((l) => l.path === path.join(workspace, '.git', 'config'))) {
+    argv.push('-e', 'GIT_CONFIG_COUNT=1', '-e', 'GIT_CONFIG_KEY_0=branch.autoSetupMerge', '-e', 'GIT_CONFIG_VALUE_0=false');
+  }
   for (const dir of protectedDirs) {
     mount(path.join(dir, '.github'), 'rw');
     for (const sub of COPILOT_CONFIG_DIRS) mount(path.join(dir, sub), 'ro');
@@ -750,10 +790,13 @@ export function boxRunArgs({
   // the entrypoint starts the relay only when this is set — never when strict.
   if (!strict && hostViews.length) argv.push('-e', `CODING_BOX_HOST_VIEW=${hostViews.join(',')}`);
 
-  argv.push('-v', `${HOME_VOLUME}:${BOX_HOME}`);
-  // Claude transcripts on the host's disk, where session logging reads them.
-  const projects = path.join(home, '.claude', 'projects');
-  argv.push('-v', `${projects}:${BOX_HOME}/.claude/projects`);
+  argv.push('-v', `${homeVolume(workspace)}:${BOX_HOME}`);
+  if (agent === 'claude') argv.push('-v', `${LOGIN_VOLUME}:${BOX_LOGIN}`);
+  // This project's Claude transcripts (and memory) on the host's disk, where session
+  // logging reads them. Never the whole folder: it holds every project's.
+  for (const dir of transcriptDirs(workspace, cwd, platform)) {
+    argv.push('-v', `${path.join(home, '.claude', 'projects', dir)}:${BOX_HOME}/.claude/projects/${dir}`);
+  }
   for (const [dir, target] of skillDirs) argv.push('-v', `${dir}:${target}:ro`);
   if (agent === 'copilot') {
     argv.push('-v', `${path.join(home, COPILOT_SESSIONS)}:${BOX_HOME}/${COPILOT_SESSIONS.split(path.sep).join('/')}`);
@@ -777,6 +820,8 @@ export function boxRunArgs({
     argv.push('-v', `${claudeSessionDir}:${BOX_CLAUDE_SESSION}:ro`);
   }
   for (const [target, [host, mode]] of mounts) argv.push('-v', `${host}:${target}${mode === 'ro' ? ':ro' : ''}`);
+  // The coding repo's API keys: an empty file in their place (the engine mounts parents first).
+  if (emptyFile) for (const f of hidden) argv.push('-v', `${emptyFile}:${boxPath(f, platform)}:ro`);
   // The directory, not the file: single-file bind mounts go stale on VirtioFS.
   const publicDir = guardPaths(guardDir).publicDir;
   if (exists(publicDir)) argv.push('-v', `${publicDir}:${BOX_GUARD_KEYS}:ro`);
@@ -1211,8 +1256,9 @@ export function startGate({ name, agent, env = process.env, platform = process.p
   const ports = [...new Set([...gatePorts(env, guardPortNum), ...extraPorts.map(Number)])];
   const relays = gateRelays(env);
   const mcpRelays = gateMcpRelays(env);
-  const taken = [...ports, ...relays.map((r) => r.port), ...mcpRelays.map((r) => r.port), GATE_CONNECT_PORT];
-  res = docker(gateRunArgs({ name, agent, ports, network, upstream: gateUpstream(env), relays, mcpRelays, views: hostViewPorts(env, taken), platform, engine: hostEngine() }));
+  const llm = llmPort(env);
+  const taken = [llm, ...ports, ...relays.map((r) => r.port), ...mcpRelays.map((r) => r.port), GATE_CONNECT_PORT];
+  res = docker(gateRunArgs({ name, agent, ports, llm, network, upstream: gateUpstream(env), relays, mcpRelays, views: hostViewPorts(env, taken), platform, engine: hostEngine() }));
   if (res.status !== 0) fail('starting the gate', res);
   res = docker(['network', 'connect', network, gateName]);
   if (res.status !== 0) fail('connecting the gate', res);
@@ -1327,7 +1373,33 @@ export function stopGate({ network, gateName }) {
   return denials;
 }
 
+/**
+ * What a box needs from the host before it starts, beyond boxRunArgs: the
+ * read-only mounts over the project, the empty file that covers the coding
+ * repo's API keys, and the transcript folders (created here, as the user: the
+ * engine would create a missing source as root). Returns boxRunArgs arguments.
+ */
+export function prepareProject(workspace, { cwd = workspace, home = os.homedir(), codingRepo = REPO, platform = process.platform } = {}) {
+  const dir = path.join(home, '.coding', 'box');
+  fs.mkdirSync(dir, { recursive: true });
+  const emptyFile = path.join(dir, 'empty');
+  fs.writeFileSync(emptyFile, '');
+  for (const d of transcriptDirs(workspace, cwd, platform)) fs.mkdirSync(path.join(home, '.claude', 'projects', d), { recursive: true });
+  return { locks: projectMounts(workspace), hidden: secretEnvFiles(codingRepo), emptyFile };
+}
+
+/** Keep the login in HOME_VOLUME (see there) and the shared one in step: the later expiry wins. */
+function syncLegacyLogin() {
+  const res = docker(['run', '--rm', '--network', 'none', '--user', '0:0', '--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE',
+    '--security-opt', 'no-new-privileges', '--entrypoint', 'node', '-v', `${HOME_VOLUME}:/legacy`, '-v', `${LOGIN_VOLUME}:/login`,
+    IMAGE, '/opt/coding-box/login-sync.mjs', '--home', '/legacy', '--login', '/login',
+    '--chown', `${process.getuid?.() || 1000}:${process.getgid?.() || 1000}`]);
+  if (res.status !== 0) process.stderr.write(`agent-box: the shared Claude login was not synced (${(res.stderr || '').trim().split('\n').pop()})\n`);
+}
+
 async function run(agent, args) {
+  // The launcher itself runs git in the project (remotes, identity).
+  hardenProcessGit();
   const engine = hostEngine();
   if (!engine.ok) {
     process.stderr.write(`agent-box: no container engine — install and start Docker or Podman (${engine.reason})\n`);
@@ -1360,7 +1432,8 @@ async function run(agent, args) {
   let opencodeExport = null;
   if (agent === 'opencode') {
     // Created here, as the user: docker would create a missing source as root.
-    opencodeExport = opencodeDbs.boxOpencodeExportDir();
+    // One folder per project home: each home has its own database.
+    opencodeExport = path.join(opencodeDbs.boxOpencodeExportDir(), homeVolume(process.env.TARGET_PROJECT_DIR || process.cwd()));
     fs.mkdirSync(opencodeExport, { recursive: true });
   }
   if (agent === 'opencode') {
@@ -1427,7 +1500,7 @@ async function run(agent, args) {
   }
   const name = `coding-box-${agent}-${process.pid}`;
   const strict = boxStrict();
-  const viewTaken = [...gatePorts(), ...gateRelays().map((r) => r.port), ...gateMcpRelays().map((r) => r.port), GATE_CONNECT_PORT];
+  const viewTaken = [llmPort(), ...gatePorts(), ...gateRelays().map((r) => r.port), ...gateMcpRelays().map((r) => r.port), GATE_CONNECT_PORT];
   const hostViews = hostViewPorts(process.env, viewTaken);
   process.stderr.write(strict
     ? 'agent-box: strict box — the host\'s web UIs (dashboard, viewer) stay hidden from the agent\n'
@@ -1454,6 +1527,16 @@ async function run(agent, args) {
     event: 'start', name, agent, workspace, mode: strict ? 'strict' : 'box',
     sessionId: claudeSessionId || undefined, pid: process.pid,
   });
+  const project = prepareProject(workspace, { cwd: process.cwd() });
+  const before = snapshot(workspace, { codingRepo: REPO });
+  if (agent === 'claude') syncLegacyLogin();
+  const note = (event, fields) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'coding-guard.mjs'), 'note', event, `box=${name}`, ...fields], { stdio: 'ignore' });
+  const redirects = watchGitDirs(gitDirs(workspace), {
+    onRemoved: (files) => {
+      process.stderr.write(`\r\nagent-box: removed ${files.join(', ')}: it would have sent git on this machine to a config and hooks written in the box\r\n`);
+      note('box.git.redirect', [`files=${files.join(',')}`]);
+    },
+  });
   const boxToken = await registerBox(name, { workspace, remotes: hostRemotes(workspace) });
   if (!boxToken) process.stderr.write('agent-box: the host guard did not register this box — `coding svc` will be refused inside it\n');
   try {
@@ -1463,7 +1546,7 @@ async function run(agent, args) {
       hostViews, strict, kbRelayPort: kbRelay?.port ?? null,
       uid: process.getuid?.(), gid: process.getgid?.(),
       tty: Boolean(process.stdin.isTTY),
-      engine, limits,
+      engine, limits, ...project,
     });
     // Async, so the gate can be watched while the box runs.
     const box = spawn(engine.bin, argv, { stdio: 'inherit' });
@@ -1475,9 +1558,17 @@ async function run(agent, args) {
     watcher?.stop();
     return status;
   } finally {
+    boxSessions.recordBoxEvent({ event: 'end', name });
+    redirects.stop();
     kbRelay?.close();
     stopGaugeRecord();
-    boxSessions.recordBoxEvent({ event: 'end', name });
+    if (agent === 'claude') syncLegacyLogin();
+    const changed = changes(before, snapshot(workspace, { codingRepo: REPO }));
+    const text = report(changed);
+    if (text) {
+      process.stderr.write(`agent-box: ${text}\n`);
+      note('box.host-files', [`files=${changed.files.map((c) => c.path).join(',').slice(0, 900)}`, `service=${changed.service}`]);
+    }
     if (boxToken) await registerBox(name, { release: true });
     if (piAgentDir) fs.rmSync(piAgentDir, { recursive: true, force: true });
     if (claudeSessionDir) fs.rmSync(claudeSessionDir, { recursive: true, force: true });
