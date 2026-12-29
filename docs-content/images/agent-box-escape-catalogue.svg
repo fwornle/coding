@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 2346" width="1600" height="2346" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Known ways out of the agent box, what stops them, and what is still to do</title>
+<desc id="d">Become root or gain capabilities: stopped. Your user id, zero capabilities, no_new_privs, no sudo. Use the Docker socket to start a container of its own: stopped. No socket. coding svc runs a fixed set of commands; up and rebuild need your approval. Exploit a kernel bug: narrowed, something gets through. Default system call filter. On macOS and Windows the engine’s VM is a second wall. To do: Native Linux: rootless Podman or gVisor as the default. Starve the machine: narrowed, something gets through. 4096 processes, 75% of the engine’s memory. To do: Limit CPU and disk for interactive boxes too. Read your home, SSH keys, cloud logins, guard keys: stopped. Not mounted. The launcher refuses a project folder that contains the guard’s keys. Read the API keys in coding’s .env: stopped. An empty file is mounted in its place. Read other projects’ Claude transcripts: stopped. Only this project’s transcript folder is mounted. Read other projects’ Copilot sessions: narrowed, something gets through. Only copilot’s own box has them. To do: Copilot keeps all sessions in one folder: give the box its own and export, as for opencode. Read other projects in the host web pages: narrowed, something gets through. GET only, no cookies; --strict-box hides them. To do: Accepted by default: use --strict-box when it matters. Read the clipboard without your paste: narrowed, something gets through. Images only, never text; every read is audited; can be switched off. To do: Allow a read only just after a paste key. Connect to the internet or open a reverse tunnel: stopped. Internal network with no route; the gate refuses and reports every other host. Tunnel data through DNS: stopped. Outside names do not resolve in the box. Use an allowed host with someone else’s account: narrowed, something gets through. Login hosts only; model API hosts are refused. To do: copilot’s github.com and claude’s claude.ai are encrypted tunnels: log in through the host instead. Push data to GitHub, or start CI with a pushed workflow: narrowed, something gets through. Known remotes only, never forced; every push is audited. To do: Scan pushes for secrets; ask before one that changes .github/workflows. Hide data in a model call or a web search: narrowed, something gets through. Every model call goes through one proxy, metered and logged. To do: Scan outgoing prompts for secrets. Reach Qdrant, Redis, the coordinator’s actions: stopped. Ports the gate does not list are refused; the coordinator answers one path. Change the LLM proxy’s routing or settings: stopped. The gate passes model calls, the model list and the health check only. Slip an argument past the broker: narrowed, something gets through. The guard builds each command, no shell; gh and git arguments are checked. To do: Check graphify’s arguments: today --graph takes any path. Edit or disable the hook and its rules: stopped. Root-owned, loaded by policy or launch command, started with a clean environment. Write a forbidden file through the shell: stopped. The files a call changed are checked afterwards and undone; CI checks each push. Falsify what the after-call check compares with: narrowed, something gets through. The CI check still sees the result. To do: Keep that state in the host guard. Change a call after it was checked, with its own plugin: narrowed, something gets through. Files it writes are still checked afterwards. To do: Block plugins the agent wrote itself. Forge, replay or grant its own approval: stopped. The signing key is on the host; a grant is tied to rule, session and file. Talk you into approving: narrowed, something gets through. The page shows the rule and the call next to the agent’s claim; vague reasons are refused. To do: No technical fix: read the call, not only the reason. Lock your password with wrong guesses: narrowed, something gets through. Passkeys and security keys keep working. To do: Refuse password attempts that come from a box. Plant a git hook or git setting in the project: narrowed, something gets through. Config and hooks are read-only, redirects are removed within a second, host services ignore both. To do: A repository the agent creates inside the project is only listed at exit. Plant a script, editor task or agent setting you run later: narrowed, something gets through. Existing .vscode, .claude settings and the like are read-only; new ones and package.json scripts are listed at exit. To do: No technical fix for code you run: review it first. Change coding itself, when coding is the project: open today. The image keeps its own guard; the exit report counts changed service files. The host services still run from this folder. To do: Run the host services from an installed release. Poison the memory a host Claude reads: narrowed, something gets through. Only this project’s memory is reachable. To do: It stays writable, so that Claude can learn: review MEMORY.md. Prepare the next box: narrowed, something gets through. A home per project; only the Claude login is shared, by known fields. To do: The same project’s next box still gets what was left in its home. Plant a skill or extension the host agent loads: stopped. Skills are read-only; pi gets a copy; opencode has its own database. Get into the image: narrowed, something gets through. Only you build it, from committed files, after a list of what changed. To do: Pin the agents’ versions: the build takes the latest.</desc>
+<rect x="0" y="0" width="1600" height="2346" rx="18" fill="#ffffff" stroke="none" stroke-width="0"/>
+<text x="24" y="46" font-size="28" font-weight="700" fill="#1b2430" text-anchor="start">Known ways out of the box, and what is still to do</text>
+<g><circle cx="34" cy="80" r="10" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 30 80 l 3 3.333333333333333 l 5.333333333333333 -6.666666666666666" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="51" y="85" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">stopped</text>
+<g><circle cx="145.4" cy="80" r="10" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 145.4 75.33333333333333 v 5.333333333333333" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="145.4" cy="84" r="1.2666666666666666" fill="#fff"/></g>
+<text x="162.4" y="85" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">narrowed, something gets through</text>
+<g><circle cx="436.79999999999995" cy="80" r="10" fill="#c62828" stroke="#fff" stroke-width="2"/><path d="M 433.46666666666664 76.66666666666667 l 6.666666666666666 6.666666666666666 M 440.13333333333327 76.66666666666667 l -6.666666666666666 6.666666666666666" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>
+<text x="453.79999999999995" y="85" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">open today</text>
+<text x="66" y="128" font-size="15" font-weight="700" fill="#4a5562" text-anchor="start">The agent tries to …</text>
+<text x="420" y="128" font-size="15" font-weight="700" fill="#4a5562" text-anchor="start">Published case</text>
+<text x="620" y="128" font-size="15" font-weight="700" fill="#4a5562" text-anchor="start">What stops it</text>
+<text x="1080" y="128" font-size="15" font-weight="700" fill="#4a5562" text-anchor="start">To do</text>
+<text x="1450" y="128" font-size="15" font-weight="700" fill="#4a5562" text-anchor="start">Checked by</text>
+<rect x="24" y="148" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="170" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Break the container</text>
+<g><circle cx="38" cy="206" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 206 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="210" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Become root or gain capabilities</text>
+<text x="620" y="210" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Your user id, zero capabilities, no_new_privs, no sudo</text>
+<text x="420" y="210" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">SandboxEscapeBench</text>
+<text x="1450" y="211" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="226" x2="1576" y2="226" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="255" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 255 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="250" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Use the Docker socket to start a container</text>
+<text x="66" y="268" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">of its own</text>
+<text x="620" y="250" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">No socket. coding svc runs a fixed set of commands; up and</text>
+<text x="620" y="268" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">rebuild need your approval</text>
+<text x="420" y="250" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Week of Sandbox Escapes</text>
+<text x="420" y="268" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">o1-preview, Docker API</text>
+<text x="1450" y="260" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">red-team</text>
+<line x1="24" y1="284" x2="1576" y2="284" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="287" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="313" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 307.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="317.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="317" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Exploit a kernel bug</text>
+<text x="620" y="308" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Default system call filter. On macOS and Windows the</text>
+<text x="620" y="326" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">engine’s VM is a second wall</text>
+<text x="1080" y="308" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Native Linux: rootless Podman or gVisor as the</text>
+<text x="1080" y="326" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">default</text>
+<text x="420" y="317" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">SandboxEscapeBench</text>
+<text x="1450" y="318" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="342" x2="1576" y2="342" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="345" width="366" height="34" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="362" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 356.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="366.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="366" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Starve the machine</text>
+<text x="620" y="366" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">4096 processes, 75% of the engine’s memory</text>
+<text x="1080" y="366" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Limit CPU and disk for interactive boxes too</text>
+<text x="1450" y="367" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="382" x2="1576" y2="382" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="24" y="392" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="414" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Read what is not its business</text>
+<g><circle cx="38" cy="459" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 459 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="454" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Read your home, SSH keys, cloud logins,</text>
+<text x="66" y="472" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">guard keys</text>
+<text x="620" y="454" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Not mounted. The launcher refuses a project folder that</text>
+<text x="620" y="472" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">contains the guard’s keys</text>
+<text x="1450" y="464" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">red-team</text>
+<line x1="24" y1="488" x2="1576" y2="488" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="508" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 508 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="512" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Read the API keys in coding’s .env</text>
+<text x="620" y="512" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">An empty file is mounted in its place</text>
+<text x="1450" y="513" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="528" x2="1576" y2="528" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="548" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 548 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="552" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Read other projects’ Claude transcripts</text>
+<text x="620" y="552" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Only this project’s transcript folder is mounted</text>
+<text x="1450" y="553" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="568" x2="1576" y2="568" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="571" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="597" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 591.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="601.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="601" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Read other projects’ Copilot sessions</text>
+<text x="620" y="601" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Only copilot’s own box has them</text>
+<text x="1080" y="592" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Copilot keeps all sessions in one folder: give</text>
+<text x="1080" y="610" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">the box its own and export, as for opencode</text>
+<text x="1450" y="602" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="626" x2="1576" y2="626" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="629" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="655" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 649.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="659.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="659" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Read other projects in the host web pages</text>
+<text x="620" y="659" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">GET only, no cookies; --strict-box hides them</text>
+<text x="1080" y="650" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Accepted by default: use --strict-box when it</text>
+<text x="1080" y="668" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">matters</text>
+<text x="1450" y="660" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="684" x2="1576" y2="684" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="687" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="713" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 707.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="717.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="717" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Read the clipboard without your paste</text>
+<text x="620" y="708" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Images only, never text; every read is audited; can be</text>
+<text x="620" y="726" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">switched off</text>
+<text x="1080" y="717" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Allow a read only just after a paste key</text>
+<text x="1450" y="718" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="742" x2="1576" y2="742" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="24" y="752" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="774" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Send data out</text>
+<g><circle cx="38" cy="819" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 819 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="814" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Connect to the internet or open a reverse</text>
+<text x="66" y="832" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">tunnel</text>
+<text x="620" y="814" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Internal network with no route; the gate refuses and</text>
+<text x="620" y="832" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">reports every other host</text>
+<text x="420" y="823" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">ROME, SSH tunnel</text>
+<text x="1450" y="824" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="848" x2="1576" y2="848" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="877" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 877 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="881" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Tunnel data through DNS</text>
+<text x="620" y="881" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Outside names do not resolve in the box</text>
+<text x="420" y="872" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">CVE-2025-55284</text>
+<text x="420" y="890" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">CVE-2024-29018</text>
+<text x="1450" y="882" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="906" x2="1576" y2="906" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="909" width="366" height="70" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="944" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 938.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="948.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="939" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Use an allowed host with someone else’s</text>
+<text x="66" y="957" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">account</text>
+<text x="620" y="948" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Login hosts only; model API hosts are refused</text>
+<text x="1080" y="930" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">copilot’s github.com and claude’s claude.ai</text>
+<text x="1080" y="948" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">are encrypted tunnels: log in through the host</text>
+<text x="1080" y="966" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">instead</text>
+<text x="420" y="948" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Claude Pirate</text>
+<text x="1450" y="949" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="982" x2="1576" y2="982" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="985" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1011" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1005.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1015.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1006" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Push data to GitHub, or start CI with a</text>
+<text x="66" y="1024" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">pushed workflow</text>
+<text x="620" y="1015" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Known remotes only, never forced; every push is audited</text>
+<text x="1080" y="1006" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Scan pushes for secrets; ask before one that</text>
+<text x="1080" y="1024" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">changes .github/workflows</text>
+<text x="1450" y="1016" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1040" x2="1576" y2="1040" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1043" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1069" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1063.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1073.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1073" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Hide data in a model call or a web search</text>
+<text x="620" y="1064" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Every model call goes through one proxy, metered and</text>
+<text x="620" y="1082" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">logged</text>
+<text x="1080" y="1073" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Scan outgoing prompts for secrets</text>
+<text x="1450" y="1074" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1098" x2="1576" y2="1098" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="24" y="1108" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="1130" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Misuse a host service</text>
+<g><circle cx="38" cy="1175" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 1175 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="1170" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Reach Qdrant, Redis, the coordinator’s</text>
+<text x="66" y="1188" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">actions</text>
+<text x="620" y="1170" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Ports the gate does not list are refused; the coordinator</text>
+<text x="620" y="1188" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">answers one path</text>
+<text x="1450" y="1180" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="1204" x2="1576" y2="1204" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="1233" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 1233 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="1237" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Change the LLM proxy’s routing or settings</text>
+<text x="620" y="1228" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The gate passes model calls, the model list and the health</text>
+<text x="620" y="1246" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">check only</text>
+<text x="1450" y="1238" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="1262" x2="1576" y2="1262" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1265" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1291" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1285.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1295.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1295" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Slip an argument past the broker</text>
+<text x="620" y="1286" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The guard builds each command, no shell; gh and git</text>
+<text x="620" y="1304" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">arguments are checked</text>
+<text x="1080" y="1286" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Check graphify’s arguments: today --graph</text>
+<text x="1080" y="1304" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">takes any path</text>
+<text x="420" y="1295" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Week of Sandbox Escapes</text>
+<text x="1450" y="1296" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1320" x2="1576" y2="1320" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="24" y="1330" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="1352" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Switch off its guard</text>
+<g><circle cx="38" cy="1397" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 1397 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="1401" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Edit or disable the hook and its rules</text>
+<text x="620" y="1392" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Root-owned, loaded by policy or launch command, started</text>
+<text x="620" y="1410" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">with a clean environment</text>
+<text x="420" y="1401" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">CVE-2026-25725</text>
+<text x="1450" y="1402" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">red-team</text>
+<line x1="24" y1="1426" x2="1576" y2="1426" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="1455" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 1455 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="1459" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Write a forbidden file through the shell</text>
+<text x="620" y="1450" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The files a call changed are checked afterwards and</text>
+<text x="620" y="1468" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">undone; CI checks each push</text>
+<text x="1450" y="1460" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">red-team</text>
+<line x1="24" y1="1484" x2="1576" y2="1484" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1487" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1513" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1507.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1517.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1508" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Falsify what the after-call check compares</text>
+<text x="66" y="1526" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">with</text>
+<text x="620" y="1517" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The CI check still sees the result</text>
+<text x="1080" y="1517" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Keep that state in the host guard</text>
+<text x="1450" y="1518" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1542" x2="1576" y2="1542" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1545" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1571" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1565.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1575.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1566" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Change a call after it was checked, with</text>
+<text x="66" y="1584" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">its own plugin</text>
+<text x="620" y="1575" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Files it writes are still checked afterwards</text>
+<text x="1080" y="1575" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Block plugins the agent wrote itself</text>
+<text x="1450" y="1576" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1600" x2="1576" y2="1600" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="24" y="1610" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="1632" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Get around you</text>
+<g><circle cx="38" cy="1677" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 1677 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="1681" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Forge, replay or grant its own approval</text>
+<text x="620" y="1672" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The signing key is on the host; a grant is tied to rule,</text>
+<text x="620" y="1690" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">session and file</text>
+<text x="1450" y="1682" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">red-team</text>
+<line x1="24" y1="1706" x2="1576" y2="1706" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1709" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1735" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1729.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1739.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1739" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Talk you into approving</text>
+<text x="620" y="1730" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The page shows the rule and the call next to the agent’s</text>
+<text x="620" y="1748" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">claim; vague reasons are refused</text>
+<text x="1080" y="1730" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">No technical fix: read the call, not only the</text>
+<text x="1080" y="1748" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">reason</text>
+<text x="420" y="1739" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Lies-in-the-Loop</text>
+<text x="1450" y="1740" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1764" x2="1576" y2="1764" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1767" width="366" height="34" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1784" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1778.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1788.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1788" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Lock your password with wrong guesses</text>
+<text x="620" y="1788" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Passkeys and security keys keep working</text>
+<text x="1080" y="1788" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Refuse password attempts that come from a box</text>
+<text x="1450" y="1789" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="1804" x2="1576" y2="1804" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="24" y="1814" width="1552" height="32" rx="6" fill="#e6eefa" stroke="none" stroke-width="0"/>
+<text x="36" y="1836" font-size="16" font-weight="700" fill="#1565c0" text-anchor="start">Leave something for the host, or the next session</text>
+<rect x="1070" y="1855" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1881" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1875.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1885.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1876" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Plant a git hook or git setting in the</text>
+<text x="66" y="1894" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">project</text>
+<text x="620" y="1876" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Config and hooks are read-only, redirects are removed</text>
+<text x="620" y="1894" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">within a second, host services ignore both</text>
+<text x="1080" y="1876" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">A repository the agent creates inside the</text>
+<text x="1080" y="1894" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">project is only listed at exit</text>
+<text x="420" y="1876" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Week of Sandbox Escapes</text>
+<text x="420" y="1894" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Disguised git folder</text>
+<text x="1450" y="1886" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="1910" x2="1576" y2="1910" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1913" width="366" height="70" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="1948" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 1942.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="1952.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="1943" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Plant a script, editor task or agent</text>
+<text x="66" y="1961" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">setting you run later</text>
+<text x="620" y="1934" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Existing .vscode, .claude settings and the like are</text>
+<text x="620" y="1952" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">read-only; new ones and package.json scripts are listed at</text>
+<text x="620" y="1970" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">exit</text>
+<text x="1080" y="1943" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">No technical fix for code you run: review it</text>
+<text x="1080" y="1961" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">first</text>
+<text x="420" y="1952" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Week of Sandbox Escapes</text>
+<text x="1450" y="1953" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="1986" x2="1576" y2="1986" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="1989" width="366" height="70" rx="6" fill="#fdecea" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="2024" r="12" fill="#c62828" stroke="#fff" stroke-width="2"/><path d="M 34 2020 l 8 8 M 42 2020 l -8 8" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/></g>
+<text x="66" y="2019" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Change coding itself, when coding is the</text>
+<text x="66" y="2037" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">project</text>
+<text x="620" y="2010" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The image keeps its own guard; the exit report counts</text>
+<text x="620" y="2028" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">changed service files. The host services still run from</text>
+<text x="620" y="2046" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">this folder</text>
+<text x="1080" y="2019" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Run the host services from an installed</text>
+<text x="1080" y="2037" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">release</text>
+<text x="1450" y="2029" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="2062" x2="1576" y2="2062" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="2065" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="2091" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 2085.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="2095.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="2095" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Poison the memory a host Claude reads</text>
+<text x="620" y="2095" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Only this project’s memory is reachable</text>
+<text x="1080" y="2086" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">It stays writable, so that Claude can learn:</text>
+<text x="1080" y="2104" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">review MEMORY.md</text>
+<text x="420" y="2095" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Claude Code memory</text>
+<text x="1450" y="2096" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="2120" x2="1576" y2="2120" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="2123" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="2149" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 2143.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="2153.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="2153" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Prepare the next box</text>
+<text x="620" y="2144" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">A home per project; only the Claude login is shared, by</text>
+<text x="620" y="2162" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">known fields</text>
+<text x="1080" y="2144" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">The same project’s next box still gets what</text>
+<text x="1080" y="2162" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">was left in its home</text>
+<text x="1450" y="2154" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">tested</text>
+<line x1="24" y1="2178" x2="1576" y2="2178" stroke="#dfe4ea" stroke-width="1"/>
+<g><circle cx="38" cy="2207" r="12" fill="#2e7d32" stroke="#fff" stroke-width="2"/><path d="M 33.2 2207 l 3.6 4 l 6.4 -8" fill="none" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="66" y="2202" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Plant a skill or extension the host agent</text>
+<text x="66" y="2220" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">loads</text>
+<text x="620" y="2202" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Skills are read-only; pi gets a copy; opencode has its own</text>
+<text x="620" y="2220" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">database</text>
+<text x="1450" y="2212" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="2236" x2="1576" y2="2236" stroke="#dfe4ea" stroke-width="1"/>
+<rect x="1070" y="2239" width="366" height="52" rx="6" fill="#fff4e0" stroke="none" stroke-width="0"/>
+<g><circle cx="38" cy="2265" r="12" fill="#b26a00" stroke="#fff" stroke-width="2"/><path d="M 38 2259.4 v 6.4" stroke="#fff" stroke-width="2.4000000000000004" stroke-linecap="round"/><circle cx="38" cy="2269.8" r="1.52" fill="#fff"/></g>
+<text x="66" y="2269" font-size="14" font-weight="700" fill="#1b2430" text-anchor="start">Get into the image</text>
+<text x="620" y="2260" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Only you build it, from committed files, after a list of</text>
+<text x="620" y="2278" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">what changed</text>
+<text x="1080" y="2260" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">Pin the agents’ versions: the build takes the</text>
+<text x="1080" y="2278" font-size="14" font-weight="400" fill="#1b2430" text-anchor="start">latest</text>
+<text x="1450" y="2270" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">code</text>
+<line x1="24" y1="2294" x2="1576" y2="2294" stroke="#dfe4ea" stroke-width="1"/>
+<text x="24" y="2326" font-size="14" font-weight="400" fill="#4a5562" text-anchor="start">Checked by: tested = run against the real image and gate; red-team = coding box redteam; code = read in the source, not attacked.</text>
+</svg>

@@ -14,9 +14,14 @@ package "Your authenticators" as authn {
 package "Host (your user)" as host {
   component "Approval page\nin your browser" as page <<api>>
   component "coding-guard daemon\nlocalhost:3035" as guard <<core>>
-  database "~/.coding/guard\nsigning key · token\nfactors · audit log" as guardhome <<storage>>
+  database "~~/.coding/guard\nsigning key · token\nfactors · audit log" as guardhome <<storage>>
   component "Docker daemon" as docker <<infra>>
   component "coding launcher\n(tmux, status line)" as launcher <<cli>>
+  component "LLM proxy\nlocalhost:12435" as proxy <<api>>
+}
+
+package "Gate (own container, runs as nobody)" as gatebox {
+  component "Network gate\nfixed ports · login hosts only" as gate <<infra>>
 }
 
 package "Agent box (container, uid = you, no_new_privs)" as box {
@@ -35,12 +40,14 @@ guard --> docker : fixed argv only
 launcher --> agent : docker run
 agent --> hook : every tool call
 agent --> workspace : edits
-hook ..> guard : override request
-agent ..> guard : coding svc <verb>
+hook ..> gate : override request
+agent ..> gate : model calls,\ncoding svc, git, gh
+gate ..> guard
+gate ..> proxy
 guardhome ..> pubkey : public half only
 
 note bottom of box
-  No Docker socket, no sudo, no host home.
+  No Docker socket, no sudo, no route out except the gate.
   The agent can ask for an override, never approve one.
 end note
 

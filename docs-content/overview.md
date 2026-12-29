@@ -279,12 +279,43 @@ and test its own pages in a browser inside the box.
 <figcaption>Every path, both ways: grey for the host, colour for the box; <code>--strict-box</code> drops the dashed light-blue one.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
-Your keys, Docker and the guard stay out of the agent's reach.
+Your SSH keys, Docker and the guard stay out of the agent's reach.
 [Agent Box & Overrides](core-systems/agent-box.md)
 </p>
 </section>
 
-<section class="overview-slide" id="slide-9" aria-labelledby="overview-sealed" markdown="1">
+<section class="overview-slide overview-wide" id="slide-9" aria-labelledby="overview-escape" markdown="1">
+<div class="overview-copy" markdown="1">
+
+<p class="overview-kicker">Contain</p>
+
+## How an agent could get out {#overview-escape}
+
+A box is only as good as its weakest exit. These are the principal ones:
+what stops each, and what is still to do.
+
+**The container holds.** The agent is not root, has no Docker socket and no
+route to the internet, and cannot approve its own exceptions.
+
+**The weak spot is what it leaves behind.** A git hook or a script in your
+project runs on your machine later, with your rights. That is how the published
+2026 escapes from other coding agents worked. So git and tool settings are
+locked in the box, and the rest is listed when it exits.
+
+</div>
+<figure class="overview-figure" markdown="1">
+
+[![The principal ways out of the agent box. Stopped: breaking the container, approving its own exception. Narrowed: switching off its guard, sending data out, misusing a host service, reading what is not its business, leaving something in the project that the host runs later.](images/agent-box-escape-routes.svg)](images/agent-box-escape-routes.svg){: target="_blank" rel="noopener" title="Open full-size image" }
+
+<figcaption>Green is stopped; amber is narrowed, with what is left to do.</figcaption>
+</figure>
+<p class="overview-takeaway" markdown="1">
+Review what a boxed agent changed before you run it.
+[Agent Box → How an agent could get out](core-systems/agent-box.md#how-an-agent-could-get-out)
+</p>
+</section>
+
+<section class="overview-slide" id="slide-10" aria-labelledby="overview-sealed" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Contain / Measure</p>
@@ -318,7 +349,7 @@ A pass is the model's, not the answer key's.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-10" aria-labelledby="overview-measure" markdown="1">
+<section class="overview-slide" id="slide-11" aria-labelledby="overview-measure" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Measure</p>
@@ -344,7 +375,7 @@ Know what a change saved before you keep it.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-11" aria-labelledby="overview-route" markdown="1">
+<section class="overview-slide" id="slide-12" aria-labelledby="overview-route" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Route</p>
@@ -381,7 +412,7 @@ One place to count, route and fall back.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-12" aria-labelledby="overview-connect" markdown="1">
+<section class="overview-slide" id="slide-13" aria-labelledby="overview-connect" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Stay connected</p>
@@ -411,7 +442,7 @@ Move between networks. The agent keeps working.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-13" aria-labelledby="overview-launchers" markdown="1">
+<section class="overview-slide" id="slide-14" aria-labelledby="overview-launchers" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Agents someone else starts</p>
@@ -446,7 +477,7 @@ Routing without the launcher; no tmux bar, no session logging.
 </p>
 </section>
 
-<section class="overview-slide" id="slide-14" aria-labelledby="overview-compose" markdown="1">
+<section class="overview-slide" id="slide-15" aria-labelledby="overview-compose" markdown="1">
 <div class="overview-copy" markdown="1">
 
 <p class="overview-kicker">Compose</p>
