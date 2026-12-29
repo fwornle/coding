@@ -144,6 +144,27 @@ test('a folder without git needs --init-git', async () => {
   assert.equal((await share.join(dir, url, { ...opts, initGit: true, confirm: yes })).joined, true);
 });
 
+test('two Project entities of one project become the older one', async () => {
+  const kb = path.join(root, 'fold');
+  const file = path.join(kb, 'knowledge-graph', 'demo.json');
+  const month = path.join(kb, 'knowledge-graph', 'history', 'demo', '2026-12.json');
+  const project = (id, createdAt) => ({ key: id, attributes: { id, name: 'Demo', ontologyClass: 'Project', createdAt, metadata: { project: 'demo' } } });
+  const about = (source, target) => ({ key: `${source}\u0000about\u0000${target}`, source, target, attributes: { type: 'about', from: source, to: target } });
+  fs.mkdirSync(path.dirname(month), { recursive: true });
+  fs.writeFileSync(file, graph(project('newer', '2026-12-05'), project('older', '2026-03-01')));
+  fs.writeFileSync(month, JSON.stringify({ attributes: {}, options: {}, nodes: [node('o', 'Observation')], edges: [about('o', 'newer'), about('o', 'older')] }));
+  assert.equal(share.foldProjects(kb), 1);
+  const g = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(g.nodes.map((n) => n.key), ['older']);
+  const m = JSON.parse(fs.readFileSync(month, 'utf8'));
+  assert.deepEqual(m.edges.map((e) => [e.target, e.attributes.to]), [['older', 'older']], 're-pointed, not doubled');
+  // A store that still holds the newer one drops it on the next merge.
+  const { mergeGraphs } = await import('../../lib/km-core/dist/store/merge.js');
+  const live = { attributes: {}, options: {}, nodes: [project('newer', '2026-12-05')], edges: [] };
+  assert.deepEqual(mergeGraphs([live, g]).graph.nodes.map((n) => n.key), ['older']);
+  assert.equal(share.foldProjects(kb), 0, 'idempotent');
+});
+
 test('the filter', () => {
   const plain = '{"nodes": [ {"key":"x"} ]}\n';
   assert.equal(shareable(plain), plain, 'untouched byte for byte');
