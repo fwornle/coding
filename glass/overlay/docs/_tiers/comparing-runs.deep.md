@@ -157,15 +157,15 @@ agent gets:
 | its trial copy | read-write, at the same path (on Windows `C:\x` is `/c/x`); a copy that shares git objects with your repository gets its own first |
 | a home of its own | an empty tmpfs, holding the agent's **login** and nothing else: claude's credentials and account (copied from the box home volume, `--box-home`, default `coding-box-home`; its project state left out), opencode's and pi's from the host. Never a session store, a prompt history or a file history — they hold earlier trials' answers. The volume itself never enters the box: a helper container without a network copies out this agent's files, and writes a login token it refreshed back |
 | the host's provider config | pi's agent dir without its sessions, opencode's config — copies in the trial directory |
-| the network | an `--internal` network whose only other member is the box's gate. The gate forwards the glass daemon's port, so every model call passes glass and its scan, and for claude runs a proxy limited to its login hosts. Nothing else of the host or the internet is reachable |
+| the network | an `--internal` network whose only other member is the box's gate. The gate leads to a door that `glass ab` opens in front of the glass daemon, and for claude to its login hosts. The door passes only this trial's session: its model calls, so each one passes glass and its scan, and for the other agents connections to the model hosts glass decrypts, their login hosts, the HTTPS providers in their config and what you add with `--box-allow <host>`. glass's settings and records, other hosts and this machine's own services are refused, and each trial's output lists what was |
 | the environment | what the session sets (glass routing, loopback URLs pointed at the gate) and a login given by env; not the host's own |
 
 **The `--check` runs in a box too**, one of its own on the trial copy: the agent may have
 changed the very test script the check starts, and on your machine that would run with
-your rights. This box has the same network and limits, no login and nothing of your
+your rights. This box has the same limits, no network, no login and nothing of your
 environment. Inside it the check is a `sh` command line, on Windows too, with what the
 image has: Node, npm, git, make and Python 3, but not your project's packages or pytest.
-A check that needs more: build an image on top of `coding-agent-box` and name it with
+A check that calls a judge model needs `--check-on-host`. A check that needs more tools: build an image on top of `coding-agent-box` and name it with
 `--box-image`, or give `--check-on-host`, which runs the check on your machine on files the
 agent changed. The run's header says which. `--before-trial` always runs on your machine: it
 runs before the agent has touched the copy.

@@ -33,7 +33,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { glassHome, glassPaths, glassPort } from './home.mjs';
 import { closeSession, openSession } from './client.mjs';
 import { sessionEnv } from './wiring.mjs';
-import { sessionRelays } from './coexist.mjs';
+import { opencodeConfig, piProviders, sessionRelays, copilotEnterprise } from './coexist.mjs';
+import { hostPort, openDoor, sessionHeaders, throughDoor, tunnelHosts } from './ab-door.mjs';
 import { proxyEnvOf } from './egress.mjs';
 import { cmdLine } from './spawn.mjs';
 import { WINDOW, buildLeakSpec, describeHits, removeExcluded, scanTree } from './ab-leak.mjs';
@@ -95,14 +96,17 @@ keeping the answer out of the trial
                        inside the box once (coding --<agent> --box). Refused where it cannot run.
                        The --check runs in a box of its own too: the agent may have changed
                        what it starts
+  --box-allow <host>   with --box: one more host (host or host:port) the agent may connect to
+                       (repeatable). Without it: glass's model hosts, the agent's login hosts
+                       and the providers in its config. What was refused is listed per trial
   --check-on-host      with --box: run the --check on this machine instead, for one that needs
                        tools the box image lacks. It runs files the agent changed, as you
   --box-image <image>  the box image (default ${BOX_IMAGE})
   --box-home <volume>  the volume the agents' logins are copied from (default ${BOX_HOME_VOLUME})`;
 
 function parseArgs(argv) {
-  const a = { variants: [], agentArgs: [], exclude: [], leakTerms: [], leakFiles: [], flags: new Set() };
-  const lists = { '--variant': 'variants', '--agent-arg': 'agentArgs', '--exclude': 'exclude', '--leak-term': 'leakTerms', '--leak-file': 'leakFiles' };
+  const a = { variants: [], agentArgs: [], exclude: [], leakTerms: [], leakFiles: [], boxAllow: [], flags: new Set() };
+  const lists = { '--variant': 'variants', '--agent-arg': 'agentArgs', '--exclude': 'exclude', '--leak-term': 'leakTerms', '--leak-file': 'leakFiles', '--box-allow': 'boxAllow' };
   const value = ['--agent', '--prompt', '--prompt-file', '--repeats', '--check', '--repo', '--label', '--timeout', '--check-timeout', '--seed',
     '--before-trial', '--before-trial-timeout', '--box-image', '--box-home'];
   for (let i = 0; i < argv.length; i++) {
@@ -150,12 +154,14 @@ export function experimentFromArgs(argv, { cwd = process.cwd(), now = new Date()
     before_trial: a['before-trial'] || null, before_trial_timeout_s: positiveInt(a['before-trial-timeout'], '--before-trial-timeout', 60),
     keep: a.flags.has('--keep'), agent_args: a.agentArgs,
     exclude: a.exclude, confine: a.flags.has('--confine'),
-    box: a.flags.has('--box') || a['box-image'] || a['box-home'] ? { image: a['box-image'] || BOX_IMAGE, volume: a['box-home'] || BOX_HOME_VOLUME, ...(a.flags.has('--check-on-host') ? { check_on_host: true } : {}) } : null,
+    box: a.flags.has('--box') || a['box-image'] || a['box-home'] ? { image: a['box-image'] || BOX_IMAGE, volume: a['box-home'] || BOX_HOME_VOLUME, ...(a.flags.has('--check-on-host') ? { check_on_host: true } : {}), ...(a.boxAllow.length ? { allow: a.boxAllow } : {}) } : null,
     leak: leakSpec ? { terms: leakSpec.terms.length, files: leakFiles } : null,
     variants, plan: schedule(variants, repeats, seededRandom(seed)), trials: [],
     status: 'planned', pid: process.pid, created_at: now.toISOString(), finished_at: null,
   };
   if (a.flags.has('--check-on-host') && !exp.box) throw new Error('--check-on-host goes with --box; without it the check runs on this machine anyway');
+  if (a.boxAllow.length && !exp.box) throw new Error('--box-allow goes with --box');
+  for (const h of a.boxAllow) if (!hostPort(h)) throw new Error(`--box-allow ${h}: give a host name, or host:port`);
   if (exp.box && exp.confine) throw new Error('--box and --confine are two ways to confine the agent: give one');
   // Not part of the saved experiment (JSON.stringify skips it): runCmd writes it next to it.
   if (leakSpec) Object.defineProperty(exp, 'leakSpec', { value: leakSpec, enumerable: false });
@@ -427,8 +433,18 @@ export function createTrialRunner({
         await closeSession(port, session.token);
         throw err;
       }
+      // the box reaches the door, not the daemon: this trial's model calls and logins only
+      const homeDir = baseEnv.HOME || baseEnv.USERPROFILE || os.homedir();
+      const providers = exp.agent === 'opencode' ? Object.values(opencodeConfig(baseEnv, homeDir, cwd).providers).map((q) => q?.options?.baseURL)
+        : exp.agent === 'pi' ? Object.values(piProviders(baseEnv, homeDir)).map((q) => q?.baseUrl) : [];
+      box.door.open({
+        agent: exp.agent, token: session.token, relays: Object.keys(relays), headers: sessionHeaders(env.ANTHROPIC_CUSTOM_HEADERS),
+        tunnels: tunnelHosts(exp.agent, {
+          env: baseEnv, providerUrls: providers.filter((u) => typeof u === 'string'), enterprise: copilotEnterprise(exp.agent, baseEnv, homeDir), allow: exp.box?.allow || [],
+        }),
+      });
       command = boxedCommand({
-        login, agent: exp.agent, args, env, baseEnv, work: path.join(dir, 'work'), cwd, dir, box: box.support, net: box.net, name: boxName,
+        login, agent: exp.agent, args, env: throughDoor(env, baseEnv, port, box.door.port), baseEnv, work: path.join(dir, 'work'), cwd, dir, box: box.support, net: box.net, name: boxName,
         read: [session.caPath].filter((p) => typeof p === 'string' && path.isAbsolute(p)),
         argFiles: env.GLASS_PI_RELAYS && piExtension ? [piExtension] : [],
         piDir: staged.piDir,
@@ -443,6 +459,8 @@ export function createTrialRunner({
       // stopping the docker client does not stop its container: a timed-out agent would run on
       if (boxName) {
         docker(['rm', '-f', boxName]);
+        const refused = box.door.shut();
+        if (refused.length) log(`  refused in the box: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? `; and ${refused.length - 5} more` : ''} (a host the task needs: --box-allow)`);
         try { returnLogin({ agent: exp.agent, box: box.support, login, name: boxName, run: spawnBox }); } catch { /* the volume keeps the login it has */ }
       }
       span = await closeSession(port, session.token);
@@ -467,7 +485,7 @@ export function createTrialRunner({
       let c;
       if (box && !exp.box?.check_on_host) {
         const name = `${boxName}-check`;
-        const cmd = boxedShell({ command: exp.check, env: trialEnv(cwd, dir), baseEnv, work: path.join(dir, 'work'), cwd, box: box.support, net: box.net, name });
+        const cmd = boxedShell({ command: exp.check, env: trialEnv(cwd, dir), baseEnv, work: path.join(dir, 'work'), cwd, box: box.support, name });
         try { c = await run(cmd.bin, cmd.args, { ...opts, env: cmd.env }); } finally { docker(['rm', '-f', name]); }
         if (c.exit === 127) log('  check: a command was not found in the box image — see check.log; --check-on-host runs it on this machine');
       } else {
@@ -615,10 +633,14 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
     ].filter(Boolean).join('; ')}`);
   }
   let boxNet = null;
+  let door = null;
   if (exp.box) {
     try {
-      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, ports: [port], env: baseEnv, ...(boxSup.engine ? { engine: boxSup.engine } : {}) });
+      const { interceptHostsOf } = await import('./daemon.mjs');
+      door = await openDoor({ port, interceptHosts: interceptHostsOf(home) });
+      boxNet = await startBoxNet({ id: exp.id, agent: exp.agent, image: exp.box.image, ports: [door.port], env: baseEnv, ...(boxSup.engine ? { engine: boxSup.engine } : {}) });
     } catch (e) {
+      await door?.close();
       err(`glass ab: --box: ${e.message}`);
       fs.rmSync(path.join(data, 'ab', exp.id), { recursive: true, force: true });
       return 2;
@@ -639,11 +661,12 @@ async function runCmd(argv, { out, err, home, port, daemonFor, agentBin, whichBi
       save, signal: controller.signal, log: out,
       runTrial: createTrialRunner({
         port, home, bin, baseEnv, project: projectOf(exp.repo), piExtension, signal: controller.signal, log: out, leakPath, confine,
-        box: boxNet ? { support: boxSup, net: boxNet } : null,
+        box: boxNet ? { support: boxSup, net: boxNet, door } : null,
       }),
     });
   } finally {
     boxNet?.stop();
+    await door?.close();
     process.off('SIGINT', onSigint);
   }
   out('');
