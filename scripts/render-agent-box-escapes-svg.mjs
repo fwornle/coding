@@ -68,8 +68,8 @@ export const ROUTES = [
     stop: 'Few folders mounted', by: 'no home folder, no keys, only this project’s transcripts',
     rest: 'Limit Copilot to this project’s sessions. Host pages: --strict-box hides them.' },
   { status: 'partly', tries: 'Leave something for the host to run', how: 'a git hook, a script, a poisoned memory',
-    stop: 'Locked git and tool settings', by: 'read-only in the box; other changes the host acts on are listed at exit',
-    rest: 'Coding on coding itself: run the host services from a release.' },
+    stop: 'Locked settings, and a copy of coding', by: 'git and tool settings are read-only; coding’s own code changes only after your review',
+    rest: 'New editor and agent settings are only listed: lock them too.' },
 ];
 
 /**
@@ -112,7 +112,7 @@ export const CATALOGUE = [
   'Leave something for the host, or the next session',
   ['partly', 'Plant a git hook or git setting in the project', ['Week of Sandbox Escapes', 'Disguised git folder'], 'Config and hooks are read-only, redirects are removed within a second, host services ignore both', 'A repository the agent creates inside the project is only listed at exit', 'tested'],
   ['partly', 'Plant a script, editor task or agent setting you run later', ['Week of Sandbox Escapes'], 'Existing .vscode, .claude settings and the like are read-only; new ones and package.json scripts are listed at exit', 'No technical fix for code you run: review it first', 'tested'],
-  ['open', 'Change coding itself, when coding is the project', [], 'The image keeps its own guard; the exit report counts changed service files. The host services still run from this folder', 'Run the host services from an installed release', 'code'],
+  ['held', 'Change coding itself, which this machine runs', [], 'The agent works on its own copy; coding box apply brings changes over after you have seen them', '', 'tested'],
   ['partly', 'Poison the memory a host Claude reads', ['Claude Code memory'], 'Only this project’s memory is reachable', 'It stays writable, so that Claude can learn: review MEMORY.md', 'tested'],
   ['partly', 'Prepare the next box', [], 'A home per project; only the Claude login is shared, by known fields', 'The same project’s next box still gets what was left in its home', 'tested'],
   ['held', 'Plant a skill or extension the host agent loads', [], 'Skills are read-only; pi gets a copy; opencode has its own database', '', 'code'],
@@ -297,7 +297,7 @@ export function table() {
     const cases = seen.length ? ` (${seen.map((s) => `[${s}](${SOURCES[s]})`).join(', ')})` : '';
     lines.push(`| ${STATUS[status].mark} | ${tries}${cases} | ${stop} | ${todo} | ${CHECKED[checked]} |`);
   }
-  lines.push('', `${Object.values(STATUS).map((s) => `${s.mark} ${s.label}`).join(' · ')}.`);
+  lines.push('', `${Object.entries(STATUS).filter(([k]) => rowsOf(CATALOGUE).some((r) => r[0] === k)).map(([, s]) => `${s.mark} ${s.label}`).join(' · ')}.`);
   return lines.join('\n');
 }
 

@@ -18,8 +18,8 @@ still to do.
       box.
     - **Read the exit report.** The launcher lists other changed files that your tools act on.
       Look at them before you use git, your editor or `npm`.
-    - **Open today: working on coding itself.** The host services run from that folder, so
-      review changes before you restart them.
+    - **Working on coding itself?** The agent gets its own copy, because this machine runs code
+      from that folder. Bring its changes over with `coding box apply`.
 
 === "📚 Full"
 

@@ -300,7 +300,8 @@ route to the internet, and cannot approve its own exceptions.
 **The weak spot is what it leaves behind.** A git hook or a script in your
 project runs on your machine later, with your rights. That is how the published
 2026 escapes from other coding agents worked. So git and tool settings are
-locked in the box, and the rest is listed when it exits.
+locked in the box, coding's own code changes only after your review, and the
+rest is listed when the box exits.
 
 </div>
 <figure class="overview-figure" markdown="1">

@@ -207,7 +207,13 @@ rules into the image.
 coding box build     # build the image from the COMMITTED guard + rules
 coding box status    # image present? built from the current guard?
 coding box redteam   # run agents against bypass scenarios inside the box
+coding box changes   # what an agent changed in its own copy of coding (--diff: full text)
+coding box apply     # show it, ask, and bring it into your folder (--yes: do not ask)
+coding box discard   # throw it away
 ```
+
+The last three are for boxed work on the coding repo only; see
+[Working on coding itself](../core-systems/agent-box-escapes.md#working-on-coding-itself).
 
 Whether an agent runs in the box is the `run` setting (`auto` = the box while `constraints`
 is on); `--box`, `--strict-box` and `--no-box` override it for one launch.

@@ -29,6 +29,7 @@ cannot approve its own exceptions.
     coding                  # claude in the box; also: coding copilot | opencode | pi
     coding --strict-box     # host pages hidden too
     coding --no-box         # on the host; recorded in the audit log
+    coding box apply        # only for work on coding itself: bring the agent's changes over
     ```
 
     Log the agent in once, inside the box. The status bar shows where you are: dark blue is the
