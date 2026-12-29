@@ -178,6 +178,7 @@ repo|$CODING_REPO/.coding/|create|yes|per-launch agent config, so nothing global
 repo|$CODING_REPO/.coding/history|create|yes|this checkout's session transcripts, in its own learning repo (ignored by this repo). An older .specstory/history here is moved into it [feature:lsl]
 home|~/.coding/features.yaml|create|yes|which tier (or features) of coding you chose to install
 home|~/.coding/scope|create|no|which tenant owns this machine's knowledge; also names the data root below. Not written if you decline to name one, and never overwritten
+home|~/.coding/repos.yaml|create|yes|which GitHub instance your private history and knowledge repos go to, and which repo backs which project
 home|~/.coding/data/<scope>/|create|no|your knowledge base and session history, optionally a checkout of YOUR private <scope>-history repo (cloned if it exists, never pushed without confirmation). uninstall.sh never deletes it — removing the scope while leaving this would strand the data behind an unresolvable name
 home|~/bin/coding|symlink|yes|makes the `coding` command available on PATH
 home|$SHELL_RC|one marker block|yes|exports CODING_REPO and NODE_USE_ENV_PROXY=1 (so Node's fetch honours your proxy), and adds bin/ to PATH
@@ -4277,7 +4278,8 @@ history_home() {
 # a git hook into that unrelated repo on every machine that ran it. Naming a
 # specific git host here would repeat exactly that mistake in a public
 # installer. The default is instead assembled from what this machine can
-# actually see, strongest signal first. CODING_HISTORY_HOST overrides the host.
+# actually see, strongest signal first: the instance the user named
+# (ask_private_repo_host) before any guess.
 history_default_url() {
     local host="" owner="" name origin live home scope
     # Named after the SCOPE, not this checkout. It used to be this checkout's
@@ -4294,7 +4296,9 @@ history_default_url() {
         if [[ -n "$live" ]]; then printf '%s' "$live"; return 0; fi
     fi
 
-    host="${CODING_HISTORY_HOST:-}"
+    # The answer to ask_private_repo_host (or CODING_HISTORY_HOST): host[/owner].
+    host="$(node "$CODING_REPO/lib/history/repo-link.mjs" private-host 2>/dev/null || true)"
+    if [[ "$host" == */* ]]; then owner="${host#*/}"; host="${host%%/*}"; fi
 
     # 2. Prefer a gh-authenticated host that is NOT github.com. Session
     #    transcripts are private by nature, so when the user has an Enterprise
@@ -4313,7 +4317,7 @@ history_default_url() {
     [[ -n "$host" ]] || host="$(git_url_host "$origin")"
     [[ -n "$host" ]] || host="github.com"
 
-    if command -v gh >/dev/null 2>&1 && gh auth status --hostname "$host" >/dev/null 2>&1; then
+    if [[ -z "$owner" ]] && command -v gh >/dev/null 2>&1 && gh auth status --hostname "$host" >/dev/null 2>&1; then
         owner="$(GH_HOST="$host" gh api user --jq .login 2>/dev/null || true)"
     fi
     # No fallback to the owner of THIS repo's origin: that is whoever published
@@ -4421,8 +4425,8 @@ setup_history_repo() {
   else's history.
 
   Any host your team can reach works — GitHub, GitHub Enterprise,
-  GitLab, Gitea. The suggested URL below is derived from this machine
-  (override the host with CODING_HISTORY_HOST).
+  GitLab, Gitea. The suggested URL below is on the instance you chose
+  for your private repos.
   ──────────────────────────────────────────────────────────────────
 
 EOF
@@ -4545,6 +4549,11 @@ OPTIONS:
                             skipped, and the earlier answers are kept.
       --reconfigure         On a re-run, ask the install questions again (agent
                             scope, tier) instead of keeping the earlier answers.
+      --history-host <host>[/<owner>]
+                            The GitHub instance for your private history and
+                            knowledge repos, e.g. github.com or
+                            github.example.com/my-org. Asked when absent; an
+                            unattended run without it leaves it unset.
       --redo <step>[,<step>]
                             Run these steps even if they are recorded as done,
                             e.g. --redo install_constraint_monitor.
@@ -4561,9 +4570,7 @@ ENVIRONMENT:
   CODING_INSTALL_COPILOT_HOOKS=1   Enable copilot filesystem hooks. This CANNOT be
                                    scoped per launch, so it stays off even under
                                    --global-agents and must be asked for by name.
-  CODING_HISTORY_HOST=<host>       Git host to suggest for the private
-                                   session-history repo. Default is derived from
-                                   this machine, not hardcoded.
+  CODING_HISTORY_HOST=<host>       Same as --history-host.
   CODING_OKB_CONSUMER_REPOS=a:b    Extra repos to receive the OKB pre-commit hook.
                                    Empty by default.
 
@@ -4598,6 +4605,8 @@ parse_args() {
             --features=*)                CODING_INSTALL_FEATURES="${1#*=}" ;;
             --scope=*)                   CODING_INSTALL_SCOPE="${1#*=}" ;;
             --scope)                     shift; CODING_INSTALL_SCOPE="${1:-}" ;;
+            --history-host=*)            export CODING_HISTORY_HOST="${1#*=}" ;;
+            --history-host)              shift; export CODING_HISTORY_HOST="${1:-}" ;;
             --features)                  shift; CODING_INSTALL_FEATURES="${1:-harness}" ;;
             -h|--help)                   show_usage; exit 0 ;;
             --skip-hooks)                : ;;  # accepted, no-op at root level
@@ -4767,6 +4776,107 @@ ask_install_scope() {
     printf '# Written by install.sh on %s\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$choice" > "$scope_file"
     success "Install scope set to '$choice' ($scope_file)"
     info "  Your knowledge base: $("$CODING_REPO/bin/coding-data-home" 2>/dev/null || echo '~/.coding/data/'"$choice")"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WHERE PRIVATE HISTORY AND KNOWLEDGE REPOS GO
+#
+# coding keeps a private <project>-history (and, when shared, <project>-knowledge)
+# repo per project. Which GitHub instance those belong on is the user's call:
+# someone logged in to both github.com and an Enterprise host used to get the
+# Enterprise one without a question. Recorded as `host:` in ~/.coding/repos.yaml
+# (lib/history/repo-link.mjs), which is what every later suggestion reads.
+#
+# Asked on every tier: changing the tier later needs no re-install, so an install
+# that starts without session logging would otherwise never be asked. Nothing is
+# created here, and repos already linked keep their remote.
+# ─────────────────────────────────────────────────────────────────────────────
+ask_private_repo_host() {
+    local link="$CODING_REPO/lib/history/repo-link.mjs"
+    local choice="${CODING_HISTORY_HOST:-}" current=""
+    current="$(env -u CODING_HISTORY_HOST node "$link" private-host 2>/dev/null || true)"
+
+    if [[ -z "$choice" && -n "$current" ]]; then
+        if [[ "$NON_INTERACTIVE" == "true" || ( "$INSTALL_RERUN" == "true" && "$INSTALL_RECONFIGURE" != "true" ) ]]; then
+            info "Private history and knowledge repos: $current (change it with --reconfigure)"
+            return 0
+        fi
+    fi
+    if [[ -z "$choice" && "$NON_INTERACTIVE" == "true" ]]; then
+        warning "No GitHub instance chosen for private history and knowledge repos"
+        info "  Choose one with --history-host=<host>, or: node $link private-host <host>"
+        INSTALLATION_WARNINGS+=("No GitHub instance chosen for private repos (--history-host=<host>)")
+        return 0
+    fi
+
+    if [[ -n "$choice" ]]; then
+        if ! choice="$(node "$link" private-host "$choice")"; then
+            INSTALLATION_WARNINGS+=("'${CODING_HISTORY_HOST:-}' is not a git host; none was recorded")
+            return 0
+        fi
+        success "Private history and knowledge repos go to $choice"
+        return 0
+    fi
+
+    local accounts suggestion="$current" host user n=0
+    accounts="$(node "$link" accounts 2>/dev/null || true)"
+    echo ""
+    echo -e "${PURPLE}────────────────────────────────────────────────────────────────────${NC}"
+    echo -e "${PURPLE}  WHERE SHOULD YOUR PRIVATE REPOSITORIES GO?${NC}"
+    echo -e "${PURPLE}────────────────────────────────────────────────────────────────────${NC}"
+    echo ""
+    echo "  coding can back up what it learns in each of your projects: session"
+    echo "  history and knowledge. Each project gets a private repository of its"
+    echo "  own, on the GitHub instance you name here (used from the learning"
+    echo "  tier up). Transcripts hold prompts and code, so pick an instance"
+    echo "  that may store them."
+    echo ""
+    if [[ -n "$accounts" ]]; then
+        echo "  You are logged in to:"
+        while read -r host user; do
+            n=$((n + 1))
+            echo "    $n) $host/$user"
+            # Private by nature: an Enterprise login is the better suggestion.
+            if [[ -z "$current" && "$host" != "github.com" && -z "$suggestion" ]]; then suggestion="$host/$user"; fi
+        done <<< "$accounts"
+        if [[ -z "$suggestion" ]]; then read -r host user <<< "$accounts"; suggestion="$host/$user"; fi
+        echo ""
+    fi
+    suggestion="${suggestion:-github.com}"
+    echo "  Enter a number, or a host such as github.com or github.example.com;"
+    echo "  add /<owner> for an organisation. 'skip' decides later."
+    echo ""
+
+    local reply="" recorded="" tries=0
+    while [[ -z "$recorded" && $tries -lt 3 ]]; do
+        tries=$((tries + 1))
+        read_or_default reply "skip" "  GitHub instance [$suggestion]: "
+        reply="$(printf '%s' "${reply:-$suggestion}" | tr -d '[:space:]')"
+        if [[ "$reply" == "skip" ]]; then break; fi
+        if [[ "$reply" =~ ^[0-9]+$ ]]; then
+            reply="$(printf '%s\n' "$accounts" | awk -v n="$reply" 'NR == n && NF == 2 { print $1 "/" $2 }')"
+            if [[ -z "$reply" ]]; then echo "  No such number."; continue; fi
+        fi
+        # The owner is gh's login there; without one, only the user knows it.
+        if [[ "$reply" != */* ]] && ! grep -q "^$reply " <<< "$accounts"; then
+            local owner=""
+            read_or_default owner "" "  Your account or organisation on $reply: "
+            owner="$(printf '%s' "$owner" | tr -d '[:space:]')"
+            if [[ -n "$owner" ]]; then reply="$reply/$owner"; fi
+        fi
+        recorded="$(node "$link" private-host "$reply")" || recorded=""
+    done
+
+    if [[ -z "$recorded" ]]; then
+        warning "No GitHub instance chosen for private history and knowledge repos"
+        info "  Choose one later: ./install.sh --reconfigure, or node $link private-host <host>"
+        INSTALLATION_WARNINGS+=("No GitHub instance chosen for private repos (./install.sh --reconfigure)")
+        return 0
+    fi
+    success "Private history and knowledge repos go to $recorded"
+    if ! grep -q "^${recorded%%/*} " <<< "$accounts"; then
+        info "  Log in so coding can create them for you: gh auth login --hostname ${recorded%%/*}"
+    fi
 }
 
 ACTIVE_FEATURES=""          # space-separated ids, set by resolve_feature_selection
@@ -5321,6 +5431,7 @@ main() {
     check_dependencies
     run_step detect_agents
     ask_install_scope
+    ask_private_repo_host
     retire_coding_team_export
     setup_history_repo
     run_step install_node_dependencies

@@ -108,6 +108,47 @@ describe('a new remote', () => {
   });
 });
 
+describe('the GitHub instance for private repos', () => {
+  const login = (home, hosts) => {
+    mkdirSync(join(home, '.config', 'gh'), { recursive: true });
+    writeFileSync(join(home, '.config', 'gh', 'hosts.yml'), Object.entries(hosts).map(([h, u]) => `${h}:\n    user: ${u}\n`).join(''));
+  };
+
+  test('the recorded one decides, not whichever gh is logged in to', () => {
+    const { project, home, opts } = fixture();
+    login(home, { 'bmw.ghe.com': 'Corp-Me', 'github.com': 'me' });
+    assert.equal(link.defaultRemote(project, opts), 'https://bmw.ghe.com/Corp-Me/proj-history.git', 'never asked: as before');
+    link.setPrivateHost('github.com', opts);
+    assert.equal(link.defaultRemote(project, opts), 'https://github.com/me/proj-history.git');
+    assert.equal(link.privateRepoUrl('proj-knowledge', opts), 'https://github.com/me/proj-knowledge.git');
+    link.setPrivateHost('github.com/my-org', opts);
+    assert.equal(link.defaultRemote(project, opts), 'https://github.com/my-org/proj-history.git');
+    assert.equal(link.defaultRemote(project, { ...opts, env: { CODING_HISTORY_HOST: 'ghe.example.com/x' } }), 'https://ghe.example.com/x/proj-history.git');
+  });
+
+  test('an unknown owner suggests nothing rather than another host', () => {
+    const { project, home, opts } = fixture();
+    login(home, { 'bmw.ghe.com': 'Corp-Me' });
+    link.setPrivateHost('github.com', opts);
+    assert.equal(link.defaultRemote(project, opts), '');
+  });
+
+  test('it survives repos being linked, and leaves them alone', () => {
+    const { project, opts } = fixture();
+    link.record(project, { remote: 'https://a.example.com/x/proj-history.git' }, opts);
+    link.setPrivateHost('github.com/me', opts);
+    link.record(project, { team: 'ui' }, opts);
+    assert.deepEqual(link.privateHost(opts), { host: 'github.com', owner: 'me' });
+    assert.deepEqual(link.lookup(project, opts), { remote: 'https://a.example.com/x/proj-history.git', team: 'ui' });
+  });
+
+  test('a pasted URL is understood, anything else refused', () => {
+    assert.deepEqual(link.parsePrivateHost('https://GitHub.com/me/'), { host: 'github.com', owner: 'me' });
+    assert.deepEqual(link.parsePrivateHost('git@ghe.example.com:org'), { host: 'ghe.example.com', owner: 'org' });
+    for (const bad of ['', 'github', 'yes', 'a b.com', 'github.com/me/repo', '$(x).com']) assert.equal(link.parsePrivateHost(bad), null, bad);
+  });
+});
+
 describe('an existing remote is cloned and shared', () => {
   test('a teammate repo in the current layout is cloned as-is', async () => {
     const { base, project, opts } = fixture();

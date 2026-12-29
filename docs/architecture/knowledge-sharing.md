@@ -152,6 +152,7 @@ coding sync commit          # local commit everywhere
 coding sync --push          # asks, then pushes
 coding share                # what each project shares
 coding share join <url>     # preview, ask, back up, merge
+coding share join           # the same, with <project>-knowledge on your private-repo host
 curl -s localhost:12436/api/kb/layout | jq   # which project is written where
 curl -s -X POST localhost:12436/api/kb/reload # merge pulled files into the live graph
 ```

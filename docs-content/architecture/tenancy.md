@@ -23,7 +23,7 @@ Teams are sets of repos, and they decide what the viewer shows and what an agent
 
     | You answer | What happens |
     |---|---|
-    | **Enter** | a private `bmw.ghe.com/<you>/X-history` is created (or reused) and checked out at `X/.coding/` |
+    | **Enter** | a private `X-history` on the GitHub instance you chose at install time is created (or reused) and checked out at `X/.coding/` |
     | **a teammate's URL** | their `X-history` is cloned — from now on you **share** what is learned in `X` |
     | **skip** | `X/.coding/` stays local and untracked; never asked again |
 

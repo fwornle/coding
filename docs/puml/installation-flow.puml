@@ -67,6 +67,12 @@ partition "install.sh" {
   :System dependencies (each asks y / N / skip-all);
   :Q3 — machine scope
   (runtime home &#126;/.coding/data/<scope>/);
+  :Q4 — GitHub instance for private
+  history and knowledge repos;
+  note right
+    Kept in &#126;/.coding/repos.yaml. Unattended:
+    ""--history-host=<host>"", else left unset.
+  end note
 
   :Install steps, each gated by the tier
   ----
