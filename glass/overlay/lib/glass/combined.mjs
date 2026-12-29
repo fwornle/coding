@@ -42,7 +42,9 @@
 // calls glass did not measure are added in its place, one row each. Under
 // --no-intercept glass has the CLI's totals too, one row per closing with coding's
 // key: that row is dropped from coding's, and stands for the calls it sums. That log is read once a minute and copied, never held open: its schema and
-// its file are the CLI's. Without it, the totals decide alone, and the views say so
+// its file are the CLI's. A session run elsewhere on the same session-state folder, as in
+// coding's agent box, is in no log here; its own events.jsonl lists the same calls.
+// Without either, the totals decide alone, and the views say so
 // (`copilotLogProblem`): the daemon's log, glass doctor and the usage pages.
 //
 // cost.json `includeCoding: false` switches it off (it is on when absent).
@@ -110,6 +112,38 @@ const SAME_CALL_MS = 30_000;
 /** Copilot's timestamps: ISO, or SQLite's `YYYY-MM-DD HH:MM:SS` in UTC (the column's default). */
 const storeMs = (t) => Date.parse(/T/.test(t) ? t : `${String(t).replace(' ', 'T')}Z`);
 
+/** session file → what was read from it, while its size and time stay the same. */
+const eventCalls = new Map();
+
+/**
+ * The calls a session's events.jsonl lists (`session.usage_record`), as rows of the call
+ * log; [] without one. Only for an id the CLI gave: it names a folder.
+ */
+function callsOfEvents(stateDir, id) {
+  if (!CLI_SESSION.test(id)) return [];
+  const file = path.join(stateDir, id, 'events.jsonl');
+  let stamp;
+  try { const st = fs.statSync(file); stamp = `${st.size}:${st.mtimeMs}`; } catch { return []; }
+  const known = eventCalls.get(file);
+  if (known?.stamp === stamp) return known.calls;
+  const calls = [];
+  try {
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      if (!line.includes('"session.usage_record"')) continue;
+      let e;
+      try { e = JSON.parse(line); } catch { continue; } // the CLI may be writing it
+      const u = e.type === 'session.usage_record' ? e.data?.usage : null;
+      if (!(u?.inputTokens > 0)) continue;
+      calls.push({
+        created_at: e.timestamp, model: u.model, prompt: u.inputTokens, output: u.outputTokens ?? 0,
+        cacheRead: u.cacheReadTokens ?? 0, cacheWrite: u.cacheWriteTokens ?? 0, reasoning: u.reasoningTokens ?? 0,
+      });
+    }
+  } catch { return []; }
+  eventCalls.set(file, { stamp, calls });
+  return calls;
+}
+
 /**
  * Fill temp.measured_sessions with the Copilot sessions coding rebuilt of which glass
  * measured a call, and temp.unmeasured_calls with the calls of those sessions it did
@@ -119,7 +153,8 @@ const storeMs = (t) => Date.parse(/T/.test(t) ? t : `${String(t).replace(' ', 'T
  * An unmeasured call is that row with the call's own time and tokens.
  *
  * Returns why the log cannot be relied on, or ''. A log the CLI stopped writing reads
- * fine, so the newest session with an id of the CLI's own must have calls in it.
+ * fine, so the newest session with an id of the CLI's own must have calls in it, or in
+ * its events.jsonl beside it.
  */
 function readCallLog(db, storePath, columns) {
   const rebuilt = new Map(); // session → its models
@@ -139,6 +174,7 @@ function readCallLog(db, storePath, columns) {
   }
   const sessions = [];
   const unmeasured = [];
+  const stateDir = path.join(path.dirname(storePath), 'session-state');
   const store = openDb(storePath, { readonly: true, fileMustExist: true, timeout: 200 });
   try {
     const logged = store.prepare(`SELECT created_at, model, input_tokens AS prompt, output_tokens AS output,
@@ -151,7 +187,9 @@ function readCallLog(db, storePath, columns) {
     for (const [id, models] of rebuilt) {
       const taken = new Set();
       const left = [];
-      const calls = logged.all(id).map((c) => ({ ...c, t: storeMs(c.created_at) })).filter((c) => Number.isFinite(c.t)).sort((a, b) => a.t - b.t);
+      let listed = logged.all(id);
+      if (!listed.length) listed = callsOfEvents(stateDir, id);
+      const calls = listed.map((c) => ({ ...c, t: storeMs(c.created_at) })).filter((c) => Number.isFinite(c.t)).sort((a, b) => a.t - b.t);
       if (id === newest) stopped = !calls.length;
       // A closing sums the last calls of its model before it, back to its total.
       const summed = new Set();

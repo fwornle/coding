@@ -252,7 +252,7 @@ function TrialResult({ result }: { result: string }) {
   return <span className={cn('font-medium', RESULT_STYLE[result])}>{checked ? `check ${result}` : result}</span>
 }
 
-/** Why a trial's row is there, told apart from its neighbours: which call of which trial. How the trial ended is on its TrialDivider. */
+/** Why a trial's row is there, told apart from its neighbours: which call of which trial. How the trial ended is on its TrialRow. */
 function TrialWhy({ t, call }: { t: TrialInfo; call: DecisionRow['trialCall'] }) {
   return (
     <>
@@ -262,29 +262,39 @@ function TrialWhy({ t, call }: { t: TrialInfo; call: DecisionRow['trialCall'] })
   )
 }
 
-/** The rows a trial's divider goes above: each trial's newest listed call. Rows are newest first. */
-export function findTrialHeads(rows: DecisionRow[]): Set<string> {
-  const heads = new Set<string>()
+/**
+ * The rows with each A/B trial once, as its newest call: what the API sends for
+ * `trials=collapsed`, done here too for a proxy that does not know it. Rows are newest first.
+ */
+export function collapseTrials(rows: DecisionRow[]): DecisionRow[] {
   const seen = new Set<string>()
-  for (const r of rows) {
-    if (!r.trial) continue
-    const key = `${r.trial.id}#${r.trial.trial}`
-    if (!seen.has(key)) heads.add(rowKeyOf(r))
-    seen.add(key)
-  }
-  return heads
+  return rows.filter((r) => {
+    if (!r.trial || !r.taskId) return true
+    if (seen.has(r.taskId)) return false
+    seen.add(r.taskId)
+    return true
+  })
 }
 
-/** A trial's result, once above its calls: it is the verdict on the trial, not on any one call. */
-function TrialDivider({ t, call, colSpan }: { t: TrialInfo; call: DecisionRow['trialCall']; colSpan: number }) {
+/** A trial, one row for all its calls, with its result: that is the verdict on the trial, not on any one call. */
+function TrialRow({ r, t, open, onToggle, compact }: { r: DecisionRow; t: TrialInfo; open: boolean; onToggle: () => void; compact: boolean }) {
   return (
-    <tr data-testid="trial-divider" className={EXPERIMENT_ROW}>
-      <td colSpan={colSpan} className="border-t border-blue-600/60 py-1.5 pl-2 pr-2 text-[11px]"
-        title="The result is the whole trial's, not one call's">
-        <a className="font-medium text-blue-700 underline dark:text-blue-400" href={`#/ab?id=${encodeURIComponent(t.id)}`}>{t.label || t.id}</a>
-        {' · '}trial {t.trial}{t.trials && ` of ${t.trials}`} · {t.variant} · <TrialResult result={t.result} />
+    <tr data-testid="trial-row" aria-expanded={open} onClick={onToggle} title={`click to ${open ? 'hide' : 'show'} the trial's calls`}
+      className={cn('cursor-pointer border-t border-border/50 hover:bg-blue-600/25', EXPERIMENT_ROW)}>
+      <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>
+        <span className="mr-1 inline-block w-2.5">{open ? '▾' : '▸'}</span>{localClock(r.timestamp, { date: true })}
+      </td>
+      <td className="py-1 pr-2 whitespace-nowrap">{r.group}</td>
+      {!compact && <td className="py-1 pr-2">—</td>}
+      {!compact && <td className="py-1 pr-2">—</td>}
+      <td className="py-1 pr-2"><VerdictBadge verdict={r.verdict} /></td>
+      <td className="py-1 pr-2 font-mono whitespace-nowrap" title="the model under test">{t.model || r.model}</td>
+      <td className="py-1 pr-2" colSpan={compact ? 1 : 3}>
+        <a className="text-blue-700 underline dark:text-blue-400" href={`#/ab?id=${encodeURIComponent(t.id)}`} onClick={(e) => e.stopPropagation()}>{t.label || t.id}</a>
+        {' · '}{t.variant}<span className="text-muted-foreground"> · trial {t.trial}{t.trials ? `/${t.trials}` : ''} · </span>
+        <TrialResult result={t.result} />
         <span className="text-muted-foreground">
-          {call && ` · ${count(call.of, 'call')}`}{t.wallMs != null && ` · agent ran ${fmtDuration(t.wallMs)}`}
+          {r.trialCall && ` · ${count(r.trialCall.of, 'call')}`}{t.wallMs != null && ` · agent ran ${fmtDuration(t.wallMs)}`}
         </span>
       </td>
     </tr>
@@ -338,6 +348,9 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   // which are one session's alone while it is selected: the list before is then kept.
   const [sessions, setSessions] = useState<SessionSummary[]>([])
   const [open, setOpen] = useState<string | null>(null)
+  // The trial whose calls are shown under its row, and those calls once loaded.
+  const [openTrial, setOpenTrial] = useState('')
+  const [trialCalls, setTrialCalls] = useState<{ taskId: string; rows: DecisionRow[]; total: number; error?: string } | null>(null)
 
   const hoursNum = hours === 'all' ? 24 * 90 : Number(hours) || 24
   const fetcher = useCallback(async () => {
@@ -345,6 +358,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
     if (agent) q.set('agent', agent)
     if (verdict) q.set('verdict', verdict)
     if (session) q.set('session', session)
+    else q.set('trials', 'collapsed') // one trial's calls would fill the whole list
     // Claude Code turns can never be demoted: one summary line says so, and they
     // stay out of the call list unless that line is clicked.
     if (agent !== 'claude') q.set('except', 'transport')
@@ -363,8 +377,29 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   useEffect(() => { void fetcher() }, [fetcher])
   usePolledFetch(fetcher, { intervalMs: 30_000 })
 
-  const compactions = useMemo(() => findCompactions(data?.rows || []), [data])
-  const trialHeads = useMemo(() => findTrialHeads(data?.rows || []), [data])
+  // With the list, so that a running trial's calls keep up with it.
+  useEffect(() => {
+    if (!openTrial) return undefined
+    let alive = true
+    const q = new URLSearchParams({ hours: String(hoursNum), limit: '1000', session: openTrial })
+    fetch(`${endpoint}?${q}`)
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`); return j as DecisionsResponse })
+      .then((j) => { if (alive) setTrialCalls({ taskId: openTrial, rows: j.rows, total: j.total }) })
+      .catch((e) => { if (alive) setTrialCalls({ taskId: openTrial, rows: [], total: 0, error: String((e as Error).message || e) }) })
+    return () => { alive = false }
+  }, [endpoint, hoursNum, openTrial, data])
+
+  // The list: a trial as one row, and under it its calls when it is opened or is the selected session.
+  const lines = useMemo(() => {
+    const rows = data?.rows || []
+    return collapseTrials(rows).flatMap((r): { r: DecisionRow; head?: boolean }[] => {
+      if (!r.trial || !r.taskId) return [{ r }]
+      const calls = session ? rows.filter((c) => c.taskId === r.taskId)
+        : openTrial === r.taskId && trialCalls?.taskId === r.taskId ? trialCalls.rows : []
+      return [{ r, head: true }, ...calls.map((c) => ({ r: c }))]
+    })
+  }, [data, openTrial, trialCalls, session])
+  const compactions = useMemo(() => findCompactions(lines.filter((l) => !l.head).map((l) => l.r)), [lines])
   const groups = useMemo(() => (data?.summary || []).filter((g) => kind === 'all' || (kind === 'fg' ? g.foreground : !g.foreground)), [data, kind])
   // The sessions with rows on the page pick their hue first, so those stay apart.
   const tints = useMemo(() => {
@@ -461,17 +496,30 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((r, i) => {
+                {lines.map(({ r, head }, i) => {
+                  const newDay = (i === 0 || localDay(lines[i - 1].r.timestamp) !== localDay(r.timestamp))
+                    && <DayDivider ts={r.timestamp} colSpan={compact ? 5 : 9} className="pl-2" />
+                  if (head) {
+                    const isOpen = Boolean(session) || openTrial === r.taskId
+                    const loaded = trialCalls?.taskId === r.taskId ? trialCalls : null
+                    const note = session || !isOpen ? '' : !loaded ? 'loading the calls…'
+                      : loaded.error ? `calls unavailable — ${loaded.error}`
+                        : loaded.rows.length < loaded.total ? `newest ${loaded.rows.length} of ${loaded.total} calls` : ''
+                    return (
+                      <Fragment key={`trial ${r.taskId}`}>
+                        {newDay}
+                        <TrialRow r={r} t={r.trial!} open={isOpen} onToggle={() => (session ? setSession('') : setOpenTrial(isOpen ? '' : r.taskId!))} compact={compact} />
+                        {note && <tr className={EXPERIMENT_ROW}><td colSpan={compact ? 5 : 9} className="py-1 pl-6 text-[11px] text-muted-foreground">{note}</td></tr>}
+                      </Fragment>
+                    )
+                  }
                   const sKey = sessionKeyOf(r)
                   const rKey = rowKeyOf(r)
                   // the session, or the id a call outside any session came with; the agent is named before it
                   const from = (sessionLabelOf(r) || r.taskId || '').replace(`${r.group} · `, '')
                   return (
                   <Fragment key={rKey}>
-                    {(i === 0 || localDay(data.rows[i - 1].timestamp) !== localDay(r.timestamp)) && (
-                      <DayDivider ts={r.timestamp} colSpan={compact ? 5 : 9} className="pl-2" />
-                    )}
-                    {r.trial && trialHeads.has(rKey) && <TrialDivider t={r.trial} call={r.trialCall} colSpan={compact ? 5 : 9} />}
+                    {newDay}
                     <tr
                       className={open === rKey
                         ? 'cursor-pointer border-t border-border/50 bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
@@ -480,7 +528,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
                       title={`click ${open === rKey ? 'to close' : 'for'} the ${r.trial ? 'details' : 'trail'}`}
                       aria-expanded={open === rKey}
                       data-testid="decisions-row">
-                      <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{localClock(r.timestamp, { date: true })}</td>
+                      <td className="py-1 pl-2 pr-2 whitespace-nowrap text-muted-foreground" title={localStamp(r.timestamp)}>{r.trial && <span className="inline-block w-3.5" />}{localClock(r.timestamp, { date: true })}</td>
                       <td className="py-1 pr-2 whitespace-nowrap" data-testid="decisions-agent">{r.group}{from && <span className="text-muted-foreground" title={r.taskId}> · {from}</span>}</td>
                       {!compact && <td className="py-1 pr-2">{r.requested || '—'}</td>}
                       {!compact && <td className="py-1 pr-2 whitespace-nowrap">{r.band || '—'}{r.bandSource && <span className="text-muted-foreground"> · {r.bandSource.split(' ')[0]}</span>}</td>}

@@ -251,6 +251,43 @@ test('a Copilot session under --no-intercept is counted once: closings by key, w
   assert.deepEqual(read(() => null).filter(([, i]) => i === 3000), [['glass-copilot-1', 3000]]);
 });
 
+test("a Copilot session the call log does not have is read from its own events.jsonl", async () => {
+  const { createRequire } = await import('node:module');
+  const { openDb } = createRequire(import.meta.url)('../proxy/proxy-bridge/db-open.cjs');
+  const session = '6cdf425d-4eb6-4da4-9c73-653aeb26c3ad';
+  const rows = (dir, list) => {
+    const h = initTokenDb(dir);
+    const ins = h.db.prepare(`INSERT INTO token_usage (id, timestamp, provider, model, process, input_tokens, output_tokens, user_hash, task_id, tool_call_id, agent, project, granularity_tier)
+      VALUES (?, ?, 'copilot', 'm', 'token-adapter-copilot', ?, ?, 'copadt', ?, ?, 'copilot', '', ?)`);
+    list.forEach((r, i) => ins.run(i + 1, r.at, r.input, r.output, r.task, `${r.task}:${i}`, r.tier ?? 'per-session-aggregate'));
+    h.db.close();
+    return resolveTokenDbPath(dir);
+  };
+  // Of three calls glass measured one; the session was resumed outside glass for the others.
+  const glass = rows(tmp(), [{ at: at(50), task: 'glass-copilot-1', input: 1400, output: 10, tier: 'per-llm-call' }]);
+  const coding = rows(tmp(), [{ at: at(30), task: session, input: 4900, output: 19 }]);
+  const home = tmp();
+  const storeFile = path.join(home, 'session-store.db');
+  const store = openDb(storeFile);
+  store.exec('CREATE TABLE assistant_usage_events (session_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, reasoning_tokens INTEGER, created_at TEXT)');
+  store.close();
+  const read = () => {
+    const c = openCombined(glass, coding, { copilotStore: () => storeFile });
+    try {
+      return { problem: c.copilotLogProblem(), rows: c.db.prepare('SELECT task_id AS t, input_tokens AS i, cache_read_tokens AS c FROM token_usage ORDER BY timestamp').all().map((r) => [r.t, r.i, r.c]) };
+    } finally { c.db.close(); }
+  };
+  assert.match(read().problem, /no calls of the latest session, 6cdf425d/);
+
+  const dir = path.join(home, 'session-state', session);
+  fs.mkdirSync(dir, { recursive: true });
+  const call = (minAgo, inputTokens, outputTokens, more = {}) => JSON.stringify({ type: 'session.usage_record', timestamp: at(minAgo), data: { usage: { model: 'm', inputTokens, outputTokens, ...more } } });
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), [
+    JSON.stringify({ type: 'session.start', data: {} }), call(50, 1400, 10), call(31, 1700, 4, { cacheReadTokens: 1000 }), call(30, 1800, 5), '{"type":"session.usage_record","da',
+  ].join('\n'));
+  assert.deepEqual(read(), { problem: '', rows: [['glass-copilot-1', 1400, 0], [session, 700, 1000], [session, 1800, 0]] });
+});
+
 test("an unusable Copilot call log is said once, and again when it is back; one the CLI stopped writing counts as unusable", async () => {
   const { createRequire } = await import('node:module');
   const { openDb } = createRequire(import.meta.url)('../proxy/proxy-bridge/db-open.cjs');

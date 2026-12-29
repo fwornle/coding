@@ -216,7 +216,7 @@ async function emitCopilotCompletedSessionTokenRows(discovered) {
   let db = null;
   try {
     const { buildCopilotTokenRows } = await import('../lib/lsl/token/copilot-token-rows.mjs');
-    const { openTokenDb, insertTokenRow, taskIdOfCopilotSession, ADAPTER_USER_HASH_COPILOT } = await import('../lib/lsl/token/token-db.mjs');
+    const { openTokenDb, insertTokenRow, proxyMeteredCalls, taskIdOfCopilotSession, ADAPTER_USER_HASH_COPILOT } = await import('../lib/lsl/token/token-db.mjs');
     const { runSweep, loadArchivedSpans } = await import('./backfill-task-id-by-timestamp.mjs');
 
     // Was cwd-relative when LLM_PROXY_DATA_DIR was unset — a sweep run from any
@@ -237,7 +237,7 @@ async function emitCopilotCompletedSessionTokenRows(discovered) {
       if (!eventsPath || typeof eventsPath !== 'string') continue;
       let rows;
       try {
-        rows = buildCopilotTokenRows(eventsPath);
+        rows = buildCopilotTokenRows(eventsPath, { proxyMetered: proxyMeteredCalls(db) });
       } catch (err) {
         process.stderr.write(`[sweep] copilot token build failed (non-fatal) ${eventsPath}: ${err.message}\n`);
         continue;

@@ -155,6 +155,39 @@ describe('BYOK calls (coding routes them through the proxy)', () => {
     }
   });
 
+  test('a call that does not say if it is BYOK (Copilot 1.0.129) is left out when the proxy recorded it', async () => {
+    const { proxyMeteredCalls } = await import('../../lib/lsl/token/token-db.mjs');
+    const Database = (await import('better-sqlite3')).default;
+    const db = new Database(':memory:');
+    db.exec(`CREATE TABLE token_usage (timestamp TEXT, agent TEXT, process TEXT, granularity_tier TEXT,
+      input_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER)`);
+    const row = db.prepare("INSERT INTO token_usage VALUES (?, 'copilot', ?, ?, ?, ?, 0, ?)");
+    row.run('2026-12-29T09:31:37.889Z', 'copilot', 'per-llm-call', 26172, 0, 93);
+    row.run('2026-12-29T09:31:39.840Z', 'copilot', 'per-llm-call', 417, 25873, 50);
+    // The adapter's own row, and a call of the same size at another time, prove nothing.
+    row.run('2026-12-29T09:31:40.160Z', 'token-adapter-copilot', 'per-session-aggregate', 500, 0, 5);
+    row.run('2026-12-29T08:00:00.000Z', 'copilot', 'per-llm-call', 500, 0, 5);
+    const at = (timestamp, i, o, cr) => ({ ...usage('proxy-auto', undefined, i, o, cr), timestamp });
+    const calls = [at('2026-12-29T09:31:37.911Z', 26172, 93), at('2026-12-29T09:31:39.846Z', 26290, 50, 25873)];
+    const other = at('2026-12-29T09:31:40.000Z', 500, 5);
+    const total = (i, o) => shutdown({ 'proxy-auto': { usage: { inputTokens: i, outputTokens: o, cacheReadTokens: 25873, cacheWriteTokens: 0 } } });
+    const build = (events, ctx) => {
+      const { dir, dst } = write(events);
+      try {
+        return buildCopilotTokenRows(dst, { project: 'p', ...ctx }).map((r) => [r.input_tokens, r.cache_read_tokens, r.output_tokens]);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const all = [...calls, total(52462, 143)];
+    expect(build(all, { proxyMetered: proxyMeteredCalls(db) })).toEqual([]);
+    expect(build([...calls, other, total(52962, 148)], { proxyMetered: proxyMeteredCalls(db) })).toEqual([[500, 0, 5]]);
+    // One recorded row answers for one call.
+    expect(build([calls[0], calls[0], total(52344, 186)], { proxyMetered: proxyMeteredCalls(db) }).length).toBe(1);
+    expect(build(all, {})).toEqual([[26589, 25873, 143]]);
+    db.close();
+  });
+
   test('a mixed session keeps only the non-BYOK share', () => {
     const { dir, dst } = write([
       usage('m', true, 1000, 10),
