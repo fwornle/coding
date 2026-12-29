@@ -86,6 +86,29 @@ describe('the copy', () => {
     assert.ok(walk(open().dir).every((f) => fs.lstatSync(f).nlink === 1));
   });
 
+  test('a partial clone, which lacks old blobs, is copied and its changes come back', () => {
+    const { home, repo: full } = world();
+    put(full, 'old.txt', 'old, second version\n');
+    git(full, 'commit', '-qm', 'second', 'old.txt');
+    git(full, 'config', 'uploadpack.allowFilter', 'true');
+    git(full, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+    const repo = `${full}-partial`;
+    git(root, 'clone', '-q', '--filter=blob:none', `file://${full}`, repo);
+    const missing = (d) => git(d, 'rev-list', '--objects', '--all', '--missing=print').split('\n').filter((l) => l.startsWith('?'));
+    assert.ok(missing(repo).length, 'the first version of old.txt is not there');
+    put(repo, 'mine.txt', 'edited\n');
+    const c = ac.openCheckout(repo, engine, { home });
+    ac.closeCheckout(repo, { home });
+    assert.equal(read(c.dir, 'mine.txt'), 'edited\n');
+    assert.equal(git(c.dir, 'status', '--short'), git(repo, 'status', '--short'));
+    assert.deepEqual(missing(c.dir), missing(repo), 'nothing was downloaded for the copy');
+    assert.equal(git(c.dir, 'show', 'HEAD~1:old.txt'), 'old', 'and git still gets old blobs from the remote');
+    put(c.dir, 'old.txt', 'by the agent\n');
+    git(c.dir, 'commit', '-qm', 'agent', 'old.txt');
+    assert.equal(ac.apply(repo, engine, { home }).mode, 'applied');
+    assert.equal(read(repo, 'old.txt'), 'by the agent\n');
+  });
+
   test('only a session on coding itself needs it', () => {
     const { repo } = world();
     assert.ok(ac.needsCheckout(repo, repo, {}));
