@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import {
+  anchorEdge,
   auditStructuralAnchors,
   auditParentMetadata,
   auditParentEdges,
@@ -41,6 +42,14 @@ describe('structural-anchor invariant', () => {
       [rel('i1', 'p1', 'about')],
     );
     assert.equal(a.unanchored, 0);
+  });
+
+  test('the repair writes an edge the audit accepts, for every anchored class', () => {
+    for (const cls of ANCHORED_CLASSES) {
+      const row = ent('x', cls);
+      const a = auditStructuralAnchors([ent('p1', 'Project'), row], [anchorEdge(row, 'p1')]);
+      assert.equal(a.unanchored, 0, cls);
+    }
   });
 
   test('about anchors the artifact, not the home it points at', () => {
