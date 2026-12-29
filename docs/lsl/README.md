@@ -198,7 +198,7 @@ The outer repo ignores `.coding/` and the symlink through `.git/info/exclude` â€
 no change to its tracked `.gitignore`.
 
 **First launch** in a project asks where to keep it: Enter takes the default
-(`https://bmw.ghe.com/<gh user>/<project>-history.git`, or
+(`<project>-history` on the GitHub instance chosen at install time, or
 `LSL_HISTORY_REMOTE_TEMPLATE` with `{project}`), a URL picks another, `skip`
 keeps `.coding/` local and untracked. The answer goes to `~/.coding/repos.yaml`
 and is never asked again. Unattended: `LSL_HISTORY_AUTO=yes|no`; with neither,

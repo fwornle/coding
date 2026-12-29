@@ -84,8 +84,11 @@ asked again.
   is created and the question waits for the next interactive launch.
 
 Environment: `LSL_HISTORY_AUTO=yes|no`, `LSL_HISTORY_REMOTE_TEMPLATE` (with `{project}`).
-The default remote is `https://bmw.ghe.com/<gh user>/<repo>-history.git` (gh's `hosts.yml`),
-else derived from the outer repo's `bmw.ghe.com` origin.
+The default remote is `https://<host>/<owner>/<repo>-history.git` on the GitHub instance chosen
+at install time: `host: <host>[/<owner>]` in `~/.coding/repos.yaml`, or `CODING_HISTORY_HOST`.
+The owner defaults to your `gh` login there. Change it with `./install.sh --reconfigure` or
+`node lib/history/repo-link.mjs private-host <host>`; repos already linked keep their remote.
+Installs older than that question still suggest `bmw.ghe.com` when `gh` is logged in to it.
 
 ## How sharing works
 

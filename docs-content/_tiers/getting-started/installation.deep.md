@@ -132,16 +132,21 @@ The installer will:
    (caches only; what is shared lives in each repo, see
    [Per-Repo Tenancy](../architecture/tenancy.md)). Asked once and never overwritten, because
    renaming it moves the knowledge base
-7. With a learning tier: set up the coding checkout's own learning repo (`.coding/`)
-8. Install the tier's parts — the LLM proxy always; Docker images, knowledge store and viewer
+7. Ask which **GitHub instance** your private repositories go to: `github.com`, or your
+   company's GitHub Enterprise host. The history and knowledge repo of every project is
+   suggested there. The logins `gh` has are listed, and `<host>/<owner>` picks an
+   organisation. Asked for a release install and a git checkout alike, and kept as `host:` in
+   `~/.coding/repos.yaml`
+8. With a learning tier: set up the coding checkout's own learning repo (`.coding/`)
+9. Install the tier's parts — the LLM proxy always; Docker images, knowledge store and viewer
    from `learning` up
-9. Add `coding`, `coding-features`, `semantic` and friends to your PATH
-10. Install the tier's host services — launchd on macOS, systemd user units on Linux and WSL —
+10. Add `coding`, `coding-features`, `semantic` and friends to your PATH
+11. Install the tier's host services — launchd on macOS, systemd user units on Linux and WSL —
     and only for the features of the chosen tier. WSL without systemd runs the same units under
     the coding supervisor (`scripts/coding-supervisor.mjs`), which the installer starts and every
     `coding` launch restarts; the `/etc/wsl.conf` fix is printed too, because only systemd starts
     them at login
-11. With `constraints` (the `everything` tier): open a browser page to enrol your **override
+12. With `constraints` (the `everything` tier): open a browser page to enrol your **override
     factors** — how you approve an agent's rule bypass: Touch ID / Windows Hello, your phone
     (QR code), a security key, a password. Several are allowed; save the recovery codes it
     shows. Later: `coding guard enroll`. See [Guard & Overrides](../core-systems/agent-box-overrides.md)
@@ -155,8 +160,10 @@ Unattended:
 
 ```bash
 curl -fsSL https://github.com/fwornle/coding/releases/latest/download/coding-install.sh \
-  | bash -s -- --yes --features=learning
+  | bash -s -- --yes --features=learning --history-host=github.com
 ```
+
+An unattended run without `--history-host` asks nothing, leaves the instance unset and says so.
 
 The default tier is `harness`. Changing the tier later needs no re-install:
 `coding-features profile <tier>`.
@@ -255,7 +262,7 @@ With a learning tier, the first launch in a repo asks where its learned data goe
 | File | Purpose |
 |------|---------|
 | `~/.coding/features.yaml` | the chosen tier / features |
-| `~/.coding/repos.yaml` | per repo: its learning repo remote, or skip (written on first launch) |
+| `~/.coding/repos.yaml` | the GitHub instance for private repos; per repo its learning repo remote, or skip (written on first launch) |
 | `~/.coding/teams.yaml` | your teams (written by Dashboard → Teams) |
 | `.env` | API keys and settings |
 | `.env.ports` | Port configuration |
