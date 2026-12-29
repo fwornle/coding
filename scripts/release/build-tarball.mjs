@@ -49,7 +49,6 @@ export const EXCLUDE = [
   ['docs/presentation', 'slide decks'],
   ['docs/api', 'generated API reference for the docs site'],
   ['.data/kb-ab-sampler', 'experiment fixtures'],
-  ['.data/ontologies-experiment', 'experiment ontologies; the shipped ones are in .data/ontologies'],
 ];
 
 /**

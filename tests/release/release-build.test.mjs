@@ -239,3 +239,11 @@ describe('release notes', () => {
     }
   });
 });
+
+test('the ontology the Performance tab reads ships', () => {
+  // lib/experiments/store.mjs opens it on every /api/experiments request; without
+  // it the tab answered HTTP 500 on every release install.
+  for (const f of ['upper.json', 'experiment-ontology.json']) {
+    assert.equal(isExcluded(`.data/ontologies-experiment/${f}`), false, f);
+  }
+});
