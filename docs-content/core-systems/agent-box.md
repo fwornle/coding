@@ -1031,7 +1031,7 @@ trial whose model was sent the answer is kept out of the pass rate, is in glass'
 | `scripts/agent-box.mjs` | `coding box build\|status`, the `docker run` arguments |
 | `scripts/box-opencode-sync.mjs`, `lib/lsl/opencode-dbs.cjs` | OpenCode in the box: the database export, and where the host's readers find it |
 | `lib/agents/box-sessions.cjs` | the box-run registry (`~/.coding/box/sessions.jsonl`) and the box/host label on observations |
-| `lib/sealed-box/host-trust.mjs`, `lib/utils/host-git-env.mjs` | locked project files, the exit report, and safe git for host services |
+| `lib/sealed-box/host-trust.mjs`, `lib/history/host-git-env.mjs` | locked project files, the exit report, and safe git for host services |
 | `docker/agent-box/login-sync.mjs` | the shared Claude login |
 | `scripts/render-agent-box-escapes-svg.mjs` | the escape-route pictures and table on this page |
 | `docker/agent-box/gate/gate.mjs`, `egress-allow.json` | the box's network gate and the login hosts it allows |
