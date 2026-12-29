@@ -529,7 +529,9 @@ export function RoutingHistory({ hours, onHours, view, error, compact, nodeOf, o
 /** The Routing tab: the history full width, for any machine with offload set up. */
 export function RoutingPage() {
   const [hours, setHours] = useState(24)
-  const { view, error } = useRouting(hours)
+  // The call log reads the whole window twice (rows and totals): only while it is open.
+  const [logOpen, setLogOpen] = useState(false)
+  const { view, error } = useRouting(hours, logOpen)
   return (
     <div className="p-6 space-y-4" data-testid="routing-tab">
       <div>
@@ -541,12 +543,12 @@ export function RoutingPage() {
       </div>
       <RoutingDecisions endpoint="/api/token-usage/decisions" hours={hours}
         windowControl={<WindowButtons hours={hours} onHours={setHours} />} />
-      <details className="rounded-md border" data-testid="routing-history-details">
+      <details className="rounded-md border" data-testid="routing-history-details" onToggle={(e) => setLogOpen(e.currentTarget.open)}>
         <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium">
           Endpoint call log <span className="font-normal text-muted-foreground">— which host served each call, fallbacks, cache</span>
         </summary>
         <div className="p-3 pt-0">
-          <RoutingHistory hours={hours} view={view} error={error} />
+          {logOpen && <RoutingHistory hours={hours} view={view} error={error} />}
         </div>
       </details>
     </div>
