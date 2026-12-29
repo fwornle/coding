@@ -66,7 +66,7 @@ export const ROUTES = [
     rest: 'Check the arguments of every brokered command.' },
   { status: 'partly', tries: 'Read what is not its business', how: 'keys, other projects',
     stop: 'Few folders mounted', by: 'no home folder, no keys, only this project’s transcripts',
-    rest: 'Other projects show in the host web pages: --strict-box hides them.' },
+    rest: 'Limit Copilot to this project’s sessions. Host pages: --strict-box hides them.' },
   { status: 'partly', tries: 'Leave something for the host to run', how: 'a git hook, a script, a poisoned memory',
     stop: 'Locked git and tool settings', by: 'read-only in the box; other changes the host acts on are listed at exit',
     rest: 'Coding on coding itself: run the host services from a release.' },
