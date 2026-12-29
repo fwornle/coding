@@ -34,7 +34,7 @@ import boxSessions from '../lib/agents/box-sessions.cjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 import { boxLimits, boxSecurityArgs, containerEngine, engineIsDesktop, gateHostArgs, gateSecurityArgs } from '../lib/sealed-box/engine.mjs';
 import { gitDirs, projectMounts, secretEnvFiles, snapshot, changes, report, watchGitDirs } from '../lib/sealed-box/host-trust.mjs';
-import { hardenProcessGit } from '../lib/utils/host-git-env.mjs';
+import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 import { startStdioRelay } from '../lib/sealed-box/mcp-relay.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -38,7 +38,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 import { fileURLToPath } from 'node:url';
 import { runIfMain } from '../lib/utils/esm-cli.js';
-import { hardenProcessGit } from '../lib/utils/host-git-env.mjs';
+import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 // This daemon runs git in projects a boxed agent can write to: never a hook or command they name.
 hardenProcessGit();
 import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';

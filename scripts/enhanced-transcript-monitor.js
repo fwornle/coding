@@ -10,7 +10,7 @@ import { config } from 'dotenv';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { dirname, join } from 'path';
-import { hardenProcessGit } from '../lib/utils/host-git-env.mjs';
+import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 // This daemon runs git in projects a boxed agent can write to: never a hook or command they name.
 hardenProcessGit();
 const require = createRequire(import.meta.url);

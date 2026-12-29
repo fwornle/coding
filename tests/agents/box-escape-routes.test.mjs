@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createGate, llmRefusal, parseArgs } from '../../docker/agent-box/gate/gate.mjs';
 import { sync, pick } from '../../docker/agent-box/login-sync.mjs';
 import { gitDirs, projectMounts, removeRedirects, snapshot, changes, report } from '../../lib/sealed-box/host-trust.mjs';
-import { safeGitEnv } from '../../lib/utils/host-git-env.mjs';
+import { safeGitEnv } from '../../lib/history/host-git-env.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'box-escape-'));
 const closers = [];
