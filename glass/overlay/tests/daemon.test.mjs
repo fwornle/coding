@@ -1351,10 +1351,11 @@ test('isBatchFile resolves the program through PATH and PATHEXT like cmd.exe', (
 // ── the CLI, out of process ──────────────────────────────────────────────────
 
 // A daemon left over from another glass version: /health and /stop only.
-async function oldDaemon(sessions, glass = '0.0.1') {
+async function oldDaemon(sessions, glass = '0.0.1', { slowMs = 0 } = {}) {
   const seen = [];
-  const srv = http.createServer((req, res) => {
+  const srv = http.createServer(async (req, res) => {
     seen.push(req.url);
+    if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
     res.writeHead(200, { 'content-type': 'application/json' });
     if (req.url === '/stop') { res.end('{"stopping":true}'); setImmediate(() => { srv.close(); srv.closeAllConnections(); }); return; }
     res.end(JSON.stringify({ ok: true, glass, pid: 2 ** 22 + 7, port: srv.address().port, sessions }));
@@ -1415,6 +1416,24 @@ test('glass update: an old daemon with live sessions is replaced and the new one
   assert.equal(n?.glass, version);
   assert.equal((await health(old.port))?.glass, version, 'the new daemon is up before glass update returns');
   assert.match(said[0], /replaced the glass 0\.1\.8 daemon .* its 3 live session/);
+  await stopDaemon(old.port, { waitMs: 10_000 });
+  fs.rmSync(cliHome, { recursive: true, force: true });
+});
+
+test('glass update: a daemon too busy to answer at once is still replaced; one of this version is left alone', { skip: process.platform === 'win32' && 'spawns a detached daemon' }, async () => {
+  const { replaceStale } = await import('../lib/glass/cli.mjs');
+  const { stopDaemon } = await import('../lib/glass/client.mjs');
+  const cliHome = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-busy-'));
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const old = await oldDaemon(3, '0.1.8', { slowMs: 3500 }); // longer than health's and stop's own patience
+  const said = [];
+  const o = { home: cliHome, port: old.port, env: { PATH: process.env.PATH, HOME: home }, say: (l) => said.push(l) };
+  const n = await replaceStale(o);
+  assert.ok(old.seen.includes('/stop'));
+  assert.equal(n?.glass, version);
+  assert.match(said[0], /replaced the glass 0\.1\.8 daemon .* its 3 live session/);
+  assert.equal((await replaceStale(o)).pid, n.pid);
+  assert.equal(said.length, 1);
   await stopDaemon(old.port, { waitMs: 10_000 });
   fs.rmSync(cliHome, { recursive: true, force: true });
 });

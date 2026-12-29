@@ -555,7 +555,7 @@ async function doctor() {
  * which needs a daemon to come back to), the new one starts at once.
  */
 export async function replaceAfterUpdate({ latest, restart = false, home = glassHome(), port = glassPort(), env = process.env, say = out }) {
-  const h = await health(port);
+  const h = await health(port, 15_000); // read as stopped, a busy daemon would stay the old glass
   if (!h) { say(`the next glass <agent> starts glass ${latest}`); return null; }
   if (!replaceable(h)) {
     say(`the glass ${h.glass} daemon keeps serving its ${h.sessions} live session(s); after they end, glass stop — the next glass <agent> then starts ${latest}`);
@@ -567,6 +567,12 @@ export async function replaceAfterUpdate({ latest, restart = false, home = glass
   say(n ? `replaced the glass ${h.glass} daemon with glass ${n.glass}${h.sessions ? `; its ${h.sessions} live session(s) carry on` : ''}`
     : `stopped the glass ${h.glass} daemon, but glass ${latest} did not start — glass doctor`);
   return n;
+}
+
+/** Replace a running daemon of another version by this glass; one of this version is left alone. */
+export async function replaceStale({ version = VERSION, port = glassPort(), ...o }) {
+  const h = await health(port, 15_000);
+  return h && h.glass !== version ? replaceAfterUpdate({ latest: version, restart: true, port, ...o }) : h;
 }
 
 async function uninstall(argv) {
@@ -633,15 +639,19 @@ export async function main(argv) {
     }
     case 'update': {
       const restart = rest.includes('--restart');
+      let installed = false;
       const code = await update({
         version: VERSION, out, err, check: rest.includes('--check'),
         afterInstall: async (latest) => {
+          installed = true;
           out('');
           showReleaseNotes({ exec: execSync, repo: RELEASE_REPO, version: latest, after: VERSION, out, err, hint: viewFailureHint });
           out('');
           await replaceAfterUpdate({ latest, restart });
         },
       });
+      // Nothing to install, but the daemon may still be the glass from before the last update.
+      if (restart && !installed && code === 0 && !rest.includes('--check')) await replaceStale({});
       if (rest.includes('--hold')) await waitForKey(); // the status line's popup
       return code;
     }
