@@ -255,9 +255,13 @@ to be maintained and forgetting to extend it fails exactly this silently.
 
 ## Cross-platform (installer portability)
 
-Runs on every pull request and on manual dispatch.
+Runs on every pull request (without macOS), on manual dispatch, and as a gate of
+the release. The three cross-OS suites are steps of one job per OS, `platform`,
+so a release needs a single macOS runner. If GitHub has none within 15 minutes it
+cancels the job; the release then publishes without the macOS checks and says so
+in its run summary. A macOS check that ran and failed still blocks the release.
 
-| Job | Runs on | Proves |
+| Suite | Runs on | Proves |
 |---|---|---|
 | `portability` | ubuntu, macOS, Windows (Git Bash) | Every tracked `*.sh` is valid bash; `install.sh` detects the OS; `--ci` gates warn-and-continue instead of aborting; `test-coding.sh --ci` exits 0 |
 | `dry-run-is-inert` | ubuntu | `install.sh --ci --dry-run` exits 0 and mutates **nothing** — neither the working tree nor `$HOME` |

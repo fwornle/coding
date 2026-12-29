@@ -87,7 +87,7 @@ runs:
 |---|---|
 | `tarball` | `scripts/release/build-tarball.mjs` builds `coding-<version>.tar.gz` plus `.sha256`, then a smoke test installs it as a release folder and runs `coding` from `current` |
 | `install-test` | `scripts/test-install-linux.sh --release <tarball> direct arch` runs a full `install.sh --ci` on a clean Ubuntu, with no submodule fetched |
-| `lite` | `cross-platform-lite` on ubuntu, macOS and Windows |
+| `lite` | `cross-platform-lite` on ubuntu, macOS and Windows; a macOS job GitHub never gave a runner does not block |
 | `images` | builds `coding-services` for linux/amd64 and linux/arm64 on native runners, pushed **untagged** |
 | `publish` | only after all of the above: tags the images `:<version>` and `:latest` and creates the GitHub release `v<version>` with the tarball, checksum and notes |
 

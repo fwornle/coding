@@ -12,8 +12,13 @@
 #                 `coding update` from it to a next-patch tarball and back
 #   lite          cross-platform-lite on ubuntu / macOS / Windows
 #   images        both architectures build
-# A run that fails only because GitHub cancelled a job no runner picked up (the
-# macOS pool, 15 minutes) is re-run by release-retry.yml; a real failure is not.
+# The `gates` job decides. One exception: GitHub cancels a job no runner picked up
+# within 15 minutes, which the macOS pool regularly does to us. A macOS job that
+# never started does not block publishing (the run summary says macOS was not
+# checked); one that ran and failed does. Such a run still shows red. Nothing is
+# retried automatically: retries of several runs queue behind each other in the
+# concurrency group and cancel one another (2026-12-29). A later push waits for
+# the running release and then finds the version published.
 # The images are pushed UNTAGGED (by digest) while building; only the publish job,
 # after the gates, gives them the version and `latest` tags. An image no tag
 # names is unreachable for an installer.
@@ -208,9 +213,34 @@ jobs:
           path: digests/*
           if-no-files-found: error
 
-  publish:
+  gates:
     needs: [plan, tarball, install-test, lite, images]
-    if: needs.plan.outputs.publish == 'true'
+    # always(): a starved macOS job makes `lite` not-success, and this job is what
+    # tells that apart from a failure.
+    if: always() && needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every gate passed (a macOS job that never got a runner is excused)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for r in '${{ needs.tarball.result }}' '${{ needs.install-test.result }}' '${{ needs.images.result }}'; do
+            [ "$r" = success ] || { echo "::error::tarball / install-test / images: $r"; exit 1; }
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+          node scripts/release/starved-jobs.mjs < jobs.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [plan, gates]
+    # !cancelled(): without a status function GitHub adds success(), which looks at
+    # every job upstream, so a starved macOS job would skip this one again.
+    if: ${{ !cancelled() && needs.gates.result == 'success' && needs.plan.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -219,6 +249,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
+      - name: Not published in the meantime
+        run: |
+          # A hand re-run of an old run does not repeat `plan`; without this it
+          # would move the image tags before `gh release create` refuses.
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::v$VERSION is already published"; exit 1
+          fi
       - uses: actions/checkout@v4   # scripts/release/bootstrap.sh → coding-install.sh
       - uses: actions/download-artifact@v4
         with:

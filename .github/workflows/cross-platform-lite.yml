@@ -20,8 +20,8 @@ jobs:
   # Which runners the OS matrices below use. A pull request runs Linux and Windows
   # only: hosted macOS runners queue for hours, a job that never gets one is
   # cancelled after 15 min with no steps and turns the run red, and every PR then
-  # waits on it. macOS runs where it gates something: the release (workflow_call,
-  # with release-retry.yml re-running starved jobs) and on demand
+  # waits on it. macOS runs for the release (workflow_call; a starved macOS job
+  # does not block it, see scripts/release/starved-jobs.mjs) and on demand
   # (gh workflow run cross-platform-lite).
   changes:
     runs-on: ubuntu-latest
@@ -39,7 +39,11 @@ jobs:
           fi
           echo "os=$os" >> "$GITHUB_OUTPUT"
 
-  portability:
+  # ONE job per OS for everything that must run on all three. The suites were
+  # three jobs, so a release needed three macOS runners at once and regularly got
+  # one or two (2026-12-24, 2026-12-29). Add a cross-OS suite here as steps, not
+  # as another matrix job.
+  platform:
     needs: changes
     strategy:
       fail-fast: false
@@ -88,48 +92,83 @@ jobs:
       - name: test-coding.sh --ci — full suite, unsatisfied checks are non-fatal
         run: bash scripts/test-coding.sh --ci
 
-  # ───────────────────────────────────────────────────────────────────────────
-  # The daemon backends.
-  #
-  # lib/features/daemons.mjs speaks launchd, systemd --user and Task Scheduler,
-  # and for a while only launchd had ever run: the other two were shipped and
-  # unverified, where a wrong flag would have surfaced as "the toggle did
-  # nothing" on a machine none of us was sitting at.
-  #
-  # Two tiers, deliberately:
-  #
-  #   contract  — asserts the exact command lines and the parsing of real
-  #               command output, with the executor substituted. Runs on all
-  #               three OSes, so a Linux regression is caught on a Mac. This is
-  #               the HARD gate.
-  #   live      — creates a real unit and drives install → start → observe →
-  #               stop → observe against the actual service manager. Catches a
-  #               command that is right on paper and rejected in practice.
-  #
-  # The live tier exits 0 when the runner cannot host a user service (a bare
-  # GitHub runner often has no systemd --user session bus). That is an
-  # environment fact rather than a defect, the reason is always printed, and the
-  # contract tier still gates the PR — so a skip never means "unchecked".
-  # ───────────────────────────────────────────────────────────────────────────
-  daemon-backends:
-    needs: changes
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.changes.outputs.os) }}
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: false
+      # ───────────────────────────────────────────────────────────────────────────
+      # The status-line click handler's browser openers.
+      #
+      # bin/statusline-click runs wherever the status line does — the tmux binding
+      # is not platform-gated — and for a while it called macOS's `open` on every
+      # platform. On Linux that is not a command, stderr was discarded, and a
+      # dashboard click was a silent no-op: nothing opened, nothing logged, nothing
+      # said. It was found by a user on a Mac reasoning about portability, not by
+      # anything that ran.
+      #
+      # Same two tiers as the daemon backends below:
+      #
+      #   contract — stubs each opener on PATH and asserts the exact command line,
+      #              so Linux and Windows dispatch are gated from every runner
+      #              (including the macOS one). This is the HARD gate.
+      #   live     — on Linux only, installs real xdg-utils and a stub browser and
+      #              drives the whole path, proving the chain actually reaches a
+      #              browser rather than merely selecting a name.
+      # ───────────────────────────────────────────────────────────────────────────
+      - name: Contract — every platform's opener dispatch, from every OS
+        run: node --test tests/integration/statusline-click-browser-target.test.mjs
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+      - name: Contract — the macOS-only gsd-browser bundle split
+        run: node --test tests/integration/gsd-browser-bundle-split.test.mjs
 
+      # The live tier needs a real xdg-open and something for it to launch.
+      # BROWSER is what xdg-open consults outside a desktop session; without it
+      # xdg-open on a headless runner has nothing to hand the URL to, which
+      # would test the runner's lack of a desktop rather than this dispatch.
+      - name: Live — real xdg-open reaches a real browser (linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -e
+          sudo apt-get -qq update && sudo apt-get -qq install -y xdg-utils
+          printf '#!/bin/sh\necho LAUNCHED "$@" >> /tmp/browser.txt\n' | sudo tee /usr/local/bin/x-www-browser >/dev/null
+          sudo chmod +x /usr/local/bin/x-www-browser
+          BROWSER=x-www-browser STATUSLINE_CLICK_LOG=/tmp/click.log \
+            CODING_REPO="$PWD" bin/statusline-click health ""
+          grep -q 'via=xdg-open' /tmp/click.log || { echo "::error::did not select xdg-open"; cat /tmp/click.log; exit 1; }
+          grep -q 'LAUNCHED http://localhost:3032/' /tmp/browser.txt \
+            || { echo "::error::xdg-open never reached the browser"; cat /tmp/browser.txt 2>/dev/null; exit 1; }
+          echo "live: xdg-open -> browser, with the url intact"
+
+      # A click must never fail the shell tmux runs it in: tmux renders a
+      # non-zero run-shell in a view the user has to dismiss with ESC. On the
+      # Windows and macOS runners there is no xdg-open, so this also covers the
+      # "no opener at all" path on a machine where it is genuinely absent.
+      - name: A click never exits non-zero, even with nothing to open with
+        run: |
+          set -e
+          STATUSLINE_CLICK_LOG="${RUNNER_TEMP:-/tmp}/click2.log" \
+            STATUSLINE_CLICK_PLATFORM=unknown CODING_REPO="$PWD" bin/statusline-click health ""
+          echo "exit 0 on an unknown platform"
+
+      # ───────────────────────────────────────────────────────────────────────────
+      # The daemon backends.
+      #
+      # lib/features/daemons.mjs speaks launchd, systemd --user and Task Scheduler,
+      # and for a while only launchd had ever run: the other two were shipped and
+      # unverified, where a wrong flag would have surfaced as "the toggle did
+      # nothing" on a machine none of us was sitting at.
+      #
+      # Two tiers, deliberately:
+      #
+      #   contract  — asserts the exact command lines and the parsing of real
+      #               command output, with the executor substituted. Runs on all
+      #               three OSes, so a Linux regression is caught on a Mac. This is
+      #               the HARD gate.
+      #   live      — creates a real unit and drives install → start → observe →
+      #               stop → observe against the actual service manager. Catches a
+      #               command that is right on paper and rejected in practice.
+      #
+      # The live tier exits 0 when the runner cannot host a user service (a bare
+      # GitHub runner often has no systemd --user session bus). That is an
+      # environment fact rather than a defect, the reason is always printed, and the
+      # contract tier still gates the PR — so a skip never means "unchecked".
+      # ───────────────────────────────────────────────────────────────────────────
       # js-yaml is the resolver's only runtime dependency. `npm ci` here would
       # pull the whole tree (and its native postinstalls) for two test files.
       - name: Minimal dependencies
@@ -172,79 +211,6 @@ jobs:
             exit 1
           fi
           echo "no leftover unit"
-
-  # ───────────────────────────────────────────────────────────────────────────
-  # The status-line click handler's browser openers.
-  #
-  # bin/statusline-click runs wherever the status line does — the tmux binding
-  # is not platform-gated — and for a while it called macOS's `open` on every
-  # platform. On Linux that is not a command, stderr was discarded, and a
-  # dashboard click was a silent no-op: nothing opened, nothing logged, nothing
-  # said. It was found by a user on a Mac reasoning about portability, not by
-  # anything that ran.
-  #
-  # Same two tiers as daemon-backends above:
-  #
-  #   contract — stubs each opener on PATH and asserts the exact command line,
-  #              so Linux and Windows dispatch are gated from every runner
-  #              (including the macOS one). This is the HARD gate.
-  #   live     — on Linux only, installs real xdg-utils and a stub browser and
-  #              drives the whole path, proving the chain actually reaches a
-  #              browser rather than merely selecting a name.
-  # ───────────────────────────────────────────────────────────────────────────
-  browser-openers:
-    needs: changes
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.changes.outputs.os) }}
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Contract — every platform's opener dispatch, from every OS
-        run: node --test tests/integration/statusline-click-browser-target.test.mjs
-
-      - name: Contract — the macOS-only gsd-browser bundle split
-        run: node --test tests/integration/gsd-browser-bundle-split.test.mjs
-
-      # The live tier needs a real xdg-open and something for it to launch.
-      # BROWSER is what xdg-open consults outside a desktop session; without it
-      # xdg-open on a headless runner has nothing to hand the URL to, which
-      # would test the runner's lack of a desktop rather than this dispatch.
-      - name: Live — real xdg-open reaches a real browser (linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          set -e
-          sudo apt-get -qq update && sudo apt-get -qq install -y xdg-utils
-          printf '#!/bin/sh\necho LAUNCHED "$@" >> /tmp/browser.txt\n' | sudo tee /usr/local/bin/x-www-browser >/dev/null
-          sudo chmod +x /usr/local/bin/x-www-browser
-          BROWSER=x-www-browser STATUSLINE_CLICK_LOG=/tmp/click.log \
-            CODING_REPO="$PWD" bin/statusline-click health ""
-          grep -q 'via=xdg-open' /tmp/click.log || { echo "::error::did not select xdg-open"; cat /tmp/click.log; exit 1; }
-          grep -q 'LAUNCHED http://localhost:3032/' /tmp/browser.txt \
-            || { echo "::error::xdg-open never reached the browser"; cat /tmp/browser.txt 2>/dev/null; exit 1; }
-          echo "live: xdg-open -> browser, with the url intact"
-
-      # A click must never fail the shell tmux runs it in: tmux renders a
-      # non-zero run-shell in a view the user has to dismiss with ESC. On the
-      # Windows and macOS runners there is no xdg-open, so this also covers the
-      # "no opener at all" path on a machine where it is genuinely absent.
-      - name: A click never exits non-zero, even with nothing to open with
-        run: |
-          set -e
-          STATUSLINE_CLICK_LOG="${RUNNER_TEMP:-/tmp}/click2.log" \
-            STATUSLINE_CLICK_PLATFORM=unknown CODING_REPO="$PWD" bin/statusline-click health ""
-          echo "exit 0 on an unknown platform"
 
   # ───────────────────────────────────────────────────────────────────────────
   # --dry-run must be exactly as inert as it claims.
@@ -356,7 +322,7 @@ jobs:
           node-version: '22'
 
       # A user systemd manager, so the installer's host daemons have somewhere to
-      # go (same recipe as daemon-backends). Without it the installer reports "no
+      # go (same recipe as the platform job). Without it the installer reports "no
       # systemd user manager" and installs none — which is the WSL-without-systemd
       # path, and not what this job is for.
       - name: Enable a user systemd session
