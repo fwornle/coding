@@ -81,6 +81,7 @@ import os from 'node:os';
 import ProcessStateManager from './process-state-manager.js';
 import { getTimeWindow, utcToLocalTime } from './timezone-utils.js';
 import { fetchAndAudit } from '../lib/knowledge/structural-anchors.mjs';
+import { autoConsolidationEnabled } from '../lib/knowledge/consolidation-cadence.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -1128,6 +1129,7 @@ async function pollKnowledgePipeline() {
     userActiveNow() &&
     body.undigested >= CONSOLIDATION_THRESHOLD &&
     !body.inflight &&
+    autoConsolidationEnabled() &&
     (!pollKnowledgePipeline._lastAutoConsolidate ||
       now - pollKnowledgePipeline._lastAutoConsolidate > CONSOLIDATION_COOLDOWN_MS)
   ) {
