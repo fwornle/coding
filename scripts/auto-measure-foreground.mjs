@@ -30,7 +30,7 @@
 import { buildOpencodeTokenRows, DEFAULT_OPENCODE_DB } from '../lib/lsl/token/opencode-token-rows.mjs';
 import { buildCopilotTokenRows } from '../lib/lsl/token/copilot-token-rows.mjs';
 import { llmSessionTitle, llmSessionSummary, llmSessionClass } from '../lib/lsl/token/session-title-llm.mjs';
-import { openTokenDb, insertTokenRowDeduped } from '../lib/lsl/token/token-db.mjs';
+import { openTokenDb, insertTokenRowDeduped, proxyMeteredCalls } from '../lib/lsl/token/token-db.mjs';
 import { aggregateByTaskId, isForegroundGroup } from '../lib/experiments/token-aggregate.mjs';
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { writeRun } from '../lib/experiments/run-write.mjs';
@@ -386,7 +386,7 @@ async function copilotPass() {
         // Unrouted session — fall back to the copadt per-session aggregate
         // (present only after session.shutdown; a live unrouted session has
         // nothing measurable yet).
-        const rows = buildCopilotTokenRows(s.eventsPath);
+        const rows = buildCopilotTokenRows(s.eventsPath, { proxyMetered: proxyMeteredCalls(tokenDb) });
         if (!rows.length) continue;
         for (const r of rows) insertTokenRowDeduped(tokenDb, { ...r, task_id: taskId });
       }

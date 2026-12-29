@@ -204,6 +204,7 @@ async function main() {
   let tokenDb = null;
   let buildCopilotTokenRows = null;
   let insertTokenRowDeduped = null;
+  let proxyMeteredCalls = null;
   let taskIdOfCopilotSession = null;
   let resolveLiveTaskIdSafe = null;
   let ADAPTER_USER_HASH_COPILOT = null;
@@ -214,6 +215,7 @@ async function main() {
       await import('../lib/lsl/token/copilot-token-rows.mjs'));
     const tokenDbMod = await import('../lib/lsl/token/token-db.mjs');
     insertTokenRowDeduped = tokenDbMod.insertTokenRowDeduped;
+    proxyMeteredCalls = tokenDbMod.proxyMeteredCalls;
     taskIdOfCopilotSession = tokenDbMod.taskIdOfCopilotSession;
     ADAPTER_USER_HASH_COPILOT = tokenDbMod.ADAPTER_USER_HASH_COPILOT;
     ({ resolveLiveTaskIdSafe } = await import('../lib/lsl/token/task-id.mjs'));
@@ -258,7 +260,7 @@ async function main() {
   async function onTokenRow({ eventsPath } = {}) {
     if (!tokenDb || !eventsPath) return;
     try {
-      const rows = buildCopilotTokenRows(eventsPath);
+      const rows = buildCopilotTokenRows(eventsPath, { proxyMetered: proxyMeteredCalls(tokenDb) });
       if (!rows || rows.length === 0) return;
       const liveTaskId = await resolveLiveTaskIdSafe();
       for (const row of rows) {
