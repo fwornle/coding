@@ -94,6 +94,7 @@ extra_css:
 
 extra_javascript:
   - javascripts/tabbed-toc.js
+  - javascripts/open-tab-for-anchor.js
   - assets/overview.js
   - assets/header-decks.js
 
@@ -111,7 +112,12 @@ nav:
     - Overview: core-systems/index.md
     - Live Session Logging: core-systems/lsl.md
     - Constraints: core-systems/constraints.md
-    - Agent Box & Overrides: core-systems/agent-box.md
+    - Agent Box:
+      - Agent Box: core-systems/agent-box.md
+      - Escape Routes: core-systems/agent-box-escapes.md
+      - What the Box Can Reach: core-systems/agent-box-access.md
+      - Guard & Overrides: core-systems/agent-box-overrides.md
+      - Engine, Logs & Measured Runs: core-systems/agent-box-runtime.md
     - Observational Memory: core-systems/observational-memory.md
   - Knowledge Bases:
     - Overview: knowledge-bases/index.md

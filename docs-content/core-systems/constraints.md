@@ -45,7 +45,7 @@ with the host guard. Nobody sees a draft and nobody can approve it. You get a
 page only once the agent explains the draft with
 `coding guard ask <id> --need "…" --why "…"`. The guard refuses an empty, vague
 or template explanation. See
-[Approving an override](agent-box.md#approving-an-override).
+[Approving an override](agent-box-overrides.md#approving-an-override).
 
 - Nothing typed into a prompt overrides a rule. The guard reads no keyword from
   the transcript.

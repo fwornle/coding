@@ -215,7 +215,7 @@ what `AGENT_PROMPT_REGEX` in an agent's config file (`config/agents/<agent>.sh`)
 All four are captured the same way in the agent box as on the host; only the route their
 session store takes to the host differs (OpenCode's database is exported as a copy rather
 than shared). The table is in
-[Agent Box → Session logs from the box](agent-box.md#session-logs-from-the-box).
+[Agent Box → Session logs from the box](agent-box-runtime.md#session-logs-from-the-box).
 
 ## Key Files
 

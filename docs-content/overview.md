@@ -280,7 +280,7 @@ and test its own pages in a browser inside the box.
 </figure>
 <p class="overview-takeaway" markdown="1">
 Your SSH keys, Docker and the guard stay out of the agent's reach.
-[Agent Box & Overrides](core-systems/agent-box.md)
+[Agent Box](core-systems/agent-box.md)
 </p>
 </section>
 
@@ -311,7 +311,7 @@ locked in the box, and the rest is listed when it exits.
 </figure>
 <p class="overview-takeaway" markdown="1">
 Review what a boxed agent changed before you run it.
-[Agent Box → How an agent could get out](core-systems/agent-box.md#how-an-agent-could-get-out)
+[Agent Box → Escape Routes](core-systems/agent-box-escapes.md)
 </p>
 </section>
 
@@ -345,7 +345,7 @@ Every box runs without capabilities or a way to gain privileges, on Docker or Po
 </figure>
 <p class="overview-takeaway" markdown="1">
 A pass is the model's, not the answer key's.
-[Agent Box → Measured runs in the box](core-systems/agent-box.md#measured-runs-in-the-box)
+[Agent Box → Measured runs in the box](core-systems/agent-box-runtime.md#measured-runs-in-the-box)
 </p>
 </section>
 

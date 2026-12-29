@@ -195,7 +195,7 @@ into a prompt overrides a rule.
 
 A host agent's session is `host-<agent session id>`; a box session is the container's hostname.
 If the guard is not running, nothing can be overridden and the call stays blocked.
-Full reference: [Approving an override](../core-systems/agent-box.md#approving-an-override).
+Full reference: [Approving an override](../core-systems/agent-box-overrides.md#approving-an-override).
 
 ### Why overriding beats rephrasing
 

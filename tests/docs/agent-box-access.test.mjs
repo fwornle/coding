@@ -22,7 +22,7 @@ describe('agent-box access diagram', () => {
   });
 
   test('the Agent Box page table is what the rows render', () => {
-    const doc = read('docs-content/core-systems/agent-box.md');
+    const doc = read('docs-content/_tiers/core-systems/agent-box-access.deep.md');
     assert.equal(withTable(doc), doc, 'run: node scripts/render-agent-box-access-svg.mjs');
   });
 
@@ -31,7 +31,7 @@ describe('agent-box access diagram', () => {
   });
 
   test('both the docs page and the overview deck show it', () => {
-    assert.match(read('docs-content/core-systems/agent-box.md'), /\(\.\.\/images\/agent-box-access\.svg\)/);
+    assert.match(read('docs-content/core-systems/agent-box-access.md'), /\(\.\.\/images\/agent-box-access\.svg\)/);
     assert.match(read('docs-content/overview.md'), /\(images\/agent-box-access\.svg\)/);
   });
 });

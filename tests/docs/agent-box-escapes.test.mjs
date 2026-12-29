@@ -20,7 +20,7 @@ describe('agent-box escape routes', () => {
   test('the committed files are what the lists render', () => {
     assert.equal(read('docs-content/images/agent-box-escape-routes.svg'), renderRoutes(), RUN);
     assert.equal(read('docs-content/images/agent-box-escape-catalogue.svg'), renderCatalogue(), RUN);
-    const doc = read('docs-content/core-systems/agent-box.md');
+    const doc = read('docs-content/_tiers/core-systems/agent-box-escapes.deep.md');
     assert.equal(withTable(doc), doc, RUN);
   });
 
@@ -37,7 +37,7 @@ describe('agent-box escape routes', () => {
   });
 
   test('the docs page and the overview deck show the routes', () => {
-    assert.match(read('docs-content/core-systems/agent-box.md'), /\(\.\.\/images\/agent-box-escape-routes\.svg\)/);
+    assert.match(read('docs-content/core-systems/agent-box-escapes.md'), /\(\.\.\/images\/agent-box-escape-routes\.svg\)/);
     assert.match(read('docs-content/overview.md'), /\(images\/agent-box-escape-routes\.svg\)/);
   });
 });

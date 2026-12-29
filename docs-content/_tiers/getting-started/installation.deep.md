@@ -144,7 +144,7 @@ The installer will:
 11. With `constraints` (the `everything` tier): open a browser page to enrol your **override
     factors** — how you approve an agent's rule bypass: Touch ID / Windows Hello, your phone
     (QR code), a security key, a password. Several are allowed; save the recovery codes it
-    shows. Later: `coding guard enroll`. See [Agent Box & Overrides](../core-systems/agent-box.md)
+    shows. Later: `coding guard enroll`. See [Guard & Overrides](../core-systems/agent-box-overrides.md)
 
 With `constraints` on and the run mode left at *Automatic*, `coding` runs the agent in the
 [agent box](../core-systems/agent-box.md): build its image once with `coding box build`, and

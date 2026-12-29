@@ -14,7 +14,7 @@ package "Your authenticators" as authn {
 package "Host (your user)" as host {
   component "Approval page\nin your browser" as page <<api>>
   component "coding-guard daemon\nlocalhost:3035" as guard <<core>>
-  database "~~/.coding/guard\nsigning key · token\nfactors · audit log" as guardhome <<storage>>
+  database "<U+007E>/.coding/guard\nsigning key · token\nfactors · audit log" as guardhome <<storage>>
   component "Docker daemon" as docker <<infra>>
   component "coding launcher\n(tmux, status line)" as launcher <<cli>>
   component "LLM proxy\nlocalhost:12435" as proxy <<api>>
