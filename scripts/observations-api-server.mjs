@@ -23,6 +23,7 @@
  *   GET  /api/consolidation/status
  */
 
+import { summarisedHere } from '../lib/knowledge/summariser.mjs';
 import express from 'express';
 import { localOnly, listenLocal } from '../lib/network/local-only.mjs';
 import path from 'node:path';
@@ -3025,7 +3026,9 @@ app.get('/api/consolidation/status', async (_req, res) => {
       const today = new Date().toISOString().split('T')[0];
       try {
         const kmStoreForStats = await ensureKMStore();
-        const isUndigested = e => !(e.metadata?.digested_at);
+        const here = summarisedHere();
+        // Same test as the consolidator's isDigested(): the archive import carries `digestedAt`.
+        const isUndigested = e => !(e.metadata?.digested_at || e.metadata?.digestedAt) && here(e.metadata);
         const isLow = e => e.metadata?.quality === 'low';
         const isNotLow = e => e.metadata?.quality !== 'low';
         const dayPrefix = e => (typeof e.metadata?.createdAt === 'string' ? e.metadata.createdAt.slice(0, 10) : '');

@@ -2,7 +2,7 @@
 
 /**
  * Enforce the structural-anchor invariant: every knowledge row carries at
- * least one STRUCTURAL edge (`contains` / `parent-child` / `has_insight` /
+ * least one STRUCTURAL edge (`contains` / `about` /
  * `includes`).
  *
  * WHY THIS IS THE RULE THAT MATTERS
@@ -31,8 +31,8 @@
  * project; still ambiguous = fall through.
  *
  * Otherwise: every row knows its project (`metadata.project`), and every project is an
- * entity. Insights get `has_insight` — the same edge the consolidator already
- * writes for insights it mints — everything else gets `contains`. Both are
+ * entity. Artifacts (insights, digests) get `about` — the same edge the
+ * consolidator writes — structural nodes get `contains`. Both are
  * structural and drawn by default, so an anchored row can never strand under
  * default filters.
  *
@@ -82,6 +82,7 @@ const CHECK = process.argv.includes('--check');
 const CHECK_PARENTS = process.argv.includes('--check-parents');
 import {
   ANCHORED_CLASSES,
+  anchorEdge,
   auditStructuralAnchors,
   auditParentMetadata,
   auditParentEdges,
@@ -188,7 +189,7 @@ for (const e of unanchored) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: parent.id, to: e.id, type: 'contains',
+        ...anchorEdge(e, parent.id),
         metadata: { source: 'anchor-unstructured-entities', anchor: 'declared-parent', confidence: 1.0 },
       }),
       signal: AbortSignal.timeout(60_000),
@@ -249,7 +250,7 @@ for (const e of unanchored) {
       const sr = await fetch(`${OBS_API}/api/v1/relations`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          from: systemRoot.id, to: newId, type: 'parent-child',
+          from: systemRoot.id, to: newId, type: 'contains',
           metadata: { source: 'anchor-unstructured-entities', confidence: 1.0 },
         }),
         signal: AbortSignal.timeout(60_000),
@@ -261,23 +262,23 @@ for (const e of unanchored) {
       out(`  created Project entity "${declared[0]}" — no System root found to link it to`);
     }
   }
-  const type = classOf(e).endsWith('Insight') ? 'has_insight' : 'contains';
+  const edge = anchorEdge(e, project.id);
   if (!APPLY) { written++; continue; }
   const r = await fetch(`${OBS_API}/api/v1/relations`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: project.id, to: e.id, type,
+      ...edge,
       metadata: { source: 'anchor-unstructured-entities', confidence: 1.0 },
     }),
     signal: AbortSignal.timeout(60_000),
   });
   if (r.ok) written++;
-  else out(`  FAILED ${type} -> ${(e.name ?? '').slice(0, 40)}: ${r.status}`);
+  else out(`  FAILED ${edge.type} -> ${(e.name ?? '').slice(0, 40)}: ${r.status}`);
 }
 
 // Second pass — rows that HAVE a structural edge, just not from their declared
-// parent (an insight's has_insight, a mentions-promoted contains). The audit
+// parent (an insight's about, a mentions-promoted contains). The audit
 // above counts them anchored; the viewer walks parent edges up to a Project
 // and finds none, so they still float. Same declared-parent rule.
 // The work list IS the guard's (auditParentEdges), so repair and check agree.
@@ -295,7 +296,7 @@ for (const row of auditParentEdges(entities, relations).rows) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: parent.id, to: e.id, type: 'contains',
+      ...anchorEdge(e, parent.id),
       metadata: { source: 'anchor-unstructured-entities', anchor: 'declared-parent', confidence: 1.0 },
     }),
     signal: AbortSignal.timeout(60_000),

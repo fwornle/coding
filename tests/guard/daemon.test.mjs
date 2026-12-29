@@ -123,6 +123,7 @@ describe('enrolment', () => {
 
   test('the first authenticator needs only the token, and brings recovery codes', async () => {
     const { data } = await api('POST', '/enroll/options', { body: { kind: 'platform', label: 'Touch ID' }, auth: token });
+    assert.deepEqual(data.options.pubKeyCredParams.map((p) => p.alg), [-8, -7, -257], 'the same on every Node version');
     assert.equal(data.options.rp.id, 'localhost');
     assert.equal(data.options.authenticatorSelection.userVerification, 'required');
     const res = await api('POST', '/enroll/verify', { body: { ceremony: data.ceremony, response: key.register(data.options) }, auth: token });

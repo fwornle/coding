@@ -14,6 +14,7 @@
  * @module ObservationConsolidator
  */
 
+import { summarisedHere } from '../../lib/knowledge/summariser.mjs';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { execFileSync, execFile } from 'node:child_process';
@@ -154,6 +155,11 @@ export function isDigested(m) {
 }
 
 export class ObservationConsolidator {
+  /** Only projects this machine summarises (lib/knowledge/summariser.mjs). */
+  _summarisedHere() {
+    return summarisedHere();
+  }
+
   /**
    * @param {Object} [options]
    * @param {string} [options.dbPath] - Legacy SQLite path string. Retained only
@@ -1456,6 +1462,7 @@ export class ObservationConsolidator {
     // attribute index in graphology v0.26, so we iterate the Observation
     // class once and predicate in-memory. At ~4k observations the pass
     // is sub-millisecond (cost model — GraphKMStore.ts:594-596).
+    const here = this._summarisedHere();
     const allObsEntities = await kmStore.findByOntologyClass('Observation');
     const observations = allObsEntities
       .filter(e => {
@@ -1463,7 +1470,7 @@ export class ObservationConsolidator {
         const created = typeof m.createdAt === 'string' ? m.createdAt : '';
         if (created.slice(0, 10) !== date) return false;
         // Option A idempotency anchor: skip rows already marked digested.
-        if (isDigested(m)) return false;
+        if (isDigested(m) || !here(m)) return false;
         if (m.quality === 'low') return false;
         return true;
       })
@@ -1754,11 +1761,12 @@ export class ObservationConsolidator {
     // observations via a single class scan + in-memory Set. The previous
     // SQLite path used a DISTINCT-substring SELECT; this is the same
     // semantics with an O(N_Observation) cost.
+    const here = this._summarisedHere();
     const allObsEntities = await kmStore.findByOntologyClass('Observation');
     const dateSet = new Set();
     for (const e of allObsEntities) {
       const m = e.metadata ?? {};
-      if (isDigested(m)) continue;
+      if (isDigested(m) || !here(m)) continue;
       if (m.quality === 'low') continue;
       const created = typeof m.createdAt === 'string' ? m.createdAt : '';
       const day = created.slice(0, 10);
@@ -1824,8 +1832,9 @@ export class ObservationConsolidator {
     // counting them as new would re-synthesize them every run, paying an LLM
     // call and stacking another held proposal each time.
     for (const id of await this._digestIdsProposedNotApplied(kmStore)) synthesizedDigestIds.add(id);
+    const here = this._summarisedHere();
     const digests = digestEntities
-      .filter(e => isSynthesisCandidate(e))
+      .filter(e => isSynthesisCandidate(e) && here(e.metadata))
       .map(e => this._toLegacyDigestRow(e))
       .filter(d => !synthesizedDigestIds.has(d.id))
       .sort((a, b) => {
@@ -3346,9 +3355,11 @@ export class ObservationConsolidator {
     const kmStore = this._kmStore;
     const kids = await this._collectHierarchyChildren(kmStore);
 
+    const here = this._summarisedHere();
     const parents = [];
     for (const cls of classes) {
       for (const e of await kmStore.findByOntologyClass(cls)) {
+        if (!here(e.metadata)) continue;
         const children = (kids.get(e?.id) ?? []).filter((c) => c && !(c.metadata ?? {}).archivedAt);
         if (children.length === 0) continue;
         parents.push({ entity: e, cls, children });
@@ -5476,10 +5487,11 @@ Produce updated/new insights. Each insight MUST be a structured reference articl
   async getStatus() {
     if (!this._kmStore) throw new Error('[ObservationConsolidator] km-core not configured — pass options.kmStore');
     const kmStore = this._kmStore;
+    const here = this._summarisedHere();
     const [totalObs, undigested, totalDigests, totalInsights] = await Promise.all([
       kmStore.countByOntologyClass('Observation'),
       kmStore.countByOntologyClass('Observation', {
-        predicate: e => !isDigested(e.metadata ?? {}),
+        predicate: e => !isDigested(e.metadata ?? {}) && here(e.metadata),
       }),
       kmStore.countByOntologyClass('Digest'),
       kmStore.countByOntologyClass('Insight'),
