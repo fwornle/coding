@@ -30,7 +30,7 @@
 import { buildOpencodeTokenRows, DEFAULT_OPENCODE_DB } from '../lib/lsl/token/opencode-token-rows.mjs';
 import { buildCopilotTokenRows } from '../lib/lsl/token/copilot-token-rows.mjs';
 import { llmSessionTitle, llmSessionSummary, llmSessionClass } from '../lib/lsl/token/session-title-llm.mjs';
-import { openTokenDb, insertTokenRowDeduped, proxyMeteredCalls } from '../lib/lsl/token/token-db.mjs';
+import { openTokenDb, insertTokenRowDeduped, linkCopilotCalls, proxyMeteredCalls } from '../lib/lsl/token/token-db.mjs';
 import { aggregateByTaskId, isForegroundGroup } from '../lib/experiments/token-aggregate.mjs';
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { writeRun } from '../lib/experiments/run-write.mjs';
@@ -334,12 +334,12 @@ function copilotSessions() {
 }
 
 /**
- * Session metadata from events.jsonl: start time (session.start.data.startTime)
- * and the first user.message content for the heuristic title. Single bounded
- * scan; malformed lines are skipped (same contract as buildCopilotTokenRows).
+ * Session metadata from events.jsonl: start time (session.start.data.startTime),
+ * the first user.message content for the heuristic title, and the calls its usage
+ * records list. Malformed lines are skipped (same contract as buildCopilotTokenRows).
  */
 function copilotSessionMeta(eventsPath) {
-  const meta = { startTime: null, firstUserText: '' };
+  const meta = { startTime: null, firstUserText: '', calls: [] };
   let raw;
   try {
     raw = fs.readFileSync(eventsPath, 'utf8');
@@ -357,8 +357,10 @@ function copilotSessionMeta(eventsPath) {
     } else if (t === 'user.message' && !meta.firstUserText) {
       const c = evt.data?.content;
       if (typeof c === 'string') meta.firstUserText = c;
+    } else if (t === 'session.usage_record' && evt.data?.usage) {
+      const u = evt.data.usage;
+      meta.calls.push({ timestamp: evt.timestamp, prompt: Number(u.inputTokens) || 0, output: Number(u.outputTokens) || 0 });
     }
-    if (meta.startTime && meta.firstUserText) break;
   }
   return meta;
 }
@@ -387,9 +389,14 @@ async function copilotPass() {
         // (present only after session.shutdown; a live unrouted session has
         // nothing measurable yet).
         const rows = buildCopilotTokenRows(s.eventsPath, { proxyMetered: proxyMeteredCalls(tokenDb) });
-        if (!rows.length) continue;
         for (const r of rows) insertTokenRowDeduped(tokenDb, { ...r, task_id: taskId });
       }
+
+      // The first calls of a session precede its slot, so the proxy stored them
+      // without a task_id.
+      const meta = copilotSessionMeta(s.eventsPath);
+      const linked = linkCopilotCalls(tokenDb, taskId, meta.calls);
+      if (linked) log(`copilot ${taskId.slice(0, 12)} · linked ${linked} call(s) stored without a session`);
 
       const agg = aggregateByTaskId(taskId);
       const totals = agg.totals;
@@ -402,7 +409,6 @@ async function copilotPass() {
         groups.filter((g) => !isForegroundGroup(g)).map((g) => g.model).filter(Boolean),
       )];
 
-      const meta = copilotSessionMeta(s.eventsPath);
       const started = meta.startTime || new Date(s.mtimeMs).toISOString();
       const ended = new Date(s.mtimeMs).toISOString();
       const prose = meta.firstUserText ? firstProseLine(meta.firstUserText) : '';
@@ -429,7 +435,7 @@ async function copilotPass() {
         totals,
       });
       written += 1;
-      log(`copilot ${taskId.slice(0, 12)} · ${wireRows ? `${wireRows} wire rows` : 'copadt aggregate'} · ${totals.total_tokens} tok · "${title.slice(0, 48)}"`);
+      log(`copilot ${taskId.slice(0, 12)} · ${wireRows + linked ? `${wireRows + linked} wire rows` : 'copadt aggregate'} · ${totals.total_tokens} tok · "${title.slice(0, 48)}"`);
     }
   } finally {
     try { tokenDb.close?.(); } catch { /* noop */ }

@@ -252,3 +252,69 @@ describe('BYOK calls (coding routes them through the proxy)', () => {
     }
   });
 });
+
+describe("linkCopilotCalls: a session's calls the proxy stored without a task_id", () => {
+  const A = 'c9c820eb-fc5c-4ec1-92f3-bd9de76951ff';
+  const B = '20cb3e49-d8cd-4ed0-aae9-5add256d4818';
+  const call = (timestamp, prompt, output) => ({ timestamp, prompt, output });
+  // Times and tokens of a box session on 2026-12-29: the slot was bound after the second call.
+  const CALLS = [
+    call('2026-12-29T15:27:41.077Z', 31093, 73),
+    call('2026-12-29T15:27:42.991Z', 31214, 101),
+    call('2026-12-29T15:27:46.032Z', 33035, 138),
+  ];
+  let db;
+  let linkCopilotCalls;
+  beforeEach(async () => {
+    ({ linkCopilotCalls } = await import('../../lib/lsl/token/token-db.mjs'));
+    const Database = (await import('better-sqlite3')).default;
+    db = new Database(':memory:');
+    db.exec(`CREATE TABLE token_usage (timestamp TEXT, agent TEXT, process TEXT, granularity_tier TEXT, task_id TEXT,
+      input_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER)`);
+  });
+  afterEach(() => db.close());
+  const row = (timestamp, taskId, input, cacheRead, output, process = 'copilot', tier = 'per-llm-call') =>
+    db.prepare("INSERT INTO token_usage VALUES (?, 'copilot', ?, ?, ?, ?, ?, 0, ?)")
+      .run(timestamp, process, tier, taskId, input, cacheRead, output);
+  const ids = () => db.prepare('SELECT task_id FROM token_usage ORDER BY rowid').all().map((r) => r.task_id);
+  const session = (third) => {
+    row('2026-12-29T15:27:41.061Z', '', 31093, 0, 73);
+    row('2026-12-29T15:27:42.982Z', '', 420, 30794, 101);
+    row('2026-12-29T15:27:46.010Z', third, 1823, 31212, 138);
+  };
+
+  test('the first calls join the session; a second pass changes nothing', () => {
+    session(A);
+    row('2026-12-29T15:27:42.500Z', '', 999, 0, 7); // another session's call
+    row('2026-12-29T15:20:41.061Z', '', 31093, 0, 73); // the same size, minutes earlier
+    row('2026-12-29T15:27:41.061Z', '', 31093, 0, 73, 'token-adapter-copilot', 'per-session-aggregate');
+    expect(linkCopilotCalls(db, A, CALLS)).toBe(2);
+    expect(ids()).toEqual([A, A, A, '', '', '']);
+    expect(linkCopilotCalls(db, A, CALLS)).toBe(0);
+  });
+
+  test('a row filed under another session keeps it', () => {
+    session(B);
+    expect(linkCopilotCalls(db, A, CALLS)).toBe(2);
+    expect(ids()).toEqual([A, A, B]);
+  });
+
+  test('a session measured under a deliberate span is left as it is', () => {
+    session('exp-routing-1');
+    expect(linkCopilotCalls(db, A, CALLS)).toBe(0);
+    expect(ids()).toEqual(['', '', 'exp-routing-1']);
+  });
+
+  test('two sessions with calls of the same size: each gets the call nearest its own', () => {
+    row('2026-12-29T15:27:41.000Z', '', 100, 0, 5);
+    row('2026-12-29T15:27:41.500Z', '', 100, 0, 5);
+    expect(linkCopilotCalls(db, B, [call('2026-12-29T15:27:41.512Z', 100, 5)])).toBe(1);
+    expect(linkCopilotCalls(db, A, [call('2026-12-29T15:27:41.010Z', 100, 5)])).toBe(1);
+    expect(ids()).toEqual([A, B]);
+  });
+
+  test('a failing database links nothing and does not throw', () => {
+    db.exec('DROP TABLE token_usage');
+    expect(linkCopilotCalls(db, A, CALLS)).toBe(0);
+  });
+});
