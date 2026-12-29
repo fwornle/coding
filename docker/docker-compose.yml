@@ -177,6 +177,7 @@ services:
       # .coding/runtime (read-only, below).
       - ${CODING_REPO:-.}/.coding/history:/coding/.coding/history
       - ${CODING_REPO:-.}/.coding/kb:/coding/.coding/kb
+      - ${CODING_REPO:-.}/.coding/knowledge:/coding/.coding/knowledge
       - ${CODING_REPO:-.}/.git:/coding/.git:rw
       # Workspace access (host repos)
       - ${HOME}/Agentic:/workspace:ro

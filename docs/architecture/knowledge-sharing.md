@@ -94,6 +94,32 @@ installation on one machine never reloads the first one's
 A teammate's observation history reaches this store through their month files
 in the shared clone, like every other entity.
 
+## Joining separately started setups
+
+`coding share` (`lib/history/share.mjs`, skill `/share`) joins what two machines or
+people learned about one project before they shared anything. The knowledge then
+lives in a private repo of its own, so access to it can be granted without the
+transcripts:
+
+| repo | checkout | holds |
+|---|---|---|
+| `<project>-history` | `.coding/` | transcripts, and the knowledge while it is not shared |
+| `<project>-knowledge` | `.coding/knowledge/` | observations, digests, insights, graph, usage |
+
+- **Join** previews both sides, asks, backs up the local side to
+  `<data home>/var/share-backups/`, merges by entity id and commits locally. It
+  never pushes; `coding sync --push` does.
+- **Raw messages and local paths** are removed by a git clean filter
+  (`lib/kb/share-filter.mjs`) in that checkout. It is `required`: if it cannot run,
+  the commit fails.
+- **One machine summarises a project.** `summarise: elsewhere` in
+  `~/.coding/repos.yaml` keeps this machine from digesting a project's
+  observations, synthesising its insights or rolling up its parents
+  (`lib/knowledge/summariser.mjs`). Joining a repo that has content sets it.
+- The history repo's own `kb/` is not removed: that would delete it on every
+  machine that pulls. It is no longer written.
+- Every sharing machine needs a version with `coding share`.
+
 ## Retrieval without a vector index
 
 Injection is hybrid: Qdrant search plus a keyword search over the live km-core
@@ -124,6 +150,8 @@ coding sync                 # status of every learning checkout
 coding sync pull --repo .   # what the launcher runs
 coding sync commit          # local commit everywhere
 coding sync --push          # asks, then pushes
+coding share                # what each project shares
+coding share join <url>     # preview, ask, back up, merge
 curl -s localhost:12436/api/kb/layout | jq   # which project is written where
 curl -s -X POST localhost:12436/api/kb/reload # merge pulled files into the live graph
 ```

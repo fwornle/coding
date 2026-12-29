@@ -135,6 +135,7 @@ SUBCOMMANDS:
                      What the newest N releases changed (default 5)
   version            Show the version (same as --version)
   sync [--push]      Pull / commit the learning checkouts; --push publishes (asks first)
+  share ...          Share a project's knowledge through a private repo (status, check, join, leave)
   job-classes ...    A team's shared job-class taxonomy (status, init, join, validate, ...)
   box build|status   Build / check the agent box image (bakes in the COMMITTED guard)
   box changes|apply  What an agent changed in its own copy of coding; bring it here after a look
@@ -262,6 +263,12 @@ fi
 if [[ "${1:-}" == "svc" ]]; then
   exec node "$SCRIPT_DIR/../scripts/coding-guard.mjs" "$@"
 fi
+# `coding share …` — join separately started setups (lib/history/share.mjs).
+if [[ "${1:-}" == "share" ]]; then
+  shift
+  exec node "$SCRIPT_DIR/../lib/history/share.mjs" "$@"
+fi
+
 # `coding job-classes …` — a team's shared job-class taxonomy (lib/job-classes/cli.mjs).
 if [[ "${1:-}" == "job-classes" ]]; then
   shift
