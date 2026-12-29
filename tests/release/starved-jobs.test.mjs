@@ -1,75 +1,70 @@
 /**
- * scripts/release/starved-jobs.mjs: only runner starvation is retried, never a
- * real failure. The fixtures are the shapes of release run 47366297272.
+ * scripts/release/starved-jobs.mjs: a macOS job GitHub never gave a runner does
+ * not block a release; everything else that did not pass does. The fixtures are
+ * the shapes of release run 52490355641 (2026-12-29).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { classify, isStarved } from '../../scripts/release/starved-jobs.mjs';
 
-const ok = (name) => ({ name, conclusion: 'success', runner_name: 'GitHub Actions 1', steps: [{ name: 'x' }] });
-const starved = (name) => ({ name, conclusion: 'cancelled', runner_name: '', steps: [] });
-const skipped = (name) => ({ name, conclusion: 'skipped', runner_name: null, steps: [] });
-const red = (name) => ({ name, conclusion: 'failure', runner_name: 'GitHub Actions 2', steps: [{ name: 'x' }] });
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const MAC = 'lite / platform (macos-latest)';
+const WIN = 'lite / platform (windows-latest)';
+const at = { created_at: '2026-12-29T09:23:15Z', completed_at: '2026-12-29T09:38:16Z' };
+const ok = (name) => ({ name, conclusion: 'success', runner_name: 'GitHub Actions 1', steps: [{ name: 'x' }], ...at });
+const starved = (name) => ({ name, conclusion: 'cancelled', runner_name: '', steps: [], ...at });
+const red = (name) => ({ name, conclusion: 'failure', runner_name: 'GitHub Actions 2', steps: [{ name: 'x' }], ...at });
 
-test('a starved macOS job with publish skipped is a rerun', () => {
-  const r = classify([ok('plan'), ok('tarball'), starved('lite / portability (macos-latest)'), skipped('publish')]);
-  assert.equal(r.verdict, 'rerun');
-  assert.deepEqual(r.starved, ['lite / portability (macos-latest)']);
+test('a starved macOS job does not block, and is named', () => {
+  assert.deepEqual(classify([ok(WIN), starved(MAC)]), { verdict: 'ok-without-macos', starved: [MAC], failed: [] });
 });
 
-test('a real failure is never retried, even next to a starved job', () => {
-  const r = classify([starved('lite / portability (macos-latest)'), red('install-test'), skipped('publish')]);
-  assert.equal(r.verdict, 'failed');
-  assert.deepEqual(r.failed, ['install-test']);
+test('a macOS job that ran and failed blocks', () => {
+  assert.equal(classify([ok(WIN), red(MAC)]).verdict, 'failed');
 });
 
-test('a job cancelled after it got a runner is a failure, not starvation', () => {
-  const timedOut = { name: 'images (amd64)', conclusion: 'cancelled', runner_name: 'GitHub Actions 3', steps: [{ name: 'build' }] };
-  assert.equal(isStarved(timedOut), false);
-  assert.equal(classify([timedOut]).verdict, 'failed');
+test('a real failure next to a starved macOS job blocks', () => {
+  assert.deepEqual(classify([red(WIN), starved(MAC)]).failed, [WIN]);
 });
 
-test('a green run needs nothing', () => {
-  assert.equal(classify([ok('plan'), skipped('publish')]).verdict, 'ok');
+test('only macOS is excused: a starved Windows job blocks', () => {
+  assert.equal(classify([starved(WIN), ok(MAC)]).verdict, 'failed');
 });
 
-test('the CLI prints the verdict, then the starved jobs', () => {
-  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/release/starved-jobs.mjs');
-  const out = execFileSync('node', [script], {
-    input: JSON.stringify({ jobs: [ok('plan'), starved('lite / browser-openers (macos-latest)'), skipped('publish')] }),
-    encoding: 'utf8',
-  });
-  assert.equal(out, 'rerun\nlite / browser-openers (macos-latest)\n');
+test('a job cancelled on a runner, or by a person while queued, is not starvation', () => {
+  assert.equal(isStarved({ ...starved(MAC), runner_name: 'GitHub Actions 3', steps: [{ name: 'x' }] }), false);
+  assert.equal(isStarved({ ...starved(MAC), completed_at: '2026-12-29T09:25:00Z' }), false);
 });
 
-// release-retry.yml checks out only a sparse set of paths. Every file
-// starved-jobs.mjs imports (transitively, by relative path) must be in it,
-// or the retry crashes with ERR_MODULE_NOT_FOUND before it re-runs anything.
-test('release-retry sparse checkout covers starved-jobs.mjs imports', async () => {
-  const { readFileSync } = await import('node:fs');
-  const path = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const wf = readFileSync(path.join(repo, '.github/workflows/release-retry.yml'), 'utf8');
-  const block = wf.match(/sparse-checkout: \|\n((?:\s+\S.*\n)+?)\s+sparse-checkout-cone-mode/);
-  assert.ok(block, 'sparse-checkout list not found');
-  const listed = block[1].split('\n').map((l) => l.trim()).filter(Boolean);
-  const covered = (rel) => listed.some((p) => rel === p || rel.startsWith(`${p}/`));
+test('no jobs, a skipped job and an unfinished job are not a pass', () => {
+  assert.equal(classify([]).verdict, 'failed');
+  assert.equal(classify([{ ...ok(MAC), conclusion: 'skipped' }]).verdict, 'failed');
+  assert.equal(classify([{ ...ok(MAC), conclusion: null }]).verdict, 'failed');
+});
 
-  const seen = new Set();
-  const walk = (file) => {
-    const rel = path.relative(repo, file);
-    if (seen.has(rel)) return;
-    seen.add(rel);
-    assert.ok(covered(rel), `${rel} is imported but not in release-retry's sparse-checkout`);
-    for (const m of readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
-      walk(path.resolve(path.dirname(file), m[1]));
-    }
-  };
-  walk(path.join(repo, 'scripts/release/starved-jobs.mjs'));
-  assert.ok(seen.has('lib/utils/esm-cli.js'));
+test('all green is ok', () => {
+  assert.equal(classify([ok(WIN), ok(MAC)]).verdict, 'ok');
+});
+
+test('the CLI judges the lite jobs only and exits 1 on a failure', () => {
+  const run = (jobs) => spawnSync('node', [path.join(repo, 'scripts/release/starved-jobs.mjs')],
+    { input: JSON.stringify({ jobs }), encoding: 'utf8' });
+  const gates = { name: 'gates', conclusion: null, runner_name: 'GitHub Actions 4', steps: [] };
+  const pass = run([gates, ok(WIN), starved(MAC)]);
+  assert.equal(pass.status, 0, pass.stderr);
+  assert.match(pass.stdout, /ok-without-macos/);
+  assert.match(pass.stdout, /NOT CHECKED.*macos-latest/);
+  assert.equal(run([gates, red(WIN)]).status, 1);
+  assert.equal(run([gates]).status, 1);
+});
+
+test('a release needs one macOS runner, and nothing re-runs releases', () => {
+  const lite = readFileSync(path.join(repo, '.github/workflows/cross-platform-lite.yml'), 'utf8');
+  assert.equal(lite.match(/fromJSON\(needs\.changes\.outputs\.os\)/g).length, 1, 'one OS-matrix job');
+  assert.equal(existsSync(path.join(repo, '.github/workflows/release-retry.yml')), false);
 });
