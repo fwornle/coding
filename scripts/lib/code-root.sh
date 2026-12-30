@@ -30,3 +30,9 @@ coding_code_root() {
     fi
     printf '%s' "$dir"
 }
+
+# The machine's runtime folder (varDir() in lib/paths): the daemons' logs/ and
+# state/ live under it. Asked of the one implementation, never derived here.
+coding_var_dir() {
+    node "$(dirname "${BASH_SOURCE[0]}")/../../bin/coding-data-home" --var
+}

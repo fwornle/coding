@@ -12,10 +12,7 @@
 import ProcessStateManager from './process-state-manager.js';
 import fs from 'fs/promises';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { stateDir } from '../lib/paths/index.mjs';
 
 const manager = new ProcessStateManager();
 const sessionId = process.argv[2];
@@ -30,7 +27,7 @@ if (!sessionId) {
  */
 async function recordGracefulShutdown(sessionId) {
   try {
-    const shutdownRecordPath = path.join(__dirname, '../.data/session-shutdowns.json');
+    const shutdownRecordPath = path.join(stateDir(), 'session-shutdowns.json');
 
     // Ensure directory exists
     await fs.mkdir(path.dirname(shutdownRecordPath), { recursive: true });

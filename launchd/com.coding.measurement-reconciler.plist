@@ -31,9 +31,9 @@
     <key>WorkingDirectory</key>
     <string>__CODING_REPO__</string>
     <key>StandardErrorPath</key>
-    <string>__CODING_REPO__/.data/measurement-reconciler.log</string>
+    <string>__CODING_VAR__/logs/measurement-reconciler.log</string>
     <key>StandardOutPath</key>
-    <string>__CODING_REPO__/.data/measurement-reconciler.log</string>
+    <string>__CODING_VAR__/logs/measurement-reconciler.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

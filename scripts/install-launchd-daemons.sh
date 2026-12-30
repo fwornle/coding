@@ -46,13 +46,20 @@ RENDER_DIR="$(mktemp -d)"
 trap 'rm -rf "${RENDER_DIR}"' EXIT
 DEST_DIR="${HOME}/Library/LaunchAgents"
 UID_VAL="$(id -u)"
-# The templates log under both: the sub-agent daemons and sweepers to .data/,
-# the long-running services to .logs/. launchd will not create either.
-mkdir -p "${DEST_DIR}" "${REPO_ROOT}/.data" "${REPO_ROOT}/.logs"
-
+# The templates log under both: the sub-agent daemons and sweepers to the runtime
+# folder, the long-running services to .logs/. launchd will not create either.
 if ! command -v node >/dev/null 2>&1; then
-  log "WARN: node not on PATH — the daemons start node via PATH and will fail until it is installed"
+  log "node is not on PATH — the daemons run node and cannot start without it"
+  exit 1
 fi
+VAR_DIR="$(coding_var_dir)"
+mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state" "${REPO_ROOT}/.logs"
+# Files from before 2026-12-30 follow; again after the reload (see the module).
+move_old_files() {
+  node "${REPO_ROOT}/lib/runtime/move-daemon-files.mjs" "${REPO_ROOT}" \
+    || log "WARN: could not move old logs and state out of ${REPO_ROOT}/.data"
+}
+move_old_files
 
 # Read the list first, then match. `launchctl list | grep -q` under pipefail
 # reports a LOADED job as missing: grep -q exits at the first match, launchctl
@@ -132,6 +139,7 @@ for id in "$@"; do
   id="${id#com.coding.}"
   install_one "${id}" || failed+=("${id}")
 done
+move_old_files
 
 if [[ ${#failed[@]} -gt 0 ]]; then
   log "FAILED: ${failed[*]}"

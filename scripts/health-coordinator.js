@@ -44,6 +44,8 @@ hardenProcessGit();
 import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
 import { status as quarantineStatus } from '../lib/quarantine/index.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
+import { logsDir, stateDir } from '../lib/paths/index.mjs';
+import { trimLogs } from '../lib/runtime/trim-logs.mjs';
 import { decideProxydetoxHeal, neededProbes } from '../lib/network/proxydetox-heal-decision.mjs';
 import { restartProxydetox } from '../lib/network/proxydetox-restart.mjs';
 import { classifyTickGap } from '../lib/network/tick-gap.mjs';
@@ -279,7 +281,7 @@ const currentState = {
     last_probe_end: null
   },
   // Phase 51 Plan 11 — sub-agent capture freshness across all four agents.
-  // Reads the per-agent heartbeat files in .data/sub-agent-live-state-*.json
+  // Reads the per-agent heartbeat files sub-agent-live-state-*.json in stateDir()
   // via lib/lsl/registry-reader.mjs (the same helper Plan 51-10's statusline
   // uses). status: 'unknown' before first probe · 'healthy' if at least one
   // live daemon has a fresh heartbeat · 'degraded' if all heartbeats are
@@ -1292,7 +1294,7 @@ function maybeGateKb(now = Date.now()) {
  * Reads the per-agent heartbeat files via lib/lsl/registry-reader.mjs
  * (Plan 51-10's defensive aggregator — same uid-check + try/catch guarantees
  * the statusline relies on). Also reads the sweep job's state file
- * (.data/sub-agent-sweep-state.json) for `last_sweep_at`.
+ * (sub-agent-sweep-state.json in stateDir()) for `last_sweep_at`.
  *
  * The aggregator is purely additive — it stamps `currentState.sub_agent_capture`
  * and never throws (per registry-reader.mjs's defensive contract). On any
@@ -1311,13 +1313,13 @@ function maybeGateKb(now = Date.now()) {
  */
 async function pollSubAgentCapture() {
   const probeEndedAt = () => new Date().toISOString();
-  const stateDir = path.join(REPO_ROOT, '.data');
-  const sweepStatePath = path.join(stateDir, 'sub-agent-sweep-state.json');
+  const daemonState = stateDir();
+  const sweepStatePath = path.join(daemonState, 'sub-agent-sweep-state.json');
 
   let heartbeats = null;
   try {
     const mod = await import('../lib/lsl/registry-reader.mjs');
-    heartbeats = mod.loadAllHeartbeats({ stateDir });
+    heartbeats = mod.loadAllHeartbeats({ stateDir: daemonState });
   } catch (err) {
     log(`sub_agent_capture: registry-reader import failed: ${err.message}`, 'WARN');
     currentState.sub_agent_capture = {
@@ -4571,6 +4573,22 @@ function startLearningCommitLoop() {
   setTimeout(learningCommit, 60_000).unref?.();
 }
 
+/** Hourly size limit for the host daemons' logs (lib/runtime/trim-logs.mjs). */
+const TRIM_LOGS_MS = 60 * 60_000;
+function trimDaemonLogs() {
+  try {
+    const { trimmed, failed } = trimLogs({ dir: logsDir() });
+    for (const t of trimmed) log(`logs: trimmed ${path.basename(t.file)}, ${Math.round(t.freed / 1048576)} MB freed`);
+    for (const f of failed) log(`logs: could not trim ${path.basename(f.file)}: ${f.error}`, 'WARN');
+  } catch (err) {
+    log(`logs: trimming failed: ${err.message}`, 'WARN');
+  }
+}
+function startLogTrimLoop() {
+  setInterval(trimDaemonLogs, TRIM_LOGS_MS).unref?.();
+  setTimeout(trimDaemonLogs, 60_000).unref?.();
+}
+
 let tickTimer = null;
 /**
  * Network changes as events (lib/network/network-change-watcher.mjs): the next
@@ -5348,6 +5366,7 @@ const server = listenLocal(app, PORT, (addrs) => {
   startTickLoop();
   startNetworkWatch();
   startLearningCommitLoop();
+  startLogTrimLoop();
 });
 
 // RESEARCH §1 + §9 pitfall: EADDRINUSE on launchd respawn. Exit non-zero with

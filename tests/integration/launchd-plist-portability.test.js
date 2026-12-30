@@ -51,7 +51,7 @@ function render(plistName, repoRoot) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plist-render-')), 'out.plist');
   const r = spawnSync('bash', ['-c',
     `source "${LIB}"; render_plist "${path.join(LAUNCHD_DIR, plistName)}" "${out}" "${repoRoot}"`,
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', env: { ...process.env, CODING_DATA_HOME: '/opt/data-home' } });
   return { status: r.status, stderr: r.stderr, out, read: () => fs.readFileSync(out, 'utf8') };
 }
 
@@ -75,10 +75,22 @@ describe('launchd plists are machine-portable', () => {
     const r = render(name, '/opt/somewhere/else/coding');
     expect(r.status).toBe(0);
     const body = r.read();
-    expect(body).not.toContain(TOKEN);        // nothing left unsubstituted
+    expect(body).not.toMatch(/__[A-Z][A-Z0-9_]*__/); // nothing left unsubstituted
     expect(body).not.toMatch(/\/Users\//);     // and no path smuggled back in
     if (/somewhere/.test(body) === false) return;
     expect(body).toContain('/opt/somewhere/else/coding');
+  });
+});
+
+describe('daemon logs and state stay out of the checkout', () => {
+  test.each(plists)('%s names nothing under .data', (name) => {
+    expect(fs.readFileSync(path.join(LAUNCHD_DIR, name), 'utf8')).not.toMatch(/\/\.data\//);
+  });
+
+  testWithPlutil('the runtime folder is the one lib/paths resolves', () => {
+    const body = render('com.coding.sub-agent-live-opencode.plist', '/opt/coding').read();
+    expect(body).toContain('<string>/opt/data-home/var/logs/live-opencode.log</string>');
+    expect(body).toContain('<string>/opt/data-home/var/state/sub-agent-live-state-opencode.json</string>');
   });
 });
 

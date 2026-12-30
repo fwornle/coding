@@ -78,7 +78,14 @@ else
 fi
 # The units log under both, like the plists; systemd's append: does not create
 # the directory.
-mkdir -p "${DEST_DIR}" "${REPO_ROOT}/.data" "${REPO_ROOT}/.logs"
+VAR_DIR="$(coding_var_dir)"
+mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state" "${REPO_ROOT}/.logs"
+# Files from before 2026-12-30 follow; again after the restart (see the module).
+move_old_files() {
+  node "${REPO_ROOT}/lib/runtime/move-daemon-files.mjs" "${REPO_ROOT}" \
+    || log "WARN: could not move old logs and state out of ${REPO_ROOT}/.data"
+}
+move_old_files
 
 # Render one unit file into RENDER_DIR. Prints "changed" when the installed copy
 # differs (or is absent), nothing otherwise.
@@ -133,6 +140,7 @@ if [[ "$MODE" == supervisor ]]; then
       "${SUPERVISOR[@]}" status >&2 || true
     fi
   fi
+  move_old_files
   log "these daemons run while the supervisor does: it is started by install.sh and"
   log "by every \`coding\` launch, NOT at login or boot. For that, enable systemd:"
   systemd_user_unavailable_hint >&2
@@ -192,6 +200,8 @@ for id in ${ids[@]+"${ids[@]}"}; do
     failed+=("${id}")
   fi
 done
+
+move_old_files
 
 # A user manager without lingering stops every unit at logout. Said once, not
 # changed: enabling it is a machine-level setting that needs sudo.

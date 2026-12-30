@@ -21,7 +21,7 @@
  *   node scripts/sub-agent-live-copilot.mjs \
  *     --session-state-dir ~/.copilot/session-state \
  *     --project-root /path/to/coding \
- *     --state-file .data/sub-agent-live-state-copilot.json \
+ *     --state-file /tmp/copilot-state.json \
  *     --scan-interval 10000 \
  *     --heartbeat-interval 30
  *
@@ -37,7 +37,7 @@ import process from 'node:process';
 
 import { createRegistry } from '../lib/lsl/registry.mjs';
 import { startCopilotWatcher, stopCopilotWatcher } from '../lib/lsl/live/copilot-events-tail.mjs';
-import { tokenUsageDb } from '../lib/paths/index.mjs';
+import { stateDir, tokenUsageDb } from '../lib/paths/index.mjs';
 
 const ERROR_BUDGET_WINDOW_MS = 60_000;
 const ERROR_BUDGET_THRESHOLD = 10;
@@ -55,7 +55,7 @@ Flags:
   --project-root <path>        Project root for project filter
                                (default: cwd)
   --state-file <path>          Heartbeat state file destination
-                               (default: .data/sub-agent-live-state-copilot.json)
+                               (default: ${path.join(stateDir(), 'sub-agent-live-state-copilot.json')})
   --scan-interval <ms>         Live-session scan interval in ms
                                (default: 10000)
   --heartbeat-interval <s>     Heartbeat write cadence in seconds
@@ -85,7 +85,7 @@ function parseArgs(argv) {
     sessionStateDir: process.env.LSL_COPILOT_SESSIONS_DIR ||
       path.join(process.env.HOME || '', '.copilot', 'session-state'),
     projectRoot: process.cwd(),
-    stateFile: path.join('.data', 'sub-agent-live-state-copilot.json'),
+    stateFile: path.join(stateDir(), 'sub-agent-live-state-copilot.json'),
     scanIntervalMs: 10_000,
     heartbeatIntervalS: 30,
     help: false,

@@ -18,10 +18,11 @@ import { DAEMONS } from '../../lib/features/daemons.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const R = '/repo';
+const V = '/runtime';
 
 /** The flat subset of plist syntax launchd/ uses: keys, strings, ints, bools, arrays, one nested dict. */
 function parsePlist(file) {
-  const xml = readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replaceAll('__CODING_REPO__', R);
+  const xml = readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replaceAll('__CODING_REPO__', R).replaceAll('__CODING_VAR__', V);
   const body = xml.slice(xml.indexOf('<dict>') + 6, xml.lastIndexOf('</dict>'));
   const out = {};
   const re = /<key>([^<]+)<\/key>\s*(<string>([^<]*)<\/string>|<integer>(\d+)<\/integer>|<(true|false)\/>|<array>([\s\S]*?)<\/array>|<dict>([\s\S]*?)<\/dict>)/g;
@@ -43,7 +44,7 @@ function parsePlist(file) {
 function parseUnit(file) {
   const out = {};
   let section = null;
-  for (const raw of readFileSync(file, 'utf8').replaceAll('__CODING_REPO__', R).split('\n')) {
+  for (const raw of readFileSync(file, 'utf8').replaceAll('__CODING_REPO__', R).replaceAll('__CODING_VAR__', V).split('\n')) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
     const sec = /^\[(\w+)\]$/.exec(line);

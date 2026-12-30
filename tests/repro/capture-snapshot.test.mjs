@@ -35,7 +35,7 @@ function seedRepo(repoRoot) {
   git(repoRoot, ['commit', '-q', '-m', 'initial']);
   fs.writeFileSync(path.join(repoRoot, 'tracked.txt'), 'original\nEDIT\n');
   fs.writeFileSync(path.join(repoRoot, 'untracked.txt'), 'new\n');
-  // .planning/ state to be captured.
+  // .planning/ state, which a snapshot leaves out.
   const planDir = path.join(repoRoot, '.planning');
   fs.mkdirSync(planDir, { recursive: true });
   fs.writeFileSync(path.join(planDir, 'STATE.md'), '# state\n');
@@ -102,10 +102,8 @@ describe('captureSnapshot', () => {
     for (const rel of required) {
       assert.ok(fs.existsSync(path.join(dir, rel)), `missing artifact: ${rel}`);
     }
-    // A planning artifact must exist (planning/ dir copy or planning.tar).
-    const hasPlanning =
-      fs.existsSync(path.join(dir, 'planning')) || fs.existsSync(path.join(dir, 'planning.tar'));
-    assert.ok(hasPlanning, 'missing planning artifact (planning/ or planning.tar)');
+    // No restore reads .planning/.
+    assert.equal(fs.existsSync(path.join(dir, 'planning')), false, '.planning/ is not copied');
   });
 
   test('manifest carries clock_base, git_sha, kb_caveat, and honest channel map', () => {

@@ -4,7 +4,7 @@
  * Restart the observations-api server cleanly under PSM supervision.
  *
  * Mirrors the SERVICE_CONFIGS.observationsApi.startFn block in
- * start-services-robust.js (detached spawn, .data/observations-api.log,
+ * start-services-robust.js (detached spawn, <var>/logs/observations-api.log,
  * OBSERVATIONS_API_PORT env) and follows it with the same registerWithPSM
  * call so the freshly-started instance is supervised for the rest of the
  * session.
@@ -22,7 +22,7 @@
  * spawned, and registerService for type=global overwrites the registry
  * entry by name — no stale-PID buildup.
  *
- * Defaults: port 12436, log .data/observations-api.log. Override the port
+ * Defaults: port 12436, log <var>/logs/observations-api.log. Override the port
  * with OBSERVATIONS_API_PORT=...
  */
 
@@ -32,6 +32,7 @@ import path from 'path';
 import http from 'http';
 import { fileURLToPath } from 'url';
 import ProcessStateManager from './process-state-manager.js';
+import { logsDir } from '../lib/paths/index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = path.dirname(__filename);
@@ -41,7 +42,7 @@ const PORT = parseInt(process.env.OBSERVATIONS_API_PORT || '12436', 10);
 const SERVICE_NAME = 'observations-api';
 const SCRIPT_REL = 'scripts/observations-api-server.mjs';
 const ENTRY = path.join(CODING_DIR, SCRIPT_REL);
-const LOG_FILE = path.join(CODING_DIR, '.data', 'observations-api.log');
+const LOG_FILE = path.join(logsDir(), 'observations-api.log');
 
 const HEALTH_DEADLINE_MS = 15_000;
 const STOP_GRACE_MS = 6_000;

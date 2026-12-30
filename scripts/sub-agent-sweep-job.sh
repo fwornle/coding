@@ -8,7 +8,7 @@ set -euo pipefail
 #   1. Probe the rapid-llm-proxy first; if unreachable, exit 0 (NOT 1)
 #      so launchd doesn't tight-loop the next interval at high error rate.
 #      We don't use KeepAlive, so this is purely log cleanliness.
-#   2. Compute --since from a state file (.data/sub-agent-sweep-state.json)
+#   2. Compute --since from a state file (sub-agent-sweep-state.json in the runtime folder)
 #      OR default to 7 days ago on the first run.
 #   3. Call the Plan 51-01 CLI: node scripts/sweep-sub-agents.mjs
 #      --since <ISO> --limit <N> --project coding.
@@ -18,7 +18,7 @@ set -euo pipefail
 #
 # Env overrides (for tests and for hand-driving the script):
 #   SUB_AGENT_SWEEP_STATE_FILE  path to the state JSON
-#                              (default: .data/sub-agent-sweep-state.json)
+#                              (default: <var>/state/sub-agent-sweep-state.json)
 #   SUB_AGENT_SWEEP_LIMIT       --limit value passed to the CLI (default: 100)
 #   SWEEP_BIN                   path to the sweep script (default:
 #                              `node scripts/sweep-sub-agents.mjs`).
@@ -30,7 +30,9 @@ set -euo pipefail
 # Phase 51, Plan 11 (Task 1). Mirrors scripts/lsl-resolver-job.sh.
 
 REPO_ROOT="${CODING_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-STATE_FILE="${SUB_AGENT_SWEEP_STATE_FILE:-${REPO_ROOT}/.data/sub-agent-sweep-state.json}"
+# shellcheck source=scripts/lib/code-root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/code-root.sh"
+STATE_FILE="${SUB_AGENT_SWEEP_STATE_FILE:-$(coding_var_dir)/state/sub-agent-sweep-state.json}"
 LIMIT="${SUB_AGENT_SWEEP_LIMIT:-100}"
 PROXY_URL="${LLM_CLI_PROXY_URL:-${RAPID_LLM_PROXY_URL:-${LLM_PROXY_URL:-http://localhost:12435}}}"
 NOW_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

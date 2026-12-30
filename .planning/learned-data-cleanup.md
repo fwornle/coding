@@ -167,11 +167,14 @@ List: `~/.coding/data/<scope>/var/run-snapshots-cleanup-2026-12-30.json`.
 
 Each step: code, tests, move the data, restart what uses it, check, then the next.
 
-1. **Host daemons' logs and state** (launchd/systemd templates, `sub-agent-*`, `session-shutdowns`)
-   → `var/logs`, `var/state`. New `logsDir()` / `stateDir()` in `lib/paths`, a second template
-   placeholder for the runtime folder, hourly trimming of logs over 20 MB. Same change:
-   `capture-snapshot.mjs` stops copying `.planning`. *Started; waits for a guard exception (the
-   secret rule matches the placeholder constant in `scripts/lib/launchd-plist.sh`).*
+1. **Host daemons' logs and state** (done 2026-12-30) → `var/logs`, `var/state`: `logsDir()` /
+   `stateDir()` in `lib/paths`, placeholder `__CODING_VAR__` in the launchd and systemd templates.
+   The daemon installers carry old files over (`lib/runtime/move-daemon-files.mjs`). The health
+   coordinator trims logs over 20 MB to their last 5 MB, hourly. The context-turns sweeper no longer
+   logs every fresh file. Snapshots no longer copy `.planning`.
+   Found on the way: `digest-refs-sweeper` fails at every run, because it reads
+   `.data/observation-export`, which moved. Since nothing prunes observations any more, it is
+   probably obsolete: decide whether to remove it.
 2. Host-only evaluation data: `kgbench`, `experiments`, `kb-eval`, `kb-ab-sampler` output, `redteam`,
    `retrieval-captures`, `prompt-classifier`, `intent-spine`, `routing-proof` → `var/`.
 3. Caches: `graphify`, `codegraph`, `fastembed-cache` → `var/cache` (compose mounts; recreate the
