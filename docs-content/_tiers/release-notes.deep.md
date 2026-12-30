@@ -24,6 +24,36 @@ full notes are on its GitHub release page.
 
 ---
 
+## Release 8.11.0 (2026-12-30)
+
+- **The installer asks where your private repositories go.** Each project's history and knowledge
+  repo is suggested on the GitHub instance you name: `github.com`, or your company's GitHub
+  Enterprise host. Before, `bmw.ghe.com` or the first Enterprise login of `gh` was suggested
+  without a question. The answer is `host:` in `~/.coding/repos.yaml`. An unattended install
+  takes `--history-host=<host>`, and without it leaves the choice open and says so.
+  **`coding update` does not ask:** set it once with
+  `node ~/.coding/releases/current/lib/history/repo-link.mjs private-host <host>`. Until then the
+  old suggestion stays. Repos already linked keep their remote. (`4e95d5160`)
+- **`coding share` joins separately started setups.** A project's knowledge can live in a private
+  repo of its own, next to the one for transcripts, and two machines or colleagues can join it
+  later. Joining shows a preview, asks, backs up and merges; nothing is uploaded until
+  `coding sync --push`. (`338be7a9c`, `8b9002bbd`)
+- **Native Linux Docker.** The containers could not reach the health coordinator or obs-api, so the
+  dashboard showed "Offline", and the knowledge store refused obs-api's login. Both work now. The
+  dashboard's process list and Restart buttons work when the container user is not root.
+  (`903813d58`, `c7f19b70f`)
+- **Benchmark and experiment boxes see less.** A measured agent could read and change the LLM
+  proxy's routing, settings and usage records. Now it reaches the model calls only. An older box
+  image is refused with the command that rebuilds it. (`c355ceb0b`)
+- **Copilot tokens are counted once, and in full.** A session through the proxy could be stored
+  twice, and the calls made before its log existed were not counted for the session.
+  (`861020719`, `8853a9d03`)
+- **Context gauge.** Current Claude models are sized at 1M without opencode installed; a
+  178K-token session showed 100 %. (`d54152f87`)
+- **Also fixed:** the agent box starts from a partial clone of coding (`1fe4ba65b`); phones are
+  offered the same signature algorithms on every Node version when enrolling an override factor
+  (`e360adabf`); the summariser's off switch also stops the health coordinator (`f35ba3a22`).
+
 ## Release 8.10.0 (2026-12-29)
 
 **After updating, run `coding box build`.** The launcher and the box image changed together, and
