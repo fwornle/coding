@@ -94,6 +94,7 @@ import { runProjectUsageInWorker } from '../lib/usage/project-usage.mjs';
 import UserHashGenerator from '../src/live-logging/user-hash-generator.js';
 import { registerKgbenchRoutes } from '../lib/experiments/kgbench-routes.mjs';
 import { auditGraph } from '../lib/knowledge/structural-anchors.mjs';
+import { homeChangesetArtifacts } from '../lib/kb/graph-anchors.mjs';
 import { registerClusterRoutes } from '../lib/cluster/cluster-routes.mjs';
 import { registerHistoryRoutes } from '../lib/kb/history-routes.mjs';
 import { loadFeatures } from '../lib/features/index.mjs';
@@ -1364,6 +1365,46 @@ app.post('/api/kb/changesets/prune', async (req, res) => {
   } catch (err) {
     process.stderr.write(`[obs-api] /kb/changesets/prune error: ${err.message}\n`);
     res.status(500).json({ error: err.message || 'prune failed' });
+  }
+});
+
+/**
+ * POST /api/kb/entities/delete — delete many entities of one class in one write.
+ * Body: { ids (at most 1000), ontologyClass, reason, confirm: true }.
+ *
+ * For clean-ups of thousands of rows: no changesets (each would keep a copy of what
+ * it deleted, which every review-list read loads), so the undo is a snapshot taken
+ * before (POST /api/v1/snapshots) and Dolt's history. An id of another class fails
+ * the whole request; one that is already gone is skipped.
+ */
+app.post('/api/kb/entities/delete', async (req, res) => {
+  try {
+    const { ids, ontologyClass, reason, confirm } = req.body ?? {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every((i) => typeof i === 'string' && i)) {
+      return res.status(400).json({ error: 'ids[] required, at most 1000' });
+    }
+    if (!ontologyClass || typeof reason !== 'string' || reason.trim().length < 10 || confirm !== true) {
+      return res.status(400).json({ error: 'ontologyClass, reason (10+ characters) and confirm: true required' });
+    }
+    const store = await ensureKMStore();
+    if (!store) return res.status(503).json({ error: 'Knowledge graph store not ready' });
+    await store.whenHydrated();
+    const present = [];
+    for (const id of new Set(ids)) {
+      const e = await store.getEntity(id);
+      if (!e) continue;
+      if ((e.ontologyClass ?? e.entityType) !== ontologyClass) return res.status(409).json({ error: `${id} is not a ${ontologyClass}`, deleted: 0 });
+      present.push(id);
+    }
+    if (present.length) {
+      await store.batch(present.map((id) => ({ type: 'deleteEntity', id, trusted: true })));
+      if (store.versioned) await store.commitVersion(`delete ${present.length}x ${ontologyClass}: ${reason.trim().slice(0, 200)}`, 'obs-api');
+      process.stderr.write(`[obs-api] deleted ${present.length} ${ontologyClass} entities: ${reason.trim()}\n`);
+    }
+    res.json({ deleted: present.length, missing: new Set(ids).size - present.length });
+  } catch (err) {
+    process.stderr.write(`[obs-api] /kb/entities/delete error: ${err.message}\n`);
+    res.status(500).json({ error: err.message || 'delete failed' });
   }
 });
 
@@ -3319,6 +3360,12 @@ function createCurationGate(store) {
       : {}),
   });
   if (gate) trustSignalsNow(gate).catch(() => {});
+  gate?.on('changeset:accepted', (cs) => {
+    homeChangesetArtifacts(store, cs, {
+      source: 'obs-api',
+      provenance: { provider: 'obs-api', model: 'none', runId: `accept-${cs.id}`, timestamp: new Date().toISOString() },
+    }).catch((err) => process.stderr.write(`[obs-api] homing accepted changeset ${cs.id} failed: ${err.message}\n`));
+  });
   if (gate) {
     process.stderr.write(`[obs-api] curation gate ready (${gate.currentPolicy.rules.length} rules, writers ${KM_CHANGESETS ? 'gated' : 'direct'})\n`);
   }

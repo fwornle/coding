@@ -77,11 +77,14 @@ describe('obs-api changesets (KM_CHANGESETS=1)', () => {
   });
 
   test('an agent proposal is held until accepted', async () => {
+    // seeded: the bundled test ontology has no Project class to create one with
+    const projectId = await kmStore.putEntity(
+      { name: 'MyRepo', entityType: 'Project', ontologyClass: 'Project', description: 'p', metadata: {} }, { skipOntologyCheck: true });
     const id = mintEntityId();
     const sub = await post('/api/v1/changesets', {
       source: 'agent',
       kind: 'add',
-      ops: [{ type: 'putEntity', entity: { id, name: 'Proposed insight', entityType: 'Insight' }, skipOntologyCheck: true }],
+      ops: [{ type: 'putEntity', entity: { id, name: 'Proposed insight', entityType: 'Insight', metadata: { project: 'my-repo' } }, skipOntologyCheck: true }],
       provenance: { provider: 'claude', model: 'opus', runId: 's1', timestamp: new Date().toISOString() },
       rationale: 'the KB had nothing on this',
       evidence: [{ kind: 'session', ref: 'lsl:2026-12-12#42' }],
@@ -98,5 +101,34 @@ describe('obs-api changesets (KM_CHANGESETS=1)', () => {
     const acc = await post(`/api/v1/changesets/${cs.id}/accept`, { by: 'frank' });
     expect(acc.status).toBe(200);
     expect((await kmStore.getEntity(id))?.name).toBe('Proposed insight');
+
+    // homed in its project
+    let homes = [];
+    for (let i = 0; i < 100 && !homes.length; i++) {
+      homes = await kmStore.findRelations({ from: id, type: 'about' });
+      if (!homes.length) await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(homes).toHaveLength(1);
+    expect(homes[0].to).toBe(projectId);
+  });
+
+  test('a batch delete takes one class only, all or nothing, and leaves no changesets', async () => {
+    const put = (name, cls) => kmStore.putEntity(
+      { name, entityType: cls, ontologyClass: cls, description: name, metadata: {} }, { skipOntologyCheck: true });
+    const [a, b, other] = [await put('d1', 'Digest'), await put('d2', 'Digest'), await put('i1', 'Insight')];
+    await kmStore.addRelation({ from: a, to: b, type: 'related_to' });
+    const before = (await (await fetch(`${baseUrl}/api/v1/changesets?limit=500`)).json()).data.length;
+    const ok = { ontologyClass: 'Digest', reason: 'surplus digests', confirm: true };
+
+    expect((await post('/api/kb/entities/delete', { ids: [a], ontologyClass: 'Digest', reason: 'surplus digests' })).status).toBe(400);
+    expect((await post('/api/kb/entities/delete', { ...ok, ids: [] })).status).toBe(400);
+    expect((await post('/api/kb/entities/delete', { ...ok, ids: [a, other] })).status).toBe(409);
+    expect(await kmStore.getEntity(a)).toBeDefined();
+
+    const res = await post('/api/kb/entities/delete', { ...ok, ids: [a, b, mintEntityId()] });
+    expect(await res.json()).toEqual({ deleted: 2, missing: 1 });
+    expect(await kmStore.getEntity(a)).toBeUndefined();
+    expect(await kmStore.getEntity(other)).toBeDefined();
+    expect((await (await fetch(`${baseUrl}/api/v1/changesets?limit=500`)).json()).data).toHaveLength(before);
   });
 });
