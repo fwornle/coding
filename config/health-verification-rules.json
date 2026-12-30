@@ -61,6 +61,14 @@
         "auto_heal": false,
         "recommendation": "node scripts/retire-leveldb.mjs status names the directory and file; find the opener, then re-arm with: node scripts/retire-leveldb.mjs arm"
       },
+      "quarantine_untouched": {
+        "enabled": true,
+        "severity": "warning",
+        "check_type": "retired_dir_tripwire",
+        "description": "Data moved to ~/.coding/quarantine is not read or written through its old path",
+        "auto_heal": false,
+        "recommendation": "node scripts/quarantine.mjs status names the path and time; find the reader, then: node scripts/quarantine.mjs rearm <id> (or restore <id>)"
+      },
       "graph_integrity": {
         "enabled": true,
         "feature": "knowledge",
@@ -316,7 +324,6 @@
   "reporting": {
     "report_path": ".health/verification-report.json",
     "status_path": ".health/verification-status.json",
-    "history_path": ".health/verification-history",
     "log_path": ".logs/health-verifier.log",
     "include_details": true,
     "include_recommendations": true

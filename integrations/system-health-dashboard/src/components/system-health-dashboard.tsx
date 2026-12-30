@@ -177,6 +177,18 @@ export default function SystemHealthDashboard() {
       })
     }
 
+    // Retired data moved to ~/.coding/quarantine — red means something still
+    // reads or writes it through its old path.
+    const quarantineCheck = checks.find((c: any) => c.check === 'quarantine_untouched')
+    if (quarantineCheck) {
+      items.push({
+        name: 'Quarantine',
+        status: mapCheckStatus(quarantineCheck),
+        description: 'Retired data, unused',
+        tooltip: quarantineCheck.message
+      })
+    }
+
     return items
   }
 

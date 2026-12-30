@@ -3,7 +3,7 @@
  *
  * Locks the contract in PLAN.md §<behavior> Tests 1-8:
  *   1. parseArgs honors all four flags (--dry-run, --limit, --source, --log-dir).
- *   2. parseArgs defaults rooted at process.cwd().
+ *   2. parseArgs defaults: absolute, the export in the data home.
  *   3. Filter — already-mentioned Insights skip.
  *   4. Filter — entityType gate (only Insight nodes pass).
  *   5. Summary artifact shape under --dry-run.
@@ -172,15 +172,15 @@ describe('backfill-insight-mentions — parseArgs', () => {
     assert.equal(parsed.help, false, 'help should default false');
   });
 
-  it('Test 2: parseArgs defaults rooted at process.cwd()', async () => {
+  it('Test 2: parseArgs defaults: absolute, the export in the data home', async () => {
     const { parseArgs } = await importScript();
     const parsed = parseArgs([]);
     assert.equal(parsed.dryRun, false, 'default dryRun=false');
     assert.equal(parsed.limit, null, 'default limit=null (no cap)');
     assert.equal(parsed.help, false, 'default help=false');
     assert.ok(
-      parsed.source.endsWith('.data/knowledge-graph/exports/general.json'),
-      `default source should end with .data/knowledge-graph/exports/general.json, got ${parsed.source}`,
+      parsed.source.endsWith('/kb/knowledge-graph/exports/general.json'),
+      `default source should be the export in the data home, got ${parsed.source}`,
     );
     assert.ok(parsed.source.startsWith('/'), `default source should be absolute, got ${parsed.source}`);
     assert.ok(parsed.logDir.endsWith('/.data') || parsed.logDir.endsWith('.data'),

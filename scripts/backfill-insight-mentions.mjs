@@ -7,7 +7,7 @@
  * stopped, or route the change through obs-api, which is the graph's single
  * writer.
  *
- * Reads `.data/knowledge-graph/exports/general.json`, identifies every
+ * Reads `<data home>/kb/knowledge-graph/exports/general.json`, identifies every
  * `entityType === 'Insight'` node, runs the same LLM classifier
  * (`MentionsClassifier.classifyMentions` from Plan 58-01) against each, and
  * emits `mentions` edges back through `kmStore.addRelation` with
@@ -40,7 +40,7 @@
  *   node scripts/backfill-insight-mentions.mjs --log-dir DIR    # override summary dir
  *
  * Defaults:
- *   --source   .data/knowledge-graph/exports/general.json
+ *   --source   <data home>/kb/knowledge-graph/exports/general.json
  *   --log-dir  .data/
  *
  * Exit codes:
@@ -59,7 +59,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore } from '@fwornle/km-core';
-import { doltConnection } from '../lib/paths/index.mjs';
+import { doltConnection, graphExportsDir } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 import { loadMentionCandidates, classifyMentions } from '../src/live-logging/MentionsClassifier.js';
 
@@ -112,7 +112,7 @@ const EDGE_SOURCE = 'backfill-insight-mentions';
  */
 export function parseArgs(argv) {
   const args = {
-    source: path.resolve(process.cwd(), '.data/knowledge-graph/exports/general.json'),
+    source: path.join(graphExportsDir(), 'general.json'),
     database: 'knowledge',
     logDir: path.resolve(process.cwd(), '.data'),
     limit: null,
@@ -146,7 +146,7 @@ function printUsage() {
       'One-shot mentions-edges backfill on the km-core JSON export (Phase 58 D-05).',
       '',
       'Flags:',
-      '  --source=<path>    JSON export to read (default .data/knowledge-graph/exports/general.json)',
+      '  --source=<path>    JSON export to read (default <data home>/kb/knowledge-graph/exports/general.json)',
       '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
       '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
       '  --limit=<N>        Process at most N un-mentioned Insights',

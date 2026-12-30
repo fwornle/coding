@@ -1809,11 +1809,11 @@ print_test "Full system integration"
 
 print_check "Knowledge base state"
 # Check for GraphDB and knowledge export files
-GRAPHDB_DIR="$CODING_ROOT/.data/knowledge-graph"
+GRAPHDB_DIR="$("$CODING_ROOT/bin/coding-data-home" 2>/dev/null)/kb/knowledge-graph"
 EXPORT_DIR="$CODING_ROOT/.data/knowledge-export"
 
 if [ -d "$GRAPHDB_DIR" ]; then
-    print_pass "GraphDB directory exists at .data/knowledge-graph/"
+    print_pass "Knowledge graph directory exists at $GRAPHDB_DIR"
 
     # Check for export files
     if [ -d "$EXPORT_DIR" ]; then
@@ -1835,7 +1835,7 @@ elif [ -d "$EXPORT_DIR" ]; then
     print_info "GraphDB will be created when first entity is added"
 else
     print_info "No knowledge data found (normal for new installations)"
-    print_info "GraphDB will be created at .data/knowledge-graph/ when teams add their first entity"
+    print_info "It will be created at $GRAPHDB_DIR when teams add their first entity"
 fi
 
 print_check "Git integration"

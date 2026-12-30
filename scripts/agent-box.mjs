@@ -782,7 +782,6 @@ export function boxRunArgs({
   // coding repo (and its knowledge exports) through these.
   const repoInBox = boxPath(codingRepo, platform);
   argv.push('-e', `CODING_REPO=${repoInBox}`, '-e', `CODING_TOOLS_PATH=${repoInBox}`,
-    '-e', `CODING_KNOWLEDGE_BASE=${repoInBox}/.data/knowledge-graph`,
     '-e', `CODING_KNOWLEDGE_EXPORT=${repoInBox}/.data/knowledge-export`);
   // Who commits: the box has no ~/.gitconfig, so without these every commit
   // fails with "Author identity unknown".

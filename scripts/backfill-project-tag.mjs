@@ -7,7 +7,7 @@
  * stopped, or route the change through obs-api, which is the graph's single
  * writer.
  *
- * Reads `.data/knowledge-graph/exports/general.json`, derives
+ * Reads `<data home>/kb/knowledge-graph/exports/general.json`, derives
  * `metadata.project` per a 4-step precedence chain, and writes each entity
  * back through km-core's trusted path (`putEntity(entity, { skipOntologyCheck:
  * true })`). Idempotent — entities that already carry `metadata.project` are
@@ -40,7 +40,7 @@
  *   node scripts/backfill-project-tag.mjs --log-dir DIR             # override default .data/ log dir
  *
  * Defaults:
- *   --source   .data/knowledge-graph/exports/general.json
+ *   --source   <data home>/kb/knowledge-graph/exports/general.json
  *   --log-dir  .data/
  *
  * Exit codes:
@@ -58,7 +58,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore, isProject } from '@fwornle/km-core';
-import { doltConnection } from '../lib/paths/index.mjs';
+import { doltConnection, graphExportsDir } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ import { migrationStore } from '../lib/kb/curation.mjs';
 
 function parseArgs(argv) {
   const args = {
-    source: path.resolve(process.cwd(), '.data/knowledge-graph/exports/general.json'),
+    source: path.join(graphExportsDir(), 'general.json'),
     database: 'knowledge',
     logDir: path.resolve(process.cwd(), '.data'),
     limit: null,
@@ -101,7 +101,7 @@ function printUsage() {
       'One-shot metadata.project backfill on the km-core JSON export.',
       '',
       'Flags:',
-      '  --source=<path>    JSON export to read (default .data/knowledge-graph/exports/general.json)',
+      '  --source=<path>    JSON export to read (default <data home>/kb/knowledge-graph/exports/general.json)',
       '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
       '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
       '  --limit=<N>        Process at most N entities (testing)',
@@ -262,7 +262,7 @@ async function main() {
   // `--database` (default knowledge) and exports next to `--source`.
   let store = null;
   if (!args.dryRun) {
-    const exportDir = path.dirname(args.source);                 // .data/knowledge-graph/exports
+    const exportDir = path.dirname(args.source);                 // <data home>/kb/knowledge-graph/exports
     const dolt = doltConnection(args.database ?? 'knowledge');
     process.stderr.write(`[backfill-57] opening km-core store ${dolt.host}:${dolt.port}/${dolt.database}\n`);
     try {

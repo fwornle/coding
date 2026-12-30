@@ -134,7 +134,7 @@ The VKB Node Details panel surfaces mixed-topic entities with an amber warning a
 
 ### Redaction sanitization
 
-`ObservationSanitizer` repairs legacy `<AWS_SECRET_REDACTED>frag` corruption that an over-broad earlier regex left in stored observations. It uses sibling fields/entries as a recovery oracle (e.g. when a `modifiedFiles` list contains both `server.js` and `<AWS_SECRET_REDACTED>er.js`, the basename match restores the path). Active code paths run the sanitizer before persisting; a one-time DB sweep is available via `scripts/sanitize-observations.js`.
+`ObservationSanitizer` repairs legacy `<AWS_SECRET_REDACTED>frag` corruption that an over-broad earlier regex left in stored observations. It uses sibling fields/entries as a recovery oracle (e.g. when a `modifiedFiles` list contains both `server.js` and `<AWS_SECRET_REDACTED>er.js`, the basename match restores the path). Active code paths run the sanitizer before persisting.
 
 The matching redaction *pattern* fix landed in `redaction-patterns.json`: `aws_secret_standalone` now uses lookarounds — a negative lookbehind and lookahead around `[A-Za-z0-9+/]{40}` — so a 40-char run inside a longer base64-like path can't be eaten as a "secret" anymore.
 
