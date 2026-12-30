@@ -154,3 +154,31 @@ strips raw messages.
 1. D1. 2. Remove dead readers and the proxy fallback. 3. Quarantine C with the guard.
 4. Move B out of `.data`. 5. Reshape A, one project first, then the rest. 6. Delete after the wait.
 7. Then the earlier plan: automatic push, joining by URL, membership record, docs and slide.
+
+## Run snapshots (done 2026-12-30)
+
+29.1 GB → about 11 GB on disk, 379 → 343 snapshots; free disk space 36 → 54 GB. Removed: the
+`.planning` and LevelDB copies in every snapshot (no restore reads them) and 36 snapshots nothing
+names. `smoke-spec` stays: it is the baseline of all committed mine-specs. 260 identical files share
+space as APFS clones (checksums verified). A sandbox restore of `smoke-spec` was byte-identical twice.
+List: `~/.coding/data/<scope>/var/run-snapshots-cleanup-2026-12-30.json`.
+
+## Emptying `coding/.data`: steps
+
+Each step: code, tests, move the data, restart what uses it, check, then the next.
+
+1. **Host daemons' logs and state** (launchd/systemd templates, `sub-agent-*`, `session-shutdowns`)
+   → `var/logs`, `var/state`. New `logsDir()` / `stateDir()` in `lib/paths`, a second template
+   placeholder for the runtime folder, hourly trimming of logs over 20 MB. Same change:
+   `capture-snapshot.mjs` stops copying `.planning`. *Started; waits for a guard exception (the
+   secret rule matches the placeholder constant in `scripts/lib/launchd-plist.sh`).*
+2. Host-only evaluation data: `kgbench`, `experiments`, `kb-eval`, `kb-ab-sampler` output, `redteam`,
+   `retrieval-captures`, `prompt-classifier`, `intent-spine`, `routing-proof` → `var/`.
+3. Caches: `graphify`, `codegraph`, `fastembed-cache` → `var/cache` (compose mounts; recreate the
+   container; `coding update` then need not carry them).
+4. Workflow state shared with the container: `workflow-*`, `trace-history`, `ukb-*`, `logs`
+   (semantic-analysis and constraint-monitor submodules). Also `agent-sessions` (status line: test
+   in tmux; running sessions still use the old path).
+5. Shipped files → `config/`: `ontologies*`, `knowledge-config.json`, `kb-ab-sampler/{specs,mine-specs}`,
+   `kb-eval/baselines` (coding, semantic-analysis, km-core tests, release build).
+6. Quarantine what is left, then drop the `.data` mount and the folder.
