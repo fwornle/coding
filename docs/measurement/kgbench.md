@@ -34,7 +34,7 @@ single-agent runner did — agent `claude`, each arm's own model — so a run th
 neither flag is identical to one from before they existed, and stays comparable with the
 earlier runs.
 
-Results stream to `.data/kgbench/runs/<run-id>/results.jsonl` as they complete, so a run
+Results stream to `~/.coding/data/<scope>/var/kgbench/runs/<run-id>/results.jsonl` as they complete, so a run
 can be inspected mid-flight and resumed with the same `--run-id`. Full answers are
 stored, which means a fixed grader can be re-applied offline instead of re-running the
 matrix.

@@ -84,7 +84,10 @@ done
 
 [ -n "$RUN_ID" ] || { echo "kgbench-supervise: --run-id is required" >&2; exit 2; }
 
-RUN_DIR="$REPO_ROOT/.data/kgbench/runs/$RUN_ID"
+# shellcheck source=scripts/lib/code-root.sh
+. "$REPO_ROOT/scripts/lib/code-root.sh"
+VAR_DIR="$(coding_var_dir)" && [ -n "$VAR_DIR" ] || { echo "kgbench-supervise: cannot resolve the runtime folder (bin/coding-data-home --var)" >&2; exit 2; }
+RUN_DIR="$VAR_DIR/kgbench/runs/$RUN_ID"
 LOG="$RUN_DIR/supervise.log"
 STATUS="$RUN_DIR/supervise.status"
 LOCK="$RUN_DIR/supervise.pid"

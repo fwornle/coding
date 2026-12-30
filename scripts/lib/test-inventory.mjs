@@ -104,7 +104,7 @@ export const CI_SKIPPED = new Map([
   ['tests/integration/typed-views.test.js',
     'needs a live obs-api on :12436 ("A obs-api at http://localhost:12436/... unreachable")'],
   ['tests/integration/kgbench-publish-guard.test.js',
-    'reads .data/kgbench/runs/*/results.jsonl — gitignored local run artifacts, absent on a fresh checkout'],
+    'reads kgbenchDir()/runs/*/results.jsonl — local run artifacts, absent on a fresh checkout'],
   // These four ran once the sibling proxy was built in CI, and then every cell came
   // back 'skipped': runMatrix preflights the agent ("[agent-headless] preflight
   // claude: unreachable → skip"), and a hosted runner has no logged-in claude CLI.

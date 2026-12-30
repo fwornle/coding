@@ -33,7 +33,7 @@
  *   node scripts/experiment-audit-recoverability.mjs --spec <f> --strict            # WARN also exits 1
  *
  * With no --worktree, the newest `<CELL_SANDBOX_ROOT>/<snapshot_id>-*` for that spec is used
- * (falling back to the legacy in-repo `.data/run-restores/`). That
+ * (falling back to restoreSnapshot's default folder). That
  * is a REAL restored tree, so the audit reflects what the rig actually produces.
  *
  * Diagnostics via process.stdout/stderr .write only (no console.* — no-console-log, CLAUDE.md).
@@ -53,6 +53,7 @@ import {
   neutralizeSandboxKnowledge,
   CELL_SANDBOX_ROOT,
 } from '../lib/experiments/experiment-restore.mjs';
+import { runRestoresRoot } from '../lib/experiments/run-dirs.mjs';
 import { FACT_SETS } from '../lib/experiments/kb-ab-facts.mjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
@@ -106,10 +107,10 @@ export function gradedPatternFor(testCommand) {
  *
  * Searches CELL_SANDBOX_ROOT first (cells moved out of the repo tree on 2026-08-23 so they no
  * longer inherit `/Users/<user>/CLAUDE.md` via the parent-directory rules walk), then falls back
- * to the legacy in-repo location so this can still audit sandboxes from earlier runs.
+ * to restoreSnapshot's default folder so this can still audit sandboxes from earlier runs.
  */
 function newestRestore(snapshotId) {
-  const roots = [CELL_SANDBOX_ROOT, path.join(REPO_ROOT, '.data', 'run-restores')];
+  const roots = [CELL_SANDBOX_ROOT, runRestoresRoot(REPO_ROOT)];
   let newest = null;
   for (const dir of roots) {
     if (!fs.existsSync(dir)) continue;

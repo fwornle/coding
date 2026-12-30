@@ -9,15 +9,12 @@
 // and shows it on the dashboard. See lib/health/retired-leveldb.mjs for what each state means.
 //
 // Exit codes: 0 passed, 1 warning (not armed), 2 failed (touched or writable again).
-import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
 
 import { retiredLevelDbDirs } from '../lib/paths/index.mjs';
 import { armDir, disarmDir, checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 
-const REPO = process.env.CODING_REPO || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXIT = { passed: 0, warning: 1, failed: 2 };
 
 function out(line) {
@@ -27,7 +24,7 @@ function out(line) {
 export function main(argv = process.argv.slice(2)) {
   const [cmd = 'status', ...rest] = argv;
   const json = rest.includes('--json');
-  const dirs = retiredLevelDbDirs({ repoRoot: REPO });
+  const dirs = retiredLevelDbDirs();
 
   if (cmd === 'arm' || cmd === 'disarm') {
     for (const { id, dir } of dirs) {
@@ -40,7 +37,7 @@ export function main(argv = process.argv.slice(2)) {
     return 64;
   }
 
-  const res = checkRetiredLevelDb({ repoRoot: REPO, dirs });
+  const res = checkRetiredLevelDb({ dirs });
   if (json) {
     out(JSON.stringify(res, null, 2));
   } else {

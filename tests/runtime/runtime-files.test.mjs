@@ -10,8 +10,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { trimLogs } from '../../lib/runtime/trim-logs.mjs';
-import { moveDaemonFiles, moveEvalData } from '../../lib/runtime/move-out-of-repo.mjs';
-import { evalDir, logsDir, stateDir } from '../../lib/paths/index.mjs';
+import { moveDaemonFiles, moveEvalData, moveRunData } from '../../lib/runtime/move-out-of-repo.mjs';
+import { evalDir, kgbenchDir, logsDir, retiredLevelDbDirs, stateDir } from '../../lib/paths/index.mjs';
+import { armDir, checkDir, disarmDir } from '../../lib/health/retired-leveldb.mjs';
 
 let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'daemon-files-')); });
@@ -136,5 +137,46 @@ describe('moveEvalData', () => {
 
   test('an unknown folder name throws', () => {
     assert.throws(() => evalDir('kb-evals'), /unknown folder/);
+  });
+});
+
+describe('moveRunData', () => {
+  const setup = () => {
+    const repoRoot = path.join(root, 'repo');
+    const opts = { dataHome: path.join(root, 'home'), env: {} };
+    const put = (rel, text) => {
+      const file = path.join(repoRoot, '.data', rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    };
+    return { repoRoot, opts, put };
+  };
+
+  test('moves runs, and the retired LevelDB without unlocking or touching it', () => {
+    const { repoRoot, opts, put } = setup();
+    put('experiments/runs/r1/progress.json', '{"overall":"complete"}');
+    put('experiments/leveldb/CURRENT', 'x');
+    put('kgbench/runs/k1/results.jsonl', '{}\n');
+    armDir(path.join(repoRoot, '.data', 'experiments', 'leveldb'));
+
+    assert.deepEqual(moveRunData({ repoRoot, ...opts }), { moved: ['experiments', 'kgbench'], busy: [] });
+    assert.deepEqual(fs.readdirSync(path.join(repoRoot, '.data')), []);
+    assert.equal(fs.readFileSync(path.join(kgbenchDir(opts), 'runs', 'k1', 'results.jsonl'), 'utf8'), '{}\n');
+    const retired = retiredLevelDbDirs(opts).find((d) => d.id === 'experiments').dir;
+    assert.equal(checkDir(retired).state, 'armed');
+    disarmDir(retired);
+    assert.deepEqual(moveRunData({ repoRoot, ...opts }), { moved: [], busy: [] });
+  });
+
+  test('leaves a folder with a live run, by either way a run records its process', () => {
+    const { repoRoot, opts, put } = setup();
+    put('kgbench/runs/k1/supervise.pid', `${process.pid}\n`);
+    put('experiments/runs/r1/progress.json', '{"overall":"running"}');
+    put('experiments/runs/r1/run.json', JSON.stringify({ pid: process.pid }));
+    assert.deepEqual(moveRunData({ repoRoot, ...opts }), { moved: [], busy: ['experiments', 'kgbench'] });
+
+    put('kgbench/runs/k1/supervise.pid', '');
+    put('experiments/runs/r1/progress.json', '{"overall":"complete"}');
+    assert.deepEqual(moveRunData({ repoRoot, ...opts }).moved, ['experiments', 'kgbench']);
   });
 });

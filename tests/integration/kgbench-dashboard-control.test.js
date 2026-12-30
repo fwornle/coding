@@ -122,7 +122,7 @@ describe('cancel safety', () => {
       fsDeps: { readFile: (await import('node:fs/promises')).readFile, writeFile: (await import('node:fs/promises')).writeFile },
     });
 
-    // run_dir is outside .data/kgbench/runs of the REAL repo, so containment rejects it first —
+    // run_dir is outside the real runs folder, so containment rejects it first —
     // which is itself the guarantee we want. Either way: nothing was signalled.
     expect(kills).toEqual([]);
     expect(result.killed).toBe(false);
@@ -143,7 +143,7 @@ describe('cancel safety', () => {
     expect(kills).toEqual([]);
   });
 
-  it('rejects a run_dir outside .data/kgbench/runs before signalling anything', async () => {
+  it('rejects a run_dir outside the runs folder before signalling anything', async () => {
     const kills = [];
     const result = await cancelKgbench({
       run_id: 'ok',

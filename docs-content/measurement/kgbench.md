@@ -28,7 +28,7 @@ greps?
 
     ## Resuming and re-grading
 
-    Results stream to `.data/kgbench/runs/<run-id>/results.jsonl` as they complete, so a run can
+    Results stream to `~/.coding/data/<scope>/var/kgbench/runs/<run-id>/results.jsonl` as they complete, so a run can
     be inspected mid-flight and resumed with the same `--run-id`. Full answers are stored, which
     means a corrected grader can be re-applied offline instead of re-running the matrix.
 

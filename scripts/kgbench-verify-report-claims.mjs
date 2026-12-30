@@ -25,10 +25,14 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 
+import { runsRoot } from '../lib/experiments/run-dirs.mjs';
+
+const RUNS = runsRoot('kgbench');
+
 // The run the published page describes. Must move with the page: this checker compares the
 // PROSE against the ROWS, so pointing it at a different run than the one README.md analyses
 // makes every number disagree at once — which is loud, but for the wrong reason.
-const RUN = '.data/kgbench/runs/coding-v1-r9';
+const RUN = `${RUNS}/coding-v1-r9`;
 if (!existsSync(`${RUN}/results.jsonl`)) {
   process.stdout.write(`kgbench: no run data at ${RUN}/results.jsonl (gitignored) — nothing to check.\n`);
   process.exit(2);
@@ -159,8 +163,8 @@ const pooledByQuestion = new Map();
 const questionEverGraph = new Map();
 const pooled = { cells: 0, calls: 0, graph: 0, gfy: 0, touched: 0, runs: 0 };
 for (const runId of POOL_RUNS) {
-  const rf = `.data/kgbench/runs/${runId}/results.jsonl`;
-  const mf = `.data/kgbench/runs/${runId}/run.json`;
+  const rf = `${RUNS}/${runId}/results.jsonl`;
+  const mf = `${RUNS}/${runId}/run.json`;
   if (!existsSync(rf) || !existsSync(mf)) continue;
   // Pooling is only legitimate while the tool surface is identical — a run offering different
   // tools is a different experiment, and averaging it in would hide that.
@@ -361,7 +365,7 @@ check('grep drops two questions by median', [...new Set(rows.map((r) => r.id))]
 const KEY_RUNS = ['coding-v1-r7', 'coding-v1-x2', 'coding-v1-r8'];
 const pooledCells = [];
 for (const runId of KEY_RUNS) {
-  const f = `.data/kgbench/runs/${runId}/results.jsonl`;
+  const f = `${RUNS}/${runId}/results.jsonl`;
   if (!existsSync(f)) continue;
   for (const r of readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l))) {
     if ((r.agent ?? 'claude') === 'claude' && r.outcome === 'ok') pooledCells.push({ ...r, run: runId });
@@ -521,14 +525,14 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
   // THE RE-MEASUREMENT. Every number in the r8-cgidx section is computed here rather than
   // transcribed, including the ones that went AGAINST the fix — a section that pins only its
   // good news is a press release.
-  const FIXED = '.data/kgbench/runs/coding-v1-r8-cgidx/results.jsonl';
+  const FIXED = `${RUNS}/coding-v1-r8-cgidx/results.jsonl`;
   if (existsSync(FIXED)) {
     const fx = readFileSync(FIXED, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     // The cgidx section compares against r8 SPECIFICALLY — it is the run whose index was
     // broken. Once this checker was re-pointed at r9 the baseline silently became r9 and
     // every delta collapsed, which is the same 'compare against whatever is current'
     // mistake the page documents elsewhere. Load r8 by name.
-    const base = readFileSync('.data/kgbench/runs/coding-v1-r8/results.jsonl', 'utf8')
+    const base = readFileSync(`${RUNS}/coding-v1-r8/results.jsonl`, 'utf8')
       .trim().split('\n').map((l) => JSON.parse(l))
       .filter((r) => r.agent === 'claude' && r.outcome === 'ok');
     const qm = (set, arm, id) => {
@@ -537,7 +541,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
     };
     check('cgidx ran 96 cells, all ok', `${fx.length}:${fx.every((r) => r.outcome === 'ok')}`, '96:true');
     check('cgidx corpus is pinned to r8\'s commit',
-      JSON.parse(readFileSync('.data/kgbench/runs/coding-v1-r8-cgidx/run.json', 'utf8')).sandbox.tree_commit.slice(0, 9),
+      JSON.parse(readFileSync(`${RUNS}/coding-v1-r8-cgidx/run.json`, 'utf8')).sandbox.tree_commit.slice(0, 9),
       'f4f13e86a');
     // L2 — the artifact, now resolved.
     check('L2/codegraph r8 -> cgidx', `${qm(base, 'codegraph', 'L2').toFixed(2)} -> ${qm(fx, 'codegraph', 'L2').toFixed(2)}`, '0.17 -> 1.00');
@@ -595,7 +599,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
     // fix that quietly moved a fourth cell would be a measurement change wearing a fix's clothes.
     for (const [run, expect] of [['coding-v1-r8', 'grep/T4/1'], ['coding-v1-x2', 'grep/T3/1'],
       ['coding-v1-r8-cgidx', 'hybrid/T3/2']]) {
-      const f = `.data/kgbench/runs/${run}/regrade.json`;
+      const f = `${RUNS}/${run}/regrade.json`;
       if (!existsSync(f)) { process.stdout.write(`  SKIP  ${run} regrade log absent\n`); continue; }
       const g = JSON.parse(readFileSync(f, 'utf8'));
       check(`${run} regrade moved exactly one cell`,
@@ -618,7 +622,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
     'coding-v1-r8': 1, 'coding-v1-x2': 1, 'coding-v1-r8-cgidx': 1,
   };
   for (const [run, n] of Object.entries(REGRADED)) {
-    const f = `.data/kgbench/runs/${run}/regrade.json`;
+    const f = `${RUNS}/${run}/regrade.json`;
     if (!existsSync(f)) { process.stdout.write(`  SKIP  ${run} regrade log absent\n`); continue; }
     check(`${run} last regrade moved ${n} cell(s)`, JSON.parse(readFileSync(f, 'utf8')).changed, n);
   }
@@ -627,7 +631,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
   // re-scoring them with today's checklist would be a category error that produces
   // plausible numbers on real data. If a future pass sweeps them in, these fire.
   for (const [run, held] of [['coding-v1-r5', ['A3', 'A4', 'B1']], ['coding-v1-r6', ['A4', 'B1']]]) {
-    const f = `.data/kgbench/runs/${run}/regrade.json`;
+    const f = `${RUNS}/${run}/regrade.json`;
     if (!existsSync(f)) continue;
     check(`${run} never regraded a rewritten prompt`,
       JSON.parse(readFileSync(f, 'utf8')).changes.some((c) => held.includes(c.id)), false);
@@ -640,10 +644,10 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
     ['coding-v1-r5-requestions', '199bf1f3f', 69, ['A3', 'A4', 'B1']],
     ['coding-v1-r6-requestions', 'fcfedffaa', 52, ['A4', 'B1']],
   ]) {
-    const f = `.data/kgbench/runs/${run}/results.jsonl`;
+    const f = `${RUNS}/${run}/results.jsonl`;
     if (!existsSync(f)) { process.stdout.write(`  SKIP  ${run} absent\n`); continue; }
     const rr = readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    const meta = JSON.parse(readFileSync(`.data/kgbench/runs/${run}/run.json`, 'utf8'));
+    const meta = JSON.parse(readFileSync(`${RUNS}/${run}/run.json`, 'utf8'));
     check(`${run} ran ${n} cells, all ok`, `${rr.length}:${rr.every((r) => r.outcome === 'ok')}`, `${n}:true`);
     // The corpus is the OLD run's tree — that is the entire point of running these separately.
     check(`${run} corpus is pinned to its own run's commit`, meta.sandbox.tree_commit.slice(0, 9), commit);
@@ -656,11 +660,11 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
       [...new Set(rr.map((r) => r.id))].sort().join(','), qs.join(','));
   }
   const qmean = (run, q, arm) => {
-    const rr = readFileSync(`.data/kgbench/runs/${run}/results.jsonl`, 'utf8').trim()
+    const rr = readFileSync(`${RUNS}/${run}/results.jsonl`, 'utf8').trim()
       .split('\n').map((l) => JSON.parse(l)).filter((r) => r.id === q && r.arm === arm);
     return rr.length ? Number((rr.reduce((a, b) => a + b.score, 0) / rr.length).toFixed(2)) : null;
   };
-  if (existsSync('.data/kgbench/runs/coding-v1-r6-requestions/results.jsonl')) {
+  if (existsSync(`${RUNS}/coding-v1-r6-requestions/results.jsonl`)) {
     // THE STRONG RESULT: codegraph collapses on A4 in BOTH runs.
     check('A4/codegraph @199bf1f3f', qmean('coding-v1-r5-requestions', 'A4', 'codegraph'), 0.61);
     check('A4/codegraph @fcfedffaa', qmean('coding-v1-r6-requestions', 'A4', 'codegraph'), 0.56);
@@ -672,7 +676,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
     check('a forced-graph arm DOES beat grep on r6/B1',
       `${qmean('coding-v1-r6-requestions', 'B1', 'graphify')} vs ${qmean('coding-v1-r6-requestions', 'B1', 'grep')}`,
       '1 vs 0.94');
-    check('and it rests on ONE grep cell', readFileSync('.data/kgbench/runs/coding-v1-r6-requestions/results.jsonl', 'utf8')
+    check('and it rests on ONE grep cell', readFileSync(`${RUNS}/coding-v1-r6-requestions/results.jsonl`, 'utf8')
       .trim().split('\n').map((l) => JSON.parse(l))
       .filter((r) => r.id === 'B1' && r.arm === 'grep' && r.score < 0.995).length, 1);
     claims('the page does not restate the absolute', 'except once, on three cells');
@@ -688,7 +692,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
   check('TRIPWIRE: broad-net hedge count on codegraph A1 is unchanged',
     cgA1.filter((r) => BROAD.test(String(r.answer ?? ''))).length, 11);
   // The claim is FALSE: the sandbox is a full worktree and the file is not excluded.
-  const r8run = '.data/kgbench/runs/coding-v1-r8/run.json';
+  const r8run = `${RUNS}/coding-v1-r8/run.json`;
   if (existsSync(r8run)) {
     const sb = JSON.parse(readFileSync(r8run, 'utf8')).sandbox ?? {};
     check('r8 sandbox is a verified worktree', `${sb.mode}/${sb.verified}`, 'worktree/true');
@@ -794,7 +798,7 @@ process.stdout.write('\n== the continuation-budget comparison, RECOMPUTED not ma
 // 0.935 over 44 answered cells summing to 43.00, which needs those cells to average 1.020. It
 // survived because it sat between two correct numbers and agreed with the surrounding argument.
 // So these are derived from the rows and compared to the page, never matched as text.
-const CONT2B = '.data/kgbench/runs/coding-v1-r8-cont2b/results.jsonl';
+const CONT2B = `${RUNS}/coding-v1-r8-cont2b/results.jsonl`;
 const b1 = rows.filter((r) => r.arm === 'grep' && r.agent === 'opencode');
 const b1ok = b1.filter((r) => r.outcome === 'ok');
 const meanOf = (a) => a.reduce((x, y) => x + y, 0) / a.length;

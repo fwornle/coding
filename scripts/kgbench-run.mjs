@@ -14,7 +14,7 @@
  * mounted, and no route out but the LLM proxy and the arms' MCP servers
  * (lib/kgbench/box.mjs). --box-image and --box-home pick another image or login volume.
  *
- * Writes .data/kgbench/runs/<runId>/results.jsonl incrementally, so a run can be
+ * Writes <kgbenchDir()>/runs/<runId>/results.jsonl incrementally, so a run can be
  * resumed or inspected mid-flight. Full answers are stored (not truncated) so a
  * fixed grader can be re-applied offline instead of re-running the matrix.
  *
@@ -31,6 +31,7 @@
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { kgbenchDir } from '../lib/paths/index.mjs';
 import { execFileSync } from 'node:child_process';
 import { loadArms, loadQuestions, resolveArms, enabledArmIds, preflightArm, REPO_ROOT } from '../lib/kgbench/arms.mjs';
 import {
@@ -80,7 +81,7 @@ const atCommit = opt('commit', null);
 // derived from it and that path has to be known before the MCP config is built (below).
 // It depends on argv alone, so hoisting it past the preflight block changes nothing else.
 const runId = opt('run-id', `kg${Date.now().toString(36)}`);
-const runDir = path.join(repoRoot, '.data/kgbench/runs', runId);
+const runDir = path.join(kgbenchDir(), 'runs', runId);
 mkdirSync(runDir, { recursive: true });
 const resultsFile = path.join(runDir, 'results.jsonl');
 
@@ -93,7 +94,7 @@ const resultsFile = path.join(runDir, 'results.jsonl');
 //    The DB stores file_path and qualified_name for every symbol, so it is an answer key for
 //    the lookup questions and `hybrid` has Grep. The indexed tree therefore must not be the
 //    searched tree.
-// 3. THE INDEX CANNOT LIVE ON A BIND MOUNT. Building it on /coding/.data ran ~47x slower than
+// 3. THE INDEX CANNOT LIVE ON A BIND MOUNT. Building it on a bind mount ran ~47x slower than
 //    the 36s baseline and then died with "unable to open database file" after 14 minutes.
 //    That is not a mystery: it is the failure this repository already documents in
 //    docker-compose.yml, where `.observations` is deliberately NOT bind-mounted because
@@ -105,8 +106,8 @@ const resultsFile = path.join(runDir, 'results.jsonl');
 // exclusions), copy it into the CONTAINER'S OWN filesystem, and index it there. The DB never
 // touches a bind mount, and it is doubly out of the arms' reach — a different tree AND a
 // different filesystem.
-const indexStageHost = path.join(repoRoot, '.data/kgbench/trees', runId, 'index');
-const indexStageContainer = `/coding/.data/kgbench/trees/${runId}/index`;
+const indexStageHost = path.join(kgbenchDir(), 'trees', runId, 'index');
+const indexStageContainer = `/coding/data/var/kgbench/trees/${runId}/index`;
 const indexTreeContainer = `/tmp/kgbench-index-${runId}`;
 
 let armsDoc, questionSet;

@@ -190,7 +190,7 @@ test('clean launch: delegates to the coordinator with {spec, run_id, run_dir, ov
   assert.match(url, /\/experiments\/run/, 'hits the run endpoint');
   assert.equal(body.spec, 'demo.yaml');
   assert.equal(body.run_id, res.body.run_id, 'the delegated run_id matches the minted one');
-  assert.ok(body.run_dir.includes(path.join('experiments', 'runs', res.body.run_id)), 'run_dir under .data/experiments/runs/<run_id>');
+  assert.equal(body.run_dir, `experiments/runs/${res.body.run_id}`, 'relative to the runtime folder');
 });
 
 test('clean launch with variantOverrides: forwards the map WHOLE in the coordinator body', async () => {
@@ -438,7 +438,7 @@ test('handleRunCancel: reads run.json and delegates the group-kill to the coordi
   assert.match(url, /\/experiments\/cancel/);
   assert.equal(body.run_id, 'cancelme');
   assert.equal(body.pid, 9988, 'the run.json pid is forwarded');
-  assert.ok(body.run_dir.includes(path.join('experiments', 'runs', 'cancelme')));
+  assert.equal(body.run_dir, 'experiments/runs/cancelme');
 });
 
 test('handleRunCancel: an unknown run -> 404 (no coordinator call)', async () => {

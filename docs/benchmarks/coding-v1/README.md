@@ -18,7 +18,7 @@ intuition.
 > is **not comparable to this one**: the report states that runs at different continuation
 > budgets are not, and the corpus commit and rep count differ too. Read the two side by side
 > only for their conditions, never for their deltas. `r9`'s own generated report is preserved
-> at `.data/kgbench/runs/coding-v1-r9/report.json`, which is what this page is checked
+> at `~/.coding/data/<scope>/var/kgbench/runs/coding-v1-r9/report.json`, which is what this page is checked
 > against.
 
 **This run exists because the previous one was measuring a broken tool.** `r8` is kept
@@ -1404,8 +1404,8 @@ scripts/kgbench-supervise.sh --run-id my-run --set coding-v1 --reps 3 \
                              --agents claude,copilot,opencode
 
 # progress / outcome
-cat .data/kgbench/runs/my-run/supervise.status
-wc -l .data/kgbench/runs/my-run/results.jsonl
+cat "$(bin/coding-data-home --var)/kgbench/runs/my-run/supervise.status"
+wc -l "$(bin/coding-data-home --var)/kgbench/runs/my-run/results.jsonl"
 
 # re-apply a fixed grader to stored answers, without re-running the matrix
 node scripts/kgbench-regrade.mjs --run my-run --dry-run
@@ -1450,7 +1450,7 @@ the matrix.
 | `scripts/kgbench-supervise.sh` | Detached, self-resuming runner — survives a signalled process group |
 | `lib/kgbench/judge.mjs` | The second scorer. Excluded from the run tree: its prompt states what a right answer contains |
 | `scripts/kgbench-regrade.mjs` | Re-applies fixed graders to stored answers, without re-running cells |
-| `.data/kgbench/runs/coding-v1-x2/` | Raw results, run manifest, and `REPAIRED.md` (the void and its resolution) |
+| `~/.coding/data/<scope>/var/kgbench/runs/coding-v1-x2/` | Raw results, run manifest, and `REPAIRED.md` (the void and its resolution) |
 | [`../measurement-lessons.md`](../measurement-lessons.md) | The defects above, written up as transferable lessons |
 | [`../graphify-vs-grep/`](../graphify-vs-grep/README.md) | The predecessor benchmark (2026-08-05, 9 queries, 2 arms, no sandbox). Superseded by this page; kept as a record |
 | [`../kgbench-replication/`](../kgbench-replication/README.md) | The 9-question replication set this harness was first validated against |

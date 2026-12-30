@@ -61,6 +61,7 @@ import {
 import { doltConnection, graphDbDir, graphExportsDir } from '../lib/paths/index.mjs';
 import { kbLayout } from '../lib/kb/layout.mjs';
 import { experimentDatabaseName } from '../lib/experiments/store.mjs';
+import { experimentsRoot } from '../lib/experiments/run-dirs.mjs';
 import { isMainModule } from '../lib/utils/esm-cli.js';
 
 const DEFAULT_REPO = path.resolve(import.meta.dirname, '..');
@@ -140,12 +141,12 @@ export function storeSpecs(args) {
     });
   }
   if (args.store === 'experiments' || args.store === 'all') {
-    const exportDir = path.join(repo, '.data', 'experiments', 'exports');
+    const exportDir = path.join(experimentsRoot(repo), 'exports');
     const ontologies = path.join(repo, '.data', 'ontologies-experiment');
     specs.push({
       store: 'experiments',
       database: args.database || experimentDatabaseName(repo),
-      leveldb: args.exportsOnly ? null : path.resolve(args.leveldb || path.join(repo, '.data', 'experiments', 'leveldb')),
+      leveldb: args.exportsOnly ? null : path.resolve(args.leveldb || path.join(experimentsRoot(repo), 'leveldb')),
       exportDir,
       layout: domainLayout(exportDir, ['experiment']),
       ontologyDir: fs.existsSync(path.join(ontologies, 'upper.json')) ? ontologies : defaultOntologyDir(),

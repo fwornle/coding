@@ -115,7 +115,7 @@ Copilot writes its session log only at the first prompt, so calls made before th
 
 ## The data model
 
-Three linked entities are written to the dedicated experiment store (`.data/experiments/leveldb`, kept separate from the knowledge graph to avoid churn):
+Three linked entities are written to the dedicated experiment store (the Dolt database `experiments`, kept separate from the knowledge graph to avoid churn):
 
 | Entity | Key fields | Purpose |
 |--------|-----------|---------|
@@ -139,7 +139,7 @@ The runner derives `task_hash = sha256(goal_sentence)` at close. The `/experimen
 2. **classify** each variant into the honesty-spine group (ranked/failed/ungated/unscored),
 3. **aggregate** each ranked variant's successful runs into `{mean, stddev, median, min, max, n}`,
 4. **rank** by `--rank-by` (`composite` default, or `tokens` / `wallclock` / `score`),
-5. **write** `.data/experiments/reports/<task_hash>.json`.
+5. **write** `~/.coding/data/<scope>/var/experiments/reports/<task_hash>.json`.
 
 That exact JSON is what the dashboard's **Compare** tab reads via `GET /api/experiments/comparison` — and the endpoint calls the *same* `buildComparison`, guarded by a deep-equality test, so the CLI table and the dashboard can never disagree.
 

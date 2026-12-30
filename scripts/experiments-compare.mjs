@@ -5,7 +5,7 @@
  * `readRuns`, builds the comparison with the Plan-02 pure aggregator
  * (`buildComparison`), renders a RANKED human-readable table to stdout, and writes
  * the canonical machine-readable JSON export to
- * `.data/experiments/reports/<task_hash>.json` (the STABLE contract Phase 80's
+ * `<experiments folder>/reports/<task_hash>.json` (the STABLE contract Phase 80's
  * dashboard variant columns consume WITHOUT re-running the experiment).
  *
  * `--csv` additionally writes a CSV alongside the JSON (D-12, opt-in).
@@ -74,6 +74,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // opens via openExperimentStore() — ontologyDir set in lib/experiments/store.mjs
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { readRuns } from '../lib/experiments/query.mjs';
+import { experimentsRoot } from '../lib/experiments/run-dirs.mjs';
 import {
   buildComparison,
   GROUP_GATE_OUTCOME,
@@ -115,7 +116,7 @@ export { sanitizeTaskHash };
  */
 function resolveReportPath(taskHash, ext, repoRoot) {
   const safe = sanitizeTaskHash(taskHash);
-  const reportsDir = path.join(repoRoot, '.data', 'experiments', 'reports');
+  const reportsDir = path.join(experimentsRoot(repoRoot), 'reports');
   const filePath = path.join(reportsDir, `${safe}.${ext}`);
   const resolvedDir = path.resolve(reportsDir);
   const resolvedFile = path.resolve(filePath);
@@ -133,7 +134,7 @@ function resolveReportPath(taskHash, ext, repoRoot) {
 
 /**
  * Serialize the comparison report to the canonical stable JSON export at
- * `.data/experiments/reports/<sanitized_task_hash>.json`. Creates the reports dir
+ * `<experiments folder>/reports/<sanitized_task_hash>.json`. Creates the reports dir
  * if absent. Includes per-variant gate outcome, the full
  * {mean,stddev,median,min,max,n} block per metric, the rank, and the
  * failed/ungated/unscored groupings (D-13). Returns the written path.

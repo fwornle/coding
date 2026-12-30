@@ -11,6 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { kgbenchDir } from '../lib/paths/index.mjs';
 import { aggregate, renderMarkdown, buildReportMeta, findDisagreements, runArmIds } from '../lib/kgbench/report.mjs';
 import { loadQuestions, REPO_ROOT } from '../lib/kgbench/arms.mjs';
 
@@ -23,7 +24,7 @@ const runId = opt('run', null);
 if (!runId) die('--run <runId> is required');
 
 const repoRoot = opt('repo', REPO_ROOT);
-const runDir = path.join(repoRoot, '.data/kgbench/runs', runId);
+const runDir = path.join(kgbenchDir(), 'runs', runId);
 const resultsFile = path.join(runDir, 'results.jsonl');
 if (!existsSync(resultsFile)) die(`no results at ${resultsFile}`);
 

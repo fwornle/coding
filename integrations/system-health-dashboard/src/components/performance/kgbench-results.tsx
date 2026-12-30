@@ -264,7 +264,7 @@ export function KgbenchResults() {
                 </optgroup>
               )}
               {runsNewestFirst.length > 0 && (
-                <optgroup label="Runs (.data/kgbench/runs) — newest first">
+                <optgroup label="Runs — newest first">
                   {runsNewestFirst.map((r, i) => (
                     <option
                       key={`run:${r.runId}`}

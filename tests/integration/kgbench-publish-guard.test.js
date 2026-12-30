@@ -23,6 +23,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'no
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
+import { kgbenchDir } from '../../lib/paths/index.mjs';
 
 // jest's ESM VM leaves import.meta.dirname undefined; the sibling kgbench suites all take
 // the repo root from cwd, which jest sets to the project root.
@@ -119,7 +120,7 @@ describe('the published coding-v1 pair keeps its roles straight', () => {
  * stop the old row shape being republished.
  */
 describe('a published row accounts for its own attempts', () => {
-  const RESULTS = path.join(REPO, '.data/kgbench/runs', PUBLISHED_RUN, 'results.jsonl');
+  const RESULTS = path.join(kgbenchDir(), 'runs', PUBLISHED_RUN, 'results.jsonl');
 
   it('wall_s is at least the sum of its attempts', () => {
     if (!existsSync(RESULTS)) {

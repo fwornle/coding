@@ -192,7 +192,7 @@ describe('coordinator health rules', () => {
     // Not feature-gated: the retired directories exist whatever is switched on.
     assert.equal(rule.feature, undefined);
     const src = readFileSync(join(REPO, 'scripts/health-coordinator.js'), 'utf8');
-    assert.match(src, /checkRetiredLevelDb\(\{ repoRoot: REPO_ROOT \}\)/);
+    assert.match(src, /checkRetiredLevelDb\(\)/);
     assert.match(src, /retired_leveldb_untouched: retired\.status/);
     // A write to a retired directory degrades the aggregate at once (no debounce).
     assert.match(src, /const aggregate = retiredOk \? db\.status : 'degraded';/);

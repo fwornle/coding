@@ -289,7 +289,7 @@ export function KgbenchLauncher() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <label className="text-sm text-muted-foreground" htmlFor="kgb-run-id">
-                    <Hint text="Becomes the directory name under .data/kgbench/runs/ and the resume key. Reusing an id resumes that run rather than starting a new one — the launcher will ask first.">
+                    <Hint text="Becomes the name of the run's folder and the resume key. Reusing an id resumes that run rather than starting a new one — the launcher will ask first.">
                       Run id
                     </Hint>
                   </label>

@@ -14,23 +14,23 @@
 // filesystem work happens under a throwaway tmp dir, never the real .data/.
 //
 // node:test + node:assert/strict. Output via process.stderr.write only.
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
 
 import { runExperiment, cancelExperiment } from '../../lib/experiments/experiment-executor.mjs';
 import { readProgress } from '../../lib/experiments/run-progress.mjs';
+import { runsRoot } from '../../lib/experiments/run-dirs.mjs';
 
 // CR-01 (Phase 85 REVIEW): the executor now asserts run_dir CONTAINMENT under
-// <REPO_ROOT>/.data/experiments/runs/ before any fs sink. So the contract test must drive
+// the runs folder before any fs sink. So the contract test must drive
 // its run dirs THERE (unique per test), not under os.tmpdir(). The data-dir stays a throwaway
 // tmp dir (span clear is injected/pinned separately).
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const RUNS_ROOT = path.resolve(REPO_ROOT, '.data', 'experiments', 'runs');
+process.env.CODING_DATA_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'exec-home-'));
+after(() => fs.rm(process.env.CODING_DATA_HOME, { recursive: true, force: true }));
+const RUNS_ROOT = runsRoot('experiments');
 
 /**
  * Make an isolated run-dir UNDER the real runs root (CR-01 containment) + a throwaway
@@ -157,14 +157,14 @@ test('run: a stale sibling (running but DEAD pid) does not block the launch', as
   }
 });
 
-test('run: repo-relative seam paths resolve against the HOST repo root (never a container /coding)', async () => {
+test('run: seam paths resolve on this side: spec against the repo, run_dir against the runtime folder', async () => {
   const { runDir, cleanup } = await makeTmp('run-relpath');
   try {
     const calls = [];
     const result = await runExperiment({
       spec: 'demo.yaml', // basename → <repo>/config/experiments/demo.yaml
       run_id: 'run-rel',
-      run_dir: '.data/experiments/runs/run-rel', // repo-relative seam value
+      run_dir: 'experiments/runs/run-rel', // seam value
       launchFn: async (args) => { calls.push(args); return { pid: 1, runDir: args.runDir }; },
       isAliveFn: () => false,
     });
@@ -172,9 +172,7 @@ test('run: repo-relative seam paths resolve against the HOST repo root (never a 
     assert.equal(result.success, true);
     assert.ok(path.isAbsolute(calls[0].specPath), 'spec resolved to an absolute host path');
     assert.match(calls[0].specPath, /config[\\/]experiments[\\/]demo\.yaml$/, 'basename composed under config/experiments');
-    assert.ok(path.isAbsolute(calls[0].runDir), 'run_dir resolved to an absolute host path');
-    assert.ok(!calls[0].runDir.startsWith('/coding'), 'never the container root');
-    assert.match(calls[0].runDir, /\.data[\\/]experiments[\\/]runs[\\/]run-rel$/);
+    assert.equal(calls[0].runDir, path.join(RUNS_ROOT, 'run-rel'));
     void runDir;
   } finally {
     await cleanup();
@@ -307,7 +305,7 @@ test('CR-01 run: a traversal run_dir is REJECTED and launchRun is NEVER called',
   const result = await runExperiment({
     spec: '/abs/spec.yaml',
     run_id: 'run-abc',
-    run_dir: '../../../../tmp/pwn', // escapes .data/experiments/runs/
+    run_dir: '../../../../tmp/pwn', // escapes the runs folder
     launchFn: async () => { launched = true; return { pid: 1, runDir: '/tmp/pwn' }; },
     isAliveFn: () => false,
   });
@@ -334,7 +332,7 @@ test('CR-01 run: a bad-charset run_id is REJECTED before any fs work', async () 
   const result = await runExperiment({
     spec: '/abs/spec.yaml',
     run_id: '../../etc',
-    run_dir: '.data/experiments/runs/ok',
+    run_dir: 'experiments/runs/ok',
     launchFn: async () => { launched = true; return { pid: 1, runDir: 'x' }; },
     isAliveFn: () => false,
   });

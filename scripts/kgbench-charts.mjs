@@ -20,6 +20,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { kgbenchDir } from '../lib/paths/index.mjs';
 import { summaryStats } from '../lib/kgbench/report.mjs';
 
 const argv = process.argv.slice(2);
@@ -44,7 +45,7 @@ const CLASSES = ['lookup', 'structural', 'blast', 'arch', 'abstain'];
 // Retired questions are excluded here for the same reason the report excludes them:
 // a figure and a table drawn from the same run must not disagree. T2's premise was
 // false, so its rows are not measurements of anything.
-const runJson = JSON.parse(readFileSync(path.join(repoRoot, '.data/kgbench/runs', runId, 'run.json'), 'utf8'));
+const runJson = JSON.parse(readFileSync(path.join(kgbenchDir(), 'runs', runId, 'run.json'), 'utf8'));
 const setName = runJson.set;
 const activeIds = new Set(
   JSON.parse(readFileSync(path.join(repoRoot, 'config/kgbench/questions', `${setName}.json`), 'utf8'))
@@ -58,7 +59,7 @@ const activeIds = new Set(
 // that a per-agent table then contradicted. Pass --agent to scope them; the published
 // figures use claude, the only agent whose tool surface is actually enforced.
 const agentFilter = opt('agent', null);
-const allRows = readFileSync(path.join(repoRoot, '.data/kgbench/runs', runId, 'results.jsonl'), 'utf8')
+const allRows = readFileSync(path.join(kgbenchDir(), 'runs', runId, 'results.jsonl'), 'utf8')
   .split('\n').filter(Boolean).map((l) => JSON.parse(l))
   .filter((r) => activeIds.has(r.id));
 const agentsPresent = [...new Set(allRows.map((r) => r.agent ?? 'claude'))];
