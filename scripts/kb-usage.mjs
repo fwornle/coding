@@ -15,7 +15,6 @@
  *   node scripts/kb-usage.mjs --captures DIR     another data home's retrieval-captures
  */
 
-import path from 'node:path';
 
 import { evalDir } from '../lib/paths/index.mjs';
 import { usageFromCaptures, saveUsage, usageReport, usageDir } from '../lib/kb-gaps/usage.mjs';
