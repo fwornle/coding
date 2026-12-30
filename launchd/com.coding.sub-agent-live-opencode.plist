@@ -12,7 +12,7 @@
         <string>node</string>
         <string>__CODING_REPO__/scripts/sub-agent-live-opencode.mjs</string>
         <string>--state-file</string>
-        <string>__CODING_REPO__/.data/sub-agent-live-state-opencode.json</string>
+        <string>__CODING_VAR__/state/sub-agent-live-state-opencode.json</string>
     </array>
     <!-- KeepAlive: unconditional. Restart this daemon whenever it exits, for
          any reason. To stop one on purpose use `launchctl bootout` — never a
@@ -47,9 +47,9 @@
     <key>WorkingDirectory</key>
     <string>__CODING_REPO__</string>
     <key>StandardErrorPath</key>
-    <string>__CODING_REPO__/.data/live-opencode.log</string>
+    <string>__CODING_VAR__/logs/live-opencode.log</string>
     <key>StandardOutPath</key>
-    <string>__CODING_REPO__/.data/live-opencode.log</string>
+    <string>__CODING_VAR__/logs/live-opencode.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

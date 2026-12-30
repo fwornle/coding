@@ -3,9 +3,11 @@
 # Rendering a checked-in systemd user unit for the machine it is being installed on.
 #
 # The Linux half of scripts/lib/launchd-plist.sh, with the same token for the repo root
-# so a unit and its plist twin read alike. One more token than launchd needs:
+# and the runtime folder, so a unit and its plist twin read alike. One more token than
+# launchd needs, the node directory:
 #
 #   __CODING_REPO__   the checkout the daemons run from
+#   __CODING_VAR__    this machine's runtime folder: the daemons' logs/ and state/
 #   __NODE_DIR__      the directory of the node this installer ran under
 #
 # The plists can name a fixed PATH because Homebrew puts node in one of two places. On
@@ -17,7 +19,11 @@
 #   source "$(dirname "${BASH_SOURCE[0]}")/lib/systemd-unit.sh"
 #   render_unit "systemd/obs-api.service" "$tmp" "$REPO_ROOT" "$(dirname "$(command -v node)")"
 
+# shellcheck source=scripts/lib/code-root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/code-root.sh"
+
 SYSTEMD_REPO_TOKEN='__CODING_REPO__'
+SYSTEMD_VAR_TOKEN='__CODING_VAR__'
 SYSTEMD_NODE_TOKEN='__NODE_DIR__'
 
 # Render `src` to `out`. Bash parameter expansion, not sed, for the reason given in
@@ -41,6 +47,14 @@ render_unit() {
     content="$(cat "$src")"
     content="${content//${SYSTEMD_REPO_TOKEN}/${repo}}"
     content="${content//${SYSTEMD_NODE_TOKEN}/${node_dir}}"
+    if [[ "$content" == *"$SYSTEMD_VAR_TOKEN"* ]]; then
+        local var_dir
+        if ! var_dir="$(coding_var_dir)" || [[ -z "$var_dir" ]]; then
+            printf 'render_unit: cannot resolve the runtime folder for %s\n' "$src" >&2
+            return 1
+        fi
+        content="${content//${SYSTEMD_VAR_TOKEN}/${var_dir}}"
+    fi
     printf '%s\n' "$content" > "$out"
 
     local residual

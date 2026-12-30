@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { splitExec, parseSpan, daemonSpec, loadSpecs, unitEnv } from '../../lib/platform/supervisor.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const render = (text) => text.replaceAll('__CODING_REPO__', '/opt/coding').replaceAll('__NODE_DIR__', '/opt/node/bin');
+const render = (text) => text.replaceAll('__CODING_REPO__', '/opt/coding').replaceAll('__CODING_VAR__', '/opt/runtime').replaceAll('__NODE_DIR__', '/opt/node/bin');
 
 describe('unit parsing', () => {
   test('ExecStart splits the way systemd does: quotes, and $$ for a literal $', () => {
@@ -52,7 +52,7 @@ describe('unit parsing', () => {
       assert.match(spec.argv[0], /^\//, `${id}: ${spec.argv[0]}`);
       assert.equal(spec.cwd, '/opt/coding', id);
       assert.match(spec.env.PATH, /^\/opt\/node\/bin:/, `${id}: the unit's PATH puts the installer's node first`);
-      assert.match(spec.stdout ?? '', /^append:\/opt\/coding\//, `${id}: logs where systemd would`);
+      assert.match(spec.stdout ?? '', /^append:\/opt\/(coding|runtime)\//, `${id}: logs where systemd would`);
       if (spec.timer) {
         assert.equal(spec.type, 'oneshot', `${id}: a timer drives a oneshot`);
         assert.ok(spec.timer.everyMs >= 60_000, id);

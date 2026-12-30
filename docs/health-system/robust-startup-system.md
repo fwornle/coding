@@ -138,7 +138,7 @@ async function cleanupDanglingProcesses() {
 
 ### Graceful Shutdown Tracking
 
-Normal session shutdowns are recorded in `.data/session-shutdowns.json`:
+Normal session shutdowns are recorded in `~/.coding/data/<scope>/var/state/session-shutdowns.json`:
 
 ```json
 {
@@ -198,7 +198,7 @@ async function startAllServices() {
 **Related Files**:
 - `scripts/psm-session-cleanup.js` - Records graceful shutdowns
 - `scripts/process-state-manager.js` - PSM with `cleanupStaleServices()` method
-- `.data/session-shutdowns.json` - Graceful shutdown tracking
+- `~/.coding/data/<scope>/var/state/session-shutdowns.json` - Graceful shutdown tracking
 
 ### Manual Cleanup Tool
 

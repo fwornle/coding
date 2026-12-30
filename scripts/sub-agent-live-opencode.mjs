@@ -12,7 +12,7 @@
  * CLI flags:
  *   --db-path <path>            default: ~/.local/share/opencode/opencode.db
  *   --project-root <path>       default: $CODING_REPO, else this checkout
- *   --state-file <path>         default: .data/sub-agent-live-state-opencode.json
+ *   --state-file <path>         default: <var>/state/sub-agent-live-state-opencode.json
  *   --poll-interval <ms>        default: 5000
  *   --heartbeat-interval <s>    default: 30
  *   --help                      print this banner and exit 0
@@ -42,6 +42,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { createRegistry } from '../lib/lsl/registry.mjs';
+import { stateDir } from '../lib/paths/index.mjs';
 import opencodeStores from '../lib/lsl/opencode-dbs.cjs';
 import {
   startOpencodeWatcher,
@@ -105,7 +106,7 @@ function printHelp() {
     '  --project-root <path>       project root to filter by',
     '                              (default: $CODING_REPO, else this checkout)',
     '  --state-file <path>         heartbeat state file',
-    '                              (default: .data/sub-agent-live-state-opencode.json)',
+    `                              (default: ${defaultStateFile()})`,
     '  --poll-interval <ms>        poll cadence in ms (default: 5000)',
     '  --heartbeat-interval <s>    heartbeat cadence in seconds (default: 30)',
     '  --help, -h                  print this banner',
@@ -173,7 +174,7 @@ function defaultProjectRoot() {
 }
 
 function defaultStateFile() {
-  return path.join('.data', 'sub-agent-live-state-opencode.json');
+  return path.join(stateDir(), 'sub-agent-live-state-opencode.json');
 }
 
 // ---- Main -----------------------------------------------------------------

@@ -18,9 +18,9 @@
     <key>WorkingDirectory</key>
     <string>__CODING_REPO__</string>
     <key>StandardErrorPath</key>
-    <string>__CODING_REPO__/.data/lsl-lock-sweeper.log</string>
+    <string>__CODING_VAR__/logs/lsl-lock-sweeper.log</string>
     <key>StandardOutPath</key>
-    <string>__CODING_REPO__/.data/lsl-lock-sweeper.log</string>
+    <string>__CODING_VAR__/logs/lsl-lock-sweeper.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

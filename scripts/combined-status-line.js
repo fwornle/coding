@@ -24,6 +24,7 @@ import featureGate from '../lib/statusline/feature-gate.cjs';
 import { visibleCellWidth } from '../lib/statusline/visible-cell-width.cjs';
 import { markClickable, buildProjectTag, decorate as decorateClickable } from '../lib/statusline/clickable.cjs';
 import { loadFeatures } from '../lib/features/index.mjs';
+import { stateDir } from '../lib/paths/index.mjs';
 import { isToolsRepo } from '../lib/scope/index.mjs';
 import { restartingServices } from '../lib/health/deliberate-restart.mjs';
 import { OK_SERVICE_STATUSES } from '../lib/health/violations.mjs';
@@ -708,7 +709,7 @@ class CombinedStatusLine {
     }
     if (registry && projectName) {
       try {
-        const subMt = registry.getProjectSubMt(projectName, { stateDir: join(rootDir, '.data') });
+        const subMt = registry.getProjectSubMt(projectName, { stateDir: stateDir() });
         if (subMt > mt) mt = subMt;
       } catch { /* defensive: never let the statusline crash on registry errors */ }
     }

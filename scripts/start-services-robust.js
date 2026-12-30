@@ -33,6 +33,7 @@ import {
 import ProcessStateManager from './process-state-manager.js';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { loadFeatures } from '../lib/features/index.mjs';
+import { logsDir } from '../lib/paths/index.mjs';
 import { writeSnapshot } from '../lib/features/snapshot.cjs';
 import { ensureProxy } from '../lib/agents/ensure-proxy.mjs';
 
@@ -711,7 +712,8 @@ const SERVICE_CONFIGS = {
         throw new Error(`observations-api-server.mjs not found at ${entry}`);
       }
 
-      const logFile = path.join(CODING_DIR, '.data', 'observations-api.log');
+      const logFile = path.join(logsDir(), 'observations-api.log');
+      fs.mkdirSync(path.dirname(logFile), { recursive: true });
       const logFd = fs.openSync(logFile, 'a');
       const child = spawn('node', [entry], {
         detached: true,

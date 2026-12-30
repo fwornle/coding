@@ -349,7 +349,7 @@ describe('Phase 51 Plan 11 — launchd plists + installer + sweep wrapper integr
     expect(sweepBody).toMatch(/<key>StartInterval<\/key>\s*<integer>1800<\/integer>/);
 
     // Each live daemon plist HAS KeepAlive (restart on crash) + StderrPath
-    // redirected into .data/live-<agent>.log so the heartbeat stderr never
+    // redirected into <var>/logs/live-<agent>.log so the heartbeat stderr never
     // bleeds into the user's terminal (Wave-5 follow-up defect mitigation).
     for (const agent of ['claude', 'opencode', 'copilot']) {
       const livePlist = path.join(LAUNCHD_DIR, `com.coding.sub-agent-live-${agent}.plist`);
@@ -367,9 +367,9 @@ describe('Phase 51 Plan 11 — launchd plists + installer + sweep wrapper integr
       expect(body).not.toMatch(/<key>SuccessfulExit<\/key>/);
       expect(body).not.toMatch(/<key>NetworkState<\/key>/);
       expect(body).toMatch(/<key>ThrottleInterval<\/key>\s*<integer>60<\/integer>/);
-      // Critical defect mitigation: stderr redirected to .data/live-<agent>.log.
-      expect(body).toMatch(new RegExp(`<key>StandardErrorPath</key>\\s*<string>[^<]*\\.data/live-${agent}\\.log</string>`));
-      expect(body).toMatch(new RegExp(`<key>StandardOutPath</key>\\s*<string>[^<]*\\.data/live-${agent}\\.log</string>`));
+      // Critical defect mitigation: stderr redirected to <var>/logs/live-<agent>.log.
+      expect(body).toMatch(new RegExp(`<key>StandardErrorPath</key>\\s*<string>__CODING_VAR__/logs/live-${agent}\\.log</string>`));
+      expect(body).toMatch(new RegExp(`<key>StandardOutPath</key>\\s*<string>__CODING_VAR__/logs/live-${agent}\\.log</string>`));
     }
   });
 });
