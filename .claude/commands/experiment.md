@@ -301,7 +301,7 @@ open "http://localhost:3032/performance" >/dev/null 2>&1 || true   # visible in 
 RUN_ID="r$(date +%s | tail -c 9)"   # ≤12-char id (ExperimentApi._validRunId)
 node scripts/experiment-run.mjs --spec "$SPEC_FILE" \
   --repeats <N> --task-class <class> --parallel \
-  --run-id "$RUN_ID" --run-dir ".data/experiments/runs/$RUN_ID"
+  --run-id "$RUN_ID" --run-dir "$(bin/coding-data-home --var)/experiments/runs/$RUN_ID"
 ```
 
 **Sealed cells (`--box`).** Add `--box` when an agent on the host could see something the
@@ -356,7 +356,7 @@ node scripts/experiments-compare.mjs --task-hash "$TASK_HASH" --rank-by <rank_by
 ```
 
 `$TASK_HASH` is the real 64-char hex from Step 3 — **never a `<placeholder>`**. This prints the
-ranked variant table AND writes `.data/experiments/reports/$TASK_HASH.json` — the SAME file the
+ranked variant table AND writes `$(bin/coding-data-home --var)/experiments/reports/$TASK_HASH.json` — the SAME file the
 dashboard Comparison tab reads live (closes the D-04↔D-07 loop; success-criterion 3). The compare
 CLI re-validates the hash via `sanitizeTaskHash` (allowlist regex) before it becomes the report
 filename, so a malformed hash is rejected, not written (T-80-02-04).

@@ -42,6 +42,7 @@ import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 // This daemon runs git in projects a boxed agent can write to: never a hook or command they name.
 hardenProcessGit();
 import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
+import { isContainedRunDir } from '../lib/experiments/run-dirs.mjs';
 import { status as quarantineStatus } from '../lib/quarantine/index.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
 import { logsDir, stateDir } from '../lib/paths/index.mjs';
@@ -4244,7 +4245,7 @@ async function runAllChecks() {
       const dbRules = RULES?.rules?.databases || {};
       const retiredRule = dbRules.retired_leveldb_untouched;
       const retiredRuleOn = !!retiredRule && retiredRule.enabled !== false;
-      const retired = retiredRuleOn ? checkRetiredLevelDb({ repoRoot: REPO_ROOT }) : null;
+      const retired = retiredRuleOn ? checkRetiredLevelDb() : null;
       // Quarantined data still in use is worth finding, not a broken database: it
       // is shown on the card and never degrades the aggregate.
       const quarantineRule = dbRules.quarantine_untouched;
@@ -4982,16 +4983,10 @@ async function getExperimentExecutor() {
 // CR-01 (Phase 85 REVIEW): the coordinator is the real trust boundary — every co-resident
 // container on the Docker bridge passes the broad RFC1918 origin gate, so run_id/run_dir MUST
 // be validated HERE before they reach the executor's fs sinks. Mirror the container-side
-// `_validRunId` charset+length bound and require run_dir to stay under .data/experiments/runs/.
+// `_validRunId` charset+length bound and require run_dir to stay under the runs folder (lib/experiments/run-dirs.mjs).
 const EXPERIMENT_RUN_ID_RE = /^[A-Za-z0-9._-]{1,12}$/;
-const EXPERIMENT_RUNS_ROOT = path.resolve(REPO_ROOT, '.data', 'experiments', 'runs');
 function isValidExperimentRunId(runId) {
   return typeof runId === 'string' && EXPERIMENT_RUN_ID_RE.test(runId) && runId !== '.' && runId !== '..';
-}
-function isContainedRunDir(runDir) {
-  if (typeof runDir !== 'string' || runDir.length === 0) return false;
-  const abs = path.isAbsolute(runDir) ? path.resolve(runDir) : path.resolve(REPO_ROOT, runDir);
-  return abs === EXPERIMENT_RUNS_ROOT || abs.startsWith(EXPERIMENT_RUNS_ROOT + path.sep);
 }
 
 // POST /experiments/run — detached host spawn of the experiment runner (D-01).
@@ -5014,9 +5009,9 @@ app.post('/experiments/run', async (req, res) => {
     log(`experiments/run rejected invalid run_id: ${JSON.stringify(run_id)}`, 'WARN');
     return res.status(400).json({ ok: false, error: 'invalid run_id' });
   }
-  if (!isContainedRunDir(run_dir)) {
+  if (!isContainedRunDir('experiments', run_dir)) {
     log(`experiments/run rejected out-of-tree run_dir: ${JSON.stringify(run_dir)}`, 'WARN');
-    return res.status(400).json({ ok: false, error: 'run_dir escapes .data/experiments/runs/' });
+    return res.status(400).json({ ok: false, error: 'run_dir escapes the experiment runs folder' });
   }
   try {
     const { runExperiment } = await getExperimentExecutor();
@@ -5058,9 +5053,9 @@ app.post('/experiments/cancel', async (req, res) => {
     log(`experiments/cancel rejected invalid run_id: ${JSON.stringify(run_id)}`, 'WARN');
     return res.status(400).json({ ok: false, error: 'invalid run_id' });
   }
-  if (!isContainedRunDir(run_dir)) {
+  if (!isContainedRunDir('experiments', run_dir)) {
     log(`experiments/cancel rejected out-of-tree run_dir: ${JSON.stringify(run_dir)}`, 'WARN');
-    return res.status(400).json({ ok: false, error: 'run_dir escapes .data/experiments/runs/' });
+    return res.status(400).json({ ok: false, error: 'run_dir escapes the experiment runs folder' });
   }
   try {
     const { cancelExperiment } = await getExperimentExecutor();
@@ -5203,14 +5198,8 @@ async function getKgbenchExecutor() {
 // experiment ids (they are operator-chosen and descriptive: `coding-v1-VOID-tool-escape` is
 // 26 chars), so the length bound differs — see isValidKgbenchRunId in the executor for why.
 const KGBENCH_RUN_ID_RE = /^[A-Za-z0-9._-]{1,48}$/;
-const KGBENCH_RUNS_ROOT = path.resolve(REPO_ROOT, '.data', 'kgbench', 'runs');
 function isValidKgbenchRunIdLocal(runId) {
   return typeof runId === 'string' && KGBENCH_RUN_ID_RE.test(runId) && runId !== '.' && runId !== '..';
-}
-function isContainedKgbenchRunDir(runDir) {
-  if (typeof runDir !== 'string' || runDir.length === 0) return false;
-  const abs = path.isAbsolute(runDir) ? path.resolve(runDir) : path.resolve(REPO_ROOT, runDir);
-  return abs === KGBENCH_RUNS_ROOT || abs.startsWith(KGBENCH_RUNS_ROOT + path.sep);
 }
 
 // POST /kgbench/run — detached host launch of scripts/kgbench-supervise.sh.
@@ -5231,9 +5220,9 @@ app.post('/kgbench/run', async (req, res) => {
     log(`kgbench/run rejected invalid run_id: ${JSON.stringify(run_id)}`, 'WARN');
     return res.status(400).json({ ok: false, error: 'invalid run_id' });
   }
-  if (!isContainedKgbenchRunDir(run_dir)) {
+  if (!isContainedRunDir('kgbench', run_dir)) {
     log(`kgbench/run rejected out-of-tree run_dir: ${JSON.stringify(run_dir)}`, 'WARN');
-    return res.status(400).json({ ok: false, error: 'run_dir escapes .data/kgbench/runs/' });
+    return res.status(400).json({ ok: false, error: 'run_dir escapes the kgbench runs folder' });
   }
   try {
     const { runKgbench } = await getKgbenchExecutor();
@@ -5262,9 +5251,9 @@ app.post('/kgbench/cancel', async (req, res) => {
     log(`kgbench/cancel rejected invalid run_id: ${JSON.stringify(run_id)}`, 'WARN');
     return res.status(400).json({ ok: false, error: 'invalid run_id' });
   }
-  if (!isContainedKgbenchRunDir(run_dir)) {
+  if (!isContainedRunDir('kgbench', run_dir)) {
     log(`kgbench/cancel rejected out-of-tree run_dir: ${JSON.stringify(run_dir)}`, 'WARN');
-    return res.status(400).json({ ok: false, error: 'run_dir escapes .data/kgbench/runs/' });
+    return res.status(400).json({ ok: false, error: 'run_dir escapes the kgbench runs folder' });
   }
   try {
     const { cancelKgbench } = await getKgbenchExecutor();

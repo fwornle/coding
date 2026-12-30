@@ -68,7 +68,7 @@ kgbench: discovering CLI tool surface...
 kgbench: measuring token baselines...
   grep         claude     baseline_in_tokens=22437 (3 samples, stream-json), tools=3
   [  1/1] grep         L1   rep1  1.00     9.7s
-kgbench: done. results -> .data/kgbench/runs/my-first-run/results.jsonl
+kgbench: done. results -> ~/.coding/data/<scope>/var/kgbench/runs/my-first-run/results.jsonl
 ```
 
 Read that `tools=3` — it is the isolation assertion. The arm was granted three tools and the
@@ -78,9 +78,9 @@ aborted here rather than producing cells that compare nothing.
 ### Read the result
 
 ```bash
-node -e 'const r=JSON.parse(require("fs").readFileSync(".data/kgbench/runs/my-first-run/results.jsonl","utf8").trim());
+node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8").trim());
 process.stdout.write(JSON.stringify({outcome:r.outcome,score:r.score,detail:r.grade_detail,
- tools:r.tools_executed,tokens:r.total_tokens,source:r.token_source,audit:r.tool_audit},null,2))'
+ tools:r.tools_executed,tokens:r.total_tokens,source:r.token_source,audit:r.tool_audit},null,2))' "$(bin/coding-data-home --var)/kgbench/runs/my-first-run/results.jsonl"
 ```
 
 ```json
@@ -122,9 +122,9 @@ bash scripts/kgbench-supervise.sh --run-id r-baseline --set coding-v1 --reps 3
 Watch it:
 
 ```bash
-tail -f .data/kgbench/runs/r-baseline/supervise.log
-grep -c . .data/kgbench/runs/r-baseline/results.jsonl   # cells completed
-cat .data/kgbench/runs/r-baseline/supervise.status
+tail -f "$(bin/coding-data-home --var)/kgbench/runs/r-baseline/supervise.log"
+grep -c . "$(bin/coding-data-home --var)/kgbench/runs/r-baseline/results.jsonl"   # cells completed
+cat "$(bin/coding-data-home --var)/kgbench/runs/r-baseline/supervise.status"
 ```
 
 Resume is idempotent — re-running the same command skips every cell already recorded, so an

@@ -17,7 +17,7 @@ claude on 4 arms, opencode on 2 = **288 cells**, 288 scored, 0 tool escapes,
 0 host stalls · continuation budget 2 · judge `claude-sonnet-5` on every judged cell.
 
 > **The generated tables live in [`results.md`](results.md)** and `report.json`, rendered
-> from `.data/kgbench/runs/coding-v1-box2/results.jsonl`. This page is hand-written around
+> from `~/.coding/data/<scope>/var/kgbench/runs/coding-v1-box2/results.jsonl`. This page is hand-written around
 > those numbers. results.md reports **medians**, and every arm's median correctness is 1.00
 > here. The means and judge scores below are what separate the arms.
 

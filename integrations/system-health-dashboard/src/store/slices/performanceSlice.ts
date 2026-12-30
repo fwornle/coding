@@ -261,7 +261,7 @@ export interface ReconciliationSummary {
 // JSON schema (scripts/experiments-compare.mjs:26-56) VERBATIM. Served live by
 // GET /api/experiments/{comparison} keyed by ?task_hash=X&rank_by= (Plan 80-01) — the same
 // {task_hash, rank_by, generated_at, ranked/failed/ungated/unscored} doc the CLI
-// writes to .data/experiments/reports/<hash>.json (a drift test asserts equality).
+// writes to experiments/reports/<hash>.json (a drift test asserts equality).
 // The four group arrays ARE the honesty spine: `ranked` is best-first (each with
 // rank + composite); `failed`/`ungated`/`unscored` are shown, never ranked, each
 // carrying a `.reason`. A variant with no successful runs lands in `failed` as

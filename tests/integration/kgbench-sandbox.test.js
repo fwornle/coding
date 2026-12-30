@@ -260,7 +260,7 @@ describe('the agent adapters are withheld from the tree', () => {
  * These pin the policy, not the 40-second build.
  */
 describe('index coverage is a gate, not an assumption', () => {
-  const PROJECT = '/coding/.data/kgbench/trees/demo/index';
+  const PROJECT = '/coding/data/var/kgbench/trees/demo/index';
   const healthy = { initialized: true, fileCount: 1600, nodeCount: 27000, projectPath: PROJECT };
 
   it('passes a healthy index of the right project', () => {
@@ -305,7 +305,7 @@ describe('the codegraph MCP server is pinned to a project', () => {
   });
 
   it('serves the run tree when kgbench pins one', () => {
-    const project = '/coding/.data/kgbench/trees/demo/index';
+    const project = '/coding/data/var/kgbench/trees/demo/index';
     const env = { ...process.env, CODEGRAPH_PROJECT_DIR: project };
     const [cg, hy] = resolveArms(loadArms(REPO), ['codegraph', 'hybrid'], { repoRoot: REPO, env });
     // BOTH arms, not just the codegraph one. hybrid grants the same tool, and 14 of the 17

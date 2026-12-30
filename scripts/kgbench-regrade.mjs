@@ -46,6 +46,7 @@
 import { readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { kgbenchDir } from '../lib/paths/index.mjs';
 import { gradeQuestion } from '../lib/kgbench/graders.mjs';
 import { loadQuestions, REPO_ROOT } from '../lib/kgbench/arms.mjs';
 import { judgeAnswer, reconcile } from '../lib/kgbench/judge.mjs';
@@ -59,7 +60,7 @@ const die = (m) => { console.error(`kgbench-regrade: ${m}`); process.exit(2); };
 const runId = opt('run', null);
 if (!runId) die('--run <runId> is required');
 const repoRoot = opt('repo', REPO_ROOT);
-const runDir = path.join(repoRoot, '.data/kgbench/runs', runId);
+const runDir = path.join(kgbenchDir(), 'runs', runId);
 const resultsFile = path.join(runDir, 'results.jsonl');
 if (!existsSync(resultsFile)) die(`no results at ${resultsFile}`);
 

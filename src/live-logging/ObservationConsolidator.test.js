@@ -117,6 +117,9 @@ function createMockKmStore({ unresolvedLegacyIds = new Set(), failingDerivedFrom
         (e) => e.ontologyClass === klass || e.entityType === klass,
       );
     },
+    async getEntity(id) {
+      return entities.get(id);
+    },
     async findByLegacyId(legacyId) {
       callLog.push({ op: 'findByLegacyId', legacyId });
       // D-02.2 — caller-configurable suppression to exercise the skip path.

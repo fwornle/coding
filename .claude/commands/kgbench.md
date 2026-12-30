@@ -151,8 +151,8 @@ than `dirty: true`.
 ## Step 2 — `status`
 
 ```bash
-RUN=.data/kgbench/runs/<runId>
-head -1 $RUN/supervise.status;  grep -c . $RUN/results.jsonl;  tail -4 $RUN/supervise.log
+RUN="$(bin/coding-data-home --var)/kgbench/runs/<runId>"   # the machine's runtime folder
+head -1 "$RUN/supervise.status";  grep -c . "$RUN/results.jsonl";  tail -4 "$RUN/supervise.log"
 ```
 
 Report cells done, outcome tally, and any `host_stalled`.
@@ -181,7 +181,7 @@ call a dead run live. The dashboard's `Cancel` patches the terminal status itsel
 a run by hand, write it yourself or the run keeps reporting as active:
 
 ```bash
-echo "cancelled: killed by hand $(date -u +%FT%TZ)" > .data/kgbench/runs/<runId>/supervise.status
+echo "cancelled: killed by hand $(date -u +%FT%TZ)" > "$RUN/supervise.status"
 ```
 
 Cancelling sends SIGTERM to the whole process group, which is what lets the runner clean up

@@ -33,7 +33,7 @@
 
 import { existsSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT } from '../lib/kgbench/arms.mjs';
+import { kgbenchDir } from '../lib/paths/index.mjs';
 import { resolveCellTokens, TOKEN_FIELDS } from '../lib/kgbench/tokens.mjs';
 
 const argv = process.argv.slice(2);
@@ -45,8 +45,7 @@ const die = (m) => { process.stderr.write(`kgbench-backfill-tokens: ${m}\n`); pr
 const runId = opt('run', null);
 if (!runId) die('usage: kgbench-backfill-tokens.mjs --run <runId> [--dry-run] [--all]');
 
-const repoRoot = opt('repo', REPO_ROOT);
-const resultsFile = path.join(repoRoot, '.data/kgbench/runs', runId, 'results.jsonl');
+const resultsFile = path.join(kgbenchDir(), 'runs', runId, 'results.jsonl');
 if (!existsSync(resultsFile)) die(`no results at ${resultsFile}`);
 
 const lines = readFileSync(resultsFile, 'utf8').split('\n').filter((l) => l.trim());

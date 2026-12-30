@@ -93,6 +93,7 @@ import { ExperimentApi } from '../lib/experiments/experiment-api.mjs';
 import { runProjectUsageInWorker } from '../lib/usage/project-usage.mjs';
 import UserHashGenerator from '../src/live-logging/user-hash-generator.js';
 import { registerKgbenchRoutes } from '../lib/experiments/kgbench-routes.mjs';
+import { auditGraph } from '../lib/knowledge/structural-anchors.mjs';
 import { registerClusterRoutes } from '../lib/cluster/cluster-routes.mjs';
 import { registerHistoryRoutes } from '../lib/kb/history-routes.mjs';
 import { loadFeatures } from '../lib/features/index.mjs';
@@ -3684,6 +3685,22 @@ kmRouter.get('/stats', async (_req, res) => {
   } catch (err) {
     process.stderr.write(`[obs-api] /api/v1/stats error: ${err.message}\n`);
     res.status(500).json({ success: false, error: 'Failed to compute viewer stats' });
+  }
+});
+
+// The structural-anchor audit of the health coordinator (graph_integrity), run
+// here over the complete graph instead of over a download of it.
+kmRouter.get('/graph/anchor-audit', async (_req, res) => {
+  try {
+    await _kmStore.whenHydrated();
+    const entities = [];
+    for await (const e of _kmStore.iterate()) entities.push(e);
+    const relations = [];
+    _kmStore.graph.forEachEdge((_k, attrs, source, target) => relations.push({ source, target, type: attrs?.type }));
+    res.json({ success: true, data: auditGraph(entities, relations) });
+  } catch (err) {
+    process.stderr.write(`[obs-api] /api/v1/graph/anchor-audit error: ${err.message}\n`);
+    res.status(500).json({ success: false, error: 'Failed to audit the graph' });
   }
 });
 

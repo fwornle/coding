@@ -134,7 +134,7 @@ dashboard API, pass `overrides.box: true`.
 ## What you get back
 
 - A **ranked variant table** printed to your terminal (with the failed / ungated / unscored groups shown honestly).
-- `.data/experiments/reports/<task_hash>.json` — the report the dashboard **Compare** tab reads live at [http://localhost:3032](http://localhost:3032). A completed run can also be **forked into avenues** from the Runs table.
+- `~/.coding/data/<scope>/var/experiments/reports/<task_hash>.json` — the report the dashboard **Compare** tab reads live at [http://localhost:3032](http://localhost:3032). A completed run can also be **forked into avenues** from the Runs table.
 
 ## Operational notes
 

@@ -14,6 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { kgbenchDir } from '../../lib/paths/index.mjs';
+
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** MCP tools are the graph backends; everything else is a built-in. */
@@ -26,7 +28,7 @@ export const isGraphTool = (t) => typeof t === 'string' && t.startsWith('mcp__')
  * agent is treated as claude rather than dropped, which would silently empty those runs.
  */
 export function loadRun(runId, { arm = null, agent = null } = {}) {
-  const p = path.join(REPO_ROOT, '.data/kgbench/runs', runId, 'results.jsonl');
+  const p = path.join(kgbenchDir(), 'runs', runId, 'results.jsonl');
   if (!fs.existsSync(p)) throw new Error(`no results.jsonl for run "${runId}" (looked in ${p})`);
   return fs.readFileSync(p, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
     .filter((r) => (arm ? r.arm === arm : true))
