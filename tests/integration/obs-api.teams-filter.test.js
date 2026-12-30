@@ -67,6 +67,19 @@ describe('obs-api ?teams= filter', () => {
       .toHaveLength(2);
   });
 
+  test('?historyDays= goes by the day a digest is about, not the day it was written', async () => {
+    const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString();
+    const digest = (name, date) => kmStore.putEntity(
+      { name, entityType: 'Digest', ontologyClass: 'Digest', description: name, createdAt: day(0), metadata: { date, project: 'proj-h' } },
+      { skipOntologyCheck: true },
+    );
+    await digest('digest-recent', day(2).slice(0, 10));
+    await digest('digest-of-last-summer', day(200).slice(0, 10));
+    await digest('digest-undated', undefined);
+    expect(await names('/api/v1/entities?teams=proj-h&historyDays=14', (b) => b.data.map((e) => e.name)))
+      .toEqual(['digest-recent', 'digest-undated']);
+  });
+
   test('/api/coding/insights?teams= filters before pagination', async () => {
     const topics = (b) => (b.data ?? b.insights ?? b.items ?? []).map((r) => r.topic);
     expect(await names('/api/coding/insights?teams=proj-b', topics)).toEqual(['insight-b']);
