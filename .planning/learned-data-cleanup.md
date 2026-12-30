@@ -172,11 +172,18 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    The daemon installers carry old files over (`lib/runtime/move-out-of-repo.mjs`). The health
    coordinator trims logs over 20 MB to their last 5 MB, hourly. The context-turns sweeper no longer
    logs every fresh file. Snapshots no longer copy `.planning`.
-   Found on the way: `digest-refs-sweeper` fails at every run, because it reads
-   `.data/observation-export`, which moved. Since nothing prunes observations any more, it is
-   probably obsolete: decide whether to remove it.
-2. Host-only evaluation data: `kgbench`, `experiments`, `kb-eval`, `kb-ab-sampler` output, `redteam`,
-   `retrieval-captures`, `prompt-classifier`, `intent-spine`, `routing-proof` → `var/`.
+   `digest-refs-sweeper` failed at every run (its input had moved) and is retired: job and scripts in
+   `~/.coding/quarantine/digest-refs-sweeper`, its log under the quarantine guard.
+2. Evaluation data → `var/`, in two parts:
+   a. (done 2026-12-30) `kb-eval`, `kb-ab-sampler` output, `redteam`, `retrieval-captures`,
+      `prompt-classifier`, `intent-spine`, `routing-proof`: `evalDir()` in `lib/paths`, moved by
+      `lib/runtime/move-out-of-repo.mjs`. 336 files, checksums equal.
+   b. `experiments`, `kgbench`, `run-restores`. The container reads these with the code in its image
+      (`experiment-api.mjs`, `kgbench-routes.mjs`) and hands the host a repo-relative `run_dir`, which
+      the host checks against its own runs folder. Both sides change together: image rebuild.
+      `retiredLevelDbDirs()` and the graph export folder in `store.mjs` follow.
+   After a merge that replaces `integrations/system-health-dashboard/server.js`, restart the container:
+   the single-file mount keeps the old file, and a restart of the program alone fails.
 3. Caches: `graphify`, `codegraph`, `fastembed-cache` → `var/cache` (compose mounts; recreate the
    container; `coding update` then need not carry them).
 4. Workflow state shared with the container: `workflow-*`, `trace-history`, `ukb-*`, `logs`
