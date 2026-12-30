@@ -87,6 +87,40 @@ export function noiseAncestorIds(
   return out
 }
 
+interface RelationIndex {
+  /** child -> its parents, over the placing edges. */
+  parents: Map<string, string[]>
+  /** node -> the relations touching it, over all edges. */
+  touching: Map<string, Relation[]>
+}
+
+// One index per relations array. The timeline resolves every observation of every
+// session through computeAncestryPath; building the maps on each call walked all
+// ~29,000 relations thousands of times and froze the page for seconds after the
+// graph had loaded. Callers treat the array as immutable (it is a useMemo result).
+const relationIndexes = new WeakMap<readonly Relation[], RelationIndex>()
+
+function relationIndexOf(relations: readonly Relation[]): RelationIndex {
+  const have = relationIndexes.get(relations)
+  if (have) return have
+  const parents = new Map<string, string[]>()
+  const touching = new Map<string, Relation[]>()
+  const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
+    const list = map.get(key)
+    if (list) list.push(value)
+    else map.set(key, [value])
+  }
+  for (const r of relations) {
+    const pe = parentEdgeOf(r)
+    if (pe) push(parents, pe.child, pe.parent)
+    push(touching, r.from, r)
+    if (r.to !== r.from) push(touching, r.to, r)
+  }
+  const index = { parents, touching }
+  relationIndexes.set(relations, index)
+  return index
+}
+
 /** ID-only ancestry walk (no name aliasing — IDs are canonical in km-core). */
 export function computeAncestryPath(
   selectedId: string,
@@ -94,14 +128,7 @@ export function computeAncestryPath(
 ): AncestryPathResult {
   const edges = new Set<string>()
   const nodeDepths = new Map<string, number>()
-  const childToParents = new Map<string, string[]>()
-  for (const r of relations) {
-    const pe = parentEdgeOf(r)
-    if (!pe) continue
-    const list = childToParents.get(pe.child) ?? []
-    list.push(pe.parent)
-    childToParents.set(pe.child, list)
-  }
+  const { parents: childToParents, touching } = relationIndexOf(relations)
   // 2026-06-13 (Phase 56.1 WR-02 fix — diamond/multi-parent hierarchies).
   //
   // The previous implementation used a `parentOf: Map<string, string>` plus
@@ -144,7 +171,7 @@ export function computeAncestryPath(
   // so no "trace" was visible). Walks BOTH directions across ALL
   // relation types — this is purely a visual aid, not semantic ancestry.
   if (pathLength === 0) {
-    for (const r of relations) {
+    for (const r of touching.get(selectedId) ?? []) {
       if (r.from === selectedId) {
         edges.add(`${r.from}||${r.to}`)
         edges.add(`${r.to}||${r.from}`)

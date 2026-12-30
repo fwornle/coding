@@ -3186,10 +3186,15 @@ function historyCutoffOf(query) {
   return Number.isFinite(days) && days > 0 ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
 }
 
-/** A history-class entity created before `cutoff` (no createdAt → kept). */
+/**
+ * A history-class entity about a time before `cutoff` (no date → kept). A digest is
+ * as old as the day it summarises (`metadata.date`), not as old as the digest: one
+ * written today about last June is history.
+ */
 function isOlderHistory(e, cutoff) {
   if (!HISTORY_CLASSES.includes(e.ontologyClass) && !HISTORY_CLASSES.includes(e.entityType)) return false;
-  return typeof e.createdAt === 'string' && e.createdAt < cutoff;
+  const at = e.metadata?.date ?? e.createdAt;
+  return typeof at === 'string' && at < cutoff.slice(0, at.length);
 }
 
 async function ensureKMStore() {

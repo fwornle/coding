@@ -393,3 +393,33 @@ describe('computeAncestryPath 1-hop fallback (Phase 56-04 regression)', () => {
     expect(result.edges.has('Y||X')).toBe(true)
   })
 })
+
+// The timeline resolves thousands of ids against one relations array. Walking the
+// array on every call froze the page for seconds after the graph had loaded.
+describe('one relations array is indexed once', () => {
+  test('many lookups read the array a single time, with and without a parent chain', () => {
+    const base: Relation[] = [
+      makeRel('comp', 'a', 'contains'),
+      makeRel('lonely', 'comp', 'mentions'),
+    ]
+    let walks = 0
+    const relations = new Proxy(base, {
+      get(target, key, receiver) {
+        if (key === Symbol.iterator) walks++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const visible = new Set(['comp'])
+    for (let i = 0; i < 50; i++) {
+      expect(resolveToVisibleAncestor('a', visible, relations)).toBe('comp')
+      expect(resolveToVisibleAncestor('lonely', visible, relations)).toBe('comp')
+    }
+    expect(walks).toBe(1)
+  })
+
+  test('another array gets its own index', () => {
+    const visible = new Set(['p', 'q'])
+    expect(resolveToVisibleAncestor('c', visible, [makeRel('p', 'c', 'contains')])).toBe('p')
+    expect(resolveToVisibleAncestor('c', visible, [makeRel('q', 'c', 'contains')])).toBe('q')
+  })
+})

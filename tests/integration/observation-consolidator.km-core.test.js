@@ -470,6 +470,54 @@ describe('ObservationConsolidator → km-core round-trip (Phase 44 Plan 17)', ()
     }
   }, 60000);
 
+  /** An observation imported from the cold store: `digestedAt: null` and no legacyId. */
+  async function seedImported(store, i, date) {
+    return store.putEntity({
+      name: `imported ${i}`, entityType: 'Observation', ontologyClass: 'Observation',
+      description: `Intent: imported ${i}\nApproach: tested\nArtifacts: none\nResult: ok`,
+      createdAt: `${date}T0${i}:00:00Z`,
+      metadata: { agent: 'claude', project: 'coding', quality: 'normal', createdAt: `${date}T0${i}:00:00Z`, digestedAt: null, importedFrom: 'observation-export' },
+    }, { skipOntologyCheck: true });
+  }
+
+  test('an observation without a legacy id is marked and linked too, so it is digested once', async () => {
+    const fx = await makeFixture('test-no-legacy-id');
+    global.fetch = buildFetchMock();
+    try {
+      const date = '2026-06-05';
+      const ids = [];
+      for (let i = 0; i < 3; i++) ids.push(await seedImported(fx.store, i, date));
+      expect((await fx.consolidator.consolidateDay(date)).observations).toBe(3);
+      for (const id of ids) {
+        expect(typeof (await fx.store.getEntity(id)).metadata.digested_at).toBe('string');
+        expect(await fx.store.findRelations({ to: id, type: 'derived_from' })).toHaveLength(1);
+      }
+      expect(await fx.consolidator.consolidateDay(date)).toEqual({ digests: 0, observations: 0 });
+    } finally {
+      try { await fx.store.close(); } catch { /* ok */ }
+      try { rmSync(fx.dir, { recursive: true, force: true }); } catch { /* ok */ }
+    }
+  }, 60000);
+
+  test('an observation a digest already names is marked, not digested again', async () => {
+    const fx = await makeFixture('test-lost-mark');
+    global.fetch = buildFetchMock();
+    try {
+      const date = '2026-06-06';
+      const id = await seedImported(fx.store, 1, date);
+      await fx.store.putEntity({
+        name: 'older digest', entityType: 'Digest', ontologyClass: 'Digest', description: 'd',
+        metadata: { date, theme: 't', project: 'coding', observation_ids: [id] },
+      }, { skipOntologyCheck: true });
+      expect((await fx.consolidator.consolidateAll()).digests).toBe(0);
+      expect(typeof (await fx.store.getEntity(id)).metadata.digested_at).toBe('string');
+      expect(global.fetch).not.toHaveBeenCalled();
+    } finally {
+      try { await fx.store.close(); } catch { /* ok */ }
+      try { rmSync(fx.dir, { recursive: true, force: true }); } catch { /* ok */ }
+    }
+  }, 60000);
+
   // ───────────────────────────────────────────────────────────────────────
   // Test 4 — multi-agent + multi-project partitioning
   // ───────────────────────────────────────────────────────────────────────

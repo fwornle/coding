@@ -1581,7 +1581,7 @@ export class ObservationConsolidator {
       const decision = mergePlan[i] ?? { action: 'insert' };
 
       if (decision.action === 'merge' && decision.targetId) {
-        const targetEntity = await kmStore.findByLegacyId({ system: 'A', id: decision.targetId });
+        const targetEntity = await this._entityByRowId(decision.targetId);
         if (targetEntity) {
           const target = this._toLegacyDigestRow(targetEntity);
           const oidUnion = new Set();
@@ -1680,7 +1680,7 @@ export class ObservationConsolidator {
         if (!obsId) continue;
         let obsEntity;
         try {
-          obsEntity = await kmStore.findByLegacyId({ system: 'A', id: obsId });
+          obsEntity = await this._entityByRowId(obsId);
         } catch (err) {
           process.stderr.write(`[Consolidator] derivedFrom: findByLegacyId ${obsId.slice(0, 8)} failed (non-fatal): ${err.message}\n`);
           continue;
@@ -1715,8 +1715,8 @@ export class ObservationConsolidator {
     // because digestedObsIds is bounded by the day's observation count).
     for (const obsId of digestedObsIds) {
       try {
-        const obsEntity = await kmStore.findByLegacyId({ system: 'A', id: obsId });
-        if (!obsEntity) continue;
+        const obsEntity = await this._entityByRowId(obsId);
+        if (!obsEntity) throw new Error('no such observation');
         await kmStore.mergeAttributes(obsEntity.id, {
           metadata: { ...(obsEntity.metadata ?? {}), digested_at: now },
         });
@@ -1748,6 +1748,51 @@ export class ObservationConsolidator {
   }
 
   /**
+   * The entity behind a legacy row's `id`: the legacy id if the entity has one,
+   * else the entity id (_toLegacyObsRow). Rows imported from the cold store have
+   * none, and looking only for the legacy id never found them: they were never
+   * marked digested, so every pass digested them again (2026-12-20 to 12-30:
+   * 2,330 observations, up to 47 digests each).
+   */
+  async _entityByRowId(id) {
+    return (await this._kmStore.getEntity(id))
+      || (await this._kmStore.findByLegacyId({ system: 'A', id }))
+      || null;
+  }
+
+  /**
+   * Mark every observation a digest already names, so it is not digested again
+   * when the mark itself was lost.
+   * @returns {Promise<number>} how many were marked
+   */
+  async _markObservationsInDigests() {
+    const kmStore = this._kmStore;
+    const unmarked = (await kmStore.findByOntologyClass('Observation')).filter((e) => !isDigested(e.metadata));
+    if (unmarked.length === 0) return 0;
+    const digestedAt = new Map();
+    for (const d of await kmStore.findByOntologyClass('Digest')) {
+      const ids = d.metadata?.observation_ids;
+      if (Array.isArray(ids)) for (const id of ids) digestedAt.set(id, d.createdAt);
+    }
+    const ops = [];
+    for (const e of unmarked) {
+      const id = [e.legacyId?.id, e.id].find((i) => i && digestedAt.has(i));
+      if (!id) continue;
+      ops.push({
+        type: 'mergeAttributes',
+        id: e.id,
+        attributes: { metadata: { ...(e.metadata ?? {}), digested_at: digestedAt.get(id) ?? new Date().toISOString() } },
+      });
+    }
+    // In batches: one write each would be one changeset and one Dolt commit each,
+    // and everyone else's writes wait behind them.
+    for (let i = 0; i < ops.length; i += 500) await kmStore.batch(ops.slice(i, i + 500));
+    const marked = ops.length;
+    if (marked) process.stderr.write(`[Consolidator] ${marked} observation(s) were already in a digest but not marked — marked now\n`);
+    return marked;
+  }
+
+  /**
    * Consolidate all days with undigested observations.
    * @param {Object} [options]
    * @param {boolean} [options.includeToday=false] - Include today's observations (skip for daemon, include for manual trigger)
@@ -1761,6 +1806,7 @@ export class ObservationConsolidator {
     // observations via a single class scan + in-memory Set. The previous
     // SQLite path used a DISTINCT-substring SELECT; this is the same
     // semantics with an O(N_Observation) cost.
+    await this._markObservationsInDigests();
     const here = this._summarisedHere();
     const allObsEntities = await kmStore.findByOntologyClass('Observation');
     const dateSet = new Set();
