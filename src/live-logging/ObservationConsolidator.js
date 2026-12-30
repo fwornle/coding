@@ -1774,15 +1774,20 @@ export class ObservationConsolidator {
       const ids = d.metadata?.observation_ids;
       if (Array.isArray(ids)) for (const id of ids) digestedAt.set(id, d.createdAt);
     }
-    let marked = 0;
+    const ops = [];
     for (const e of unmarked) {
       const id = [e.legacyId?.id, e.id].find((i) => i && digestedAt.has(i));
       if (!id) continue;
-      await kmStore.mergeAttributes(e.id, {
-        metadata: { ...(e.metadata ?? {}), digested_at: digestedAt.get(id) ?? new Date().toISOString() },
+      ops.push({
+        type: 'mergeAttributes',
+        id: e.id,
+        attributes: { metadata: { ...(e.metadata ?? {}), digested_at: digestedAt.get(id) ?? new Date().toISOString() } },
       });
-      marked++;
     }
+    // In batches: one write each would be one changeset and one Dolt commit each,
+    // and everyone else's writes wait behind them.
+    for (let i = 0; i < ops.length; i += 500) await kmStore.batch(ops.slice(i, i + 500));
+    const marked = ops.length;
     if (marked) process.stderr.write(`[Consolidator] ${marked} observation(s) were already in a digest but not marked — marked now\n`);
     return marked;
   }
