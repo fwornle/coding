@@ -42,6 +42,7 @@ import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 // This daemon runs git in projects a boxed agent can write to: never a hook or command they name.
 hardenProcessGit();
 import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
+import { status as quarantineStatus } from '../lib/quarantine/index.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
 import { decideProxydetoxHeal, neededProbes } from '../lib/network/proxydetox-heal-decision.mjs';
 import { restartProxydetox } from '../lib/network/proxydetox-restart.mjs';
@@ -4242,6 +4243,10 @@ async function runAllChecks() {
       const retiredRule = dbRules.retired_leveldb_untouched;
       const retiredRuleOn = !!retiredRule && retiredRule.enabled !== false;
       const retired = retiredRuleOn ? checkRetiredLevelDb({ repoRoot: REPO_ROOT }) : null;
+      // Quarantined data still in use is worth finding, not a broken database: it
+      // is shown on the card and never degrades the aggregate.
+      const quarantineRule = dbRules.quarantine_untouched;
+      const quarantined = quarantineRule && quarantineRule.enabled !== false ? quarantineStatus() : null;
       const doltRule = dbRules.dolt_availability;
       const doltRuleOn = !!doltRule && doltRule.enabled !== false &&
         (!doltRule.feature || ruleFeatureActive(doltRule.feature, currentFeatures()));
@@ -4279,6 +4284,7 @@ async function runAllChecks() {
       const {
         leveldb_lock_check: _lock, leveldb_accessibility: _access, levelDB: _levelDb,
         retired_leveldb_untouched: _retired, retired_leveldb: _retiredDetail,
+        quarantine_untouched: _quarantine, quarantine: _quarantineDetail,
         dolt_availability: _dolt, dolt: _doltProbe, ...keptDb
       } = currentState.databases || {};
       currentState.databases = {
@@ -4290,6 +4296,7 @@ async function runAllChecks() {
         // reads (qdrant_availability, dolt_availability, …). Without this,
         // sub-checks stay at their 'unknown' default forever.
         ...(retired ? { retired_leveldb: retired, retired_leveldb_untouched: retired.status } : {}),
+        ...(quarantined ? { quarantine: { status: quarantined.status, message: quarantined.message }, quarantine_untouched: quarantined.status } : {}),
         qdrant_availability: qdrantOk ? 'passed' : 'failed',
         ...(doltRuleOn ? { dolt: dbStatus?.dolt, dolt_availability: doltOk ? 'passed' : 'failed' } : {}),
       };

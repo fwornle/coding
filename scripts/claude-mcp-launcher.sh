@@ -16,7 +16,6 @@ else
 fi
 
 # Export for Claude Code to know where the knowledge base is
-export CODING_KNOWLEDGE_BASE="$CODING_REPO_DIR/.data/knowledge-graph"
 export CODING_KNOWLEDGE_EXPORT="$CODING_REPO_DIR/.data/knowledge-export"
 export CODING_TOOLS_PATH="$CODING_REPO_DIR"
 
@@ -166,7 +165,7 @@ if [[ -f "$SHARED_MEMORY" ]]; then
    - ✅ ALWAYS use Redux patterns
 
 3. **Knowledge Management Rules:**
-   - ❌ NEVER edit GraphDB files (.data/knowledge-graph/) directly
+   - ❌ NEVER edit GraphDB files directly
    - ✅ ALWAYS use: semantic workflow run wave-analysis --team coding
    - ✅ Use vkb to visualize knowledge graph
    - ❌ There is NO working knowledge-base CLI by the old name - a constraint blocks it

@@ -1089,8 +1089,8 @@ class SystemHealthAPIServer {
                 // Sub-checks: coordinator emits these alongside .status
                 // retired_leveldb carries the tripwire's own sentence (which directory,
                 // what changed, when) — the bare status alone would not say where to look.
-                const detail = { retired_leveldb_untouched: state.databases.retired_leveldb?.message };
-                for (const subKey of ['qdrant_availability', 'dolt_availability', 'retired_leveldb_untouched', 'graph_integrity']) {
+                const detail = { retired_leveldb_untouched: state.databases.retired_leveldb?.message, quarantine_untouched: state.databases.quarantine?.message };
+                for (const subKey of ['qdrant_availability', 'dolt_availability', 'retired_leveldb_untouched', 'quarantine_untouched', 'graph_integrity']) {
                     // The graph probe reports in its own slice; databases.graph_integrity
                     // is only the rule's placeholder and never leaves 'unknown'.
                     const sub = (subKey === 'graph_integrity' && state.graph_integrity?.status) || state.databases[subKey];

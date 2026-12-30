@@ -25,8 +25,6 @@ const REPO = process.env.CODING_REPO || new URL('../..', import.meta.url).pathna
 /** Files whose tenancy was converted. Add a file here when you convert it. */
 const CONSUMERS = [
   'src/retrieval/working-memory.js',
-  'src/knowledge-management/KnowledgeQueryService.js',
-  'src/knowledge-management/UKBDatabaseWriter.js',
   'lib/fallbacks/memory-fallback.js',
   'lib/adapters/copilot.js',
   'scripts/sync-graph-to-qdrant.js',

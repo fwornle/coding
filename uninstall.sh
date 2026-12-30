@@ -17,7 +17,7 @@ echo -e "${YELLOW}🗑️  Coding Tools System - Uninstaller${NC}"
 echo -e "${YELLOW}=========================================${NC}"
 echo ""
 echo -e "${RED}⚠️  WARNING: This will remove installed components${NC}"
-echo -e "${GREEN}✅ Your knowledge data (.data/knowledge-graph/ and .data/knowledge-export/) will be preserved${NC}"
+echo -e "${GREEN}✅ Your knowledge data (~/.coding/data/ and each project's .coding/) will be preserved${NC}"
 echo ""
 read -p "Continue with uninstall? (y/N) " -n 1 -r
 echo
@@ -450,8 +450,8 @@ echo -e "\n${GREEN}✅ Uninstall completed!${NC}"
 echo -e "${GREEN}📊 Your knowledge data preservation status:${NC}"
 
 # Check for GraphDB and knowledge exports
-if [[ -d "$CODING_REPO/.data/knowledge-graph" ]]; then
-    echo "   $CODING_REPO/.data/knowledge-graph/ - PRESERVED (GraphDB)"
+if [[ -d "$HOME/.coding/data" ]]; then
+    echo "   $HOME/.coding/data/ - PRESERVED (knowledge store)"
 fi
 
 if [[ -d "$CODING_REPO/.data/knowledge-export" ]]; then

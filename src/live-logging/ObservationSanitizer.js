@@ -18,10 +18,7 @@
  *    /server.js"]). Group by basename and keep the longest non-corrupted
  *    variant per group.
  *
- * The module is consumed by:
- *   - scripts/sanitize-observations.js (one-time DB sweep)
- *   - eventually: ObservationConsolidator at write time, so new digests
- *     are sanitized before they're persisted
+ * ObservationConsolidator uses it at write time.
  */
 
 import { execSync } from 'node:child_process';

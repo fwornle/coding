@@ -77,7 +77,6 @@ fi
 # Create necessary directories
 # ===========================================
 
-mkdir -p /coding/.data/knowledge-graph
 mkdir -p /coding/.coding/history
 mkdir -p /var/log/supervisor
 
