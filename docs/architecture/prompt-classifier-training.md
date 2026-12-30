@@ -20,7 +20,6 @@ The existing corpus is usable for a smoke model:
 ```bash
 npm run classifier:train -- \
   --input=tests/fixtures/prompt-classifier-labels.json \
-  --output=.data/prompt-classifier/knn-model.json \
   --precision-gate=0.90
 ```
 
@@ -39,7 +38,7 @@ Convert scores to least-capable-success labels:
 ```bash
 npm run classifier:labels -- \
   --input=/path/to/scores.json \
-  --output=.data/prompt-classifier/labels.jsonl \
+  --output=/path/to/labels.jsonl \
   --small-models=claude-haiku-4.5,qwen3.8-27b \
   --medium-models=claude-sonnet-5
 ```
@@ -50,8 +49,7 @@ Then train:
 
 ```bash
 npm run classifier:train -- \
-  --input=.data/prompt-classifier/labels.jsonl \
-  --output=.data/prompt-classifier/knn-model.json \
+  --input=/path/to/labels.jsonl \
   --folds=5 \
   --k=3,5,7 \
   --precision-gate=0.90 \

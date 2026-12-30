@@ -197,7 +197,6 @@ Platform service manager: launchd (macOS), systemd `--user` (Linux), Scheduled T
 | `com.coding.sub-agent-live-opencode` | `scripts/sub-agent-live-opencode.mjs` | `lsl` |
 | `com.coding.sub-agent-sweep` | `scripts/sub-agent-sweep-job.sh` | `lsl` |
 | `com.coding.obs-api` | `scripts/observations-api-server.mjs` | `observations` |
-| `com.coding.digest-refs-sweeper` | `scripts/digest-refs-sweeper-job.sh` | `observations` |
 | `com.coding.llm-cli-proxy` | `scripts/llm-proxy-service.sh` | `llm-proxy` |
 | `com.coding.prompt-classifier` | `scripts/prompt-classifier-service.mjs` | `llm-proxy` |
 | `com.coding.measurement-reconciler` | `scripts/measurement-reconciler.mjs` | `performance` |

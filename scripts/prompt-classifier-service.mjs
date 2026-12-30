@@ -209,7 +209,7 @@ function envFallbackConfig() {
   return {
     strategy: 'llm',
     knn: {
-      modelPath: '.data/prompt-classifier/knn-model.json',
+      modelPath: null,
       cacheDir: '.data/fastembed-cache',
       fallbackToLlm: true,
     },

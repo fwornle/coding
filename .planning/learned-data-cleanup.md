@@ -169,7 +169,7 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
 
 1. **Host daemons' logs and state** (done 2026-12-30) → `var/logs`, `var/state`: `logsDir()` /
    `stateDir()` in `lib/paths`, placeholder `__CODING_VAR__` in the launchd and systemd templates.
-   The daemon installers carry old files over (`lib/runtime/move-daemon-files.mjs`). The health
+   The daemon installers carry old files over (`lib/runtime/move-out-of-repo.mjs`). The health
    coordinator trims logs over 20 MB to their last 5 MB, hourly. The context-turns sweeper no longer
    logs every fresh file. Snapshots no longer copy `.planning`.
    Found on the way: `digest-refs-sweeper` fails at every run, because it reads

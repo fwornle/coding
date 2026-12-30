@@ -30,6 +30,7 @@ function runSweeper(repoRoot, retentionDays) {
       // env spreads process.env — an inherited value would point a DELETING sweep at
       // the developer's real measurement archive.
       LLM_PROXY_DATA_DIR: path.join(repoRoot, '.data'),
+      CODING_DATA_HOME: repoRoot,
       CONTEXT_TURNS_RETENTION_DAYS: String(retentionDays),
     },
     encoding: 'utf8',
@@ -78,9 +79,9 @@ test('age sweeper deletes >retention, keeps <=retention, never throws on bad dir
   }
 });
 
-/** Write <repo>/.data/retrieval-captures/<name> and back-date it. */
+/** Write <data home>/var/retrieval-captures/<name> and back-date it. */
 function seedCapture(repoRoot, name, ageDays) {
-  const dir = path.join(repoRoot, '.data', 'retrieval-captures');
+  const dir = path.join(repoRoot, 'var', 'retrieval-captures');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name);
   fs.writeFileSync(file, '{"turn":0,"items":[]}\n');

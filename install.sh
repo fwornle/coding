@@ -195,7 +195,7 @@ global|~/.copilot/config.json|add trustedFolders|yes|OPT-IN (separate): trusts t
 home|$CODING_REPO/../_work/rapid-llm-proxy|clone+build|no|the LLM proxy, its own repo, as a sibling of this checkout (an existing checkout is used as-is and never updated). uninstall.sh leaves it: its .env holds your provider keys [feature:llm-proxy]
 system|~/Library/LaunchAgents/com.coding.llm-cli-proxy.plist|create+load|yes|OPT-IN: starts the LLM proxy at login (macOS) [feature:llm-proxy]
 system|~/Library/LaunchAgents/com.coding.{lsl-lock-sweeper,sub-agent-*}.plist|create+load|yes|session-logging daemons: capture sub-agent transcripts, clear stale git locks in the history checkout (macOS) [feature:lsl]
-system|~/Library/LaunchAgents/com.coding.{obs-api,digest-refs-sweeper}.plist|create+load|yes|the observations API every agent writes through, and its reference sweeper (macOS) [feature:observations]
+system|~/Library/LaunchAgents/com.coding.obs-api.plist|create+load|yes|the observations API every agent writes through (macOS) [feature:observations]
 system|~/Library/LaunchAgents/com.coding.prompt-classifier.plist|create+load|yes|the prompt-complexity judge the proxy asks (macOS) [feature:llm-proxy]
 system|~/Library/LaunchAgents/com.coding.{measurement-reconciler,context-turns-sweeper}.plist|create+load|yes|binds live sessions to measurements, and prunes captured context turns (macOS) [feature:performance]
 system|~/Library/LaunchAgents/com.coding.health-coordinator.plist|create+load|yes|the health coordinator: re-spawns dead session loggers, serves the features API (macOS) [feature:health]
@@ -203,7 +203,7 @@ home|~/.coding/guard/|create|yes|the guard's signing key, approver token, enroll
 system|~/Library/LaunchAgents/com.coding.guard.plist|create+load|yes|the host guard: signs override grants for the agent box, runs its fixed Docker verbs, keeps the audit log in ~/.coding/guard (macOS) [feature:constraints]
 system|~/.config/systemd/user/llm-cli-proxy.service|create+enable|yes|OPT-IN: starts the LLM proxy at login (Linux) [feature:llm-proxy]
 system|~/.config/systemd/user/{lsl-lock-sweeper,sub-agent-*}.{service,timer}|create+enable|yes|session-logging daemons: capture sub-agent transcripts, clear stale git locks in the history checkout (Linux/WSL, systemd user units) [feature:lsl]
-system|~/.config/systemd/user/{obs-api,digest-refs-sweeper}.{service,timer}|create+enable|yes|the observations API every agent writes through, and its reference sweeper (Linux/WSL, systemd user units) [feature:observations]
+system|~/.config/systemd/user/obs-api.service|create+enable|yes|the observations API every agent writes through (Linux/WSL, systemd user unit) [feature:observations]
 system|~/.config/systemd/user/prompt-classifier.service|create+enable|yes|the prompt-complexity judge the proxy asks (Linux/WSL, systemd user unit) [feature:llm-proxy]
 system|~/.config/systemd/user/{measurement-reconciler,context-turns-sweeper}.{service,timer}|create+enable|yes|binds live sessions to measurements, and prunes captured context turns (Linux/WSL, systemd user units) [feature:performance]
 system|~/.config/systemd/user/health-coordinator.service|create+enable|yes|the health coordinator: re-spawns dead session loggers, serves the features API (Linux/WSL, systemd user unit) [feature:health]
@@ -3403,10 +3403,10 @@ setup_llm_cli_proxy() {
     fi
 
     # The prompt-complexity judge's hybrid strategy wants a kNN model that is
-    # GENERATED, not shipped (.data/prompt-classifier/knn-model.json). Without it
+    # GENERATED, not shipped (var/prompt-classifier/knn-model.json in the data home). Without it
     # the judge falls back to its LLM path (fallback_to_llm: true): it degrades,
     # it does not fail. Saying so here is cheaper than someone finding the gap later.
-    if [[ ! -f "$CODING_REPO/.data/prompt-classifier/knn-model.json" ]]; then
+    if [[ ! -f "$(node "$CODING_REPO/bin/coding-data-home" --var)/prompt-classifier/knn-model.json" ]]; then
         info "  Prompt judge: no kNN model, so it uses its LLM fallback. Optional:"
         info "    node scripts/train-prompt-classifier-knn.mjs"
     fi

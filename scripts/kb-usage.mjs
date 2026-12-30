@@ -2,7 +2,7 @@
 /**
  * Which injected knowledge the agents' answers used (KM roadmap, gap G6).
  *
- * Joins each retrieval capture (.data/retrieval-captures) to the agent's own
+ * Joins each retrieval capture (<var>/retrieval-captures) to the agent's own
  * transcript turn and records which injected items the answer cited, read
  * through kb tools, or echoed (lib/kb-gaps/usage.mjs). Records go to
  * <data home>/var/kb-usage/<session>.jsonl; the gap miner refreshes them on
@@ -12,12 +12,11 @@
  *   node scripts/kb-usage.mjs --since 2026-12-01
  *   node scripts/kb-usage.mjs --no-save          report only
  *   node scripts/kb-usage.mjs --json
- *   node scripts/kb-usage.mjs --captures DIR     another checkout's .data/retrieval-captures
+ *   node scripts/kb-usage.mjs --captures DIR     another data home's retrieval-captures
  */
 
-import path from 'node:path';
 
-import { REPO_ROOT } from '../lib/kb-gaps/sources.mjs';
+import { evalDir } from '../lib/paths/index.mjs';
 import { usageFromCaptures, saveUsage, usageReport, usageDir } from '../lib/kb-gaps/usage.mjs';
 
 const argv = process.argv.slice(2);
@@ -31,7 +30,7 @@ if (has('--help') || has('-h')) {
 }
 
 const since = val('--since') ? new Date(val('--since')) : new Date(Date.now() - 14 * 86400000);
-const { records, sessions, transcripts } = usageFromCaptures({ capturesDir: val('--captures') ?? path.join(REPO_ROOT, '.data', 'retrieval-captures'), since });
+const { records, sessions, transcripts } = usageFromCaptures({ capturesDir: val('--captures') ?? evalDir('retrieval-captures'), since });
 if (!has('--no-save')) saveUsage(records);
 const answered = records.filter((r) => r.answered);
 const rep = usageReport(answered);

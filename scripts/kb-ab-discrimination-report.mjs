@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { evalDir } from '../lib/paths/index.mjs';
 
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { readRuns } from '../lib/experiments/query.mjs';
@@ -37,7 +38,8 @@ import { auditSpec } from './experiment-audit-recoverability.mjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_ROOT = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
+const OUT_ROOT = evalDir('kb-ab-sampler');
+const SPECS_DIR = path.join(REPO_ROOT, '.data', 'kb-ab-sampler', 'specs');
 
 const out = (s) => process.stdout.write(s);
 const err = (s) => process.stderr.write(s);
@@ -192,7 +194,7 @@ async function main(argv) {
     let verdict = null;
     let outOfReach = null;
     if (doAudit) {
-      const specPath = path.join(OUT_ROOT, 'specs', `${t.topic_id}.yaml`);
+      const specPath = path.join(SPECS_DIR, `${t.topic_id}.yaml`);
       if (fs.existsSync(specPath)) {
         try {
           const a = auditSpec({ specPath });
