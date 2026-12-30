@@ -16,13 +16,14 @@
  *   node scripts/kb-eval.mjs report                   latest run and baseline per KB
  *
  * Sets: config/kb-eval/<kb>.json. Baselines: .data/kb-eval/baselines/<kb>.json
- * (committed). Runs and gate verdicts: .data/kb-eval/runs/ (machine-local).
+ * (committed). Runs and gate verdicts: evalDir('kb-eval')/runs (this machine only).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { evalDir } from '../lib/paths/index.mjs';
 
 import { createKbAccess } from '../lib/kb/access.mjs';
 import { listEntities } from '../lib/kb-gaps/sources.mjs';
@@ -34,7 +35,8 @@ import {
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SET_DIR = path.join(REPO, 'config', 'kb-eval');
-const EVAL_DIR = path.join(REPO, '.data', 'kb-eval');
+const EVAL_DIR = evalDir('kb-eval');
+const BASELINES = path.join(REPO, '.data', 'kb-eval', 'baselines');
 const KBS = ['coding', 'okb'];
 
 const argv = process.argv.slice(2);
@@ -46,7 +48,7 @@ const VALUE_FLAGS = new Set(['--only', '--max', '--max-drop', '--group', '--batc
 const [cmd, kbArg] = argv.filter((a, i) => !a.startsWith('-') && !VALUE_FLAGS.has(argv[i - 1]));
 
 const setFile = (kb) => path.join(SET_DIR, `${kb}.json`);
-const baselineFile = (kb) => path.join(EVAL_DIR, 'baselines', `${kb}.json`);
+const baselineFile = (kb) => path.join(BASELINES, `${kb}.json`);
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(o, null, 2)}\n`); };
 
@@ -118,7 +120,7 @@ async function cmdBuild(kb) {
 
   if (kb === 'coding') {
     const getEntity = async (id) => { try { const g = await access.get({ id, kb: 'coding', relations: false }); return { ...g, id: g.id }; } catch { return null; } };
-    const seed = await fromKbAb({ dir: path.join(REPO, '.data', 'kb-ab-sampler', 'facts'), specDir: path.join(REPO, '.data', 'kb-ab-sampler', 'specs'), getEntity });
+    const seed = await fromKbAb({ dir: path.join(evalDir('kb-ab-sampler'), 'facts'), specDir: path.join(REPO, '.data', 'kb-ab-sampler', 'specs'), getEntity });
     rejected.push(...seed.skipped);
     for (const sc of seed.scenarios) await keep(sc, REPO);
     out(`kb-ab seed: ${scenarios.length} kept`);
@@ -267,7 +269,7 @@ async function cmdGate(kb) {
 /**
  * What the health coordinator runs every 15 minutes: gate each wave-analysis
  * run and large bulk accept once it has gone quiet (lib/kb-eval/schedule.mjs),
- * and both sets weekly. State in .data/kb-eval/state.json. The first call
+ * and both sets weekly. State in evalDir('kb-eval')/state.json. The first call
  * only records `since`: runs from before the gate existed are not judged.
  */
 async function cmdAuto() {

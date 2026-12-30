@@ -100,7 +100,7 @@ describe('the checked-in config is valid and says what it means to', () => {
     // required by policy. Changing what this installation runs by default is a
     // routing decision, so it costs one conscious edit here.
     assert.equal(cfg.strategy, 'hybrid');
-    assert.equal(cfg.knn.modelPath, '.data/prompt-classifier/knn-model.json');
+    assert.equal(cfg.knn.modelPath, null, 'the default place, outside the repo');
     assert.deepEqual(candidatesForNetwork(cfg.backends, 'corporate').map(b => b.id), ['qwen-local']);
     assert.deepEqual(candidatesForNetwork(cfg.backends, 'public').map(b => b.id), ['qwen-laptop']);
   });

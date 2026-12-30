@@ -1,7 +1,7 @@
 /**
  * The host daemons' logs and state live in the data home, not in the checkout:
  * the size limit on the logs (lib/runtime/trim-logs.mjs) and the one-time move of
- * the old files (lib/runtime/move-daemon-files.mjs).
+ * this machine's old files (lib/runtime/move-out-of-repo.mjs).
  */
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { trimLogs } from '../../lib/runtime/trim-logs.mjs';
-import { moveDaemonFiles } from '../../lib/runtime/move-daemon-files.mjs';
-import { logsDir, stateDir } from '../../lib/paths/index.mjs';
+import { moveDaemonFiles, moveEvalData } from '../../lib/runtime/move-out-of-repo.mjs';
+import { evalDir, logsDir, stateDir } from '../../lib/paths/index.mjs';
 
 let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'daemon-files-')); });
@@ -100,5 +100,41 @@ describe('moveDaemonFiles', () => {
   test('a fresh install has nothing to move', () => {
     const { opts } = setup();
     assert.deepEqual(moveDaemonFiles({ repoRoot: path.join(root, 'empty'), ...opts }), []);
+  });
+});
+
+describe('moveEvalData', () => {
+  const write = (file, text, ageS = 0) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    const t = Date.now() / 1000 - ageS;
+    fs.utimesSync(file, t, t);
+  };
+
+  test('moves the output, leaves the shipped files, and merges on a second pass', () => {
+    const repoRoot = path.join(root, 'repo');
+    const opts = { dataHome: path.join(root, 'home'), env: {} };
+    const old = (...p) => path.join(repoRoot, '.data', ...p);
+    const now = (name, ...p) => path.join(evalDir(name, opts), ...p);
+    write(old('kb-eval', 'baselines', 'coding.json'), 'shipped');
+    write(old('kb-eval', 'runs', 'a.json'), 'a');
+    write(old('retrieval-captures', 's.jsonl'), '1\n');
+    write(old('experiments', 'runs', 'x'), 'not in this step');
+
+    assert.deepEqual(moveEvalData({ repoRoot, ...opts }), ['kb-eval', 'retrieval-captures']);
+    assert.equal(fs.readFileSync(now('kb-eval', 'runs', 'a.json'), 'utf8'), 'a');
+    assert.deepEqual(fs.readdirSync(old()).sort(), ['experiments', 'kb-eval']);
+    assert.deepEqual(fs.readdirSync(old('kb-eval')), ['baselines']);
+
+    write(old('kb-eval', 'runs', 'a.json'), 'older', 100);
+    write(old('kb-eval', 'runs', 'b.json'), 'b');
+    assert.deepEqual(moveEvalData({ repoRoot, ...opts }), ['kb-eval']);
+    assert.equal(fs.readFileSync(now('kb-eval', 'runs', 'a.json'), 'utf8'), 'a', 'the newer file stays');
+    assert.equal(fs.readFileSync(now('kb-eval', 'runs', 'b.json'), 'utf8'), 'b');
+    assert.deepEqual(moveEvalData({ repoRoot, ...opts }), []);
+  });
+
+  test('an unknown folder name throws', () => {
+    assert.throws(() => evalDir('kb-evals'), /unknown folder/);
   });
 });

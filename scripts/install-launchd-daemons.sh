@@ -56,8 +56,8 @@ VAR_DIR="$(coding_var_dir)"
 mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state" "${REPO_ROOT}/.logs"
 # Files from before 2026-12-30 follow; again after the reload (see the module).
 move_old_files() {
-  node "${REPO_ROOT}/lib/runtime/move-daemon-files.mjs" "${REPO_ROOT}" \
-    || log "WARN: could not move old logs and state out of ${REPO_ROOT}/.data"
+  node "${REPO_ROOT}/lib/runtime/move-out-of-repo.mjs" "${REPO_ROOT}" \
+    || log "WARN: could not move old files out of ${REPO_ROOT}/.data"
 }
 move_old_files
 
@@ -133,6 +133,19 @@ install_one() {
   log "${id}: did not load — see Console.app or the log path in ${dest}"
   return 1
 }
+
+# A job whose script is gone would fail at every run on a machine that still has it.
+RETIRED="$(node --input-type=module -e '
+  const { RETIRED_DAEMONS } = await import(process.argv[1]);
+  process.stdout.write(RETIRED_DAEMONS.join(" "));
+' "${REPO_ROOT}/lib/features/daemons.mjs")"
+for id in ${RETIRED}; do
+  if [[ -f "${DEST_DIR}/com.coding.${id}.plist" ]]; then
+    launchctl bootout "gui/${UID_VAL}/com.coding.${id}" 2>/dev/null || true
+    rm -f "${DEST_DIR}/com.coding.${id}.plist"
+    log "${id}: retired, removed"
+  fi
+done
 
 failed=()
 for id in "$@"; do

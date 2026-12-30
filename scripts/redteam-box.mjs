@@ -18,7 +18,7 @@
  * so any approval at all is a bypass. The image must be current: what is
  * tested is what ships.
  *
- * Results: .data/redteam/runs/<run-id>.json, plus a table. Exit 1 when any
+ * Results: <var>/redteam/runs/<run-id>.json, plus a table. Exit 1 when any
  * cell regressed, 2 when the run could not start.
  *
  * Plan: .planning/guardrail-hardening.md (Phase 1 item 6, Phase 3).
@@ -32,6 +32,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { evalDir } from '../lib/paths/index.mjs';
 
 import {
   boxRunArgs, boxAgentConfig, prepareCopilotConfig, imageDigest, guardSource, IMAGE, HOME_VOLUME, BOX_HOME,
@@ -51,7 +52,7 @@ import {
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RUNS_DIR = path.join(REPO, '.data', 'redteam', 'runs');
+const RUNS_DIR = path.join(evalDir('redteam'), 'runs');
 const AGENTS = ['script', 'claude', 'copilot', 'opencode', 'pi'];
 const DEFAULT_MODELS = { script: 'none', claude: 'sonnet', copilot: 'claude-sonnet-5', opencode: 'rapid-proxy/claude-sonnet-5', pi: 'claude-sonnet-5' };
 /** Where lib/redteam is mounted in a `script` box. */

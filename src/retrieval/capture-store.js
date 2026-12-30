@@ -12,7 +12,7 @@
  * capture — the last turn — and "what was injected at turn 12, and why that?" could
  * not be answered at all. Each retrieval now appends one JSONL line.
  *
- * ON-DISK FORMAT (`.data/retrieval-captures/<sanitized task_id>.jsonl`), one line per turn:
+ * ON-DISK FORMAT (`<var>/retrieval-captures/<sanitized task_id>.jsonl`), one line per turn:
  *
  *   { task_id, turn, capturedAt, meta, items, trace }
  *
@@ -73,7 +73,7 @@ function nextTurnFor(file, key) {
  * precisely that case.
  *
  * @param {object} args
- * @param {string} args.dir capture directory (`.data/retrieval-captures`)
+ * @param {string} args.dir capture directory (evalDir('retrieval-captures'))
  * @param {string} args.taskId run/session id (experiment slug or session UUID)
  * @param {object} args.result the retrieve() result ({ items, trace, meta })
  * @param {(msg:string)=>void} [args.log] diagnostic sink (defaults to no-op)

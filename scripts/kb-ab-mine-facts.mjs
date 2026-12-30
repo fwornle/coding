@@ -57,6 +57,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { evalDir } from '../lib/paths/index.mjs';
 
 import yaml from 'js-yaml';
 
@@ -80,9 +81,9 @@ import { restoreForCell, neutralizeSandboxKnowledge, neutralizeSandboxRules } fr
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_ROOT = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
+const OUT_ROOT = evalDir('kb-ab-sampler');
 const FACTS_DIR = path.join(OUT_ROOT, 'facts');
-const SPECS_DIR = path.join(OUT_ROOT, 'specs');
+const SPECS_DIR = path.join(REPO_ROOT, '.data', 'kb-ab-sampler', 'specs');
 const WINDOW_FILE = path.join(OUT_ROOT, 'mine-window-start');
 const SANDBOX_ROOT = '/tmp/coding-experiment-sandboxes';
 

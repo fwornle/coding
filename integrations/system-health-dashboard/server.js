@@ -21,6 +21,7 @@ import { readCaptures } from '../../src/retrieval/capture-store.js';
 import { createRequire } from 'node:module';
 import { UKBProcessManager } from '../../scripts/ukb-process-manager.js';
 import { resolveScope } from '../../lib/scope/index.mjs';
+import { evalDir } from '../../lib/paths/index.mjs';
 import { discoveredProjects } from '../../lib/teams/discover.mjs';
 import { buildViolations, summarizeViolations } from '../../lib/health/violations.mjs';
 import { alignmentStats, describeAlignmentOverview } from '../../lib/align/precision.mjs';
@@ -591,7 +592,7 @@ class SystemHealthAPIServer {
              }
          });
 
-         // KB evaluation (KM roadmap P4) — read on the host by obs-api, which owns .data/kb-eval.
+         // KB evaluation (KM roadmap P4) — read on the host by obs-api, which owns that data.
          this.app.get('/api/kb-eval/summary', async (_req, res) => {
              try {
                  const resp = await fetch('http://host.docker.internal:12436/api/kb-eval/summary', { signal: AbortSignal.timeout(15_000) });
@@ -5062,7 +5063,7 @@ class SystemHealthAPIServer {
     async handleRetrieveCapture(req, res) {
         const taskId = String(req.query.task_id || '').trim();
         if (!taskId) return res.status(400).json({ error: 'task_id is required' });
-        const dir = join(codingRoot, '.data', 'retrieval-captures');
+        const dir = evalDir('retrieval-captures');
         const empty = { task_id: taskId, items: [], meta: null, turns: [] };
         try {
             // Shared with the obs-api writer so the two processes cannot drift on

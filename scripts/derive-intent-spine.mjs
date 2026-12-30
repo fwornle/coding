@@ -92,6 +92,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { evalDir } from '../lib/paths/index.mjs'
 
 const REPO = process.env.CODING_REPO || resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const API = (process.env.OBS_API_URL || 'http://127.0.0.1:12436').replace(/\/$/, '')
@@ -119,7 +120,7 @@ const PROJECT = opt('project', 'coding')
 const BATCH = Number(opt('batch', '45')) || 45
 const VERBOSE = has('--verbose')
 const TAXONOMY_PATH = resolve(REPO, opt('taxonomy', 'config/intent-taxonomy.json'))
-const CKPT = join(REPO, '.data', 'intent-spine', `place-${PROJECT}.json`)
+const CKPT = join(evalDir('intent-spine'), `place-${PROJECT}.json`)
 const RUN = `intent-spine-${new Date().toISOString().replace(/[:.]/g, '-')}`
 
 // ---------------------------------------------------------------------------

@@ -82,8 +82,8 @@ VAR_DIR="$(coding_var_dir)"
 mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state" "${REPO_ROOT}/.logs"
 # Files from before 2026-12-30 follow; again after the restart (see the module).
 move_old_files() {
-  node "${REPO_ROOT}/lib/runtime/move-daemon-files.mjs" "${REPO_ROOT}" \
-    || log "WARN: could not move old logs and state out of ${REPO_ROOT}/.data"
+  node "${REPO_ROOT}/lib/runtime/move-out-of-repo.mjs" "${REPO_ROOT}" \
+    || log "WARN: could not move old files out of ${REPO_ROOT}/.data"
 }
 move_old_files
 
@@ -98,6 +98,23 @@ stage() {
     echo changed
   fi
 }
+
+# A job whose script is gone would fail at every run on a machine that still has it.
+RETIRED="$(node --input-type=module -e '
+  const { RETIRED_DAEMONS } = await import(process.argv[1]);
+  process.stdout.write(RETIRED_DAEMONS.join(" "));
+' "${REPO_ROOT}/lib/features/daemons.mjs")"
+for id in ${RETIRED}; do
+  if [[ -f "${DEST_DIR}/${id}.service" ]]; then
+    if [[ "$MODE" == supervisor ]]; then
+      "${SUPERVISOR[@]}" remove "${id}" >&2 || true
+    else
+      systemctl --user disable --now "${id}.timer" "${id}.service" 2>/dev/null || true
+    fi
+    rm -f "${DEST_DIR}/${id}.service" "${DEST_DIR}/${id}.timer"
+    log "${id}: retired, removed"
+  fi
+done
 
 # Phase 1: render and copy everything, so ONE daemon-reload covers all of it.
 declare -A CHANGED=()

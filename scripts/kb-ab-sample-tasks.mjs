@@ -6,7 +6,7 @@
  *   node scripts/kb-ab-sample-tasks.mjs --n 10 --seed pilot-1
  *   node scripts/kb-ab-sample-tasks.mjs --n 10 --seed pilot-1 --dry-run   # no writes, no LLM calls
  *   node scripts/kb-ab-sample-tasks.mjs --n 3 --seed t --json
- *   node scripts/kb-ab-sample-tasks.mjs --insights .data/kb-ab-sampler/insights-<digest>.json
+ *   node scripts/kb-ab-sample-tasks.mjs --insights <var>/kb-ab-sampler/insights-<digest>.json
  *                                       --n 10 --seed pilot-1     # replay an exact frame
  *
  * WHY. The published A/B measured two tasks written BECAUSE their answers live in the KB and not in
@@ -15,7 +15,7 @@
  * produces it. The derivation rules — and the three measured failures that shaped them — are
  * documented in lib/experiments/kb-ab-sampler.mjs; this file is the I/O around them.
  *
- * OUTPUT lands in GITIGNORED .data/kb-ab-sampler/{specs,facts,ledger.json}. A fact set spells out
+ * OUTPUT lands in evalDir('kb-ab-sampler') (facts, ledger.json); the specs stay in .data/kb-ab-sampler/specs. A fact set spells out
  * the graded answers, and snapshot restore materialises COMMITTED content — a tracked fact file
  * would be one re-snapshot away from shipping the answers into the very sandbox the control arm is
  * meant to search in vain.
@@ -48,6 +48,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { evalDir } from '../lib/paths/index.mjs';
 
 import {
   CELL_VARIANTS,
@@ -80,7 +81,7 @@ import { buildExperimentSpec } from './experiment-write-spec.mjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_ROOT = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
+const OUT_ROOT = evalDir('kb-ab-sampler');
 const INSIGHTS = path.join(REPO_ROOT, '.data', 'observation-export', 'insights.json');
 
 // The probes and the coinage tier-and-family guard live in lib/experiments/kb-ab-probes.mjs, so
@@ -216,7 +217,7 @@ async function main(argv) {
   const frozen = path.join(OUT_ROOT, `insights-${insightsDigest}.json`);
   if (!fs.existsSync(frozen)) fs.writeFileSync(frozen, insightsRaw, 'utf8');
 
-  const specsDir = path.join(OUT_ROOT, 'specs');
+  const specsDir = path.join(REPO_ROOT, '.data', 'kb-ab-sampler', 'specs');
   const factsDir = path.join(OUT_ROOT, 'facts');
   fs.mkdirSync(specsDir, { recursive: true });
   fs.mkdirSync(factsDir, { recursive: true });

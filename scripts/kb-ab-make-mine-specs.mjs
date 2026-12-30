@@ -30,14 +30,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { evalDir } from '../lib/paths/index.mjs';
 import yaml from 'js-yaml';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_ROOT = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
-const SPECS = path.join(OUT_ROOT, 'specs');
-const MINE_SPECS = path.join(OUT_ROOT, 'mine-specs');
-const WINDOW_FILE = path.join(OUT_ROOT, 'mine-window-start');
+const SHIPPED = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
+const SPECS = path.join(SHIPPED, 'specs');
+const MINE_SPECS = path.join(SHIPPED, 'mine-specs');
+const WINDOW_FILE = path.join(evalDir('kb-ab-sampler'), 'mine-window-start');
 
 const out = (s) => process.stdout.write(s);
 const err = (s) => process.stderr.write(s);

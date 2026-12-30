@@ -8,6 +8,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { evalDir } from '../../lib/paths/index.mjs';
+
+/** Where training writes the model and the service looks for it. */
+export const defaultModelPath = () => path.join(evalDir('prompt-classifier'), 'knn-model.json');
+
 export const KNN_SCHEMA_VERSION = 1;
 export const KNN_EMBEDDING_MODEL = 'fast-all-MiniLM-L6-v2';
 export const KNN_BANDS = ['small', 'medium', 'high'];
@@ -215,7 +220,7 @@ export class PromptKnnClassifier {
 }
 
 export function resolveKnnPaths(repo, config) {
-  const modelPath = path.resolve(repo, config.modelPath);
+  const modelPath = config.modelPath ? path.resolve(repo, config.modelPath) : defaultModelPath();
   const cacheDir = path.resolve(repo, config.cacheDir);
   return { modelPath, cacheDir };
 }

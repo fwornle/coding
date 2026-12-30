@@ -34,6 +34,7 @@ import { ObservationWriter, subscribeObservationWritten } from '../src/live-logg
 import { ObservationConsolidator } from '../src/live-logging/ObservationConsolidator.js';
 import { RetrievalService } from '../src/retrieval/retrieval-service.js';
 import { appendCapture } from '../src/retrieval/capture-store.js';
+import { evalDir } from '../lib/paths/index.mjs';
 import { digestRow, keepObservation, observationIdIndex, observationRow } from '../src/live-logging/history-rows.js';
 import { ObservationExporter } from '../src/live-logging/ObservationExporter.js';
 import { LslObservationResolver } from '../src/live-logging/LslObservationResolver.js';
@@ -2303,11 +2304,7 @@ app.post('/api/insights/verify', async (req, res) => {
 // handleRetrieveCapture). A session that spans the cutover therefore starts its
 // jsonl at turn 0 while its legacy single-turn .json is shadowed — accepted, since
 // the legacy file carries no turn number to continue from.
-const RETRIEVAL_CAPTURES_DIR = path.join(
-  process.env.CODING_REPO || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
-  '.data',
-  'retrieval-captures',
-);
+const RETRIEVAL_CAPTURES_DIR = evalDir('retrieval-captures');
 // Append/format/ordinal logic lives in src/retrieval/capture-store.js — see there for
 // the on-disk contract. Kept out of this file so it is testable without standing up
 // km-core + express + fastembed.
@@ -2418,7 +2415,7 @@ process.stderr.write('[obs-api] /api/experiments + /api/kgbench routes mounted\n
 app.get('/api/kb-eval/summary', async (_req, res) => {
   try {
     const { kbEvalSummary } = await import('../lib/kb-eval/summary.mjs');
-    res.json({ success: true, data: kbEvalSummary({ dir: path.join(REPO_ROOT, '.data', 'kb-eval'), setDir: path.join(REPO_ROOT, 'config', 'kb-eval') }) });
+    res.json({ success: true, data: kbEvalSummary({ dir: evalDir('kb-eval'), baselineDir: path.join(REPO_ROOT, '.data', 'kb-eval', 'baselines'), setDir: path.join(REPO_ROOT, 'config', 'kb-eval') }) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

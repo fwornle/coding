@@ -55,7 +55,7 @@ import os from 'node:os';
 import process from 'node:process';
 import { createRequire } from 'node:module';
 import { runAgent } from '../lib/kgbench/runner.mjs';
-import { tokenUsageDb } from '../lib/paths/index.mjs';
+import { evalDir, tokenUsageDb } from '../lib/paths/index.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -66,7 +66,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const ROUTING_YAML = process.env.LLM_ROUTING_YAML
   || path.join(REPO, '..', '_work', 'rapid-llm-proxy', 'config', 'llm-routing.yaml');
 const DB_PATH = tokenUsageDb();
-const OUT_DIR = path.join(REPO, '.data', 'routing-proof');
+const OUT_DIR = evalDir('routing-proof');
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.find((a) => a.startsWith(`--${n}=`))?.split('=').slice(1).join('=');
