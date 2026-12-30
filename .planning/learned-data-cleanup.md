@@ -178,10 +178,13 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    a. (done 2026-12-30) `kb-eval`, `kb-ab-sampler` output, `redteam`, `retrieval-captures`,
       `prompt-classifier`, `intent-spine`, `routing-proof`: `evalDir()` in `lib/paths`, moved by
       `lib/runtime/move-out-of-repo.mjs`. 336 files, checksums equal.
-   b. `experiments`, `kgbench`, `run-restores`. The container reads these with the code in its image
-      (`experiment-api.mjs`, `kgbench-routes.mjs`) and hands the host a repo-relative `run_dir`, which
-      the host checks against its own runs folder. Both sides change together: image rebuild.
-      `retiredLevelDbDirs()` and the graph export folder in `store.mjs` follow.
+   b. (done 2026-12-30) `experiments`, `kgbench` → `experimentsDir()`, `kgbenchDir()`; new restore
+      sandboxes → `var/run-restores` (outside the repo, so they no longer find its `node_modules`;
+      experiment cells already ran that way). One module, `lib/experiments/run-dirs.mjs`, says where
+      runs are and refuses a run folder outside. The mover leaves a folder that has a live run.
+      No image rebuild was needed: `lib/experiments` and `lib/kgbench` are bind-mounted, and their
+      API runs in obs-api on the host. `docs/puml/experiment-measurement-architecture.puml` still
+      draws the experiment store as LevelDB: step 7.
    After a merge that replaces `integrations/system-health-dashboard/server.js`, restart the container:
    the single-file mount keeps the old file, and a restart of the program alone fails.
 3. Caches: `graphify`, `codegraph`, `fastembed-cache` → `var/cache` (compose mounts; recreate the
