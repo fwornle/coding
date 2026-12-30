@@ -39,9 +39,15 @@ export function main(argv = process.argv.slice(2), base = {}) {
     const unknown = rest.filter((id) => !CATALOGUE.some((e) => e.id === id));
     if (unknown.length) { process.stderr.write(`not in the catalogue: ${unknown.join(', ')}\n`); return 64; }
     const items = plan(opts).filter((p) => !rest.length || rest.includes(p.id));
+    const moved = [];
     for (const p of items) {
-      if (cmd === 'move') quarantine(CATALOGUE.find((e) => e.id === p.id), p.original, opts);
+      if (cmd === 'move') moved.push(quarantine(CATALOGUE.find((e) => e.id === p.id), p.original, opts).key);
       out(`${cmd === 'move' ? 'moved' : 'would move'}  ${p.id.padEnd(30)} ${mb(p.bytes).padStart(9)} ${String(p.files).padStart(6)} files, newest ${day(p.newest)}  ${p.original}`);
+    }
+    if (moved.length) {
+      // Security scanners can take several seconds to open the new decoys.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000);
+      for (const i of status(opts).items) if (moved.includes(i.key) && i.state === 'opened') rearm(i.key, { ...opts, note: false });
     }
     out(`${items.length} item(s), ${mb(items.reduce((a, p) => a + p.bytes, 0))} ${cmd === 'move' ? `now in ${quarantineRoot(opts)}` : ''}`);
     return 0;
