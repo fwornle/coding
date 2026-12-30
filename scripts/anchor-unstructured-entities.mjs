@@ -87,6 +87,8 @@ import {
   auditParentMetadata,
   auditParentEdges,
   classOf,
+  declaredParents,
+  indexByName,
   projectSlug,
   resolveProjectKey,
 } from '../lib/knowledge/structural-anchors.mjs';
@@ -99,8 +101,10 @@ const get = async (path) => {
   return (await r.json()).data;
 };
 
-const entities = await get('/api/v1/entities?limit=10000');
-const relations = await get('/api/v1/relations?limit=100000');
+// The whole graph: a lower limit audits and repairs an arbitrary part of it.
+const EVERYTHING = 100_000_000;
+const entities = await get(`/api/v1/entities?limit=${EVERYTHING}`);
+const relations = await get(`/api/v1/relations?limit=${EVERYTHING}`);
 
 // ONE definition of a violation, shared with the health coordinator's
 // graph_integrity slice — the guard and the repair must never disagree.
@@ -149,11 +153,7 @@ if (CHECK) {
 
 const DECLARED = declaredProjects();
 let written = 0; const unresolved = {}; const created = new Set();
-const byName = new Map();
-for (const x of entities) {
-  if (!byName.has(x.name)) byName.set(x.name, []);
-  byName.get(x.name).push(x);
-}
+const byName = indexByName(entities);
 const CONTAINERS = new Set(['Project', 'System', 'Component', 'SubComponent']);
 /**
  * The row's declared parent, if it exists and is unambiguous. Several nodes by
@@ -162,8 +162,7 @@ const CONTAINERS = new Set(['Project', 'System', 'Component', 'SubComponent']);
  * in the data — no edge is right, so it is reported, not written.
  */
 function declaredParent(e) {
-  const name = e.metadata?.parentEntityName;
-  let hits = ((name && byName.get(name)) || []).filter((h) => h.id !== e.id);
+  let hits = declaredParents(e, byName);
   if (hits.length > 1) {
     const containers = hits.filter((h) => CONTAINERS.has(classOf(h)));
     if (containers.length) hits = containers;

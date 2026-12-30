@@ -24,6 +24,8 @@ import {
   auditStructuralAnchors,
   auditParentMetadata,
   auditParentEdges,
+  declaredParents,
+  indexByName,
   projectSlug,
   ANCHORED_CLASSES,
   HIERARCHY_CLASSES,
@@ -343,5 +345,41 @@ describe('parent-edge invariant (declared parent exists → an edge from it)', (
   test('a missing or non-existent parent is the METADATA audit\'s business, not this one', () => {
     const entities = [ent('d', 'Writer', 'Detail', 'Nowhere'), ent('e', 'Loose', 'Detail')];
     assert.deepEqual(auditParentEdges(entities, []), { checked: 0, unlinked: 0, byClass: {}, rows: [] });
+  });
+});
+
+describe('a Project namesake is not the declared parent', () => {
+  // Retired components share their name with the Projects of two submodules.
+  const row = (project) => ({
+    id: 'd', name: 'OntologyClassifier', ontologyClass: 'SubComponent',
+    metadata: { parentEntityName: 'KnowledgeManagement', ...(project ? { project } : {}) },
+  });
+  const namesake = { id: 'p', name: 'KnowledgeManagement', ontologyClass: 'Project' };
+  const home = { id: 'k', name: 'KnowledgePipeline', ontologyClass: 'Component', metadata: {} };
+  const edges = [{ from: 'k', to: 'd', type: 'contains' }];
+
+  test('a row of another project is not reported as missing an edge from it', () => {
+    assert.equal(auditParentEdges([namesake, home, row('coding')], edges).unlinked, 0);
+    const p = auditParentMetadata([namesake, row('coding')]);
+    assert.equal(p.danglingParent, 1, 'the name means nothing that exists any more');
+  });
+
+  test('the repair is offered no parent, so it cannot hang the row under the other project', () => {
+    assert.deepEqual(declaredParents(row('coding'), indexByName([namesake, home])), []);
+  });
+
+  test("the row's own Project still counts, spelled as a slug", () => {
+    assert.equal(auditParentEdges([namesake, row('knowledge-management')], []).unlinked, 1);
+    assert.equal(auditParentEdges([namesake, row(null)], []).unlinked, 1);
+  });
+});
+
+describe('the audit covers the whole graph', () => {
+  const read = (f) => readFileSync(path.join(REPO, f), 'utf8');
+
+  test('neither the check nor the repair reads a limited page of entities', () => {
+    for (const f of ['lib/knowledge/structural-anchors.mjs', 'scripts/anchor-unstructured-entities.mjs']) {
+      assert.doesNotMatch(read(f), /(entities|relations)\?limit=\d/, f);
+    }
   });
 });
