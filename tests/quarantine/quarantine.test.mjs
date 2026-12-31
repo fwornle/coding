@@ -105,6 +105,15 @@ describe('watching', () => {
     assert.deepEqual(status(opts).items.filter((i) => i.state !== 'quiet').map((i) => i.key), ['b']);
   });
 
+  test('in a folder in daily use a read does not count, a write does', () => {
+    opts.catalogue = [{ ...STORE, searched: true }];
+    move(opts.catalogue[0]);
+    fs.readFileSync(at('.data/store/exports/general.json'));
+    assert.deepEqual(state(), ['quiet']);
+    fs.chmodSync(at('.data/store'), 0o755); fs.writeFileSync(at('.data/store/new'), 'x');
+    assert.deepEqual(state(), ['written']);
+  });
+
   test('writing fails at once', { skip: root }, () => {
     move(STORE); move(LOGS);
     assert.throws(() => fs.writeFileSync(at('.data/store/new'), 'x'), /EACCES/);
