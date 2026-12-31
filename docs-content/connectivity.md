@@ -134,7 +134,7 @@ Private addresses, such as the on-prem Qwen cluster, always go direct.
 </div>
 <figure class="overview-figure" markdown="1">
 
-[![The tmux status line with health, network, cost and logging fields.](images/status-line-display.png)](images/status-line-display.png){: target="_blank" rel="noopener" title="Open full-size image" }
+[![The tmux status line with health, network, cost and logging fields.](images/status-line-bar.png)](images/status-line-bar.png){: target="_blank" rel="noopener" title="Open full-size image" }
 
 <figcaption>N: where you are · P: the local proxy · K:NO no ticket.</figcaption>
 </figure>
