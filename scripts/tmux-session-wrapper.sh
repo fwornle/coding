@@ -322,7 +322,9 @@ EOF_MOUSE_COPY
   #     with an alarming — but wrong — red [LSL] badge.
   _record_agent_session() {
     local target_session="$1"
-    local map_dir="${coding_repo}/.data/agent-sessions"
+    local map_dir
+    map_dir="$("${coding_repo}/bin/coding-data-home" --var 2>/dev/null)/state/agent-sessions"
+    [ "$map_dir" != "/state/agent-sessions" ] || return 0
     mkdir -p "$map_dir" 2>/dev/null || return 0
     # Stale entries accumulate one per session otherwise; they are tiny, but a
     # week is long past any use as a "did this just start?" signal.
@@ -330,6 +332,10 @@ EOF_MOUSE_COPY
     printf '{"agent":"%s","projectPath":"%s","tmuxSession":"%s","pid":%s,"startedAt":%s}\n' \
       "$agent" "$transcript_project" "$target_session" "$$" "$(date +%s)000" \
       > "${map_dir}/${target_session}.json" 2>/dev/null || true
+    # bin/statusline-click runs with the tmux SERVER's PATH, which need not have
+    # node, so it is told the file instead of asking where the data home is.
+    tmux set-option -t "$target_session" @coding_session_record \
+      "${map_dir}/${target_session}.json" 2>/dev/null || true
   }
 
   # Ask the health coordinator to start this project's ETM NOW.

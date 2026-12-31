@@ -104,8 +104,13 @@ glass_click() {
 case "$TAG" in
   g:*) glass_click; exit 0 ;;
 esac
-if [ -n "$pane_session" ] && [ -r "$CODING_REPO/.data/agent-sessions/$pane_session.json" ]; then
-  map="$CODING_REPO/.data/agent-sessions/$pane_session.json"
+map=""
+if [ -n "$pane_session" ]; then
+  map="$(tmux show-options -qv -t "$pane_session" @coding_session_record 2>/dev/null || true)"
+  # A session launched before 2026-12-31 has no such option.
+  [ -n "$map" ] || map="$("$CODING_REPO/bin/coding-data-home" --var 2>/dev/null)/state/agent-sessions/$pane_session.json"
+fi
+if [ -n "$map" ] && [ -r "$map" ]; then
   pane_agent="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("agent","claude"))' "$map" 2>/dev/null || echo claude)"
   pane_project="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("projectPath",""))' "$map" 2>/dev/null || echo "")"
 fi

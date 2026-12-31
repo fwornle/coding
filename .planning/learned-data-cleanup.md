@@ -193,9 +193,13 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    `.data/graphify/metadata.json` is no longer tracked. Left for step 4, together with the other
    changes in the submodule: the path semantic-analysis falls back to when `GRAPHIFY_OUT` is unset
    (compose and obs-api set it), and its message. The diagrams (`docs/puml`) follow in step 7.
-4. Workflow state shared with the container: `workflow-*`, `trace-history`, `ukb-*`, `logs`
-   (semantic-analysis and constraint-monitor submodules). Also `agent-sessions` (status line: test
-   in tmux; running sessions still use the old path).
+4. **Workflow state shared with the container** (done 2026-12-31): progress, abort, checkpoints, timing,
+   reports, `trace-history`, `ukb-*`, `entity-embeddings.json` → `var/workflow` (`workflowDir()`);
+   `agent-sessions`, the weekly `last-*.iso` marks, `llm-usage-costs.json` → `var/state`; `logs/` and the
+   loose logs → `var/logs`. Moved by the daemon installers and by `prepareMounts`; the last write wins.
+   Another project's repo keeps its reports in its own `.data/`. Nothing writes `workflow-logs` (225 MB)
+   and `workflow-exit.log` since the separate runner went (2026-09); the reader is removed, the files
+   are for step 6, with `batch-debug.json`.
 5. Shipped files → `config/`: `ontologies*`, `knowledge-config.json`, `kb-ab-sampler/{specs,mine-specs}`,
    `kb-eval/baselines` (coding, semantic-analysis, km-core tests, release build).
 6. Quarantine what is left, then drop the `.data` mount and the folder.

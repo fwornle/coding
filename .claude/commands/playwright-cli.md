@@ -169,7 +169,8 @@ console.log(`semantic_analysis status: ${status}`);
 
 ```js
 const fs = require('fs');
-const progressPath = process.env.CODING_REPO + '/.data/workflow-progress.json';
+const { workflowDir } = require(process.env.CODING_REPO + '/lib/paths/data-home.cjs');
+const progressPath = workflowDir() + '/workflow-progress.json';
 fs.writeFileSync(progressPath, JSON.stringify({
   workflowId: 'wf_test',
   workflowName: 'wave-analysis',

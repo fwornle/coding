@@ -17,7 +17,7 @@ import { EventEmitter } from 'events';
 import { encode } from 'gpt-tokenizer'; // For token estimation
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { stateDir } from '../../lib/paths/index.mjs';
 
 // Pricing per 1M tokens (input + output averaged)
 const PRICING = {
@@ -392,12 +392,10 @@ export class BudgetTracker extends EventEmitter {
   }
 
   /**
-   * Resolve path to .data/llm-usage-costs.json
+   * Resolve path to llm-usage-costs.json in the data home
    */
   _resolveCostFilePath() {
-    const repoRoot = process.env.CODING_REPO
-      || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-    return path.join(repoRoot, '.data', 'llm-usage-costs.json');
+    return path.join(stateDir(), 'llm-usage-costs.json');
   }
 
   /**
@@ -445,7 +443,7 @@ export class BudgetTracker extends EventEmitter {
 
   /**
    * Flush cost summary to disk (debounced)
-   * Writes .data/llm-usage-costs.json atomically (write .tmp, rename)
+   * Writes llm-usage-costs.json atomically (write .tmp, rename)
    */
   _scheduleFlush() {
     if (this._flushTimer) return; // Already scheduled

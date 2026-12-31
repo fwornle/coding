@@ -36,6 +36,7 @@ const execFileAsync = promisify(execFile);
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { stateDir } from '../../lib/paths/index.mjs';
 import ConfigurableRedactor from './ConfigurableRedactor.js';
 import { ObservationSanitizer } from './ObservationSanitizer.js';
 import { ensureProjectEntity, homeInProject, projectEntityName } from '../../lib/kb/graph-anchors.mjs';
@@ -2379,8 +2380,7 @@ export class ObservationConsolidator {
    * @param {number} minDays
    */
   _isCadenceDue(sentinelName, project, minDays) {
-    const projectRoot = path.resolve(path.dirname(this.dbPath), '..');
-    const sentinelPath = path.join(projectRoot, '.data', `${sentinelName}-${project}.iso`);
+    const sentinelPath = path.join(stateDir(), `${sentinelName}-${project}.iso`);
     try {
       const raw = fs.readFileSync(sentinelPath, 'utf8').trim();
       const last = new Date(raw).getTime();
@@ -2395,9 +2395,9 @@ export class ObservationConsolidator {
    * Record that a cadence-guarded pass ran successfully.
    */
   _markCadenceDone(sentinelName, project) {
-    const projectRoot = path.resolve(path.dirname(this.dbPath), '..');
-    const sentinelPath = path.join(projectRoot, '.data', `${sentinelName}-${project}.iso`);
+    const sentinelPath = path.join(stateDir(), `${sentinelName}-${project}.iso`);
     try {
+      fs.mkdirSync(stateDir(), { recursive: true });
       fs.writeFileSync(sentinelPath, new Date().toISOString() + '\n');
     } catch (err) {
       process.stderr.write(`[Consolidator] ${sentinelName} sentinel write failed (non-fatal): ${err.message}\n`);

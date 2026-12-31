@@ -222,7 +222,7 @@ Both halves are fixed:
 - The badge separates "warming up" from "broken". Grey does not drag the line's overall
   colour. The 60 s window is bounded and an unknown session age falls back to "old", so a
   genuinely failed launch still goes red. Session age is read from
-  `.data/agent-sessions/<tmux-session>.json`, written by the launcher.
+  `~/.coding/data/<scope>/var/state/agent-sessions/<tmux-session>.json`, written by the launcher.
 
 ### Context Window Gauge
 

@@ -13,17 +13,14 @@
  */
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const codingRoot = process.env.CODING_REPO || join(__dirname, '..');
+import { join } from 'path';
+import { workflowDir } from '../lib/paths/index.mjs';
 
 // Configuration
 const CONFIG = {
-  registryPath: join(codingRoot, '.data', 'ukb-processes.json'),
-  logsDir: join(codingRoot, '.data', 'ukb-logs'),
-  progressPath: join(codingRoot, '.data', 'workflow-progress.json'),
+  registryPath: join(workflowDir(), 'ukb-processes.json'),
+  logsDir: join(workflowDir(), 'ukb-logs'),
+  progressPath: join(workflowDir(), 'workflow-progress.json'),
   heartbeatInterval: 10000,  // 10 seconds
   staleThreshold: 120000,    // 2 minutes without heartbeat = stale
   frozenThreshold: 300000,   // 5 minutes without progress = frozen
@@ -40,8 +37,6 @@ class UKBProcessManager {
   }
 
   ensureDirectories() {
-    const dataDir = join(codingRoot, '.data');
-    if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
     if (!existsSync(CONFIG.logsDir)) mkdirSync(CONFIG.logsDir, { recursive: true });
   }
 

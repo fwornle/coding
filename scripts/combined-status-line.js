@@ -894,7 +894,8 @@ class CombinedStatusLine {
     const name = process.env.TMUX_SESSION_NAME;
     if (!name || /[/\\]|\.\./.test(name)) return Infinity;
     try {
-      const f = join(rootDir, '.data', 'agent-sessions', `${name}.json`);
+      const { agentSessionsDir } = createRequire(import.meta.url)('../lib/paths/data-home.cjs');
+      const f = join(agentSessionsDir(), `${name}.json`);
       const startedAt = Number(JSON.parse(readFileSync(f, 'utf8')).startedAt);
       return Number.isFinite(startedAt) && startedAt > 0 ? Date.now() - startedAt : Infinity;
     } catch {

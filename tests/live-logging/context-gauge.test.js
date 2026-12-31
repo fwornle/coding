@@ -35,6 +35,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const require = createRequire(import.meta.url);
 const gauge = require(path.join(REPO_ROOT, 'lib', 'statusline', 'context-gauge.cjs'));
+const { agentSessionsDir } = require(path.join(REPO_ROOT, 'lib', 'paths', 'data-home.cjs'));
 const { paneIdentity } = require(path.join(REPO_ROOT, 'lib', 'statusline', 'pane-cache-key.cjs'));
 
 let Database;
@@ -806,13 +807,14 @@ describeSqlite('opencode reader — which session belongs to this pane', () => {
 
   /** A pane launch record, exactly as _record_agent_session() writes it. */
   function pane(name, startedAt) {
-    const repo = fs.mkdtempSync(path.join(tmp, 'pane-repo-'));
-    fs.mkdirSync(path.join(repo, '.data', 'agent-sessions'), { recursive: true });
+    const home = fs.mkdtempSync(path.join(tmp, 'pane-home-'));
+    const dir = agentSessionsDir({ dataHome: home, env: {} });
+    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
-      path.join(repo, '.data', 'agent-sessions', `${name}.json`),
+      path.join(dir, `${name}.json`),
       JSON.stringify({ agent: 'opencode', projectPath: '/proj', tmuxSession: name, startedAt }),
     );
-    return repo;
+    return home;
   }
 
   const big = (n) => ({ role: 'assistant', modelID: 'claude-sonnet-4-6', tokens: { input: n, cache: { read: 0 } } });
@@ -823,15 +825,15 @@ describeSqlite('opencode reader — which session belongs to this pane', () => {
    */
   const user = (at) => ({ at, role: 'user', time: { created: at } });
 
-  function withPane(repo, dbPath, fn) {
-    const prevRepo = process.env.CODING_REPO;
-    process.env.CODING_REPO = repo;
+  function withPane(home, dbPath, fn) {
+    const prevHome = process.env.CODING_DATA_HOME;
+    process.env.CODING_DATA_HOME = home;
     process.env.OPENCODE_DB_PATH = dbPath;
     try {
       return fn();
     } finally {
-      if (prevRepo === undefined) delete process.env.CODING_REPO;
-      else process.env.CODING_REPO = prevRepo;
+      if (prevHome === undefined) delete process.env.CODING_DATA_HOME;
+      else process.env.CODING_DATA_HOME = prevHome;
       delete process.env.OPENCODE_DB_PATH;
     }
   }

@@ -199,6 +199,15 @@ describe('caches of an older version', () => {
     assert.deepEqual((await prepare({ run })).moved, [], 'a second start moves nothing');
   });
 
+  test('the workflow files move with them', async () => {
+    const { data, cache, run } = setup();
+    fs.writeFileSync(path.join(data, 'workflow-progress.json'), '{}');
+    const r = await prepare({ run });
+    assert.deepEqual(r.workflow, ['workflow-progress.json']);
+    assert.ok(fs.existsSync(path.join(cache, '..', 'workflow', 'workflow-progress.json')));
+    assert.match(describePrepared(r).join('\n'), /moved the workflow files/);
+  });
+
   test('empty folders at the new place do not stop the move; one with files is kept', async () => {
     const { data, cache, run } = setup();
     fs.mkdirSync(path.join(cache, 'graphify', 'graphify-out'), { recursive: true });

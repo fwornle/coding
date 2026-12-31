@@ -34,7 +34,7 @@ import { ObservationWriter, subscribeObservationWritten } from '../src/live-logg
 import { ObservationConsolidator } from '../src/live-logging/ObservationConsolidator.js';
 import { RetrievalService } from '../src/retrieval/retrieval-service.js';
 import { appendCapture } from '../src/retrieval/capture-store.js';
-import { cacheDir, evalDir } from '../lib/paths/index.mjs';
+import { cacheDir, evalDir, workflowDir } from '../lib/paths/index.mjs';
 import { digestRow, keepObservation, observationIdIndex, observationRow } from '../src/live-logging/history-rows.js';
 import { ObservationExporter } from '../src/live-logging/ObservationExporter.js';
 import { LslObservationResolver } from '../src/live-logging/LslObservationResolver.js';
@@ -4809,7 +4809,7 @@ app.get('/api/coding/lsl/sessions', async (req, res) => {
 // comes here and borrows the open store rather than opening its own.
 //
 // ONE LOCK ACROSS ALL OF THEM. The workflow state machine is module-level
-// singleton state and .data/workflow-progress.json has a single writer, so two
+// singleton state and workflow-progress.json (workflowDir()) has a single writer, so two
 // runs at once corrupt both the file and the dashboard's view of it. A request
 // for the workflow already running attaches to it; a request for a DIFFERENT
 // workflow gets 409 naming the run in flight — never a 202 for a workflow that
@@ -4817,10 +4817,10 @@ app.get('/api/coding/lsl/sessions', async (req, res) => {
 //
 // Fire-and-forget with a 202, like /api/consolidation/run: a full run is tens
 // of minutes, far past any reverse-proxy timeout. Progress and the terminal
-// state land in .data/workflow-progress.json, which the dashboard already
+// state land in workflow-progress.json, which the dashboard already
 // polls; /api/workflows/<name>/status reports this process's view.
 // ---------------------------------------------------------------------------
-const WORKFLOW_PROGRESS_FILE = path.join(REPO_ROOT, '.data', 'workflow-progress.json');
+const WORKFLOW_PROGRESS_FILE = path.join(workflowDir(), 'workflow-progress.json');
 const SA_DIST = '../integrations/semantic-analysis/dist';
 
 // The tenant every entity a run writes is stamped with. tools.ts always sends

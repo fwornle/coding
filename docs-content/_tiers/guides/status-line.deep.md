@@ -280,7 +280,7 @@ to say.
 
     The grace window is bounded at 60 s, and an unknown session age falls back to
     "old", so a genuinely broken launch still goes red. Session age comes from
-    `.data/agent-sessions/<tmux-session>.json`, written by the launcher.
+    `~/.coding/data/<scope>/var/state/agent-sessions/<tmux-session>.json`, written by the launcher.
 
 ### Context Window Gauge
 
@@ -550,7 +550,7 @@ Two things do not reach the dispatcher and have to be recovered:
 
 - **The pane's environment.** `run-shell` executes in the tmux *server's* environment, so
   `CODING_AGENT` / `TMUX_SESSION_NAME` are unset however they were exported at launch. They are
-  read back from the session name plus `.data/agent-sessions/<session>.json` — the same record
+  read back from the session name plus `~/.coding/data/<scope>/var/state/agent-sessions/<session>.json` — the same record
   the context gauge already uses, so this cannot drift from what the bar displays.
 - **Silence.** `run-shell` renders *any* stdout in a view the user must dismiss with ESC, and
   AppleScript prints its handler's return value. Both stdout and stderr are discarded, or a

@@ -27,9 +27,10 @@ import { ontologyMetrics, startTimer } from './metrics.js';
 import { SemanticAnalyzer } from '../agents/semantic-analyzer.js';
 import * as fs from 'fs';
 import * as path from 'path';
+import { logsDir } from '../data-paths.js';
 
 // Debug logging function that writes to file (persists when stdio is discarded)
-const DEBUG_LOG_PATH = path.join(process.cwd(), '.data', 'ontology-debug.log');
+const DEBUG_LOG_PATH = path.join(logsDir(), 'ontology-debug.log');
 function debugLog(message: string, data?: any): void {
   try {
     const timestamp = new Date().toISOString();
