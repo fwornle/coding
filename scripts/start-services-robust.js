@@ -252,7 +252,8 @@ const SERVICE_CONFIGS = {
         return { pid: osCheck.pid, service: 'transcript-monitor', skipRegistration: true };
       }
 
-      const etmLogFile = path.join(CODING_DIR, '.data', 'etm.log');
+      fs.mkdirSync(logsDir(), { recursive: true });
+      const etmLogFile = path.join(logsDir(), 'etm.log');
       const etmLogFd = fs.openSync(etmLogFile, 'a');
       const child = spawn('node', [
         path.join(SCRIPT_DIR, 'enhanced-transcript-monitor.js'),

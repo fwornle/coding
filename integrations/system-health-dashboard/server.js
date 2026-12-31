@@ -21,7 +21,7 @@ import { readCaptures } from '../../src/retrieval/capture-store.js';
 import { createRequire } from 'node:module';
 import { UKBProcessManager } from '../../scripts/ukb-process-manager.js';
 import { resolveScope } from '../../lib/scope/index.mjs';
-import { cacheDir, evalDir } from '../../lib/paths/index.mjs';
+import { cacheDir, evalDir, proxyDataDir, workflowDir } from '../../lib/paths/index.mjs';
 import { discoveredProjects } from '../../lib/teams/discover.mjs';
 import { buildViolations, summarizeViolations } from '../../lib/health/violations.mjs';
 import { alignmentStats, describeAlignmentOverview } from '../../lib/align/precision.mjs';
@@ -34,6 +34,11 @@ const require_cjs = createRequire(import.meta.url);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const codingRoot = process.env.CODING_REPO || join(__dirname, '../..');
+
+/** A project's workflow files: coding's are in the data home, another repo's in its own .data/. */
+function workflowDirOf(projectPath) {
+    return resolvePath(projectPath) === resolvePath(codingRoot) ? workflowDir() : join(projectPath, '.data');
+}
 
 // LSL Sessions tab — see lsl-sessions.mjs for why a "session" is a CHAIN and
 // why rendering reuses pi's exported shell instead of shelling out to `pi`.
@@ -1291,7 +1296,7 @@ class SystemHealthAPIServer {
             const summary = ukbManager.getStatusSummary();
 
             // Also check workflow-progress.json for MCP-triggered inline workflows
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
             let inlineWorkflowRunning = false;
             let inlineWorkflowStale = false;
 
@@ -1348,7 +1353,7 @@ class SystemHealthAPIServer {
             const detailedStatus = ukbManager.getDetailedStatus();
 
             // Check workflow-progress.json for inline MCP-triggered workflows
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
             let workflowProgress = null;
 
             if (existsSync(progressPath)) {
@@ -1368,7 +1373,7 @@ class SystemHealthAPIServer {
             }
 
             // Check for active abort signal - if present, force cancelled status
-            const abortPath = join(codingRoot, '.data', 'workflow-abort.json');
+            const abortPath = join(workflowDir(), 'workflow-abort.json');
             let forceCancelled = false;
             if (existsSync(abortPath)) {
                 try {
@@ -1595,7 +1600,7 @@ class SystemHealthAPIServer {
         res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
         res.flushHeaders();
 
-        const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+        const progressPath = join(workflowDir(), 'workflow-progress.json');
         let lastSig = '';
         let lastContent = '';
         let lastStatus = null;
@@ -1981,8 +1986,8 @@ class SystemHealthAPIServer {
     async handleCancelWorkflow(req, res) {
         try {
             const { killProcesses = false } = req.body;
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
-            const abortPath = join(codingRoot, '.data', 'workflow-abort.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
+            const abortPath = join(workflowDir(), 'workflow-abort.json');
 
             let previousState = null;
             let killedProcesses = [];
@@ -2144,7 +2149,7 @@ class SystemHealthAPIServer {
     async handleSingleStepMode(req, res) {
         try {
             const { enabled } = req.body;
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             // Read current progress (or create empty state)
             let progress = {};
@@ -2193,7 +2198,7 @@ class SystemHealthAPIServer {
      */
     async handleStepAdvance(req, res) {
         try {
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             if (!existsSync(progressPath)) {
                 return res.status(404).json({
@@ -2264,7 +2269,7 @@ class SystemHealthAPIServer {
     async handleMockLLM(req, res) {
         try {
             const { enabled, delay } = req.body;
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             // Read current progress (or create empty state)
             let progress = {};
@@ -2311,7 +2316,7 @@ class SystemHealthAPIServer {
      */
     async handleGetLLMState(req, res) {
         try {
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             let llmState = {
                 globalMode: 'public',
@@ -2366,7 +2371,7 @@ class SystemHealthAPIServer {
                 });
             }
 
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             // Read current progress (or create empty state)
             let progress = {};
@@ -2432,7 +2437,7 @@ class SystemHealthAPIServer {
                 });
             }
 
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             // Read current progress (or create empty state)
             let progress = {};
@@ -2490,7 +2495,7 @@ class SystemHealthAPIServer {
                 });
             }
 
-            const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+            const progressPath = join(workflowDir(), 'workflow-progress.json');
 
             if (!existsSync(progressPath)) {
                 return res.json({
@@ -2534,14 +2539,14 @@ class SystemHealthAPIServer {
     /**
      * Known project paths that may contain workflow reports: the tools checkout
      * plus every discovered repo (lib/teams/discover.mjs — host paths mapped to
-     * this container's mounts) that has .data/workflow-reports.
+     * this container's mounts) that has workflow reports of its own.
      */
     getKnownProjectPaths() {
         const projectPaths = [codingRoot]; // Always include the tools checkout
         try {
             for (const repo of discoveredProjects({ codingRoot })) {
                 if (resolvePath(repo.path) === resolvePath(codingRoot)) continue;
-                if (existsSync(join(repo.path, '.data', 'workflow-reports'))) projectPaths.push(repo.path);
+                if (existsSync(join(workflowDirOf(repo.path), 'workflow-reports'))) projectPaths.push(repo.path);
             }
         } catch (error) {
             console.warn('Failed to list discovered projects:', error.message);
@@ -2559,7 +2564,7 @@ class SystemHealthAPIServer {
             const projectPaths = this.getKnownProjectPaths();
 
             for (const projectPath of projectPaths) {
-                const reportsDir = join(projectPath, '.data', 'workflow-reports');
+                const reportsDir = join(workflowDirOf(projectPath), 'workflow-reports');
                 const projectName = projectPath.split('/').pop();
 
                 if (!existsSync(reportsDir)) continue;
@@ -2663,7 +2668,7 @@ class SystemHealthAPIServer {
 
             // First try exact filename match
             for (const projectPath of projectPaths) {
-                const candidatePath = join(projectPath, '.data', 'workflow-reports', `${reportId}.md`);
+                const candidatePath = join(workflowDirOf(projectPath), 'workflow-reports', `${reportId}.md`);
                 if (existsSync(candidatePath)) {
                     filePath = candidatePath;
                     projectName = projectPath.split('/').pop();
@@ -2674,7 +2679,7 @@ class SystemHealthAPIServer {
             // If not found by filename, search by execution ID inside report files
             if (!filePath) {
                 for (const projectPath of projectPaths) {
-                    const reportsDir = join(projectPath, '.data', 'workflow-reports');
+                    const reportsDir = join(workflowDirOf(projectPath), 'workflow-reports');
                     if (!existsSync(reportsDir)) continue;
 
                     const files = readdirSync(reportsDir).filter(f => f.endsWith('.md'));
@@ -2794,7 +2799,7 @@ class SystemHealthAPIServer {
             // that processed no batches gets no card — which is the same outcome
             // the name test produced for wave-analysis, reached for a reason that
             // stays true if anything is renamed.
-            const projectDir = dirname(dirname(filePath)); // Go from workflow-reports to .data to project
+            const projectDir = dirname(dirname(filePath)); // the folder workflow-reports/ is in
             const checkpointsPath = join(projectDir, 'batch-checkpoints.json');
             let accumulatedStats = null;
             let batchSummary = null;
@@ -3010,7 +3015,7 @@ class SystemHealthAPIServer {
     async handleTraceHistory(req, res) {
         const SAFE_FILENAME = /^[\w\-:.]+\.json$/;
         try {
-            const traceDir = join(codingRoot, '.data', 'trace-history');
+            const traceDir = join(workflowDir(), 'trace-history');
 
             if (!existsSync(traceDir)) {
                 return res.status(404).json({ error: 'No trace history directory found', traces: [] });
@@ -3654,6 +3659,7 @@ class SystemHealthAPIServer {
     }
 
     async start() {
+        mkdirSync(workflowDir(), { recursive: true });
         return new Promise((resolve, reject) => {
             this.server = createServer(this.app);
 
@@ -3972,7 +3978,7 @@ class SystemHealthAPIServer {
      */
     async handleWorkflowCommand(command) {
         console.log(`[WebSocket-RX] Command: ${command.type}`);
-        const progressPath = join(codingRoot, '.data', 'workflow-progress.json');
+        const progressPath = join(workflowDir(), 'workflow-progress.json');
 
         try {
             switch (command.type) {
@@ -4073,7 +4079,7 @@ class SystemHealthAPIServer {
 
                 case 'CANCEL_WORKFLOW':
                     // Write abort signal
-                    const abortPath = join(codingRoot, '.data', 'workflow-abort.json');
+                    const abortPath = join(workflowDir(), 'workflow-abort.json');
                     writeFileSync(abortPath, JSON.stringify({
                         abort: true,
                         workflowId: command.payload.workflowId,
@@ -4536,7 +4542,7 @@ class SystemHealthAPIServer {
      */
     async handleGetWorkflowStatistics(req, res) {
         try {
-            const statisticsPath = join(codingRoot, '.data/step-timing-statistics.json');
+            const statisticsPath = join(workflowDir(), 'step-timing-statistics.json');
 
             if (!existsSync(statisticsPath)) {
                 return res.json({
@@ -4575,7 +4581,7 @@ class SystemHealthAPIServer {
                 });
             }
 
-            const statisticsPath = join(codingRoot, '.data/step-timing-statistics.json');
+            const statisticsPath = join(workflowDir(), 'step-timing-statistics.json');
             const EMA_ALPHA = 0.2; // Weight for new samples
 
             // Load existing statistics or create new
@@ -4989,7 +4995,7 @@ class SystemHealthAPIServer {
      */
     /**
      * Window-match fallback for /api/context-breakdown (see route comment).
-     * Scans the bind-mounted .data/llm-proxy/context-breakdown/ dir for the
+     * Scans the proxy's context-breakdown/ dir in the data home for the
      * largest capture whose capturedAt lies inside the run's [window_start,
      * window_end] (±5 min slack), whose model is compatible with the run's,
      * and whose id belongs to the same agent-class as the run's id. Returns
@@ -5030,7 +5036,7 @@ class SystemHealthAPIServer {
         else if (agentParam) return null;
         else wantClass = idClass(taskId);
 
-        const dir = join(codingRoot, '.data', 'llm-proxy', 'context-breakdown');
+        const dir = join(proxyDataDir(), 'llm-proxy', 'context-breakdown');
         let best = null;
         try {
             for (const f of readdirSync(dir)) {

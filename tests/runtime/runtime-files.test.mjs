@@ -8,12 +8,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { trimLogs } from '../../lib/runtime/trim-logs.mjs';
-import { CACHES, moveCaches, moveDaemonFiles, moveEvalData, moveRunData } from '../../lib/runtime/move-out-of-repo.mjs';
-import { CACHE_DIRS, cacheDir, evalDir, kgbenchDir, logsDir, retiredLevelDbDirs, stateDir } from '../../lib/paths/index.mjs';
+import { CACHES, LOG_FILES, moveCaches, moveDaemonFiles, moveEvalData, moveRunData, moveWorkflowData, STATE_FILES, WORKFLOW_ITEMS } from '../../lib/runtime/move-out-of-repo.mjs';
+import { agentSessionsDir, CACHE_DIRS, cacheDir, evalDir, kgbenchDir, logsDir, retiredLevelDbDirs, stateDir, workflowDir } from '../../lib/paths/index.mjs';
 import { armDir, checkDir, disarmDir } from '../../lib/health/retired-leveldb.mjs';
 
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'daemon-files-')); });
 afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
@@ -98,9 +101,67 @@ describe('moveDaemonFiles', () => {
     assert.deepEqual(fs.readdirSync(path.join(repoRoot, '.data')), []);
   });
 
+  test('the log folder, the weekly marks and the session records move too', () => {
+    const { repoRoot, opts, old } = setup();
+    fs.mkdirSync(old('logs'));
+    fs.mkdirSync(old('agent-sessions'));
+    fs.writeFileSync(old('logs/semantic-analysis-2026-12-30.log'), 'a\n');
+    fs.writeFileSync(old('last-verification-coding.iso'), '2026-12-31');
+    fs.writeFileSync(old('agent-sessions/s1.json'), '{}');
+    moveDaemonFiles({ repoRoot, ...opts });
+    assert.deepEqual(fs.readdirSync(path.join(repoRoot, '.data')), []);
+    assert.equal(fs.readFileSync(path.join(stateDir(opts), 'last-verification-coding.iso'), 'utf8'), '2026-12-31');
+    assert.deepEqual(fs.readdirSync(agentSessionsDir(opts)), ['s1.json']);
+
+    // An old container that still ran wrote the old place once more.
+    fs.mkdirSync(old('logs'));
+    fs.writeFileSync(old('logs/semantic-analysis-2026-12-30.log'), 'b\n');
+    moveDaemonFiles({ repoRoot, ...opts });
+    assert.equal(fs.readFileSync(path.join(logsDir(opts), 'semantic-analysis-2026-12-30.log'), 'utf8'), 'a\nb\n');
+    assert.equal(fs.existsSync(old('logs')), false);
+  });
+
   test('a fresh install has nothing to move', () => {
     const { opts } = setup();
     assert.deepEqual(moveDaemonFiles({ repoRoot: path.join(root, 'empty'), ...opts }), []);
+  });
+});
+
+test('no code names the old place of a moved file', () => {
+  const names = [...STATE_FILES, ...LOG_FILES, ...WORKFLOW_ITEMS, 'agent-sessions', 'logs'].map((n) => n.replaceAll('.', '\\.'));
+  const old = `\\.data(/|['"], *['"])(${names.join('|')})(['"/\`]|$)`;
+  const r = spawnSync('git', ['grep', '-nE', '--recurse-submodules', old, '--', '*.js', '*.mjs', '*.cjs', '*.ts', '*.tsx', '*.sh', 'bin', 'docker',
+    ':!tests', ':!*.test.*', ':!.planning', ':!lib/km-core', ':!integrations/constraint-monitor/src/stdio-proxy.js', ':!integrations/semantic-analysis/src/data-paths.ts'],
+  { cwd: REPO, encoding: 'utf8' });
+  assert.ok(r.status === 0 || r.status === 1, r.stderr);
+  assert.equal(r.stdout, '');
+});
+
+describe('moveWorkflowData', () => {
+  test('moves the workflow files, leaves the rest, and the last write wins', () => {
+    const dataDir = path.join(root, 'repo', '.data');
+    const opts = { dataHome: path.join(root, 'home'), env: {} };
+    const write = (rel, text, ageS = 0) => {
+      const file = path.join(dataDir, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      const t = Date.now() / 1000 - ageS;
+      fs.utimesSync(file, t, t);
+    };
+    const now = (rel) => fs.readFileSync(path.join(workflowDir(opts), rel), 'utf8');
+    write('workflow-progress.json', 'running', 100);
+    write('workflow-reports/a.md', 'a');
+    write('ontologies/upper.json', 'shipped');
+    assert.deepEqual(moveWorkflowData({ dataDir, ...opts }), ['workflow-progress.json', 'workflow-reports']);
+    assert.deepEqual(fs.readdirSync(dataDir), ['ontologies']);
+
+    write('workflow-progress.json', 'completed');
+    write('workflow-reports/b.md', 'b');
+    moveWorkflowData({ dataDir, ...opts });
+    assert.equal(now('workflow-progress.json'), 'completed');
+    assert.equal(now('workflow-reports/a.md') + now('workflow-reports/b.md'), 'ab');
+    assert.deepEqual(moveWorkflowData({ dataDir, ...opts }), []);
+    assert.deepEqual(moveWorkflowData({ dataDir: path.join(root, 'none'), ...opts }), []);
   });
 });
 

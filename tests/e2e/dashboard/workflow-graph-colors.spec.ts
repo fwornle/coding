@@ -13,12 +13,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { writeFileSync, existsSync, readFileSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
-import { fileURLToPath } from 'url'
+import { createRequire } from 'module'
 
-const __filename2 = fileURLToPath(import.meta.url)
-const __dirname2 = dirname(__filename2)
-const CODING_ROOT = join(__dirname2, '..', '..', '..')
-const PROGRESS_FILE = join(CODING_ROOT, '.data', 'workflow-progress.json')
+const { workflowDir } = createRequire(import.meta.url)('../../../lib/paths/data-home.cjs')
+const PROGRESS_FILE = join(workflowDir(), 'workflow-progress.json')
 
 function buildProgressState(opts: {
   status: 'running' | 'paused' | 'completed'

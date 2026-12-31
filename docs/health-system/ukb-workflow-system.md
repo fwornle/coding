@@ -280,7 +280,7 @@ integrations/system-health-dashboard/
 
 ### Runtime Data
 ```
-.data/
+~/.coding/data/<scope>/var/workflow/
 ├── workflow-progress.json       # Active workflow state
 ├── workflow-abort.json          # Abort signal
 ├── batch-checkpoints.json       # Batch progress

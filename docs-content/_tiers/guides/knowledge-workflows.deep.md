@@ -113,9 +113,9 @@ as the step in progress.
 - **CLI**: `semantic workflow status`, or `curl localhost:12436/api/workflows/wave-analysis/status`
   for obs-api's own view (`activeWorkflow` names the run holding the lock).
 
-Live progress is kept in `.data/workflow-progress.json`. When a run ends, a report is written to
-`.data/workflow-reports/` and a trace to `.data/trace-history/` (the last ten are kept);
-the History tab reads these.
+The files of a run are in `~/.coding/data/<scope>/var/workflow/`: live progress in
+`workflow-progress.json`, and when a run ends a report in `workflow-reports/` and a trace in
+`trace-history/` (the last ten are kept); the History tab reads these.
 
 ## Debugging a run
 
@@ -139,7 +139,7 @@ move a debug run to real LLM calls.
 
 A production run of the coding repository takes about **45–75 minutes** (wave 3 and the
 insight documents take the longest) and makes **several hundred LLM calls**. The report in
-`.data/workflow-reports/` gives the duration of each wave for a particular run.
+`workflow-reports/` gives the duration of each wave for a particular run.
 
 All LLM calls go through the rapid-llm-proxy and are tagged per sub-step
 (`wave-analysis-wave1-l1emit`, `wave-analysis-wave4-insight`, …; the list is

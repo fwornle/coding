@@ -23,13 +23,9 @@
 
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { workflowDir } from '../lib/paths/index.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const projectRoot = path.resolve(__dirname, '..');
-
-const PROGRESS_FILE = path.join(projectRoot, '.data/workflow-progress.json');
+const PROGRESS_FILE = path.join(workflowDir(), 'workflow-progress.json');
 const API_PORT = process.env.SYSTEM_HEALTH_API_PORT || '3033';
 const API_URL = `http://localhost:${API_PORT}/api/ukb/processes`;
 

@@ -10,13 +10,11 @@
  */
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { join } from 'path';
+import { workflowDir } from '../lib/paths/index.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const codingRoot = join(__dirname, '..');
-const reportsDir = join(codingRoot, '.data/workflow-reports');
-const outputFile = join(codingRoot, '.data/step-timing-statistics.json');
+const reportsDir = join(workflowDir(), 'workflow-reports');
+const outputFile = join(workflowDir(), 'step-timing-statistics.json');
 
 // Batch steps (1-14) repeat per batch, finalization steps (15+) run once
 const BATCH_STEP_COUNT = 14;
