@@ -43,7 +43,7 @@ import { hardenProcessGit } from '../lib/history/host-git-env.mjs';
 hardenProcessGit();
 import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
 import { isContainedRunDir } from '../lib/experiments/run-dirs.mjs';
-import { status as quarantineStatus } from '../lib/quarantine/index.mjs';
+import { absorbScans, status as quarantineStatus } from '../lib/quarantine/index.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
 import { logsDir, stateDir } from '../lib/paths/index.mjs';
 import { trimLogs } from '../lib/runtime/trim-logs.mjs';
@@ -4249,7 +4249,7 @@ async function runAllChecks() {
       // Quarantined data still in use is worth finding, not a broken database: it
       // is shown on the card and never degrades the aggregate.
       const quarantineRule = dbRules.quarantine_untouched;
-      const quarantined = quarantineRule && quarantineRule.enabled !== false ? quarantineStatus() : null;
+      const quarantined = quarantineRule && quarantineRule.enabled !== false ? (absorbQuarantineScans(), quarantineStatus()) : null;
       const doltRule = dbRules.dolt_availability;
       const doltRuleOn = !!doltRule && doltRule.enabled !== false &&
         (!doltRule.feature || ruleFeatureActive(doltRule.feature, currentFeatures()));
@@ -4572,6 +4572,16 @@ function startLearningCommitLoop() {
   learningCommitTimer = setInterval(learningCommit, LEARNING_COMMIT_MS);
   learningCommitTimer.unref?.();
   setTimeout(learningCommit, 60_000).unref?.();
+}
+
+/** Reads that are a pass over the whole folder are noted, not reported (lib/quarantine). */
+function absorbQuarantineScans() {
+  try {
+    const keys = absorbScans();
+    if (keys.length) log(`quarantine: ${keys.length} decoy(s) read by a folder scan, watching again: ${keys.join(', ')}`);
+  } catch (err) {
+    log(`quarantine: could not arm again: ${err.message}`, 'WARN');
+  }
 }
 
 /** Hourly size limit for the host daemons' logs (lib/runtime/trim-logs.mjs). */
