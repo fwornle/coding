@@ -15,7 +15,7 @@
  * The repo-root walk MUST be FOUR `..` segments because compiled tests live at
  * `integrations/semantic-analysis/dist/ontology/<file>.test.js`:
  *   dist/ontology -> dist -> semantic-analysis -> integrations -> coding
- * Two segments resolves to `dist/.data/ontologies` which does not exist (Phase 42.1.1
+ * Two segments resolves to `dist/config/ontologies` which does not exist (Phase 42.1.1
  * forensic-report lesson; replicates `registry-adoption.test.ts:29`).
  */
 
@@ -46,16 +46,16 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
-const ONTOLOGY_DIR = join(REPO_ROOT, '.data', 'ontologies');
+const ONTOLOGY_DIR = join(REPO_ROOT, 'config', 'ontologies');
 
 // ---------------------------------------------------------------------------
 // Fixture helpers — each test builds its own tmpdir so there is no shared state.
 // ---------------------------------------------------------------------------
 function newFixture(): string {
   const dir = mkdtempSync(join(tmpdir(), 'ont-resolver-'));
-  // Resolver expects to find the `.data/ontologies` ancestor — create the full
+  // Resolver expects to find the `config/ontologies` ancestor — create the full
   // shape so the ancestor walk works for `configHint`-based probes.
-  const ontologyDir = join(dir, '.data', 'ontologies');
+  const ontologyDir = join(dir, 'config', 'ontologies');
   mkdirSync(ontologyDir, { recursive: true });
   return ontologyDir;
 }
@@ -152,10 +152,10 @@ describe('Phase 42.1.1 Plan 01 Task 1 — ontologyPathResolver', () => {
   //
   // SANITY GATE: assert basename === 'ontologies' AND upper.json AND
   // coding-ontology.json exist BEFORE iterating. A 2-vs-4 segment walk
-  // regression resolves to dist/.data/ontologies which does not exist —
+  // regression resolves to dist/config/ontologies which does not exist —
   // without this gate, the test silently passes on an empty directory.
   // -------------------------------------------------------------------------
-  it('Test 6: real .data/ontologies/ — every team currently on disk resolves to an existing file', () => {
+  it('Test 6: real config/ontologies/ — every team currently on disk resolves to an existing file', () => {
     // Sanity gate
     assert.equal(
       basename(ONTOLOGY_DIR),
@@ -179,7 +179,7 @@ describe('Phase 42.1.1 Plan 01 Task 1 — ontologyPathResolver', () => {
     );
     assert.equal(upper.layout, 'flat');
 
-    // Every team currently in .data/ontologies/ resolves.
+    // Every team currently in config/ontologies/ resolves.
     const TEAMS = [
       'agentic',
       'cluster-reprocessing',

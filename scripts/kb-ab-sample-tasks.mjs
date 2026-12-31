@@ -15,7 +15,7 @@
  * produces it. The derivation rules — and the three measured failures that shaped them — are
  * documented in lib/experiments/kb-ab-sampler.mjs; this file is the I/O around them.
  *
- * OUTPUT lands in evalDir('kb-ab-sampler') (facts, ledger.json); the specs stay in .data/kb-ab-sampler/specs. A fact set spells out
+ * OUTPUT lands in evalDir('kb-ab-sampler') (facts, ledger.json); the specs stay in config/kb-ab-sampler/specs. A fact set spells out
  * the graded answers, and snapshot restore materialises COMMITTED content — a tracked fact file
  * would be one re-snapshot away from shipping the answers into the very sandbox the control arm is
  * meant to search in vain.
@@ -217,7 +217,7 @@ async function main(argv) {
   const frozen = path.join(OUT_ROOT, `insights-${insightsDigest}.json`);
   if (!fs.existsSync(frozen)) fs.writeFileSync(frozen, insightsRaw, 'utf8');
 
-  const specsDir = path.join(REPO_ROOT, '.data', 'kb-ab-sampler', 'specs');
+  const specsDir = path.join(REPO_ROOT, 'config', 'kb-ab-sampler', 'specs');
   const factsDir = path.join(OUT_ROOT, 'facts');
   fs.mkdirSync(specsDir, { recursive: true });
   fs.mkdirSync(factsDir, { recursive: true });

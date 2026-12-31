@@ -14,7 +14,7 @@
 // invariant is proven against shipped persistence, not a mock.
 //
 // Isolation (mirrors run-write.test.mjs / seed-experiment-store.mjs): a fresh mkdtemp repoRoot
-// whose .data/ontologies-experiment is the REAL ontology copied verbatim, so the strict-path
+// whose config/ontologies-experiment is the REAL ontology copied verbatim, so the strict-path
 // putEntity validates entityType:'Run' against the live registry (KB-01). The real single-owner
 // .data/experiments store is NEVER touched. Output via process.stderr.write only (no-console-log).
 import { test } from 'node:test';
@@ -35,7 +35,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 const AGENTS_DIR = path.join(REPO_ROOT, 'config', 'agents');
 const GOAL = 'prove exactly one Run per variant×repeat cell (SC#4)';
 
@@ -46,7 +46,7 @@ const GOAL = 'prove exactly one Run per variant×repeat cell (SC#4)';
 /** Fresh tmp repoRoot with the REAL experiment ontology copied in verbatim. */
 function makeIsolatedRepo() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'exp-runner-integration-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

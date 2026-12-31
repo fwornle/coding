@@ -4,9 +4,9 @@
  * Resolves `{kind, team?}` requests to an existing on-disk ontology JSON file,
  * probing BOTH layouts the codebase has used historically:
  *
- *   - two-tier (preferred):  `.data/ontologies/{upper,lower}/<canonical>.json`
- *   - flat (current reality): `.data/ontologies/<canonical>.json`
- *                              + `.data/ontologies/upper.json` historical alias
+ *   - two-tier (preferred):  `config/ontologies/{upper,lower}/<canonical>.json`
+ *   - flat (current reality): `config/ontologies/<canonical>.json`
+ *                              + `config/ontologies/upper.json` historical alias
  *
  * Background (Phase 42.1.1):
  *   Phase 42.1's `validatePaths()` raised "Upper ontology not found …" because
@@ -26,8 +26,8 @@
  * Threat-model notes (T-42.1.1-01..04):
  *   - Team value is normalised via `path.basename(team)` before being substituted
  *     into the probe filename so `../foo-ontology.json` style traversal is blocked.
- *   - The dirname-walk that locates `.data/ontologies/` STOPS at the filesystem
- *     root and falls back to `<basePath>/.data/ontologies` so a malformed
+ *   - The dirname-walk that locates `config/ontologies/` STOPS at the filesystem
+ *     root and falls back to `<basePath>/config/ontologies` so a malformed
  *     configHint cannot drive the resolver outside the project tree.
  *   - On miss, the error message lists EVERY probed absolute path so future
  *     layout drift produces an immediately actionable error (Phase 42.1 lost
@@ -83,7 +83,7 @@ export interface ResolveOntologyPathOptions {
   team?: string;
   /**
    * Optional hint from the caller (e.g. the existing OntologyConfig string).
-   * The resolver walks up from this path looking for `.data/ontologies` so
+   * The resolver walks up from this path looking for `config/ontologies` so
    * callers that pass two-tier strings keep working unchanged.
    */
   configHint?: string;
@@ -160,19 +160,19 @@ function probeExists(absPath: string): boolean {
 }
 
 /**
- * Locate the `.data/ontologies` ancestor directory.
+ * Locate the `config/ontologies` ancestor directory.
  *
  * Strategy:
  *   1. If `configHint` is provided, walk up via `path.dirname` until a parent
- *      ends in `.data/ontologies` OR filesystem root is reached.
+ *      ends in `config/ontologies` OR filesystem root is reached.
  *   2. Otherwise (or on walk failure), fall back to
- *      `path.resolve(basePath ?? process.cwd(), '.data/ontologies')`.
+ *      `path.resolve(basePath ?? process.cwd(), 'config/ontologies')`.
  *
  * The walk STOPS at root — it cannot escape the filesystem and cannot return
  * a directory above the project tree.
  */
 function locateOntologyDir(opts: ResolveOntologyPathOptions): string {
-  const fallback = path.resolve(opts.basePath ?? process.cwd(), '.data', 'ontologies');
+  const fallback = path.resolve(opts.basePath ?? process.cwd(), 'config', 'ontologies');
 
   if (!opts.configHint) {
     return fallback;
@@ -184,7 +184,7 @@ function locateOntologyDir(opts: ResolveOntologyPathOptions): string {
 
   let cursor = absoluteHint;
   // Walk upward until we hit a directory whose path ends in
-  // `.data/ontologies` (the segment AND its parent), or the root.
+  // `config/ontologies` (the segment AND its parent), or the root.
   // Bounded by path depth — guaranteed to terminate.
   while (true) {
     const parent = path.dirname(cursor);
@@ -194,7 +194,7 @@ function locateOntologyDir(opts: ResolveOntologyPathOptions): string {
     }
     if (
       path.basename(cursor) === 'ontologies' &&
-      path.basename(parent) === '.data'
+      path.basename(parent) === 'config'
     ) {
       return cursor;
     }

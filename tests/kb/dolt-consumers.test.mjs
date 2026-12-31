@@ -20,7 +20,7 @@ import { ObservationWriter } from '../../src/live-logging/ObservationWriter.js';
 await ensureDoltForTests();
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO, 'config', 'ontologies-experiment');
 const tmpDirs = [];
 const databases = [];
 
@@ -35,7 +35,7 @@ after(async () => {
 function repoRoot() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dolt-consumers-'));
   tmpDirs.push(tmp);
-  const dir = path.join(tmp, '.data', 'ontologies-experiment');
+  const dir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(dir, f));
   databases.push(experimentDatabaseName(tmp));

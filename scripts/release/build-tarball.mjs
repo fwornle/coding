@@ -48,7 +48,7 @@ export const EXCLUDE = [
   ['docs/images', 'rendered diagrams and screenshots for the docs site'],
   ['docs/presentation', 'slide decks'],
   ['docs/api', 'generated API reference for the docs site'],
-  ['.data/kb-ab-sampler', 'experiment fixtures'],
+  ['config/kb-ab-sampler', 'experiment fixtures'],
 ];
 
 /**

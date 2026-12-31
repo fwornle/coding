@@ -26,7 +26,7 @@
  *   --dry-run               Show what would be synced without writing
  *   --database <name>       Dolt database to read (default: knowledge)
  *   --export-dir <path>     km-core JSON export dir (default: lib/paths graphExportsDir())
- *   --ontology-dir <path>   Ontology dir (default: .data/ontologies)
+ *   --ontology-dir <path>   Ontology dir (default: config/ontologies)
  *   --teams <team1,team2>   DEPRECATED — km-core is team-agnostic; ignored. Kept
  *                           for operator CLI signature compatibility.
  *
@@ -64,7 +64,7 @@ function parseArgs(argv) {
     dryRun: false,
     database: 'knowledge',
     exportDir: graphExportsDir(),
-    ontologyDir: join(projectRoot, '.data/ontologies'),
+    ontologyDir: join(projectRoot, 'config/ontologies'),
     teams: null, // deprecated; honored as no-op
   };
   for (let i = 0; i < argv.length; i++) {

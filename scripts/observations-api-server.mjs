@@ -2459,7 +2459,7 @@ process.stderr.write('[obs-api] /api/experiments + /api/kgbench routes mounted\n
 app.get('/api/kb-eval/summary', async (_req, res) => {
   try {
     const { kbEvalSummary } = await import('../lib/kb-eval/summary.mjs');
-    res.json({ success: true, data: kbEvalSummary({ dir: evalDir('kb-eval'), baselineDir: path.join(REPO_ROOT, '.data', 'kb-eval', 'baselines'), setDir: path.join(REPO_ROOT, 'config', 'kb-eval') }) });
+    res.json({ success: true, data: kbEvalSummary({ dir: evalDir('kb-eval'), baselineDir: path.join(REPO_ROOT, 'config', 'kb-eval', 'baselines'), setDir: path.join(REPO_ROOT, 'config', 'kb-eval') }) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -3147,14 +3147,14 @@ const KG_HOT_DAYS = Number(process.env.KM_HOT_DAYS) > 0 ? Number(process.env.KM_
 // coding L1 (Component/SubComponent/Detail) and Phase-57 L2 classes never reach
 // the registry — /api/v1/ontology/classes returned 6 entries and the viewer's
 // OntologyFilter could not render the L1→L2 hierarchy. The curated dir
-// `.data/ontologies/obs-api/` is a strict SUPERSET of the bundled writer
+// `config/ontologies/obs-api/` is a strict SUPERSET of the bundled writer
 // ontology (upper.json = host upper + LearningArtifact, + the bundled
 // learning-artifacts.json, + coding-ontology.json (L1) + coding.lower.json
 // (L2)), so the writer keeps EVERY class it had AND the viewer gains L1/L2.
 // Pre-flighted through OntologyRegistry (49 classes, all parent chains resolve).
 // Falls back to the bundled dir when the curated dir is absent (fresh checkout/CI).
 const KG_ONTOLOGY_DIR = (() => {
-  const curated = path.join(REPO_ROOT, '.data', 'ontologies', 'obs-api');
+  const curated = path.join(REPO_ROOT, 'config', 'ontologies', 'obs-api');
   return fs.existsSync(path.join(curated, 'upper.json')) ? curated : defaultOntologyDir();
 })();
 
@@ -3431,14 +3431,14 @@ function mountKMRoutes(store) {
   createKmCoreRouter(store, kmRouter, {
     ontologyRegistry: store.ontology,
     // Phase 45 Plan 04 follow-up — wire the display-overlay loader. The
-    // overlay file lives at `.data/ontologies/{system}.display.json`,
+    // overlay file lives at `config/ontologies/{system}.display.json`,
     // NOT at km-core's default `lib/km-core/ontology` dir — point the
     // handler explicitly at the operator-side data root.
     // REPO_ROOT, not process.cwd(): ontologies are shipped schema that stays
     // committed in the tools repo, and deriving them from the cwd made the
     // answer depend on which launcher started the process (launchd hands this
     // service no cwd of its own). Deliberately NOT under the data root.
-    ontologyDir: path.join(REPO_ROOT, '.data', 'ontologies'),
+    ontologyDir: path.join(REPO_ROOT, 'config', 'ontologies'),
     displayOverlaySystem: 'coding',
     // KM roadmap P1: /api/v1/changesets (list, submit, accept, reject).
     curation: _curationGate ?? undefined,

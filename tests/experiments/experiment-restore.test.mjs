@@ -102,6 +102,10 @@ test('neutralizeSandboxKnowledge: removes the KB corpus and the agent-memory poi
   // the frozen insight population is the treatment corpus. Tracking these for reproducibility
   // must not put them in reach of kb-off.
   fs.mkdirSync(path.join(wt, '.data', 'kb-ab-sampler', 'facts'), { recursive: true });
+  for (const f of ['kb-ab-sampler/specs/s.yaml', 'kb-eval/coding.json']) {
+    fs.mkdirSync(path.dirname(path.join(wt, 'config', f)), { recursive: true });
+    fs.writeFileSync(path.join(wt, 'config', f), 'answers');
+  }
   fs.writeFileSync(
     path.join(wt, '.data', 'kb-ab-sampler', 'facts', 'kbm-x.json'),
     '{"facts":[{"source":"node_modules/@fwornle/km-core","why":"the root cause"}]}',
@@ -137,6 +141,10 @@ test('neutralizeSandboxKnowledge: removes the KB corpus and the agent-memory poi
     'a session transcript records the solution — kb-off must not be able to grep it',
   );
   assert.ok(removed.includes(path.join('.data', 'kb-ab-sampler')));
+  for (const dir of ['kb-ab-sampler', 'kb-eval']) {
+    assert.ok(removed.includes(path.join('config', dir)));
+    assert.deepEqual(fs.readdirSync(path.join(wt, 'config', dir)), [], 'the answers are gone');
+  }
   assert.equal(
     fs.existsSync(path.join(wt, '.data', 'kb-ab-sampler', 'facts', 'kbm-x.json')), false,
     'a fact set is the graded answer key — kb-off must not be able to read it out of the sandbox',

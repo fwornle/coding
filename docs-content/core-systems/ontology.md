@@ -110,14 +110,14 @@ Upper Ontology (13 entity types)
 **File locations** (one flat directory; km-core's `OntologyRegistry` loads
 `upper.json` first, then every other `*.json` except `*.display.json`):
 
-- obs-api and wave-analysis: `.data/ontologies/obs-api/` — links to the files
-  in `.data/ontologies/` (`upper.json`, `coding-ontology.json` with the L1
+- obs-api and wave-analysis: `config/ontologies/obs-api/` — links to the files
+  in `config/ontologies/` (`upper.json`, `coding-ontology.json` with the L1
   classes, `coding.lower.json` with L2, the domain files) plus
   `learning-artifacts.json` (Observation / Digest / Insight)
 - OKB: `ontology/` in the OKM checkout (`upper.json` + `raas`, `kpifw`, `rdq`,
   `business`)
 - Bundled fallback: `lib/km-core/ontology/` (LearningArtifact only)
-- Schema: `.data/ontologies/schemas/ontology-schema.json`
+- Schema: `config/ontologies/schemas/ontology-schema.json`
 
 ## Shared upper categories
 
@@ -182,7 +182,7 @@ const result = await classifier.classify(knowledge, {
 {
   "ontology": {
     "enabled": true,
-    "upperOntologyPath": ".data/ontologies/upper.json",
+    "upperOntologyPath": "config/ontologies/upper.json",
     "team": "coding",
     "confidenceThreshold": 0.7,
     "validation": {

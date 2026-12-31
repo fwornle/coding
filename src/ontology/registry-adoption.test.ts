@@ -25,9 +25,9 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 // Walk up 3 levels: dist/ontology -> dist -> semantic-analysis ->
-// integrations -> coding. Plus `.data/ontologies`.
+// integrations -> coding. Plus `config/ontologies`.
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
-const ONTOLOGY_DIR = join(REPO_ROOT, '.data', 'ontologies');
+const ONTOLOGY_DIR = join(REPO_ROOT, 'config', 'ontologies');
 
 // `src/` resolves to the on-disk source tree (not the compiled dist/).
 const SRC_DIR = resolve(__dirname, '..', '..', 'src');
@@ -54,7 +54,7 @@ describe('Phase 42 Plan 03 — registry adoption', () => {
   });
 
   // Test 3: new km-core registry instantiation in ontology-classification-agent.ts
-  // uses an absolute path matching the Docker bind-mount layout (/coding/.data/ontologies)
+  // uses an absolute path matching the Docker bind-mount layout (/coding/config/ontologies)
   // OR resolves the host path at runtime via process.env / process.cwd.
   it('Test 3: ontology-classification-agent.ts wires `OntologyRegistry` to a Docker-internal ontology dir', () => {
     const path = join(SRC_DIR, 'agents', 'ontology-classification-agent.ts');
@@ -65,14 +65,14 @@ describe('Phase 42 Plan 03 — registry adoption', () => {
       'expected the agent to reference OntologyRegistry',
     );
     // The agent must wire an ontologyDir that points at the flattened layout.
-    // Accept either a literal '/coding/.data/ontologies' (Docker bind-mount) or
-    // a runtime-resolved path that joins '.data/ontologies' (host-side run).
+    // Accept either a literal '/coding/config/ontologies' (Docker bind-mount) or
+    // a runtime-resolved path that joins 'config/ontologies' (host-side run).
     const wiresDir =
-      source.includes('/coding/.data/ontologies') ||
-      source.includes(".data/ontologies");
+      source.includes('/coding/config/ontologies') ||
+      source.includes("config/ontologies");
     assert.ok(
       wiresDir,
-      'expected the agent to wire ontologyDir at .data/ontologies (Docker absolute or host-relative)',
+      'expected the agent to wire ontologyDir at config/ontologies (Docker absolute or host-relative)',
     );
   });
 

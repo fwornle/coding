@@ -2,7 +2,7 @@
 /**
  * Build the kb-on-ONLY specs used to collect treatment-arm deliverables for fact mining.
  *
- *   node scripts/kb-ab-make-mine-specs.mjs            # .data/kb-ab-sampler/specs -> mine-specs
+ *   node scripts/kb-ab-make-mine-specs.mjs            # config/kb-ab-sampler/specs -> mine-specs
  *   node scripts/kb-ab-make-mine-specs.mjs --dry-run
  *
  * WHY A SEPARATE SPEC SET RATHER THAN RUNNING THE REAL ONES. Mining needs deliverables that are
@@ -35,7 +35,7 @@ import yaml from 'js-yaml';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SHIPPED = path.join(REPO_ROOT, '.data', 'kb-ab-sampler');
+const SHIPPED = path.join(REPO_ROOT, 'config', 'kb-ab-sampler');
 const SPECS = path.join(SHIPPED, 'specs');
 const MINE_SPECS = path.join(SHIPPED, 'mine-specs');
 const WINDOW_FILE = path.join(evalDir('kb-ab-sampler'), 'mine-window-start');

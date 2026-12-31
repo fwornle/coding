@@ -78,24 +78,17 @@ describe('what is committed, and what is not', () => {
     expect(isIgnored('.data/kgbench/runs/anyrun/results.jsonl')).toBe(true);
   });
 
-  it('gate results and freshness sidecars ARE tracked — small, non-regenerable provenance', () => {
-    // These record what was measured and at which commit. Regenerating them means
+  it('gate results ARE tracked — small, non-regenerable provenance', () => {
+    // They record what was measured and at which commit. Regenerating them means
     // re-running the gate, which is not the same evidence.
-    expect(isIgnored('.data/code-graph-meta/codegraph/smoke.json')).toBe(false);
-    expect(isIgnored('.data/code-graph-meta/codegraph/metadata.json')).toBe(false);
+    expect(isIgnored('docs/benchmarks/code-graph/codegraph-smoke.json')).toBe(false);
+    const smoke = readFileSync(path.join(REPO, 'scripts/backend-smoke.sh'), 'utf8');
+    expect(smoke).toContain('docs/benchmarks/code-graph"');
   });
 
   it('per-run kgbench summaries are NOT tracked — one developer’s benchmark history', () => {
     // They used to be, via a `!.data/kgbench/` re-include, which shipped every run
     // summary to every clone. They stay on disk for the dashboard and kgbench-report.
     expect(isIgnored('.data/kgbench/runs/anyrun/run.json')).toBe(true);
-  });
-
-  it('sidecars live outside tool-managed data dirs', () => {
-    // codegraph writes its own .gitignore containing `*` into its data dir, which
-    // silently overrides any root-level negation. Keeping sidecars in a directory no
-    // backend manages is what makes them trackable at all.
-    const smoke = readFileSync(path.join(REPO, 'scripts/backend-smoke.sh'), 'utf8');
-    expect(smoke).toContain('.data/code-graph-meta/$BACKEND');
   });
 });

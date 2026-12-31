@@ -36,7 +36,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 const AGENTS_DIR = path.join(REPO_ROOT, 'config', 'agents');
 
 const AVENUE_CELL = { agent: 'claude', model: 'sonnet', framework: 'none', env: 'kb-on' };
@@ -66,7 +66,7 @@ async function runAvenueMatrix({ avenue, originSpanId, cells = [AVENUE_CELL], re
 /** An isolated experiment store (real ontology copied in) for the run-write round-trip. */
 async function openIsolatedStore() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'avenue-fork-thread-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

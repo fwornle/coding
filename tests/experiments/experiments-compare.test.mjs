@@ -41,7 +41,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 /** A throwaway repo-root so writers never touch the real .data/experiments/reports/. */
 function makeTmpRepoRoot() {
@@ -188,7 +188,7 @@ test('renderTable renders ranked variants and a distinct no-successful-runs sect
  */
 async function seedComparisonStore(taskHash) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-store-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

@@ -10,7 +10,7 @@
  * GREEN gate:
  *   After Site-1 (validatePaths) + Site-2 (injectOntology) route through
  *   resolveOntologyPath, every test below passes against the REAL
- *   .data/ontologies/ flat layout.
+ *   config/ontologies/ flat layout.
  *
  * Run from the symlinked submodule:
  *   cd integrations/semantic-analysis && npm run build && \
@@ -30,12 +30,12 @@ import { OntologyConfigManager } from './OntologyConfigManager.js';
 
 // ---------------------------------------------------------------------------
 // Repo-root walk — FOUR `..` segments. Two segments resolves to
-// dist/.data/ontologies which does not exist (silent-pass regression guard).
+// dist/config/ontologies which does not exist (silent-pass regression guard).
 // ---------------------------------------------------------------------------
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
-const ONTOLOGY_DIR = join(REPO_ROOT, '.data', 'ontologies');
+const ONTOLOGY_DIR = join(REPO_ROOT, 'config', 'ontologies');
 
 const TEAMS = [
   'agentic',
@@ -49,17 +49,17 @@ const TEAMS = [
 
 // Two-tier paths that callers (tools.ts:2779-2780) construct today. These do
 // NOT exist on disk; the resolver must accept them and find the flat-layout
-// equivalents under .data/ontologies/.
+// equivalents under config/ontologies/.
 function upperTwoTier(): string {
-  return join(REPO_ROOT, '.data', 'ontologies', 'upper', 'development-knowledge-ontology.json');
+  return join(REPO_ROOT, 'config', 'ontologies', 'upper', 'development-knowledge-ontology.json');
 }
 function lowerTwoTier(team: string): string {
-  return join(REPO_ROOT, '.data', 'ontologies', 'lower', `${team}-ontology.json`);
+  return join(REPO_ROOT, 'config', 'ontologies', 'lower', `${team}-ontology.json`);
 }
 
 describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integration', () => {
   // Up-front sanity gate — proves the 4-level walk landed on the real
-  // repo-root .data/ontologies/ directory before any test runs.
+  // repo-root config/ontologies/ directory before any test runs.
   before(() => {
     assert.equal(
       basename(ONTOLOGY_DIR),
@@ -156,11 +156,11 @@ describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integrati
   //   Phase 42.1.1 softened this test (per user Option A) because the
   //   `Project` class was not declared in any on-disk ontology JSON at the
   //   time — the original `isValidClass('Project') === true` assertion was
-  //   impossible without also editing `.data/ontologies/upper.json`, which
+  //   impossible without also editing `config/ontologies/upper.json`, which
   //   was out of scope for 42.1.1's path-a (loader-side only) contract.
   //
   //   Phase 42.1.2 Plan 01 LANDED that on-disk change: the `Project` class
-  //   is now declared in `.data/ontologies/upper.json` with `name` +
+  //   is now declared in `config/ontologies/upper.json` with `name` +
   //   `repoRoot` properties and `relationships: {}`. Because every team's
   //   `<team>-ontology.json` declares `meta.extends: "upper"`, the
   //   `Project` class is visible to all 7 teams' km-core registries on the
@@ -253,9 +253,9 @@ describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integrati
     const bogusBase = '/nonexistent-base-42-1-1';
     const manager = OntologyConfigManager.getInstance({
       enabled: true,
-      upperOntologyPath: `${bogusBase}/.data/ontologies/upper/development-knowledge-ontology.json`,
+      upperOntologyPath: `${bogusBase}/config/ontologies/upper/development-knowledge-ontology.json`,
       team: 'nonexistent-team-xyz',
-      lowerOntologyPath: `${bogusBase}/.data/ontologies/lower/nonexistent-team-xyz-ontology.json`,
+      lowerOntologyPath: `${bogusBase}/config/ontologies/lower/nonexistent-team-xyz-ontology.json`,
       hotReload: false,
     });
     let threw: Error | null = null;
@@ -268,7 +268,7 @@ describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integrati
     assert.match(threw!.message, /Probed paths:/);
     // Each probed alias should appear at least once across the upper and lower
     // error messages. The exact aliases depend on the ancestor walk landing on
-    // a path containing `.data/ontologies`; assert on the structural alias
+    // a path containing `config/ontologies`; assert on the structural alias
     // names that the resolver always tries.
     assert.match(threw!.message, /upper\/development-knowledge-ontology\.json|development-knowledge-ontology\.json|upper\.json/);
     assert.match(threw!.message, /nonexistent-team-xyz-ontology\.json/);

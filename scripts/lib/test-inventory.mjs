@@ -72,7 +72,7 @@ export const EXCLUDED = new Map([
   ],
   [
     'src/ontology/registry-adoption.test.ts',
-    'same TS-transform gap, and it additionally derives the repo root wrong (reads ~/.data/ontologies/upper.json)',
+    'same TS-transform gap, and it additionally derives the repo root wrong (reads ~/config/ontologies/upper.json)',
   ],
   [
     'tests/integration/cross-system-parity.mjs',

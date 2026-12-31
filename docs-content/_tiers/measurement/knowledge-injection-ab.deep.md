@@ -927,8 +927,8 @@ node scripts/kb-ab-make-mine-specs.mjs
 node scripts/kb-ab-mine-facts.mjs --dry-run
 
 # Run a mined spec (both arms, three repeats), then report the rate over the whole round
-node scripts/experiment-run.mjs --spec .data/kb-ab-sampler/specs/<kbm-topic>.yaml --parallel
-node scripts/kb-ab-discrimination-report.mjs --ledger .data/kb-ab-sampler/ledger-mined.json
+node scripts/experiment-run.mjs --spec config/kb-ab-sampler/specs/<kbm-topic>.yaml --parallel
+node scripts/kb-ab-discrimination-report.mjs --ledger "$(bin/coding-data-home --var)/kb-ab-sampler/ledger-mined.json"
 ```
 
 The report names any task it had to exclude for want of a graded repeat. An excluded task is not a

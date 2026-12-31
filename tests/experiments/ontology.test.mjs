@@ -7,8 +7,8 @@
 //
 // Isolation: CODING_REPO is pointed at a tmpdir so the throwaway LevelDB lives
 // under <tmp>/.data/experiments/leveldb, never the real store. The ontology
-// under test IS the real artifact — we copy .data/ontologies-experiment/ verbatim
-// into <tmp>/.data/ontologies-experiment/ so the registry loads the same files
+// under test IS the real artifact — we copy config/ontologies-experiment/ verbatim
+// into <tmp>/config/ontologies-experiment/ so the registry loads the same files
 // shipped in this plan.
 //
 // Forensic lines via process.stderr.write only (no console.* — no-console-log).
@@ -28,7 +28,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 const EXPERIMENT_CLASSES = [
   'Experiment', 'Run', 'Route', 'Step', 'Decision', 'Outcome', 'Report',
@@ -43,7 +43,7 @@ const EXPERIMENT_CLASSES = [
  */
 async function openIsolatedStore() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'experiments-ontology-test-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   // Copy the real artifacts (upper.json + experiment-ontology.json) verbatim.
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {

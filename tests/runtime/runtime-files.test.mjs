@@ -137,6 +137,10 @@ test('no code names the old place of a moved file', () => {
   assert.equal(r.stdout, '');
 });
 
+test('nothing under .data/ is committed: what ships is in config/', () => {
+  assert.equal(spawnSync('git', ['ls-files', '.data'], { cwd: REPO, encoding: 'utf8' }).stdout, '');
+});
+
 describe('moveWorkflowData', () => {
   test('moves the workflow files, leaves the rest, and the last write wins', () => {
     const dataDir = path.join(root, 'repo', '.data');

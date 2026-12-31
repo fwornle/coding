@@ -144,13 +144,13 @@ describe('the phantom store does not come back', { skip: !CHECKED_OUT && 'semant
 });
 
 describe('the curated ontology dir is a real superset', () => {
-  test('every ontology in .data/ontologies is present under obs-api/', () => {
+  test('every ontology in config/ontologies is present under obs-api/', () => {
     // wave-controller's comment claimed this for months while it was false: the
     // dir was missing six ontologies, so a standalone run and an in-process run
     // read the same database through different vocabularies. km-core throws on
     // an unresolvable class, so this is load-bearing now that the tool handlers
     // borrow the hosted store.
-    const parent = join(REPO, '.data/ontologies');
+    const parent = join(REPO, 'config/ontologies');
     const curated = join(parent, 'obs-api');
     const want = readdirSync(parent, { withFileTypes: true })
       .filter((e) => !e.isDirectory() && e.name.endsWith('.json'))
@@ -164,7 +164,7 @@ describe('the curated ontology dir is a real superset', () => {
   });
 
   test('every curated entry is readable and parses', () => {
-    const curated = join(REPO, '.data/ontologies/obs-api');
+    const curated = join(REPO, 'config/ontologies/obs-api');
     for (const n of readdirSync(curated).filter((f) => f.endsWith('.json'))) {
       const p = join(curated, n);
       // statSync follows the symlink, so a dangling one throws here.

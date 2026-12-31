@@ -82,7 +82,7 @@ const ALLOWED = [
     match: "team: 'coding',",
     why:
       'getOntologyConfigManager default: this selects a shipped ONTOLOGY SCHEMA ' +
-      '(.data/ontologies/lower/<team>-ontology.json), not a tenant tag on data. ' +
+      '(config/ontologies/lower/<team>-ontology.json), not a tenant tag on data. ' +
       'Only coding/raas/resi/ui ship one, so resolving it from the scope would ' +
       'point an arbitrary tenant at a file that does not exist and fail ' +
       'validation outright. The schema axis is a separate question from the ' +
