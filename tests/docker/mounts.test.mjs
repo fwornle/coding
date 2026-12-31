@@ -199,16 +199,16 @@ describe('caches of an older version', () => {
     assert.deepEqual((await prepare({ run })).moved, [], 'a second start moves nothing');
   });
 
-  test('an empty folder at the new place does not stop the move; one with content is kept', async () => {
+  test('empty folders at the new place do not stop the move; one with files is kept', async () => {
     const { data, cache, run } = setup();
-    fs.mkdirSync(path.join(cache, 'graphify'), { recursive: true });
+    fs.mkdirSync(path.join(cache, 'graphify', 'graphify-out'), { recursive: true });
     fs.mkdirSync(path.join(cache, 'codegraph'));
     fs.writeFileSync(path.join(cache, 'codegraph', 'codegraph.db'), 'new');
     const r = await prepare({ run });
     assert.deepEqual(r.moved, [path.join(data, 'graphify')]);
     assert.deepEqual(r.left, [path.join(data, 'codegraph')]);
     assert.equal(fs.readFileSync(path.join(cache, 'codegraph', 'codegraph.db'), 'utf8'), 'new');
-    assert.match(describePrepared(r).join('\n'), /codegraph is no longer used/);
+    assert.match(describePrepared(r).join('\n'), /codegraph was not moved/);
   });
 
   test('without a data home mount nothing is moved', async () => {
