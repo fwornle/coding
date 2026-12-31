@@ -125,9 +125,8 @@ services:
     volumes:
       # Persistent data.
       #
-      # `.data` stays mounted for what legitimately lives in the TOOLS repo —
-      # ontologies (shipped schema), knowledge-config.json.
-      # User knowledge moved OUT of it, to the data root below.
+      # `.data` holds only leftovers now: knowledge and machine data are in the
+      # data root below, shipped files in config/.
       - ${CODING_REPO:-.}/.data:/coding/.data
       # The data root: this installation's knowledge, per scope. Fail-closed on
       # purpose — a compose run with no CODING_DATA_HOME would otherwise mount
@@ -159,6 +158,9 @@ services:
       # owner of observations.db, and the container reaches it via HTTP at
       # OBS_API_URL (host.docker.internal:12436). Eliminates SQLite WAL/SHM
       # corruption from concurrent openers across the Docker bind-mount boundary.
+      # The shipped ontologies. Mounted live so an edited class reaches the
+      # container's stores without an image rebuild, as obs-api sees it.
+      - ${CODING_REPO:-.}/config/ontologies:/coding/config/ontologies:ro
       # Redaction rules (config/redaction/, per-repo tenancy T10 — formerly
       # .specstory/config). Mounted live so an edited rule reaches the
       # container's writers without an image rebuild.

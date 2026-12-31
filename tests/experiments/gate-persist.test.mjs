@@ -10,7 +10,7 @@
 //      an ungated run (no test_command) persists gate_passed=null, NEVER false (D-02).
 //
 // Isolation (store-backed cases): openExperimentStore({ repoRoot }) against a tmpdir
-// whose .data/ontologies-experiment/ is the REAL ontology copied verbatim (strict-path
+// whose config/ontologies-experiment/ is the REAL ontology copied verbatim (strict-path
 // putEntity validates entityType:'Score'). NEVER the real single-owner store. Mirrors
 // tests/experiments/score-write.test.mjs.
 //
@@ -28,7 +28,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 /**
  * Build an isolated tmp repo-root with the REAL experiment ontology copied in, open
@@ -38,7 +38,7 @@ const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
  */
 async function openIsolatedStore() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'experiments-gate-persist-test-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

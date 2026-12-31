@@ -10,7 +10,7 @@
  *   - DataAdapter      → contains → DataMapper
  * float disconnected from the main tree. Each island ROOT is a SubComponent
  * whose `metadata.parentEntityName === 'Trajectory'`, but the `Trajectory`
- * node — a legitimate L2 subsystem defined in `.data/ontologies/coding-ontology.json`
+ * node — a legitimate L2 subsystem defined in `config/ontologies/coding-ontology.json`
  * and named as parent by 19 nodes — was never instantiated in the graph.
  * With no parent node to hang off, the contains-chain has no route up to
  * Project `Coding` → System `CollectiveKnowledge`.

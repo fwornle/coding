@@ -7,7 +7,7 @@
 # graphify needed a fork and two perf fixes, and that only surfaced once it was
 # already load-bearing.
 #
-# Writes .data/code-graph-meta/<backend>/smoke.json. Thresholds are relative to graphify where a
+# Writes docs/benchmarks/code-graph/<backend>-smoke.json. Thresholds are relative to graphify where a
 # comparison exists, because absolutes do not transfer between machines.
 #
 # Deliberately NOT a correctness benchmark and NOT a token-efficiency measure — token
@@ -21,8 +21,8 @@ MODE="${2:-}"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTAINER="${CODING_CONTAINER:-coding-services}"
-OUT_DIR="$REPO/.data/code-graph-meta/$BACKEND"
-OUT="$OUT_DIR/smoke.json"
+OUT_DIR="$REPO/docs/benchmarks/code-graph"
+OUT="$OUT_DIR/$BACKEND-smoke.json"
 mkdir -p "$OUT_DIR"
 
 fail() { echo "  FAIL  $1"; FAILURES="${FAILURES}${1}; "; }

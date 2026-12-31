@@ -118,7 +118,7 @@ function printUsage() {
 // km-core ontologyDir resolution — VERBATIM from Phase 43
 // migrate-okm-json-to-kmcore.mjs:108-137 (CLAUDE.md "km-core scripts"
 // mandatory rule). Walk up from import.meta.resolve('@fwornle/km-core')
-// to the package root, then config/ontology/. Fallback to .data/ontologies/.
+// to the package root, then config/ontology/. Fallback to config/ontologies/.
 // ────────────────────────────────────────────────────────────────────────────
 
 async function resolveOntologyDir() {
@@ -139,8 +139,8 @@ async function resolveOntologyDir() {
     return ontologyDir;
   } catch {
     // Most installs don't ship config/ontology/. Fall back to the project's
-    // .data/ontologies/ which carries upper.json + coding-ontology.json.
-    return path.resolve(process.cwd(), '.data/ontologies');
+    // config/ontologies/ which carries upper.json + coding-ontology.json.
+    return path.resolve(process.cwd(), 'config/ontologies');
   }
 }
 

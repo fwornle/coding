@@ -14,9 +14,9 @@
  *
  * const system = await createOntologySystem({
  *   enabled: true,
- *   upperOntologyPath: '.data/ontologies/development-knowledge-ontology.json',
+ *   upperOntologyPath: 'config/ontologies/development-knowledge-ontology.json',
  *   team: 'RaaS',
- *   lowerOntologyPath: '.data/ontologies/lower/raas-ontology.json',
+ *   lowerOntologyPath: 'config/ontologies/lower/raas-ontology.json',
  *   validation: { mode: 'strict' },
  *   classification: { enableLLM: true, enableHeuristics: true },
  *   caching: { enabled: true, maxEntries: 10 },

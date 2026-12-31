@@ -158,7 +158,7 @@ Both resolve their directories through the repo's `lib/paths`, under the data ho
 - **Reads merge everything.** On open, km-core unions the LevelDB with every project's export,
   so a run sees what a teammate pushed and the deletions obs-api recorded.
 - **Ontology**: loaded through km-core's `OntologyRegistry` (`LegacyOntologyAdapter`), the same
-  upper layer the observations API and the OKB use; definitions are in `.data/ontologies/`.
+  upper layer the observations API and the OKB use; definitions are in `config/ontologies/`.
 
 `.data/knowledge-graph-migrated/` and `.data/knowledge-export/{team}.json`, which older pages
 name, are gone.

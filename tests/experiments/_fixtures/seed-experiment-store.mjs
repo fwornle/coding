@@ -10,7 +10,7 @@
 // Isolation invariants (74-01 threat model):
 //   T-74-01-01 — `seedIsolatedStore` ALWAYS opens via
 //     `openExperimentStore({ repoRoot: tmp })` into a fresh mkdtemp dir whose
-//     `.data/ontologies-experiment` is the REAL ontology copied verbatim. The real
+//     `config/ontologies-experiment` is the REAL ontology copied verbatim. The real
 //     single-owner `.data/experiments/leveldb` store is NEVER touched; cleanup()
 //     removes the tmp tree.
 //   T-74-01-02 — `seedTokenDb` writes ONLY a throwaway temp SQLite file. The
@@ -31,7 +31,7 @@ const require = createRequire(import.meta.url);
 // up THREE levels (_fixtures -> experiments -> tests -> REPO_ROOT).
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 /**
  * Build an isolated tmp repo-root with the REAL experiment ontology copied in
@@ -48,7 +48,7 @@ const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
  */
 export async function seedIsolatedStore(taskId = 't1', overrides = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-experiment-store-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

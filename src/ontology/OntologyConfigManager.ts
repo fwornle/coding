@@ -39,7 +39,6 @@ export interface AutoExtendConfig {
   similarityThreshold: number;
 
   /** Path to suggestions storage */
-  suggestionsPath: string;
 }
 
 /**
@@ -244,7 +243,6 @@ export class OntologyConfigManager extends EventEmitter {
         suggestionThreshold: config.autoExtend?.suggestionThreshold ?? 3,
         requireApproval: config.autoExtend?.requireApproval ?? true,
         similarityThreshold: config.autoExtend?.similarityThreshold ?? 0.85,
-        suggestionsPath: config.autoExtend?.suggestionsPath ?? '.data/ontologies/suggestions',
       },
       hotReload: config.hotReload ?? true,
       watchInterval: config.watchInterval ?? 5000,

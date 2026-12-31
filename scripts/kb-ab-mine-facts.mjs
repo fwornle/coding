@@ -83,7 +83,7 @@ import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_ROOT = evalDir('kb-ab-sampler');
 const FACTS_DIR = path.join(OUT_ROOT, 'facts');
-const SPECS_DIR = path.join(REPO_ROOT, '.data', 'kb-ab-sampler', 'specs');
+const SPECS_DIR = path.join(REPO_ROOT, 'config', 'kb-ab-sampler', 'specs');
 const WINDOW_FILE = path.join(OUT_ROOT, 'mine-window-start');
 const SANDBOX_ROOT = '/tmp/coding-experiment-sandboxes';
 

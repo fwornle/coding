@@ -168,7 +168,7 @@ function printUsage() {
 
 /**
  * Walk up from `import.meta.resolve('@fwornle/km-core')` to find the package
- * root, then `config/ontology/`. Falls back to `.data/ontologies` per
+ * root, then `config/ontology/`. Falls back to `config/ontologies` per
  * `scripts/backfill-project-tag.mjs` lines 115-150.
  *
  * Required by CLAUDE.md "km-core scripts" rule: GraphKMStore constructed
@@ -194,7 +194,7 @@ async function resolveOntologyDir() {
     await fsp.access(ontologyDir);
     return ontologyDir;
   } catch {
-    return path.resolve(process.cwd(), '.data/ontologies');
+    return path.resolve(process.cwd(), 'config/ontologies');
   }
 }
 

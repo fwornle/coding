@@ -669,7 +669,7 @@ export class ObservationConsolidator {
     // Declared OUTSIDE the try so the catch below can name the file it
     // failed on (a const inside the try is not in scope in the handler).
     const projectRoot = path.resolve(path.dirname(this.dbPath), '..');
-    const ontPath = path.join(projectRoot, '.data/ontologies/development-knowledge-ontology.json');
+    const ontPath = path.join(projectRoot, 'config/ontologies/development-knowledge-ontology.json');
     try {
       const raw = JSON.parse(fs.readFileSync(ontPath, 'utf8'));
       const entities = raw.entities || {};

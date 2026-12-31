@@ -9,7 +9,7 @@
 //
 // Isolation: openExperimentStore({ repoRoot }) is opened against a tmpdir whose
 // .data/experiments/leveldb is a throwaway store and whose
-// .data/ontologies-experiment/ is the REAL ontology copied verbatim (so the
+// config/ontologies-experiment/ is the REAL ontology copied verbatim (so the
 // strict-path putEntity validates entityType:'Run' against the live registry —
 // KB-01 enforcement preserved). NEVER the real store.
 //
@@ -29,7 +29,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 const EIGHT_TAGS = [
   'task_hash', 'task_class', 'agent', 'model',
@@ -44,7 +44,7 @@ const EIGHT_TAGS = [
  */
 async function openIsolatedStore() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'experiments-run-write-test-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

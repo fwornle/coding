@@ -16,10 +16,10 @@ MODE="${1:-update}"
 TARGET="${CODEGRAPH_TARGET:-/workspace/coding}"
 DATA_DIR="${CODEGRAPH_DATA_DIR:-/coding/data/var/cache/codegraph}"
 DB="${DATA_DIR}/codegraph.db"
-META="${CODEGRAPH_META_DIR:-/coding/.data/code-graph-meta/codegraph}/metadata.json"
+META="${DATA_DIR}/metadata.json"
 PROGRESS="${DATA_DIR}/progress.json"
 
-mkdir -p "${DATA_DIR}" "$(dirname "${META}")"
+mkdir -p "${DATA_DIR}"
 
 # The container may run as root, but the data home is a bind mount of the HOST's
 # folder: hand what this wrote back to the host user, who owns /coding/data.

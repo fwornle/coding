@@ -159,7 +159,7 @@ function resolveKmCoreOntologyDir() {
   // unavailable (older km-core dist) — defence-in-depth, should never fire.
   try {
     const here = path.dirname(fileURLToPath(import.meta.url));
-    return path.resolve(here, '..', '..', 'lib', 'km-core', '.data', 'ontologies');
+    return path.resolve(here, '..', '..', 'lib', 'km-core', 'ontology');
   } catch {
     return null;
   }

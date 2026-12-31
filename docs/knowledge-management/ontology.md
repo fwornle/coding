@@ -105,9 +105,9 @@ Upper Ontology (13 entity types)
 - Lower ontologies are team-scoped
 
 **File locations**:
-- Upper: `.data/ontologies/upper/development-knowledge-ontology.json`
-- Lower: `.data/ontologies/lower/{team}-ontology.json`
-- Schema: `.data/ontologies/schemas/ontology-schema.json`
+- Upper: `config/ontologies/upper/development-knowledge-ontology.json`
+- Lower: `config/ontologies/lower/{team}-ontology.json`
+- Schema: `config/ontologies/schemas/ontology-schema.json`
 
 ## 4-Layer Classification Pipeline
 
@@ -153,7 +153,7 @@ const result = await classifier.classify(knowledge, {
 {
   "ontology": {
     "enabled": true,
-    "upperOntologyPath": ".data/ontologies/upper/development-knowledge-ontology.json",
+    "upperOntologyPath": "config/ontologies/upper/development-knowledge-ontology.json",
     "team": "coding",
     "confidenceThreshold": 0.7,
     "validation": {

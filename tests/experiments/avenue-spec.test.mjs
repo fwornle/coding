@@ -38,7 +38,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 /** A representative completed origin Run (the shape readRuns surfaces via ...meta). */
 function originRun(overrides = {}) {
@@ -180,7 +180,7 @@ test('AVN-01: absent --origin-span-id leaves origin_span_id absent (no null poll
  */
 async function openIsolatedStore() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'avenue-spec-run-write-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

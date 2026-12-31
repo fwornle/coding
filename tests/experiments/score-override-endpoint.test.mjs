@@ -15,7 +15,7 @@
 //
 // Isolation: the handler is invoked via Object.create(ExperimentApi.prototype) with
 // `experimentRepoRoot` pointing at a throwaway tmp repo-root whose
-// .data/ontologies-experiment is the REAL ontology copied verbatim and whose
+// config/ontologies-experiment is the REAL ontology copied verbatim and whose
 // .data/experiments/leveldb is a fresh store. This exercises handleScoreOverride
 // WITHOUT constructing the heavy DatabaseManager-backed ExperimentApi and WITHOUT
 // touching the real single-owner store. Mirrors tests/experiments/score-write.test.mjs.
@@ -34,7 +34,7 @@ await ensureDoltForTests();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
+const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, 'config', 'ontologies-experiment');
 
 /**
  * Build an isolated tmp repo-root with the REAL experiment ontology copied in,
@@ -43,7 +43,7 @@ const SRC_ONTOLOGY_DIR = path.join(REPO_ROOT, '.data', 'ontologies-experiment');
  */
 async function seedIsolatedStore(taskId = 't1') {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'score-override-endpoint-test-'));
-  const tmpOntologyDir = path.join(tmp, '.data', 'ontologies-experiment');
+  const tmpOntologyDir = path.join(tmp, 'config', 'ontologies-experiment');
   fs.mkdirSync(tmpOntologyDir, { recursive: true });
   for (const f of fs.readdirSync(SRC_ONTOLOGY_DIR)) {
     fs.copyFileSync(path.join(SRC_ONTOLOGY_DIR, f), path.join(tmpOntologyDir, f));

@@ -84,7 +84,7 @@ const ARTIFACT_CLASSES = new Set([
 // Ontology registry — the same union obs-api loads (KG_ONTOLOGY_DIR).
 // ---------------------------------------------------------------------------
 function loadParentMap() {
-  const curated = path.join(REPO_ROOT, '.data', 'ontologies', 'obs-api');
+  const curated = path.join(REPO_ROOT, 'config', 'ontologies', 'obs-api');
   if (!fs.existsSync(curated)) die(`ontology dir not found: ${curated}`);
   const parent = new Map();
   for (const f of fs.readdirSync(curated)) {
@@ -127,7 +127,7 @@ async function api(pathname, init) {
 
 const parent = loadParentMap();
 out(`\n=== ontologyClass repair ${APPLY ? '— APPLY MODE' : '(dry run)'} ===`);
-out(`registry: ${parent.size} classes from .data/ontologies/obs-api/`);
+out(`registry: ${parent.size} classes from config/ontologies/obs-api/`);
 out(`obs-api : ${OBS_API}\n`);
 
 let entities;

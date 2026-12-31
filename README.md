@@ -119,7 +119,7 @@ The installer follows a **non-intrusive policy** - it will NEVER modify system t
 
 The `coding` system (this repo) is one of three sibling consumers of the shared [`@fwornle/km-core`](lib/km-core/README.md) core. The four standard configuration slots are owned here as follows:
 
-- **Ontology:** `.data/ontologies/coding-ontology.json` — coding-domain class declarations (`Component`, `SubComponent`, `Detail`, `LiveLoggingSystem`-attached SubComponents, etc.). This ontology is also READ by `semantic-analysis` for wave-analysis classification, but it is OWNED here.
+- **Ontology:** `config/ontologies/coding-ontology.json` — coding-domain class declarations (`Component`, `SubComponent`, `Detail`, `LiveLoggingSystem`-attached SubComponents, etc.). This ontology is also READ by `semantic-analysis` for wave-analysis classification, but it is OWNED here.
 - **LLM providers:** `_work/rapid-llm-proxy/bin/start-llm-proxy.sh` (host-side launchd-managed proxy on port 12435 routing through Claude Code, GitHub Copilot, Groq, Anthropic, OpenAI, Gemini, GitHub Models, DMR, Ollama) + `scripts/configure-wave-analysis-routing.sh` (per-process `processOverrides` — routes `wave-analysis-*` through `copilot`, keeps `health-coordinator` / `observation-writer` on `claude-code`).
 - **Ingest adapters:** `src/live-logging/` — `ObservationWriter`, ETM (spawned per project by the health coordinator), the in-process `LslObservationResolver` (30-min sweep inside obs-api), `sub-agent-live-{claude,copilot,opencode}`. All host-side observation writers ingest into the obs-api at `http://localhost:12436` (km-core REST router).
 - **Domain dedup:** `src/live-logging/ObservationWriter.js` — Jaccard text similarity at 0.45, containment threshold 0.7, 4-keyword floor (per the dedup rules in `MEMORY.md > ObservationWriter`).
@@ -137,7 +137,7 @@ The `coding` host runtime is anchored on a set of launchd-managed daemons (`com.
 
 | To add… | Edit… | Verify |
 |---------|-------|--------|
-| A new ontology class (or class property) | `.data/ontologies/coding-ontology.json` (`classes` block) | `curl http://localhost:12436/api/v1/ontology/classes \| jq '.data \| keys'` |
+| A new ontology class (or class property) | `config/ontologies/coding-ontology.json` (`classes` block) | `curl http://localhost:12436/api/v1/ontology/classes \| jq '.data \| keys'` |
 | A new LLM provider | `_work/rapid-llm-proxy/bin/start-llm-proxy.sh` (env exports for the provider's API key + provider list) + restart the host daemon | `launchctl kickstart -k gui/$(id -u)/com.coding.llm-cli-proxy && launchctl list \| grep com.coding.llm-cli-proxy` |
 | A per-process LLM routing override | `scripts/configure-wave-analysis-routing.sh` (or call `POST /api/process-overrides` directly) | `bash scripts/configure-wave-analysis-routing.sh --show` |
 | A new ingest source (writer) | New writer under `src/live-logging/<Writer>.js` + test in `tests/live-logging/*.test.js` | `npm test -- tests/live-logging` |

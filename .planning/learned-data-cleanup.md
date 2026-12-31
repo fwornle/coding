@@ -200,6 +200,12 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    Another project's repo keeps its reports in its own `.data/`. Nothing writes `workflow-logs` (225 MB)
    and `workflow-exit.log` since the separate runner went (2026-09); the reader is removed, the files
    are for step 6, with `batch-debug.json`.
-5. Shipped files → `config/`: `ontologies*`, `knowledge-config.json`, `kb-ab-sampler/{specs,mine-specs}`,
-   `kb-eval/baselines` (coding, semantic-analysis, km-core tests, release build).
-6. Quarantine what is left, then drop the `.data` mount and the folder.
+5. **Shipped files → `config/`** (done 2026-12-31): `ontologies`, `ontologies-experiment`,
+   `kb-ab-sampler/{specs,mine-specs}`, `kb-eval/baselines`. The container mounts `config/ontologies`
+   read-only (nothing writes there). `knowledge-config.json` had no reader and is gone; the codegraph
+   gate result is in `docs/benchmarks/code-graph`, its index sidecar next to the index. Nothing under
+   `.data/` is tracked, `coding update` does not carry the old copies, and experiment sandboxes are
+   stripped of `config/kb-ab-sampler` and `config/kb-eval` (both spell out graded answers).
+6. Quarantine what is left (also `.data/ontologies/suggestions`, unread since 2026-01), then drop the `.data`
+   mount and the folder. `docker/entrypoint.sh` takes the user it runs as from the owner of `/coding/.data`:
+   point it at `/coding/data` first.

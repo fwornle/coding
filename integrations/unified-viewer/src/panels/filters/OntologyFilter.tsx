@@ -13,7 +13,7 @@
 //     L1 collapse (D-19).
 //
 // Phase 60 removed the legacy coding-specific stopgap schema (D-16). The
-// Phase 57 lower ontology (.data/ontologies/coding.lower.json) supersedes it.
+// Phase 57 lower ontology (config/ontologies/coding.lower.json) supersedes it.
 //
 // Empty selection = "all visible" (UI-SPEC §10 filter composition).
 // Catch-all "Other" group catches any class not present in any subgroup

@@ -169,7 +169,6 @@ integrations/mcp-server-browserbase/
 # KB evaluation (scripts/kb-eval.mjs): baselines are committed; runs, gate
 # verdicts and scheduler state are machine-local.
 .data/kb-eval/*
-!.data/kb-eval/baselines/
 # Timestamped output of scripts/verify-semantic-offload.mjs. Run artifacts, not
 # source: each file records where one machine's agents routed on one network at
 # one moment. The shareable form is the report built from them, not the JSON.
@@ -184,8 +183,6 @@ integrations/mcp-server-browserbase/
 # Intent-spine placement cache — a local answer cache keyed to this machine's
 # corpus state, rebuilt from the graph's own aggregates edges when absent.
 .data/intent-spine/
-!.data/kb-ab-sampler/specs/
-!.data/kb-ab-sampler/mine-specs/
 # NOT re-included any more: facts/, the two ledgers, mine-window-start and the
 # frozen insights-*.json. They are mined from ONE developer's knowledge base, and
 # tracking them shipped that knowledge to every clone of these tools. They stay
@@ -258,7 +255,7 @@ integrations/mcp-server-browserbase/
 # in name with the main KG general.json, so it is ignored. run-write.mjs tags
 # every entity metadata.domain='experiment' so real data files into
 # experiment.json, never the catch-all. The committed ontology lives at
-# .data/ontologies-experiment/ and is NOT ignored.
+# config/ontologies-experiment/ and is NOT ignored.
 .data/experiments/leveldb/
 .data/experiments/exports/general.json
 
@@ -337,19 +334,16 @@ integrations/browser-access/logs/
 #
 # The re-includes that used to sit here (`!…/insights/puml/`, `!…/exports/**`)
 # are GONE on purpose: they are what made 507 files of personal KB content
-# tracked. What stays committed under .data/ is shipped schema and config only —
-# ontologies/, ontologies-experiment/, knowledge-config.json,
-# graphify/metadata.json, code-graph-meta/, kb-ab-sampler/{specs,mine-specs}/.
+# tracked. Nothing under .data/ is committed any more: what ships is in config/.
 .data/knowledge-graph/
 .data/knowledge-graph-migrated/
 .data/backups/
 .data/exports/*.pre-*-backup
 
-# .data/ itself is not ignored — it still holds shipped schema and config.
-# The two export trees below moved to the data root; their re-includes are gone.
-!.data/
+# .data/ held shipped schema and config until 2026-12-31; now only leftovers of
+# older versions.
+.data/
 !.data/llm-proxy-export/
-!.data/knowledge-config.json
 .data/knowledge-export/
 .data/observation-export/
 
@@ -497,15 +491,6 @@ local_cache/
 # under .data/ rather than /tmp because the coding-services container must be able to
 # READ the one it indexes, and compose mounts .data but not os.tmpdir().
 .data/kgbench/trees/
-
-# Code-graph gate results and freshness sidecars. Small, non-regenerable provenance
-# (what was measured, at which commit) kept deliberately in the repo. The indexes
-# themselves stay out: they are derived caches, rebuilt in ~36s, and would add a full
-# copy to git history on every reindex. Sidecars live HERE rather than beside each
-# index because a backend may manage its own data dir (codegraph writes a .gitignore
-# with `*` into it).
-!.data/code-graph-meta/
-!.data/code-graph-meta/**
 
 # pi agent: wrapper-scoped config dir (models.json + injected AGENTS.md), written
 # fresh by config/agents/pi.sh on every launch. Runtime state, not source.

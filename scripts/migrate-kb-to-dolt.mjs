@@ -130,7 +130,7 @@ export function storeSpecs(args) {
   const specs = [];
   if (args.store === 'knowledge' || args.store === 'all') {
     const exportDir = graphExportsDir();
-    const curated = path.join(repo, '.data', 'ontologies', 'obs-api');
+    const curated = path.join(repo, 'config', 'ontologies', 'obs-api');
     specs.push({
       store: 'knowledge',
       database: args.database || 'knowledge',
@@ -142,7 +142,7 @@ export function storeSpecs(args) {
   }
   if (args.store === 'experiments' || args.store === 'all') {
     const exportDir = path.join(experimentsRoot(repo), 'exports');
-    const ontologies = path.join(repo, '.data', 'ontologies-experiment');
+    const ontologies = path.join(repo, 'config', 'ontologies-experiment');
     specs.push({
       store: 'experiments',
       database: args.database || experimentDatabaseName(repo),

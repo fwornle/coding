@@ -79,13 +79,13 @@ scenario in the set discriminates, which is what lets the gate see a regression 
 
 ![Hover on "Baseline"](../images/measurement-kb-eval-baseline.png)
 
-**Baseline · *date*** — the committed reference run (`.data/kb-eval/baselines/<kb>.json`,
+**Baseline · *date*** — the committed reference run (`config/kb-eval/baselines/<kb>.json`,
 written by `kb-eval.mjs baseline`). A baseline run also re-runs every scenario with its targets
 removed, to prove it still discriminates. It is rewritten on purpose — when gating starts, when
 the set is rebuilt, or when retrieval itself changes.
 
 **Latest · *date*** — the most recent run of any kind (gate, weekly or manual), from
-`.data/kb-eval/runs/`. The row is hidden while the baseline is itself the latest run — as on the
+`~/.coding/data/<scope>/var/kb-eval/runs/`. The row is hidden while the baseline is itself the latest run — as on the
 card above.
 
 ---
@@ -202,6 +202,6 @@ node scripts/kb-eval.mjs build okb --dry-run       # redraft the set, show the s
 | Data | Where |
 |------|-------|
 | Scenario sets | `config/kb-eval/<kb>.json` |
-| Baselines (committed) | `.data/kb-eval/baselines/<kb>.json` |
-| Runs, gate verdicts, state (machine-local) | `.data/kb-eval/runs/`, `.data/kb-eval/gate/`, `.data/kb-eval/state.json` |
+| Baselines (committed) | `config/kb-eval/baselines/<kb>.json` |
+| Runs, gate verdicts, state (machine-local) | `runs/`, `gate/` and `state.json` in `~/.coding/data/<scope>/var/kb-eval/` |
 | Card data | `GET /api/kb-eval/summary` (obs-api, proxied by the dashboard) |

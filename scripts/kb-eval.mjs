@@ -15,7 +15,7 @@
  *                                                     health coordinator runs every 15 min
  *   node scripts/kb-eval.mjs report                   latest run and baseline per KB
  *
- * Sets: config/kb-eval/<kb>.json. Baselines: .data/kb-eval/baselines/<kb>.json
+ * Sets: config/kb-eval/<kb>.json. Baselines: config/kb-eval/baselines/<kb>.json
  * (committed). Runs and gate verdicts: evalDir('kb-eval')/runs (this machine only).
  */
 
@@ -36,7 +36,7 @@ import {
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SET_DIR = path.join(REPO, 'config', 'kb-eval');
 const EVAL_DIR = evalDir('kb-eval');
-const BASELINES = path.join(REPO, '.data', 'kb-eval', 'baselines');
+const BASELINES = path.join(REPO, 'config', 'kb-eval', 'baselines');
 const KBS = ['coding', 'okb'];
 
 const argv = process.argv.slice(2);
@@ -120,7 +120,7 @@ async function cmdBuild(kb) {
 
   if (kb === 'coding') {
     const getEntity = async (id) => { try { const g = await access.get({ id, kb: 'coding', relations: false }); return { ...g, id: g.id }; } catch { return null; } };
-    const seed = await fromKbAb({ dir: path.join(evalDir('kb-ab-sampler'), 'facts'), specDir: path.join(REPO, '.data', 'kb-ab-sampler', 'specs'), getEntity });
+    const seed = await fromKbAb({ dir: path.join(evalDir('kb-ab-sampler'), 'facts'), specDir: path.join(REPO, 'config', 'kb-ab-sampler', 'specs'), getEntity });
     rejected.push(...seed.skipped);
     for (const sc of seed.scenarios) await keep(sc, REPO);
     out(`kb-ab seed: ${scenarios.length} kept`);
