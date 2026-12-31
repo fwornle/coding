@@ -22,7 +22,7 @@ How to group your repos into teams, choose what the knowledge viewer shows, and 
     The viewer's **Teams / Views** rail starts from the same selection and changes it both
     ways — toggle a team here and the dashboard follows.
 
-    ![Viewer Teams rail](../images/viewer-teams-rail.png)
+    ![Viewer Teams rail](../images/viewer-teams-rail.png){: width="280" }
 
     ## Share with a teammate
 

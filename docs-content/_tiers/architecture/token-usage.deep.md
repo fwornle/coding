@@ -12,7 +12,7 @@ Every request through the proxy carries a `process` identifier naming the cognit
 
 ## Page layout
 
-The page is organized into five tabs sharing a single header bar:
+The page is organized into seven tabs sharing a single header bar:
 
 - **Summary cards** (always visible): Total Tokens (Total Cost in the € / $ view), Total Calls, Avg Latency per LLM call, and an Account card (consumption per billed account). Each card's title names the active **time window** — "Total Cost · Last 7 days" — because the Cost tab below follows the calendar month instead, and an unlabelled 24 h figure over a month's figure reads as a contradiction.
 - **Tabs:** Overview · Evolution · Cost · Trials · Classes · Recent Calls · Routing.
@@ -356,7 +356,7 @@ scrolled; both drive the same setting, and with *Tokens* selected the Cost tab s
 Evolution's **Month-to-date** turns each series into a running total that restarts on the
 1st (UTC), so a provider's spend reads as a rising line.
 
-![Cost tab — one tile per account, the € / $ switch in the tab's toolbar](../images/health-mon-tokens-cost.png)
+![Cost tab — one tile per account, the € / $ switch in the tab's toolbar (example figures)](../images/health-mon-tokens-cost.png)
 
 **Cost tab.** One tile per account used in the selected month: GitHub Copilot (spend,
 month-end projection, budget, foreground / background), the Claude subscription as
@@ -368,7 +368,7 @@ switches the axis; on Log the bars stand side by side, because a stack's band he
 nothing on a log scale, and a month under a cent draws no bar. Hovering a month opens a card
 listing each series largest first, zeros left out, with the month's total.
 
-![Cost by month — hovering a month](../images/health-mon-tokens-cost-chart.png)
+![Cost by month — hovering a month (example figures)](../images/health-mon-tokens-cost-chart.png)
 
 **Pricing.** Each row is priced by the account that served it:
 
