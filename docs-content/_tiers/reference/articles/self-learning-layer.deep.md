@@ -103,7 +103,7 @@ The knowledge base is updated from within the coding agent. `ukb` is not a shell
 The integrated tracing tool can be used to inspect each step of the workflow, allowing the spotting of bottlenecks and misbehaving agents. The result of an updated knowledge-base can be viewed using the 'vkb' viewer:
 
 ![Knowledge Graph Visualization](images/vkb.png)
-*The VKB (Visualize Knowledge Base) interface: filter by team/scope, explore entity relationships, view observations and detailed insights with auto-generated diagrams.*
+*The VKB (Visualize Knowledge Base) interface: filter by scope and source, explore entity relationships, and open an insight to read its full reference article.*
 
 Each insight gets classified into one of five entity types:  
 
@@ -134,7 +134,7 @@ Most code quality tools catch problems **after** you've written the code. Linter
 Coding takes a different approach: it uses **PreToolUse hooks** to intercept AI actions before they execute.
 
 ![Constraint Violation in Action](images/constraints.png)
-*A constraint violation being detected and blocked in real-time. The AI tried to create a parallel file version - the hook caught it, blocked execution, and the AI corrected its approach.*
+*A constraint violation being detected and blocked in real-time. The AI tried to add a `console.log` - the hook caught it, blocked the edit, and the AI reported which rule applied.*
 
 When the AI wants to write code, the PreToolUse hook fires first. It evaluates 20+ constraints against the proposed action. If the constraint severity is CRITICAL or ERROR, the tool call is blocked entirely. WARNING and INFO severity allows the action but provides feedback.
 

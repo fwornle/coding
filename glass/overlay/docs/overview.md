@@ -243,7 +243,7 @@ The status line carries the Copilot figure as **`GH €`**; one click opens this
 
 [![Cost tab: tiles for GitHub Copilot with spend, month-end projection and foreground / background split, the Claude subscription as notional cost, and cost by month below.](images/ui-token-usage-cost.png)](images/ui-token-usage-cost.png){: target="_blank" rel="noopener" title="Open full-size screenshot" }
 
-<figcaption>Demo settings: an example 20% discount and GitHub figure. Your contract discount or a fixed euro rate goes into <code>~/.glass/cost.json</code>.</figcaption>
+<figcaption>Example figures, with an example 20% discount. Your contract discount or a fixed euro rate goes into <code>~/.glass/cost.json</code>.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
 See the month's Copilot spend while it is still going on.

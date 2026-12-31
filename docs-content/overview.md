@@ -81,7 +81,7 @@ logging, in your tmux bar.
 </div>
 <figure class="overview-figure" markdown="1">
 
-[![The tmux status line with health, network, cost and logging fields.](images/status-line-display.png)](images/status-line-display.png){: target="_blank" rel="noopener" title="Open full-size image" }
+[![The tmux status line with health, network, cost and logging fields.](images/status-line.png)](images/status-line.png){: target="_blank" rel="noopener" title="Open full-size image" }
 
 <figcaption>One glance: is everything around the agent up?</figcaption>
 </figure>
