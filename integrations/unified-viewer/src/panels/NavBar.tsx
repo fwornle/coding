@@ -12,11 +12,12 @@
 //     closed) when the sheet is closed.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Keyboard, Radio, Workflow } from 'lucide-react'
 import { SYSTEM_LABELS, VALID_SYSTEMS, isValidSystem, type System } from '@/config/system-endpoints'
 import { profileFor } from '@/profiles'
 import { ThemeMenu } from './ThemeMenu'
+import { BloodVersionLink } from './BloodVersionLink'
 import { IconButton } from '@/components/IconButton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useViewerStore, type ViewerMode } from '@/store/viewer-store'
@@ -45,6 +46,9 @@ export interface NavBarProps {
 export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
   const params = useParams<{ system: string }>()
   const currentSystem = params.system as string | undefined
+  // `ui=blood` here means the Blood version sent the visitor to a page it lacks
+  // (VOKB): VKB then leads back to it, by a page load the server answers.
+  const fromBlood = new URLSearchParams(useLocation().search).get('ui') === 'blood'
   const navBarProfile = isValidSystem(currentSystem) ? profileFor(currentSystem).navBar : null
   const showObservationStream = navBarProfile?.observationStream ?? false
   const modes = navBarProfile?.modes ?? (['kg'] as const)
@@ -109,7 +113,8 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
             return (
               <Link
                 key={sys}
-                to={`/viewer/${sys}`}
+                to={`/viewer/${sys}${fromBlood ? '?ui=blood' : ''}`}
+                reloadDocument={fromBlood && profileFor(sys as System).navBar.bloodVersion}
                 data-testid={`nav-link-${sys}`}
                 data-active={isActive ? 'true' : 'false'}
                 aria-current={isActive ? 'page' : undefined}
@@ -164,6 +169,7 @@ export function NavBar({ onOpenHelpDialog, entities = [] }: NavBarProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        {navBarProfile?.bloodVersion && <BloodVersionLink />}
         {showObservationStream && (
           <div className="relative">
             <IconButton

@@ -96,6 +96,8 @@ export interface SystemProfile {
     modes: readonly ViewerMode[]
     /** The D3 ↔ Sigma renderer toggle; only for the default shell's canvas. */
     rendererToggle: boolean
+    /** Offer the Blood port of this system's viewer where the server has one. */
+    bloodVersion: boolean
   }
 
   /**

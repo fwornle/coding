@@ -10,14 +10,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 
-import { mountViewer } from '../../lib/viewer/mount.mjs';
+import { bloodDists, mountViewer } from '../../lib/viewer/mount.mjs';
 
 const base = mkdtempSync(join(tmpdir(), 'viewer-mount-'));
 after(() => rmSync(base, { recursive: true, force: true }));
 
-async function serve(dist) {
+async function serve(dist, blood) {
   const app = express();
-  mountViewer(app, express, { dist });
+  mountViewer(app, express, { dist, blood });
   app.get('/api/x', (_q, r) => r.json({ ok: true }));
   // The dashboard's own catch-all, mounted after the viewer as in static-server.js.
   app.get('*', (_q, r) => r.type('html').send('<html>dashboard</html>'));
@@ -69,4 +69,40 @@ test('no build yet: a page that says how to make one', async () => {
     assert.equal(r.headers.get('x-coding-viewer'), 'not-built');
     assert.match(await r.text(), /not built/);
   } finally { await s.close(); }
+});
+
+describe('the Blood version', () => {
+  let s;
+  const blood = join(base, 'blood');
+  const ask = async (route) => { const r = await fetch(`${s.url}${route}`); return [r.headers.get('x-coding-viewer-ui'), await r.text()]; };
+  before(async () => {
+    const dist = join(base, 'js');
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, 'index.html'), 'js');
+    s = await serve(dist, [join(base, 'nowhere'), blood]);
+  });
+  after(() => s.close());
+
+  test('not built: the JS viewer answers and says so', async () => {
+    assert.deepEqual(await ask('/viewer/coding?ui=blood'), ['js', 'js']);
+  });
+  test('built later: ?ui=blood serves it without a restart, with its assets', async () => {
+    mkdirSync(join(blood, 'assets'), { recursive: true });
+    writeFileSync(join(blood, 'index.html'), 'blood');
+    writeFileSync(join(blood, 'assets', 'viewer-abc.wasm'), 'wasm');
+    assert.deepEqual(await ask('/viewer/coding?ui=blood'), ['blood', 'blood']);
+    const r = await fetch(`${s.url}/viewer/assets/viewer-abc.wasm`);
+    assert.equal(r.headers.get('content-type'), 'application/wasm');
+    assert.match(r.headers.get('cache-control'), /immutable/);
+  });
+  test('JS stays the default and serves what the port lacks', async () => {
+    for (const route of ['/viewer/coding', '/viewer/coding?ui=js', '/viewer/okb?ui=blood', '/viewer/coding?ui=blood&mode=changes']) {
+      assert.deepEqual(await ask(route), ['js', 'js'], route);
+    }
+  });
+});
+
+test('the Blood build is looked for beside the repo and among the mounted projects', () => {
+  assert.deepEqual(bloodDists('/coding', { TARGET_REPO_PATH: '/workspace' }), ['/blood/dist', '/workspace/blood/dist']);
+  assert.deepEqual(bloodDists('/a/coding', { BLOOD_VIEWER_DIST: '/x' }), ['/x', '/a/blood/dist']);
 });

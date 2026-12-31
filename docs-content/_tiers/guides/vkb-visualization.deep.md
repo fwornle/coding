@@ -36,6 +36,7 @@ the left, the **graph** in the middle, **details** on the right — and below th
 |---|---|
 | **Unified Viewer · VKB · VOKB** | switch between the coding knowledge and the operational knowledge base. The other system starts clean: selection, search and filters belong to one system |
 | **Knowledge Graph** | the mode switch; VKB has only the graph (VOKB adds Issue Triage) |
+| **Blood version** | opens the experimental [Blood](https://github.com/anomalyco/blood) port of VKB on the same data (`?ui=blood`); its **JS version** button leads back. Only shown when the `blood` repo sits next to `coding` and is built (`tools/build.sh` there). VOKB and Changes always use the JS viewer |
 | Radio icon | the [observation stream](#live-observation-stream); a green badge counts observations that arrived while it was closed. Key **t** |
 | Workflow icon | the renderer: **D3** (default — shapes, labels, ancestry traces) or **Sigma** (WebGL, for very large views). Only the view changes |
 | Sun / moon | theme: **System** (default, follows the OS), Light or Dark. Remembered per browser |
