@@ -21,9 +21,9 @@
 //   - The client requests a BOUNDED cap of limit=500 (the backend
 //     LSL_MAX_LIMIT). The fetch is never unbounded; if a window holds
 //     more sessions than the cap, the array is silently sliced server-side.
-//   - To make that bound honest, fetchSessions returns { sessions, total }
-//     where `total` (M) is the full pre-slice count and sessions.length (N)
-//     is what's actually rendered. The strip surfaces a "showing N of M"
+//   - To make that bound honest, fetchSessions returns { sessions, rows, total }
+//     where `total` (M) is the full pre-slice count and `rows` (N) is how many
+//     of them arrived; merging them into ticks (mergeSessions) hides nothing. The strip surfaces a "showing N of M"
 //     badge whenever N < M so the operator can never be silently truncated.
 //   - The '24h'/'7d'/'30d'/'1y' ladder is label-honest: '1y' replaces the
 //     prior misnamed 'all' (which was always a 365-day cap, never "all").
@@ -51,7 +51,8 @@ export interface LslSession {
   endAt: string | null
   observationCount: number
   entityIds: string[]
-  /** The repo's project the transcript belongs to (T6: one strip, every repo). */
+  /** The repo's project the transcript belongs to (T6: one strip, every repo);
+   *  several, comma-separated, once merged (mergeSessions). */
   project?: string
   // Provenance discriminator from Plan 01's backend (D-07/D-09):
   // 'batch' = any matched entity tagged manual/wave-analysis; 'online' = auto.
@@ -72,11 +73,46 @@ export function teamsParam(selected: ReadonlySet<string>): string {
   return [...selected].sort().join(',')
 }
 
+/**
+ * One session per tick. `id` is the user's hash, not the session's, so the rows
+ * of one hour share `id|startAt`: one per project, and one per transcript file
+ * within a project. Projects add up; a repeat of the same project carries the
+ * same range's entities again and must not count twice. Keeping only the first
+ * row (until 2026-12-31) dropped every other project's entities, and greyed the
+ * hour out when that first row happened to be empty.
+ */
+export function mergeSessions(rows: readonly LslSession[]): LslSession[] {
+  const hours = new Map<string, Map<string, LslSession>>()
+  for (const row of rows) {
+    const key = `${row.id}|${row.startAt}`
+    const projects = hours.get(key) ?? new Map<string, LslSession>()
+    hours.set(key, projects)
+    const seen = projects.get(row.project ?? '')
+    projects.set(row.project ?? '', seen ? combine(seen, row, Math.max) : row)
+  }
+  return [...hours.values()].map((projects) =>
+    [...projects.values()].reduce((a, b) => ({
+      ...combine(a, b, (x, y) => x + y),
+      project: [a.project, b.project].filter(Boolean).join(', ') || undefined,
+    })))
+}
+
+function combine(a: LslSession, b: LslSession, count: (x: number, y: number) => number): LslSession {
+  return {
+    ...a,
+    // Any row still running keeps the hour running.
+    endAt: a.endAt === null || b.endAt === null ? null : a.endAt,
+    observationCount: count(a.observationCount, b.observationCount),
+    entityIds: [...new Set([...a.entityIds, ...b.entityIds])],
+    source: a.source === 'batch' || b.source === 'batch' ? 'batch' : a.source,
+  }
+}
+
 async function fetchSessions(
   apiClient: ApiClient,
   windowMs: number,
   teams = '',
-): Promise<{ sessions: LslSession[]; total?: number }> {
+): Promise<{ sessions: LslSession[]; rows: number; total?: number }> {
   const since = new Date(Date.now() - windowMs).toISOString()
   // Bounded cap = backend LSL_MAX_LIMIT (500). Server slices to this; `total`
   // in the envelope is the full pre-slice M so the strip's N-of-M badge can
@@ -97,8 +133,8 @@ async function fetchSessions(
     throw new Error(body.error || 'malformed /api/coding/lsl/sessions response')
   }
   const data = body.data
-  if (Array.isArray(data)) return { sessions: data, total: data.length }
-  return { sessions: data?.sessions ?? [], total: data?.total }
+  const rows = Array.isArray(data) ? data : data?.sessions ?? []
+  return { sessions: mergeSessions(rows), rows: rows.length, total: Array.isArray(data) ? rows.length : data?.total }
 }
 
 /**

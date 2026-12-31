@@ -418,30 +418,16 @@ export default function LslTimelineStrip({ system, apiClient }: LslTimelineStrip
   // `useLslSessions` so the reverse-lookup pre-index hook can share the
   // cache entry without duplicating the queryKey/queryFn surface.
   // Phase 61 Plan 03: the hook now returns { sessions, total } (the N-of-M
-  // honesty widen). `total` (M) is the full pre-slice backend count; the
-  // deduped `sessions` length below is N (what's actually rendered as ticks).
+  // honesty widen). `total` (M) is the full pre-slice backend count, `rows`
+  // (N) the part of it that arrived.
   const { data } = useLslSessions(apiClient, windowKey)
   const total = data?.total
+  const rows = data?.rows ?? 0
 
   const sessions: LslSession[] = useMemo(() => {
-    const arr = data?.sessions ?? []
-    // 2026-06-12: dedup by (id + startAt) — NOT id alone. The API
-    // returns one entry per LSL tranche file (`2026-06-10_2200-2300_
-    // c197ef.md` etc.), and every tranche from the SAME session shares
-    // the session-prefix as its `id`. Deduping by id alone collapsed
-    // every hour-bucket of every session down to a single tick — the
-    // user's "timeline only shows one item" symptom. The composite key
-    // preserves every hour-bucket while still preventing duplicate
-    // React keys when the API genuinely returns the same tranche twice.
-    const seen = new Set<string>()
-    const deduped: LslSession[] = []
-    for (const s of arr) {
-      const k = `${s.id}|${s.startAt}`
-      if (seen.has(k)) continue
-      seen.add(k)
-      deduped.push(s)
-    }
-    return deduped.sort((a, b) => a.startAt.localeCompare(b.startAt))
+    // One session per `id|startAt` already (mergeSessions), so the key below is unique.
+    const arr = [...(data?.sessions ?? [])]
+    return arr.sort((a, b) => a.startAt.localeCompare(b.startAt))
   }, [data])
 
   // 2026-06-12: dynamic origin for the '1y' window — span from the
@@ -853,16 +839,15 @@ export default function LslTimelineStrip({ system, apiClient }: LslTimelineStrip
         {/*
           Phase 61 Plan 03 (LSLTIME-01/D-01/D-02): N-of-M honesty badge.
           The fetch is bounded at limit=500; when the backend's pre-slice
-          count (M = `total`) exceeds the rendered tick count (N =
-          deduped sessions.length), surface it so the operator is never
+          count (M = `total`) exceeds the rows that arrived (N), surface it so the operator is never
           silently truncated. Hidden when N >= M (nothing hidden).
         */}
-        {typeof total === 'number' && total > sessions.length && (
+        {typeof total === 'number' && total > rows && (
           <span
             data-testid="lsl-nofm-badge"
             className="text-[10px] text-muted-foreground px-1.5"
           >
-            showing {sessions.length} of {total}
+            showing {rows} of {total}
           </span>
         )}
         {/*
