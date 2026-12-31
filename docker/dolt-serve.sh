@@ -11,12 +11,18 @@
 #   5. root may log in from inside the container and from the host. Dolt alone
 #      creates root@localhost only, and the host's services (obs-api) arrive
 #      from the container network's gateway, so they were refused.
+#   6. GOMEMLIMIT makes dolt collect garbage before it grows into the container's
+#      memory limit (4 GB for all programs), where the kernel kills it. Measured
+#      2026-12-31 on a copy of the store, parallel reads, commits and history
+#      queries: peak 1.9 GB instead of 2.3 GB, writes as fast as before. What dolt
+#      really holds is about 1.1 GB, so a much lower limit would only burn CPU.
 set -e
 
 DATA="${CODING_DATA_HOME:-/coding/data}/var/dolt"
 PORT="${DOLT_PORT:-3850}"
 DOLT_ROOT_PATH="${DATA}/.doltroot"
 export DOLT_ROOT_PATH
+export GOMEMLIMIT="${GOMEMLIMIT:-1792MiB}"
 
 # The container may run as root, but the data root is a bind mount of the
 # HOST's tree: hand what this wrote back to the host user who owns it. No-op
