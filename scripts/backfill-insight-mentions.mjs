@@ -59,7 +59,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore } from '@fwornle/km-core';
-import { doltConnection, graphExportsDir } from '../lib/paths/index.mjs';
+import { doltConnection, graphExportsDir, stateDir } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 import { loadMentionCandidates, classifyMentions } from '../src/live-logging/MentionsClassifier.js';
 
@@ -114,7 +114,7 @@ export function parseArgs(argv) {
   const args = {
     source: path.join(graphExportsDir(), 'general.json'),
     database: 'knowledge',
-    logDir: path.resolve(process.cwd(), '.data'),
+    logDir: stateDir(),
     limit: null,
     dryRun: false,
     force: false,
@@ -148,7 +148,7 @@ function printUsage() {
       'Flags:',
       '  --source=<path>    JSON export to read (default <data home>/kb/knowledge-graph/exports/general.json)',
       '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
-      '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
+      '  --log-dir=<dir>    Where to write the summary JSON (default var/state in the data home)',
       '  --limit=<N>        Process at most N un-mentioned Insights',
       '  --dry-run          Scan + classify + summary only, NO kmStore writes',
       '  --force            Re-classify even Insights the ledger has already answered for',
@@ -568,7 +568,7 @@ async function main() {
   // "none" for, which the edge scan structurally cannot. Without it those
   // Insights are re-classified on every run for ever — 94% of this script's
   // LLM spend, measured. See the ledger module above.
-  // The ledger lives in --log-dir (default `.data`), the directory this script
+  // The ledger lives in --log-dir (default stateDir()), the directory this script
   // already owns for its own output. Deriving it from --source by walking up
   // two levels assumed the production layout
   // `.data/knowledge-graph/exports/general.json`; given any other source path

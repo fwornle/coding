@@ -53,6 +53,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as process from 'node:process';
+import { tokenUsageDb } from '../lib/paths/index.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 /**
@@ -72,7 +73,7 @@ function parseArgs(argv) {
   const args = {
     apply: false,
     force: false,
-    db: path.resolve(process.cwd(), '.data/llm-proxy/token-usage.db'),
+    db: tokenUsageDb(),
   };
   for (const a of argv) {
     if (a === '--apply') args.apply = true;

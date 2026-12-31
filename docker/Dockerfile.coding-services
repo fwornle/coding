@@ -297,7 +297,7 @@ RUN chmod +x /entrypoint.sh
 COPY .env.example ./.env.example
 
 # Create data directories
-RUN mkdir -p /coding/.data /coding/.health
+RUN mkdir -p /coding/.health
 
 # Environment variables for service ports
 # Who supervisord runs the programs as. entrypoint.sh sets the host user's ids;

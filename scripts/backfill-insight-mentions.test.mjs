@@ -183,8 +183,7 @@ describe('backfill-insight-mentions — parseArgs', () => {
       `default source should be the export in the data home, got ${parsed.source}`,
     );
     assert.ok(parsed.source.startsWith('/'), `default source should be absolute, got ${parsed.source}`);
-    assert.ok(parsed.logDir.endsWith('/.data') || parsed.logDir.endsWith('.data'),
-      `default logDir should end with .data, got ${parsed.logDir}`);
+    assert.ok(parsed.logDir.endsWith("/var/state"), `default logDir should be the data home's state folder, got ${parsed.logDir}`);
   });
 });
 

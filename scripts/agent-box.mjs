@@ -779,10 +779,9 @@ export function boxRunArgs({
   // Binds `coding svc` to THIS box's session (registerBox); the agent may read it — it is only this box's.
   if (boxToken) argv.push('-e', `CODING_GUARD_BOX_TOKEN=${boxToken}`);
   // What claude-mcp-launcher.sh exports on the host: the slash commands find the
-  // coding repo (and its knowledge exports) through these.
+  // coding repo through these.
   const repoInBox = boxPath(codingRepo, platform);
-  argv.push('-e', `CODING_REPO=${repoInBox}`, '-e', `CODING_TOOLS_PATH=${repoInBox}`,
-    '-e', `CODING_KNOWLEDGE_EXPORT=${repoInBox}/.data/knowledge-export`);
+  argv.push('-e', `CODING_REPO=${repoInBox}`, '-e', `CODING_TOOLS_PATH=${repoInBox}`);
   // Who commits: the box has no ~/.gitconfig, so without these every commit
   // fails with "Author identity unknown".
   for (const [key, value] of Object.entries(gitIdentityEnv(gitIdentity))) argv.push('-e', `${key}=${value}`);

@@ -21,6 +21,7 @@ const ALLOWED = new Map([
   ['lib/experiments/experiment-restore.mjs', 'removes these folders from an experiment\'s own copy of the repo'],
   ['scripts/migrate-data-home.mjs', 'moved the old data out of the repo; reads it where it still exists'],
   ['integrations/semantic-analysis/src/agents/content-validation-agent.ts', 'a phrase it filters out of generated text'],
+  ['lib/install/update.mjs', 'does not carry that folder into the next release'],
   ['scripts/migrate-cold-store-to-dolt.mjs', 'reads that path out of git history, not from disk'],
   ['scripts/hooks/pre-commit-okb-guard.sh', 'refuses commits of these paths'],
   ['scripts/verify-insight-claims.mjs', 'the consolidator takes its project root from this path and opens nothing'],

@@ -4140,23 +4140,13 @@ verify_host_embeddings() {
     return 0
 }
 
-# Prepare the knowledge data directory and report Qdrant (the graph itself is
+# Report Qdrant (the graph itself is
 # km-core LevelDB, created by obs-api on first start)
 initialize_knowledge_databases() {
     skip_unless_feature knowledge "knowledge database setup" || return 0
     echo -e "\n${CYAN}📊 Initializing Continuous Learning Knowledge Databases...${NC}"
 
     cd "$CODING_REPO"
-
-    # Create .data directory for knowledge databases
-    local data_dir="$CODING_REPO/.data"
-    if [[ ! -d "$data_dir" ]]; then
-        info "Creating .data directory for knowledge databases..."
-        mkdir -p "$data_dir"
-        success ".data directory created"
-    else
-        info ".data directory already exists"
-    fi
 
     # Check if Qdrant is available (optional)
     local qdrant_available=false

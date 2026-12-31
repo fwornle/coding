@@ -22,9 +22,7 @@
 // a deliberate, clearly-scoped TEST FIXTURE writer keyed on a synthetic
 // user_hash/task_id; it is not part of the app runtime path.
 import { createRequire } from 'node:module';
-import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
 import { openExperimentStore } from '../lib/experiments/store.mjs';
 import { writeRun } from '../lib/experiments/run-write.mjs';
 import { writeScore } from '../lib/experiments/score-write.mjs';
@@ -32,8 +30,9 @@ import { writeScore } from '../lib/experiments/score-write.mjs';
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TOKEN_DB = path.join(REPO_ROOT, '.data', 'llm-proxy', 'token-usage.db');
+// Named explicitly: this writes made-up rows, which must not land in the live database by default.
+const TOKEN_DB = process.env.TOKEN_USAGE_DB;
+if (!TOKEN_DB) throw new Error('set TOKEN_USAGE_DB to the database the demo rows go into');
 
 const TASK_ID = 'seed-multiturn-demo';
 const SEED_USER_HASH = 'seed-demo';

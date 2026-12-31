@@ -32,6 +32,7 @@
 import process from 'node:process';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+import { logsDir } from '../lib/paths/index.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Top-of-file constants (env-overridable for testing)
@@ -43,7 +44,7 @@ const ORPHAN_THRESHOLD = 10; // SC#4: orphanCount <= 10 sustained across 24h
 const SAMPLE_INTERVAL_MS = 60 * 60 * 1000; // 1 hour (canonical); env override `SAMPLE_INTERVAL_MS_OVERRIDE` below
 const TOTAL_SAMPLES = 24; // canonical 24-hour soak; env override `TOTAL_SAMPLES_OVERRIDE` below
 const CONSECUTIVE_FAILURE_LIMIT = 3;
-const LOG_DIR = path.resolve(process.cwd(), '.data');
+const LOG_DIR = logsDir();
 
 // Test-only env overrides — operator may set SAMPLE_INTERVAL_MS_OVERRIDE=60000
 // for a fast-cycle smoke (24-minute soak instead of 24-hour) or

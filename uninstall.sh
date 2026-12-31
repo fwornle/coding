@@ -429,13 +429,13 @@ echo -e "\n${BLUE}🗑️  Removing knowledge databases...${NC}"
 # Remove .data directory with database files (optional - ask user)
 if [[ -d "$CODING_REPO/.data" ]]; then
     echo ""
-    read -p "Remove .data directory (contains SQLite knowledge database)? This will delete all learning history. (y/N) " -n 1 -r
+    read -p "Remove .data directory (leftovers of older versions)? (y/N) " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         rm -rf "$CODING_REPO/.data"
         echo "  Removed .data directory"
     else
-        echo -e "${GREEN}  Kept .data directory with knowledge database${NC}"
+        echo -e "${GREEN}  Kept .data directory${NC}"
     fi
 fi
 
@@ -564,8 +564,7 @@ if [[ -n "$_stale" ]]; then
 fi
 
 if [[ -d "$CODING_REPO/.data" ]]; then
-    echo -e "${GREEN}📊 Knowledge data preserved:${NC}"
-    echo "   $CODING_REPO/.data (graph LevelDB and machine-local state)"
+    echo "   $CODING_REPO/.data (leftovers of older versions) is still there"
 fi
 
 echo ""

@@ -36,6 +36,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as process from 'node:process';
 
+import { tokenUsageDb } from '../lib/paths/index.mjs';
 import { buildClaudeTokenRows } from '../lib/lsl/token/claude-token-rows.mjs';
 import { openTokenDb, insertTokenRowDeduped, ADAPTER_USER_HASH_CLAUDE } from '../lib/lsl/token/token-db.mjs';
 
@@ -64,7 +65,7 @@ function defaultProjectDir() {
 }
 
 function defaultDbPath() {
-  return path.join(process.cwd(), '.data', 'llm-proxy', 'token-usage.db');
+  return tokenUsageDb();
 }
 
 function main() {

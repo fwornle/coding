@@ -589,7 +589,6 @@ describe('a boxed Claude gets what a host Claude gets', () => {
     const e = envs(boxRunArgs(base));
     assert.strictEqual(e.CODING_REPO, '/Users/u/coding');
     assert.strictEqual(e.CODING_TOOLS_PATH, '/Users/u/coding');
-    assert.strictEqual(e.CODING_KNOWLEDGE_EXPORT, '/Users/u/coding/.data/knowledge-export');
     assert.strictEqual(envs(boxRunArgs({ ...base, platform: 'win32', codingRepo: 'C:\\Users\\u\\coding' })).CODING_REPO, '/host/c/Users/u/coding');
   });
 

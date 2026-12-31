@@ -61,6 +61,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as process from 'node:process';
+import { tokenUsageDb } from '../lib/paths/index.mjs';
 import * as readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +77,7 @@ export function parseArgs(argv) {
     apply: false,
     verbose: false,
     limit: 0,
-    db: path.resolve(process.cwd(), '.data/llm-proxy/token-usage.db'),
+    db: tokenUsageDb(),
     transcripts: path.join(os.homedir(), '.claude', 'projects'),
     proxy: PROXY_ROOT,
   };

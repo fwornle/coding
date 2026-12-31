@@ -20,7 +20,7 @@
  *   2  bad CLI args / DB-schema mismatch
  *
  * Env:
- *   TOKEN_USAGE_DB  default ./.data/llm-proxy/token-usage.db
+ *   TOKEN_USAGE_DB  default tokenUsageDb() in the data home
  *
  * Output:
  *   - On success: a single line to stdout
@@ -47,6 +47,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
 import fs from 'node:fs';
+import { tokenUsageDb } from '../lib/paths/index.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -54,7 +55,7 @@ const Database = require('better-sqlite3');
 const args = process.argv.slice(2);
 const ANCHOR = parseStrArg(args, '--anchor');
 const DB_PATH = process.env.TOKEN_USAGE_DB
-  || path.resolve('.data/llm-proxy/token-usage.db');
+  || tokenUsageDb();
 
 function parseStrArg(argv, flag) {
   const i = argv.indexOf(flag);

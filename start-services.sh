@@ -347,12 +347,13 @@ if check_docker; then
     else
         echo "   Creating knowledge-base-qdrant container..."
         # Create data directory if it doesn't exist
-        mkdir -p "$CODING_DIR/.data/qdrant"
+        QDRANT_KB_DIR="$("$CODING_DIR/bin/coding-data-home" --ensure --var)/qdrant"
+        mkdir -p "$QDRANT_KB_DIR"
 
         # Start knowledge base Qdrant container (separate from constraint monitor)
         if docker run -d --name knowledge-base-qdrant \
             -p 6334:6333 \
-            -v "$CODING_DIR/.data/qdrant:/qdrant/storage" \
+            -v "$QDRANT_KB_DIR:/qdrant/storage" \
             qdrant/qdrant:latest >/dev/null 2>&1; then
 
             echo "   ⏳ Waiting for Qdrant to be ready..."
