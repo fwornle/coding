@@ -154,6 +154,21 @@ export function isDigested(m) {
   return Boolean(m?.digested_at || m?.digestedAt);
 }
 
+const DECAY_BATCH = 250;
+
+/**
+ * Do two decay results say the same? `computedAt`, the newest churn time and the
+ * part of a week move on every run without changing anything a reader sees.
+ */
+function sameDecay(a, b) {
+  if (!a) return false;
+  const key = (d) => JSON.stringify([
+    d.baseConfidence, d.ageDrag, d.emergentDrag, d.truthfulnessDrag, d.finalConfidence,
+    Math.floor(d.weeksOld), d.churnedSinceLastUpdate, d.measurable,
+  ]);
+  return key(a) === key(b);
+}
+
 export class ObservationConsolidator {
   /** Only projects this machine summarises (lib/knowledge/summariser.mjs). */
   _summarisedHere() {
@@ -337,6 +352,22 @@ export class ObservationConsolidator {
       project: typeof m.project === 'string' ? m.project : 'unknown',
       _entity: entity,
     };
+  }
+
+  /**
+   * When an insight's content was last written, in ms; null when nothing says.
+   * Insights imported into Dolt carry no `last_updated` and key insights spell it
+   * `lastUpdated`. `updatedAt` is no substitute: the decay pass itself moves it.
+   * @param {import('@fwornle/km-core').Entity} entity
+   * @returns {number|null}
+   */
+  _insightWrittenMs(entity) {
+    const m = entity.metadata ?? {};
+    for (const v of [m.last_updated, m.lastUpdated, entity.validFrom, entity.createdAt, m.createdAt]) {
+      const ms = typeof v === 'string' ? Date.parse(v) : NaN;
+      if (Number.isFinite(ms)) return ms;
+    }
+    return null;
   }
 
   /**
@@ -2675,8 +2706,16 @@ export class ObservationConsolidator {
    *     and resets when the ratio climbs back above 0.5.
    *
    * Floor stays at 0.3 (matches the previous behaviour).
+   *
+   * An insight without any date is left alone. Only insights whose result changed
+   * are written, in batches: one write each would be one changeset each.
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.dryRun=false]  compute, write nothing
+   * @returns {Promise<{scanned: number, undated: number, changes: Array<{id: string, topic: string, from: number, to: number, breakdown: Object}>}>}
+   *   `changes` holds what is (or would be) written
    */
-  async _decayConfidence() {
+  async _decayConfidence({ dryRun = false } = {}) {
     if (!this._kmStore) throw new Error('[ObservationConsolidator] km-core not configured — pass options.kmStore');
     const kmStore = this._kmStore;
 
@@ -2696,8 +2735,10 @@ export class ObservationConsolidator {
     // same projection via _toLegacyInsightRow and keep both shapes around
     // (entity for mergeAttributes, row for parsing).
     const insightEntities = await kmStore.findByOntologyClass('Insight');
-    if (insightEntities.length === 0) return;
-    const insights = insightEntities.map(e => ({
+    const dated = insightEntities.filter((e) => this._insightWrittenMs(e) !== null);
+    const outcome = { scanned: dated.length, undated: insightEntities.length - dated.length, changes: [] };
+    if (dated.length === 0) return outcome;
+    const insights = dated.map(e => ({
       ...this._toLegacyInsightRow(e),
       _entity: e,
     }));
@@ -2718,9 +2759,10 @@ export class ObservationConsolidator {
         : null;
       return {
         id: ins.id,
+        topic: ins.topic,
         currentConfidence: ins.confidence,
         baseConfidence: typeof meta.baseConfidence === 'number' ? meta.baseConfidence : null,
-        lastUpdatedMs: new Date(ins.last_updated).getTime(),
+        lastUpdatedMs: this._insightWrittenMs(ins._entity),
         referencedFiles,
         ratio,
         totalClaims,
@@ -2737,6 +2779,7 @@ export class ObservationConsolidator {
     let churnGated = 0;
     let emergentApplied = 0;
     let truthfulnessApplied = 0;
+    const writes = [];
 
     for (const p of parsed) {
       // Backfill baseConfidence on first run — capture the current
@@ -2828,19 +2871,27 @@ export class ObservationConsolidator {
       metaPatch.staleDragApplied = null;
       metaPatch.staleDragAt = null;
 
-      // Phase 44 Plan 17: merge both meta + confidence into one km-core
-      // mergeAttributes call when both change. RFC-7396 json_patch semantics
-      // (delete-on-null) are NOT preserved by the JS object spread; null
-      // keys accumulate but downstream readers null-check.
-      const prevMeta = p._entity.metadata ?? {};
-      const nextMeta = { ...prevMeta, ...metaPatch };
-      if (Math.abs(finalConfidence - p.currentConfidence) >= 0.005) {
-        nextMeta.confidence = finalConfidence;
-        await kmStore.mergeAttributes(p._entity.id, { metadata: nextMeta });
+      const confidenceMoved = Math.abs(finalConfidence - p.currentConfidence) >= 0.005;
+      if (confidenceMoved) {
+        metaPatch.confidence = finalConfidence;
         adjusted++;
-      } else {
-        await kmStore.mergeAttributes(p._entity.id, { metadata: nextMeta });
       }
+      if (!confidenceMoved && !baseMissing && sameDecay(p._entity.metadata?.decayBreakdown, decayBreakdown)) continue;
+      writes.push({ id: p._entity.id, metaPatch });
+      outcome.changes.push({ id: p._entity.id, topic: p.topic, from: p.currentConfidence, to: finalConfidence, breakdown: decayBreakdown });
+    }
+    if (dryRun) return outcome;
+
+    // RFC-7396 json_patch semantics (delete-on-null) are NOT preserved by the JS
+    // object spread; null keys accumulate but downstream readers null-check.
+    for (let i = 0; i < writes.length; i += DECAY_BATCH) {
+      const ops = [];
+      for (const { id, metaPatch } of writes.slice(i, i + DECAY_BATCH)) {
+        // Read again: the git scan above takes seconds, and the metadata is replaced whole.
+        const current = await kmStore.getEntity(id);
+        if (current) ops.push({ type: 'mergeAttributes', id, attributes: { metadata: { ...(current.metadata ?? {}), ...metaPatch } } });
+      }
+      if (ops.length > 0) await kmStore.batch(ops);
     }
 
     if (adjusted > 0 || backfilled > 0 || churnGated > 0 || emergentApplied > 0 || truthfulnessApplied > 0) {
@@ -2849,9 +2900,11 @@ export class ObservationConsolidator {
         + `${backfilled} baseConfidence backfilled, `
         + `${churnGated} churn-gated age drag, `
         + `${emergentApplied} emergent drag, `
-        + `${truthfulnessApplied} truthfulness drag\n`
+        + `${truthfulnessApplied} truthfulness drag, `
+        + `${writes.length} of ${outcome.scanned} written, ${outcome.undated} without a date\n`
       );
     }
+    return outcome;
   }
 
   /**
