@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { CATALOGUE, MARKER, plan, quarantine, readsVisible, rearm, records, restore, status } from '../../lib/quarantine/index.mjs';
+import { absorbScans, CATALOGUE, MARKER, plan, quarantine, readsVisible, rearm, records, restore, status } from '../../lib/quarantine/index.mjs';
 
 const root = process.getuid?.() === 0;
 let base, opts;
@@ -72,6 +72,37 @@ describe('watching', () => {
     const rec = rearm('store', opts);
     assert.equal(rec.hits.length, 1, 'the hit stays on record');
     assert.deepEqual(state(), ['quiet']);
+  });
+
+  test('a pass over the whole folder is noted and watched again; one item read alone stays reported', (t) => {
+    const ids = ['a', 'b', 'c'];
+    opts.catalogue = ids.map((id) => ({ id, base: 'repo', path: `.data/${id}.txt`, why: 'test' }));
+    for (const id of ids) write(at(`.data/${id}.txt`));
+    for (const e of opts.catalogue) move(e);
+    if (!readsVisible(base)) return t.skip('this file system hides reads');
+    const read = (id) => fs.readFileSync(at(`.data/${id}.txt`));
+    // As if armed long ago: a read right after arming is the machine's own scan.
+    const age = () => { for (const r of records(opts)) fs.writeFileSync(path.join(opts.quarantineRoot, r.key, 'record.json'), JSON.stringify({ ...r, armedAt: '2026-01-01T00:00:00.000Z' })); };
+
+    age();
+    read('a'); read('b');
+    assert.deepEqual(absorbScans(opts), [], 'two items are not a pass');
+    assert.equal(status(opts).status, 'failed');
+
+    read('c');
+    assert.deepEqual(absorbScans(opts).sort(), ids);
+    const s = status(opts);
+    assert.equal(s.status, 'passed');
+    assert.match(s.message, /3 quarantined, none used \(last pass over the whole folder: /);
+    assert.deepEqual(records(opts).map((r) => r.hits.map((h) => h.state)), [['scan'], ['scan'], ['scan']]);
+
+    read('b');
+    assert.deepEqual(absorbScans(opts), ['b'], 'just armed: the scanner');
+    assert.equal(records(opts).find((r) => r.key === 'b').hits.length, 1, 'and nothing to note');
+    age();
+    read('b');
+    assert.deepEqual(absorbScans(opts), []);
+    assert.deepEqual(status(opts).items.filter((i) => i.state !== 'quiet').map((i) => i.key), ['b']);
   });
 
   test('writing fails at once', { skip: root }, () => {

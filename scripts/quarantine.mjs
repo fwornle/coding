@@ -4,7 +4,7 @@
 //   node scripts/quarantine.mjs [status] [--json]   has anything used quarantined data?
 //   node scripts/quarantine.mjs plan                what the catalogue would move here, with sizes
 //   node scripts/quarantine.mjs move [<id>…]        move it (all of the plan, or these ids)
-//   node scripts/quarantine.mjs rearm <key>         a hit is understood: note it, watch again
+//   node scripts/quarantine.mjs rearm <key>…        a hit is understood: note it, watch again
 //   node scripts/quarantine.mjs restore <key>       put it back where it was
 //
 // Nothing is deleted. The catalogue and the mechanism are in lib/quarantine/index.mjs;
@@ -52,12 +52,15 @@ export function main(argv = process.argv.slice(2), base = {}) {
     out(`${items.length} item(s), ${mb(items.reduce((a, p) => a + p.bytes, 0))} ${cmd === 'move' ? `now in ${quarantineRoot(opts)}` : ''}`);
     return 0;
   }
-  if ((cmd === 'rearm' || cmd === 'restore') && rest.length === 1) {
-    const r = (cmd === 'rearm' ? rearm : restore)(rest[0], opts);
-    out(cmd === 'rearm' ? `watching ${r.original} again` : `restored ${r.original}`);
+  if (cmd === 'rearm' && rest.length) {
+    for (const key of rest) out(`watching ${rearm(key, opts).original} again`);
     return 0;
   }
-  process.stderr.write('usage: quarantine.mjs [status [--json] | plan [<id>…] | move [<id>…] | rearm <key> | restore <key>]\n');
+  if (cmd === 'restore' && rest.length === 1) {
+    out(`restored ${restore(rest[0], opts).original}`);
+    return 0;
+  }
+  process.stderr.write('usage: quarantine.mjs [status [--json] | plan [<id>…] | move [<id>…] | rearm <key>… | restore <key>]\n');
   return 64;
 }
 
