@@ -884,9 +884,8 @@ describe('ObservationWriter — fastembed weights are located by cacheDir, not e
     );
   });
 
-  it('points at the repo copy under .data, not the km-core package root', () => {
-    assert.match(SRC, /'fastembed-cache'/);
-    assert.match(SRC, /'\.data'/);
+  it('points at the shared copy in the data home, not the km-core package root', () => {
+    assert.match(SRC, /cacheDir: cacheDir\('fastembed'\)/);
   });
 });
 

@@ -34,7 +34,7 @@ import { ObservationWriter, subscribeObservationWritten } from '../src/live-logg
 import { ObservationConsolidator } from '../src/live-logging/ObservationConsolidator.js';
 import { RetrievalService } from '../src/retrieval/retrieval-service.js';
 import { appendCapture } from '../src/retrieval/capture-store.js';
-import { evalDir } from '../lib/paths/index.mjs';
+import { cacheDir, evalDir } from '../lib/paths/index.mjs';
 import { digestRow, keepObservation, observationIdIndex, observationRow } from '../src/live-logging/history-rows.js';
 import { ObservationExporter } from '../src/live-logging/ObservationExporter.js';
 import { LslObservationResolver } from '../src/live-logging/LslObservationResolver.js';
@@ -128,7 +128,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 // several downstream modules read to locate the repo — arrives unset. The
 // modules then fall back to the CONTAINER path (/coding), which does not
 // exist on the host. GraphifyGraph.resolveGraphPath() resolved graph.json to
-// /coding/.data/graphify/graphify-out/graph.json, so the first in-process
+// a graph.json under /coding, so the first in-process
 // wave-analysis run logged "graph.json not found" and CodeGraphAgent skipped
 // indexing entirely: the run proceeded with no code graph at all and nothing
 // failed loudly. REPO_ROOT is derived from this file's own location, so it is
@@ -137,6 +137,8 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 if (!process.env.CODING_REPO) {
   process.env.CODING_REPO = REPO_ROOT;
 }
+// The code graph is in the data home; semantic-analysis runs in this process and asks for it here.
+process.env.GRAPHIFY_OUT ||= path.join(cacheDir('graphify'), 'graphify-out');
 const PORT = parseInt(process.env.OBSERVATIONS_API_PORT || '12436', 10);
 // Heartbeat path stays under `.observations/` (a sibling of the now-archived
 // SQLite file) — directory is preserved post-archive for consolidation

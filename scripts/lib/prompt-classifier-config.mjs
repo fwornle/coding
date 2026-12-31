@@ -98,11 +98,11 @@ export function parsePromptClassifierConfig(doc) {
       fail(`knn.${key}`, `unknown key (expected one of ${[...KNN_KEYS].join(', ')})`);
     }
   }
-  // null = the default place, evalDir('prompt-classifier'); resolved where I/O is allowed.
+  // null = the default place, evalDir('prompt-classifier') and cacheDir('fastembed'); resolved where I/O is allowed.
   const modelPath = rawKnn.model_path ?? null;
-  const cacheDir = rawKnn.cache_dir ?? '.data/fastembed-cache';
+  const cacheDir = rawKnn.cache_dir ?? null;
   for (const [key, value] of [['model_path', modelPath], ['cache_dir', cacheDir]]) {
-    if (key === 'model_path' && value === null) continue;
+    if (value === null) continue;
     if (typeof value !== 'string' || !value.trim()) fail(`knn.${key}`, 'must be a non-empty path');
   }
   if (rawKnn.fallback_to_llm != null && typeof rawKnn.fallback_to_llm !== 'boolean') {

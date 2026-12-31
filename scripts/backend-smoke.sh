@@ -7,7 +7,7 @@
 # graphify needed a fork and two perf fixes, and that only surfaced once it was
 # already load-bearing.
 #
-# Writes .data/<backend>/smoke.json. Thresholds are relative to graphify where a
+# Writes .data/code-graph-meta/<backend>/smoke.json. Thresholds are relative to graphify where a
 # comparison exists, because absolutes do not transfer between machines.
 #
 # Deliberately NOT a correctness benchmark and NOT a token-efficiency measure — token
@@ -50,7 +50,7 @@ BIN="$(node -e '
 # --- M1: cold index ---------------------------------------------------------
 if [ "$MODE" = "--full" ]; then
     echo "  cold index (wiping existing artifact)..."
-    docker exec "$CONTAINER" sh -c "rm -rf /coding/.data/$BACKEND/*.db /coding/.data/$BACKEND/*.db-*" 2>/dev/null
+    docker exec "$CONTAINER" sh -c "rm -rf /coding/data/var/cache/$BACKEND/*.db /coding/data/var/cache/$BACKEND/*.db-*" 2>/dev/null
     T0=$(date +%s)
     docker exec "$CONTAINER" "${BACKEND}-index.sh" full >/dev/null 2>&1 || fail "cold index failed"
     COLD=$(( $(date +%s) - T0 ))
@@ -67,7 +67,7 @@ INCR=$(( $(date +%s) - T0 ))
 pass "incremental update ${INCR}s"
 
 # --- M3: artifact size ------------------------------------------------------
-ART_BYTES=$(docker exec "$CONTAINER" sh -c "du -sb /coding/.data/$BACKEND 2>/dev/null | cut -f1" 2>/dev/null || echo 0)
+ART_BYTES=$(docker exec "$CONTAINER" sh -c "du -sb /coding/data/var/cache/$BACKEND 2>/dev/null | cut -f1" 2>/dev/null || echo 0)
 pass "artifact $(( ART_BYTES / 1024 / 1024 )) MB"
 
 # --- M5: MCP cold start -----------------------------------------------------

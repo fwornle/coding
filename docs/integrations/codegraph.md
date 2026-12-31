@@ -13,7 +13,7 @@ justifies it.
 | Package | `@colbymchenry/codegraph@1.5.0` (MIT), installed **in the coding-services image** |
 | Transport | stdio MCP — `docker exec -i coding-services codegraph serve --mcp` |
 | Tools | `codegraph_explore` (others exist but are unlisted unless `CODEGRAPH_MCP_TOOLS` names them) |
-| Index | `.data/codegraph/codegraph.db` (SQLite, WAL) |
+| Index | `~/.coding/data/<scope>/var/cache/codegraph/codegraph.db` (SQLite, WAL) |
 | Host CLI | `bin/codegraph` — a `docker exec` shim, the only host artifact |
 
 ## Why the repo contains an empty `.codegraph/`
@@ -31,11 +31,11 @@ So the directory has to pre-exist for the bind to attach:
 ```yaml
 # docker/docker-compose.yml
 - ${HOME}/Agentic:/workspace:ro
-- ${CODING_REPO:-.}/.data/codegraph:/workspace/coding/.codegraph
+- ${CODING_DATA_HOME}/var/cache/codegraph:/workspace/coding/.codegraph
 ```
 
 The parent stays read-only; only that subpath is writable, and every byte lands in
-`.data/codegraph` on the host. `.gitignore` tracks `.codegraph/.gitkeep` and ignores
+`~/.coding/data/<scope>/var/cache/codegraph` on the host. `.gitignore` tracks `.codegraph/.gitkeep` and ignores
 everything else in it.
 
 Delete `.codegraph/` and the container fails to start.

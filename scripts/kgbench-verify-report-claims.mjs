@@ -24,8 +24,10 @@
  * run this), non-zero on any mismatch, 0 when the page and the data agree.
  */
 import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { runsRoot } from '../lib/experiments/run-dirs.mjs';
+import { cacheDir } from '../lib/paths/index.mjs';
 
 const RUNS = runsRoot('kgbench');
 
@@ -507,9 +509,10 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
     reg.backends.codegraph.index.target, '/workspace/coding');
   // The containment hole: excluded paths present in the index. Bounded, and the ANSWER KEY is
   // not among them — that distinction is the difference between a flaw and a retraction.
-  if (existsSync('.data/codegraph/codegraph.db')) {
+  const codegraphDb = join(cacheDir('codegraph'), 'codegraph.db');
+  if (existsSync(codegraphDb)) {
     const { execFileSync } = await import('node:child_process');
-    const q = (sql) => execFileSync('sqlite3', ['.data/codegraph/codegraph.db', sql], { encoding: 'utf8' }).trim();
+    const q = (sql) => execFileSync('sqlite3', [codegraphDb, sql], { encoding: 'utf8' }).trim();
     check('answer key is NOT in the codegraph index',
       q("SELECT count(*) FROM files WHERE path LIKE 'config/kgbench%';"), '0');
     check('observation exports are NOT in the codegraph index',
@@ -722,7 +725,7 @@ if (new Set(pooledCells.map((r) => r.run)).size === KEY_RUNS.length) {
   // mechanism, and it is a fact about graph.json rather than about any run — so it is checked
   // against graph.json. A regex scan rather than JSON.parse: the file is ~60MB and parsing it
   // would cost more than every other check on this page combined, for one boolean.
-  const GRAPH = '.data/graphify/graphify-out/graph.json';
+  const GRAPH = join(cacheDir('graphify'), 'graphify-out', 'graph.json');
   if (existsSync(GRAPH)) {
     const raw = readFileSync(GRAPH, 'utf8');
     check('graphify indexes no YAML source files', (raw.match(/"source_file":\s*"[^"]*\.ya?ml"/g) ?? []).length, 0);

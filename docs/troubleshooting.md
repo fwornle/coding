@@ -1156,7 +1156,7 @@ curl http://localhost:6333/collections  # Qdrant
 redis-cli -p 6379 ping              # Redis (if redis-cli installed)
 
 # Check graphify code graph exists and is fresh (file-based, no DB)
-ls -la .data/graphify/graphify-out/graph.json
+ls -la "$(bin/coding-data-home)"/var/cache/graphify/graphify-out/graph.json
 docker exec coding-services graphify god-nodes --top 5
 ```
 

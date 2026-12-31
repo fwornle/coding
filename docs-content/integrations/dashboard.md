@@ -82,11 +82,11 @@ PORT=3030 npm run dashboard
 
     - **Database sub-checks** (`leveldb_lock_check`, `qdrant_availability`, `graph_integrity`): mapped via `toUiStatus()` — values `passed`, `healthy`, `running`, `ok`, `present` all map to `passed`; other values map to `warning`, `failed`, `error`, or `unknown`.
     - **Network state** (`network.internet_reachable`, `network.proxy_running`, `network.location`): passed through directly to the LLM Proxy Health card.
-    - **Code graph cache**: synthesized from `.data/graphify/metadata.json` + `git rev-list` for commits-behind count.
+    - **Code graph cache**: synthesized from `~/.coding/data/<scope>/var/cache/graphify/metadata.json` + `git rev-list` for commits-behind count.
 
 ## Graphify Graph Inspection
 
-Graphify is file-based — there is no Lab UI and no Cypher. The code graph is a static `graph.json` at `.data/graphify/graphify-out/graph.json`, inspected via the `graphify` CLI or by reading the JSON directly.
+Graphify is file-based — there is no Lab UI and no Cypher. The code graph is a static `graph.json` at `~/.coding/data/<scope>/var/cache/graphify/graphify-out/graph.json`, inspected via the `graphify` CLI or by reading the JSON directly.
 
 ### Features
 
@@ -103,7 +103,7 @@ graphify path "ObservationWriter" "obs-api"             # shortest path
 graphify god-nodes --top 20                             # most-connected hubs
 
 # Inspect the graph file and its built_at_commit stamp
-ls -la .data/graphify/graphify-out/graph.json
+ls -la "$(bin/coding-data-home)"/var/cache/graphify/graphify-out/graph.json
 ```
 
 ## Port Configuration
@@ -164,7 +164,7 @@ docker compose -f docker/docker-compose.yml up -d coding-services
 
 ```bash
 # Check the graph file and its built_at_commit stamp
-ls -la .data/graphify/graphify-out/graph.json
+ls -la "$(bin/coding-data-home)"/var/cache/graphify/graphify-out/graph.json
 
 # Rebuild incrementally (AST only)
 graphify update /workspace/coding

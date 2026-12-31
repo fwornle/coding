@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { evalDir } from '../../lib/paths/index.mjs';
+import { cacheDir as sharedCacheDir, evalDir } from '../../lib/paths/index.mjs';
 
 /** Where training writes the model and the service looks for it. */
 export const defaultModelPath = () => path.join(evalDir('prompt-classifier'), 'knn-model.json');
@@ -221,6 +221,6 @@ export class PromptKnnClassifier {
 
 export function resolveKnnPaths(repo, config) {
   const modelPath = config.modelPath ? path.resolve(repo, config.modelPath) : defaultModelPath();
-  const cacheDir = path.resolve(repo, config.cacheDir);
+  const cacheDir = config.cacheDir ? path.resolve(repo, config.cacheDir) : sharedCacheDir('fastembed');
   return { modelPath, cacheDir };
 }

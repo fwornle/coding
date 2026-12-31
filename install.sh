@@ -1359,24 +1359,25 @@ install_system_health_dashboard() {
 # exist on the host is only what Docker and the agents cannot create themselves:
 #
 #   1. .codegraph/  — the bind MOUNTPOINT. CODEGRAPH_DIR takes a plain directory name
-#      and rejects absolute paths, so the index cannot be redirected to .data by env
-#      alone; compose binds .data/codegraph over this path instead. Docker cannot
+#      and rejects absolute paths, so the index cannot be redirected to the data home by env
+#      alone; compose binds var/cache/codegraph over this path instead. Docker cannot
 #      mkdir a mountpoint under a read-only parent, so the directory must pre-exist or
 #      the container fails to start. NOTE the mountpoint the container actually
 #      needs is /workspace/coding/.codegraph, i.e. ~/Agentic/coding/.codegraph —
 #      which is this directory only for a checkout AT ~/Agentic/coding. For a
 #      release tree or any other location, lib/docker/mounts.mjs creates it
 #      (configure_docker_mode, and the launcher before every `up`).
-#   2. .data/codegraph/ — the writable target of that bind.
+#   2. The writable target of that bind, var/cache/codegraph in the data home:
+#      also created by lib/docker/mounts.mjs.
 #
 # Non-fatal throughout, like install_graphify: a fresh clone without Docker should
 # still complete an install.
 _install_codegraph_support() {
     info "Preparing CodeGraph backend (container-side; host gets a mountpoint + shim)..."
 
-    if ! mkdir -p "$CODING_REPO/.codegraph" "$CODING_REPO/.data/codegraph" 2>/dev/null; then
+    if ! mkdir -p "$CODING_REPO/.codegraph" 2>/dev/null; then
         warning "Could not create CodeGraph directories"
-        INSTALLATION_WARNINGS+=("codegraph: could not create .codegraph / .data/codegraph")
+        INSTALLATION_WARNINGS+=("codegraph: could not create .codegraph")
         return 0
     fi
     touch "$CODING_REPO/.codegraph/.gitkeep" 2>/dev/null || true

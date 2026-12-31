@@ -10,7 +10,7 @@ Static, file-based code knowledge graph built with tree-sitter. No database.
 | Type | MCP Server (HTTP) |
 | Runs in | `coding-services` container (supervisord `backend-services:graphify`) |
 | MCP endpoint | `http://localhost:3851/mcp` |
-| Graph | `graph.json` (NetworkX node-link) at `.data/graphify/graphify-out/graph.json` |
+| Graph | `graph.json` (NetworkX node-link) at `~/.coding/data/<scope>/var/cache/graphify/graphify-out/graph.json` |
 | Host CLI | `bin/graphify` shim (→ `docker exec coding-services graphify …`) |
 
 ## Architecture
@@ -25,7 +25,7 @@ graph TD
 
 - **tree-sitter parser** — extracts the AST from source files
 - **Graph builder** — builds a NetworkX graph of code elements and their relationships
-- **`graph.json`** — static node-link JSON at `.data/graphify/graphify-out/graph.json`, stamped with `built_at_commit`
+- **`graph.json`** — static node-link JSON at `~/.coding/data/<scope>/var/cache/graphify/graphify-out/graph.json`, stamped with `built_at_commit`
 - **MCP server** — HTTP endpoint serving query tools to Claude Code / Copilot / OpenCode
 
 All Python stays inside the container. The host talks to it through the `bin/graphify` shim,
@@ -90,7 +90,7 @@ The graph is a static NetworkX node-link JSON — there is no database and no Cy
 
 ```bash
 # Inspect the graph and its built_at_commit stamp
-ls -la .data/graphify/graphify-out/graph.json
+ls -la "$(bin/coding-data-home)"/var/cache/graphify/graphify-out/graph.json
 
 # Quick stats via the CLI
 graphify god-nodes --top 20

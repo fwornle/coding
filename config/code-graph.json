@@ -67,11 +67,11 @@
         "portEnv": "GRAPHIFY_MCP_PORT"
       },
       "artifact": {
-        "containerDir": "/coding/.data/graphify",
-        "hostDir": ".data/graphify",
+        "containerDir": "/coding/data/var/cache/graphify",
+        "hostDir": "var/cache/graphify",
         "primary": "graphify-out/graph.json",
         "dirEnv": "GRAPHIFY_OUT",
-        "dirEnvValue": "/coding/.data/graphify/graphify-out",
+        "dirEnvValue": "/coding/data/var/cache/graphify/graphify-out",
         "metadata": "metadata.json",
         "progress": "progress.json"
       },
@@ -163,18 +163,18 @@
         ]
       },
       "artifact": {
-        "containerDir": "/coding/.data/codegraph",
-        "hostDir": ".data/codegraph",
+        "containerDir": "/coding/data/var/cache/codegraph",
+        "hostDir": "var/cache/codegraph",
         "primary": "codegraph.db",
         "mountPoint": "/workspace/coding/.codegraph",
         "_mountNote": [
           "CODEGRAPH_DIR takes a plain directory NAME, not a path — absolute values are",
           "rejected outright ('must be a plain directory name ... not absolute'), so the",
-          "index cannot simply be pointed at .data.",
+          "index cannot simply be pointed at the data home. hostDir is relative to it.",
           "The repo is mounted read-only, and Docker cannot create a mountpoint on a",
           "read-only parent, so `.codegraph/` must EXIST in the repo (tracked .gitkeep) for",
           "the bind to attach. hostDir is then bound over mountPoint and every write lands",
-          "in .data. Verified end-to-end; see the Phase 0 spike."
+          "in var/cache. Verified end-to-end; see the Phase 0 spike."
         ]
       },
       "index": {

@@ -5,13 +5,14 @@ import path from 'node:path';
 
 import { EmbeddingModel, FlagEmbedding } from 'fastembed';
 import { defaultModelPath, KNN_EMBEDDING_MODEL, KNN_SCHEMA_VERSION, normalizeVector } from './lib/prompt-classifier-knn.mjs';
+import { cacheDir as defaultCacheDir } from '../lib/paths/index.mjs';
 import { chooseDecision, readLabelledPrompts } from './lib/prompt-classifier-training.mjs';
 
 const args = process.argv.slice(2);
 const value = (name, fallback = '') => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const input = value('input', 'tests/fixtures/prompt-classifier-labels.json');
 const output = value('output', defaultModelPath());
-const cacheDir = path.resolve(value('cache-dir', '.data/fastembed-cache'));
+const cacheDir = path.resolve(value('cache-dir') || defaultCacheDir('fastembed'));
 const precisionGate = Number(value('precision-gate', '0.9'));
 const folds = Number(value('folds', '5'));
 const minPredictionsPerBand = Number(value('min-predictions-per-band', '1'));

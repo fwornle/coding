@@ -187,8 +187,12 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
       draws the experiment store as LevelDB: step 7.
    After a merge that replaces `integrations/system-health-dashboard/server.js`, restart the container:
    the single-file mount keeps the old file, and a restart of the program alone fails.
-3. Caches: `graphify`, `codegraph`, `fastembed-cache` → `var/cache` (compose mounts; recreate the
-   container; `coding update` then need not carry them).
+3. **Caches** (done 2026-12-31): `graphify`, `codegraph`, `fastembed-cache` → `var/cache/{graphify,codegraph,fastembed}`:
+   `cacheDir()` in `lib/paths`. The container mounts them, so `prepareMounts` (`lib/docker/mounts.mjs`)
+   moves them right before a container is created; `coding update` therefore still carries them once.
+   `.data/graphify/metadata.json` is no longer tracked. Left for step 4, together with the other
+   changes in the submodule: the path semantic-analysis falls back to when `GRAPHIFY_OUT` is unset
+   (compose and obs-api set it), and its message. The diagrams (`docs/puml`) follow in step 7.
 4. Workflow state shared with the container: `workflow-*`, `trace-history`, `ukb-*`, `logs`
    (semantic-analysis and constraint-monitor submodules). Also `agent-sessions` (status line: test
    in tmux; running sessions still use the old path).

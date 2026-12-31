@@ -1043,7 +1043,7 @@ if dir_exists "$CODING_ROOT/integrations/graphify"; then
     print_pass "Graphify submodule found"
 
     print_check "Graphify graph.json"
-    if [ -f "$CODING_ROOT/.data/graphify/graphify-out/graph.json" ]; then
+    if [ -f "$("$CODING_ROOT/bin/coding-data-home")/var/cache/graphify/graphify-out/graph.json" ]; then
         print_pass "Graphify graph.json present"
     else
         print_info "Graphify graph.json not built yet (built on first coding-services start or via the dashboard Re-index button)"

@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createLogger } from '../../lib/logging/Logger.js';
+import { cacheDir } from '../../lib/paths/index.mjs';
 import {
   REPO_ROOT, loadRun, byQuestion, determinism, toolHistogram, cellUsedGraph, isGraphTool,
   fisherExact, mcnemarExact, median, mean, POOLED_RUNS, CURRENT_RUN, ALL_HYBRID_RUNS,
@@ -301,9 +302,9 @@ w();
 // ── 8. index coverage, and whether it drives the choice ──────────────────────
 w('## 8. Is the answer even in the index?');
 w();
-const graphPath = path.join(REPO_ROOT, '.data/graphify/graphify-out/graph.json');
+const graphPath = path.join(cacheDir('graphify'), 'graphify-out', 'graph.json');
 if (!fs.existsSync(graphPath)) {
-  w('_Skipped: `.data/graphify/graphify-out/graph.json` not present._');
+  w('_Skipped: no `graph.json` in `var/cache/graphify/graphify-out` of the data home._');
   w();
 } else {
   const graph = JSON.parse(fs.readFileSync(graphPath, 'utf8'));

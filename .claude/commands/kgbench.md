@@ -137,7 +137,7 @@ Before spending hours, do the cheap checks in this order:
 3. **Index freshness.** The graph backends index the real repo, not the sandbox. Confirm
    nothing indexed has changed since the graph was built:
    ```bash
-   node -e "console.log(JSON.parse(require('fs').readFileSync('.data/graphify/graphify-out/graph.json','utf8')).built_at_commit)"
+   node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1]+'/var/cache/graphify/graphify-out/graph.json','utf8')).built_at_commit)" "$(bin/coding-data-home)"
    git diff --name-only <that-commit>..HEAD | grep -vE '^(docs/|\.data/|config/kgbench/|lib/kgbench/|scripts/kgbench-|tests/)'
    ```
    Empty output means the indexed tree is unchanged and a reindex would be a no-op. Note

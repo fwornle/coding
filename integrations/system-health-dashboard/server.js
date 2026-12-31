@@ -21,7 +21,7 @@ import { readCaptures } from '../../src/retrieval/capture-store.js';
 import { createRequire } from 'node:module';
 import { UKBProcessManager } from '../../scripts/ukb-process-manager.js';
 import { resolveScope } from '../../lib/scope/index.mjs';
-import { evalDir } from '../../lib/paths/index.mjs';
+import { cacheDir, evalDir } from '../../lib/paths/index.mjs';
 import { discoveredProjects } from '../../lib/teams/discover.mjs';
 import { buildViolations, summarizeViolations } from '../../lib/health/violations.mjs';
 import { alignmentStats, describeAlignmentOverview } from '../../lib/align/precision.mjs';
@@ -958,12 +958,12 @@ class SystemHealthAPIServer {
             // Code-graph cache: the frontend's Databases panel renders a tile when
             // it finds a check named `cgr_cache` with details {commits_behind,
             // cached_commit, repo_name}. Now backed by graphify: read the tiny
-            // metadata sidecar (.data/graphify/metadata.json, written by the serve
+            // metadata sidecar (var/cache/graphify/metadata.json, written by the serve
             // wrapper / reindex script — commit_hash + counts) and compute
             // commits_behind via git. Check name kept as `cgr_cache` so the tile
             // renders unchanged.
             try {
-                const graphifyOut = process.env.GRAPHIFY_OUT || join(codingRoot, '.data', 'graphify', 'graphify-out');
+                const graphifyOut = this._graphifyOut();
                 const metaFile = join(graphifyOut, '..', 'metadata.json');
                 if (existsSync(metaFile)) {
                     const meta = JSON.parse(readFileSync(metaFile, 'utf-8'));
@@ -3093,7 +3093,7 @@ class SystemHealthAPIServer {
             // kept in the response shape (frontend gates on it) and now means
             // "a code graph exists". graphify supports real incremental updates,
             // so incrementalRefreshAvailable is always true when a graph exists.
-            const graphifyOut = process.env.GRAPHIFY_OUT || join(codingRoot, '.data', 'graphify', 'graphify-out');
+            const graphifyOut = this._graphifyOut();
             const graphJson = join(graphifyOut, 'graph.json');
             const metaFile = join(graphifyOut, '..', 'metadata.json');
             const graphExists = existsSync(graphJson);
@@ -3146,7 +3146,7 @@ class SystemHealthAPIServer {
      * redo it when the file's mtime changes (i.e. after a re-index).
      */
     _getGraphIndex() {
-        const graphifyOut = process.env.GRAPHIFY_OUT || join(codingRoot, '.data', 'graphify', 'graphify-out');
+        const graphifyOut = this._graphifyOut();
         const graphJson = join(graphifyOut, 'graph.json');
         if (!existsSync(graphJson)) return null;
         const mtimeMs = statSync(graphJson).mtimeMs;
@@ -3168,7 +3168,7 @@ class SystemHealthAPIServer {
     }
 
     _graphifyOut() {
-        return process.env.GRAPHIFY_OUT || join(codingRoot, '.data', 'graphify', 'graphify-out');
+        return process.env.GRAPHIFY_OUT || join(cacheDir('graphify'), 'graphify-out');
     }
 
     /**
@@ -3523,7 +3523,7 @@ class SystemHealthAPIServer {
      */
     async handleGetCGRProgress(req, res) {
         try {
-            const graphifyOut = process.env.GRAPHIFY_OUT || join(codingRoot, '.data', 'graphify', 'graphify-out');
+            const graphifyOut = this._graphifyOut();
             const progressPath = join(graphifyOut, '..', 'progress.json');
 
             if (!existsSync(progressPath)) {
@@ -3593,7 +3593,7 @@ class SystemHealthAPIServer {
             // Concurrent-run guard: a reindex already running would otherwise
             // stack (two server passes, 2x wall-clock — the double-click bug).
             // Reject if progress.json says "running" and is fresh (<15 min).
-            const progressPath = join(codingRoot, '.data', 'graphify', 'progress.json');
+            const progressPath = join(this._graphifyOut(), '..', 'progress.json');
             if (existsSync(progressPath)) {
                 try {
                     const prog = JSON.parse(readFileSync(progressPath, 'utf8'));
@@ -3608,7 +3608,7 @@ class SystemHealthAPIServer {
                 } catch { /* unreadable progress → allow */ }
             }
 
-            // Detached background run; writes .data/graphify/progress.json and
+            // Detached background run; writes var/cache/graphify/progress.json and
             // metadata.json. graphify's MCP server hot-reloads graph.json on change.
             const indexProcess = spawn('/bin/bash', [reindexScript, targetRepo, mode], {
                 cwd: codingRoot,

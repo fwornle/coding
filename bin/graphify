@@ -6,7 +6,7 @@
 # forwards every argument into the container, so `graphify query "..."`,
 # `graphify extract .`, `graphify update .`, etc. all work from the host.
 #
-# graph.json and the manifest live under the bind-mounted .data/graphify, so
+# graph.json and the manifest live under the bind-mounted data home (var/cache/graphify), so
 # extracts/updates run here persist to the host and are picked up by the HTTP
 # MCP server and by code-graph-agent (which reads the file directly).
 set -euo pipefail
