@@ -172,3 +172,48 @@ describe('prepareMounts', () => {
     assert.deepEqual(describePrepared(r), [`warning: ${r.warnings[0]}`]);
   });
 });
+
+describe('caches of an older version', () => {
+  const setup = () => {
+    const data = path.join(root, 'repo', '.data');
+    const home = path.join(root, 'home');
+    fs.mkdirSync(path.join(data, 'graphify', 'graphify-out'), { recursive: true });
+    fs.writeFileSync(path.join(data, 'graphify', 'graphify-out', 'graph.json'), 'graph');
+    fs.mkdirSync(path.join(data, 'codegraph'));
+    fs.writeFileSync(path.join(data, 'codegraph', 'codegraph.db'), 'old');
+    fs.mkdirSync(home);
+    const { run } = docker({ config: { services: { s: { volumes: [
+      bind(data, '/coding/.data'), bind(home, '/coding/data'), bind(path.join(home, 'var', 'cache', 'codegraph'), '/cg'),
+    ] } } } });
+    return { data, cache: path.join(home, 'var', 'cache'), run };
+  };
+
+  test('are moved to the data home before the mounts are created', async () => {
+    const { data, cache, run } = setup();
+    const r = await prepare({ run });
+    assert.deepEqual(r.warnings, []);
+    assert.equal(fs.readFileSync(path.join(cache, 'graphify', 'graphify-out', 'graph.json'), 'utf8'), 'graph');
+    assert.equal(fs.readFileSync(path.join(cache, 'codegraph', 'codegraph.db'), 'utf8'), 'old');
+    assert.deepEqual(fs.readdirSync(data), []);
+    assert.deepEqual((await prepare({ run })).moved, [], 'a second start moves nothing');
+  });
+
+  test('an empty folder at the new place does not stop the move; one with content is kept', async () => {
+    const { data, cache, run } = setup();
+    fs.mkdirSync(path.join(cache, 'graphify'), { recursive: true });
+    fs.mkdirSync(path.join(cache, 'codegraph'));
+    fs.writeFileSync(path.join(cache, 'codegraph', 'codegraph.db'), 'new');
+    const r = await prepare({ run });
+    assert.deepEqual(r.moved, [path.join(data, 'graphify')]);
+    assert.deepEqual(r.left, [path.join(data, 'codegraph')]);
+    assert.equal(fs.readFileSync(path.join(cache, 'codegraph', 'codegraph.db'), 'utf8'), 'new');
+    assert.match(describePrepared(r).join('\n'), /codegraph is no longer used/);
+  });
+
+  test('without a data home mount nothing is moved', async () => {
+    const { data } = setup();
+    const { run } = docker({ config: { services: { s: { volumes: [bind(data, '/coding/.data')] } } } });
+    assert.deepEqual((await prepare({ run })).moved, []);
+    assert.ok(fs.existsSync(path.join(data, 'graphify', 'graphify-out', 'graph.json')));
+  });
+});

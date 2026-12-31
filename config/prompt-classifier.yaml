@@ -28,8 +28,8 @@ knn:
   # replacement on mtime, so training does not require restarting the service.
   # model_path: only to keep it somewhere else than var/prompt-classifier in the data home
   # AllMiniLM-L6-v2 is local/unmetered. The first training/runtime invocation may
-  # download the ONNX weights here; subsequent classifications reuse the cache.
-  cache_dir: .data/fastembed-cache
+  # download the ONNX weights; subsequent classifications reuse the cache.
+  # cache_dir: only to keep them somewhere else than var/cache/fastembed in the data home
   # In knn/hybrid mode, low similarity or a split vote is an abstention. Asking
   # the existing judge is safer than inventing a band; false downgrades cost
   # quality while missed downgrades only miss savings.

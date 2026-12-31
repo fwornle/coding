@@ -36,8 +36,6 @@
  *   node scripts/report-entity-resolution.mjs --class=Insight --embed --embed-text=name+desc200
  */
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   LayeredDeduplicator,
   JaccardNameMatcher,
@@ -45,10 +43,11 @@ import {
   FastembedEmbeddingClient,
 } from '@fwornle/km-core';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { cacheDir } from '../lib/paths/index.mjs';
+
 const OBS_API = process.env.OBS_API_URL || 'http://127.0.0.1:12436';
 
-// The repo's copy of the ONNX weights, passed as `cacheDir` rather than set
+// This machine's copy of the ONNX weights, passed as `cacheDir` rather than set
 // as an env var. km-core folds KM_FASTEMBED_CACHE_DIR into a module-level
 // const at import time, and the `import` above is hoisted above every
 // statement in this file — so setting the env var here always ran too late
@@ -56,7 +55,7 @@ const OBS_API = process.env.OBS_API_URL || 'http://127.0.0.1:12436';
 // into lib/km-core/.fastembed-cache on 2026-09-21 despite that copy having
 // been deleted the same night. `cacheDir` is first in km-core's precedence
 // order and cannot be defeated by import ordering.
-const FASTEMBED_CACHE_DIR = path.join(REPO_ROOT, '.data', 'fastembed-cache');
+const FASTEMBED_CACHE_DIR = cacheDir('fastembed');
 
 /**
  * Embedding client that embeds each distinct text ONCE.

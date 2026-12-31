@@ -172,7 +172,7 @@ The dashboard's `/api/health-verifier/status` (the **Total Violations** count) a
 - Frontend at port 3032 polls the API.
 - **Total Violations** (`/status`) and the **Active Violations** table (`/report`) are built by the same `buildViolations()` call (see [Violations](#violations)), so they cannot disagree.
 - Supervisord process panel reads supervisorctl directly inside the container (the coordinator does not surface raw supervisord state).
-- The `cgr_cache` tile reads `.data/graphify/metadata.json` (graphify's commit sidecar) via Node fs and computes commits-behind via `git rev-list` against the graph's `built_at_commit`.
+- The `cgr_cache` tile reads `~/.coding/data/<scope>/var/cache/graphify/metadata.json` (graphify's commit sidecar) via Node fs and computes commits-behind via `git rev-list` against the graph's `built_at_commit`.
 
 ### Health prompt hook (`scripts/health-prompt-hook.js`)
 

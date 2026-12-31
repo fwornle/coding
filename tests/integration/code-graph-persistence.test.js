@@ -2,7 +2,7 @@
  * Persistence contract for code-graph backends.
  *
  * The requirement: rebuilding the container must lose nothing. That already holds,
- * but only because of two compose mounts and a tracked empty directory — all three
+ * but only because of the compose mounts and a tracked empty directory — all
  * of which are easy to delete while "tidying". These tests pin them.
  *
  * The complementary requirement is that the INDEXES stay out of git. They are derived
@@ -35,21 +35,21 @@ const isIgnored = (rel) => {
 };
 
 describe('rebuild safety', () => {
-  it('.data is bind-mounted from the host repo, so an image rebuild cannot destroy it', () => {
-    expect(compose).toMatch(/\$\{CODING_REPO:-\.\}\/\.data:\/coding\/\.data/);
+  it('the data home is bind-mounted, so an image rebuild cannot destroy it', () => {
+    expect(compose).toMatch(/\$\{CODING_DATA_HOME:\?[^}]*\}:\/coding\/data\n/);
   });
 
-  it('every backend writes its artifact under .data', () => {
+  it('every backend writes its artifact to var/cache in the data home', () => {
     for (const [id, b] of Object.entries(registry.backends)) {
-      expect(`${id}:${b.artifact.hostDir}`).toMatch(/:\.data\//);
-      expect(b.artifact.containerDir.startsWith('/coding/.data/')).toBe(true);
+      expect(`${id}:${b.artifact.hostDir}`).toBe(`${id}:var/cache/${id}`);
+      expect(b.artifact.containerDir).toBe(`/coding/data/${b.artifact.hostDir}`);
     }
   });
 
   it("codegraph's index is redirected off the read-only workspace mount", () => {
     // CODEGRAPH_DIR rejects absolute paths, so this bind is the ONLY thing keeping
     // the index out of the read-only repo mount. Without it the container fails to start.
-    expect(compose).toMatch(/\.data\/codegraph:\/workspace\/coding\/\.codegraph/);
+    expect(compose).toMatch(/\}\/var\/cache\/codegraph:\/workspace\/coding\/\.codegraph/);
   });
 
   it('the .codegraph mountpoint exists and is tracked — Docker cannot create it', () => {
@@ -59,17 +59,17 @@ describe('rebuild safety', () => {
     expect(isIgnored('.codegraph/.gitkeep')).toBe(false);
   });
 
-  it('install.sh recreates both host-side paths on a fresh clone', () => {
+  it('install.sh recreates the mountpoint on a fresh clone', () => {
     const sh = readFileSync(path.join(REPO, 'install.sh'), 'utf8');
     expect(sh).toContain('_install_codegraph_support');
-    expect(sh).toMatch(/mkdir -p "\$CODING_REPO\/\.codegraph" "\$CODING_REPO\/\.data\/codegraph"/);
+    expect(sh).toMatch(/mkdir -p "\$CODING_REPO\/\.codegraph"/);
   });
 });
 
 describe('what is committed, and what is not', () => {
-  it('indexes are NOT tracked — they are derived caches, rewritten every reindex', () => {
-    for (const b of Object.values(registry.backends)) {
-      const rel = path.join(b.artifact.hostDir, b.artifact.primary);
+  it('an index not yet moved to the data home is NOT tracked', () => {
+    for (const id of Object.keys(registry.backends)) {
+      const rel = path.join('.data', id, 'index.db');
       expect(`${rel}: ${isIgnored(rel)}`).toBe(`${rel}: true`);
     }
   });
@@ -92,7 +92,7 @@ describe('what is committed, and what is not', () => {
   });
 
   it('sidecars live outside tool-managed data dirs', () => {
-    // codegraph writes its own .gitignore containing `*` into .data/codegraph, which
+    // codegraph writes its own .gitignore containing `*` into its data dir, which
     // silently overrides any root-level negation. Keeping sidecars in a directory no
     // backend manages is what makes them trackable at all.
     const smoke = readFileSync(path.join(REPO, 'scripts/backend-smoke.sh'), 'utf8');

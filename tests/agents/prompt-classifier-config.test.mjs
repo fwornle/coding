@@ -43,7 +43,7 @@ const BOTH_NETWORKS = () => ({
   strategy: 'llm',
   knn: {
     model_path: '.data/prompt-classifier/knn-model.json',
-    cache_dir: '.data/fastembed-cache',
+    cache_dir: '/elsewhere/fastembed',
     fallback_to_llm: true,
   },
   backends: [

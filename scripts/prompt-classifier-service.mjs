@@ -210,7 +210,7 @@ function envFallbackConfig() {
     strategy: 'llm',
     knn: {
       modelPath: null,
-      cacheDir: '.data/fastembed-cache',
+      cacheDir: null,
       fallbackToLlm: true,
     },
     backends: [{

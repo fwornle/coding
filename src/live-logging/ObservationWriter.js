@@ -30,7 +30,7 @@
 import crypto from 'node:crypto';
 import { createCurationGate, labelledStore } from '../../lib/kb/curation.mjs';
 import { homeInProject } from '../../lib/kb/graph-anchors.mjs';
-import { graphExportsDir } from '../../lib/paths/index.mjs';
+import { cacheDir, graphExportsDir } from '../../lib/paths/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -443,7 +443,7 @@ export class ObservationWriter {
     try {
       if (!this._insightDedup) {
         const km = await import('@fwornle/km-core');
-        // Point km-core at the repo's copy of the ONNX weights. Without this
+        // Point km-core at this machine's copy of the ONNX weights. Without this
         // it defaults to an empty package-root dir and fastembed tries to
         // DOWNLOAD the model, which behind the corporate proxy fails as a
         // bare AggregateError with an empty message.
@@ -461,11 +461,7 @@ export class ObservationWriter {
         // with no duplicates. `cacheDir` is first in km-core's own precedence
         // order and is immune to import ordering.
         const inner = new km.FastembedEmbeddingClient({
-          cacheDir: path.join(
-            path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
-            '.data',
-            'fastembed-cache',
-          ),
+          cacheDir: cacheDir('fastembed'),
         });
         const cache = new Map();
         const memo = {

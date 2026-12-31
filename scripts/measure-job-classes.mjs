@@ -120,7 +120,7 @@ const [CAP_LO, CAP_HI] = opt('cap', '14-18').split('-').map(Number)
 const BATCH = Number(opt('batch', 30))
 const require = createRequire(import.meta.url)
 const teamsConfig = require('../lib/teams/config.cjs')
-const { varDir } = require('../lib/paths/data-home.cjs')
+const { cacheDir, varDir } = require('../lib/paths/data-home.cjs')
 const { defaultTeamsFor, parseTeams } = await import('../lib/teams/scope.mjs')
 const { isHarnessNoise } = await import('../lib/job-classes/noise.mjs')
 const { cleanPrompt, cohenKappa, distribution, mergeReference, pool } = await import('../lib/job-classes/measure.mjs')
@@ -640,7 +640,7 @@ function matchClasses(a, b) {
 async function studentLoo(rows, labels, k = 5) {
   const { EmbeddingModel, FlagEmbedding } = await import('fastembed')
   const { normalizeVector, cosineSimilarityNormalized } = await import('./lib/prompt-classifier-knn.mjs')
-  const embedder = await FlagEmbedding.init({ model: EmbeddingModel.AllMiniLML6V2, cacheDir: resolve(REPO, '.data/fastembed-cache') })
+  const embedder = await FlagEmbedding.init({ model: EmbeddingModel.AllMiniLML6V2, cacheDir: cacheDir('fastembed') })
   const vecs = []
   for await (const batch of embedder.embed(rows.map((r) => r.text), 64)) for (const v of batch) vecs.push(normalizeVector(v))
   const keep = labels.map((l, i) => (l !== 'none' && l !== 'invalid' ? i : -1)).filter((i) => i >= 0)

@@ -39,7 +39,8 @@ services:
       - SEMANTIC_ANALYSIS_PORT=3848
       - CONSTRAINT_MONITOR_PORT=3849
       - GRAPHIFY_MCP_PORT=3851
-      - GRAPHIFY_OUT=/coding/.data/graphify/graphify-out
+      - GRAPHIFY_OUT=/coding/data/var/cache/graphify/graphify-out
+      - CODEGRAPH_DATA_DIR=/coding/data/var/cache/codegraph
       # Which tool-description variant graphify advertises over MCP: `terse` (default,
       # what it has always shipped) or `actionable`. This is the manipulated variable of
       # the coding-v1 description A/B — see docs/benchmarks/coding-v1/tool-selection.md.
@@ -125,7 +126,7 @@ services:
       # Persistent data.
       #
       # `.data` stays mounted for what legitimately lives in the TOOLS repo —
-      # ontologies (shipped schema), knowledge-config.json, graphify metadata.
+      # ontologies (shipped schema), knowledge-config.json.
       # User knowledge moved OUT of it, to the data root below.
       - ${CODING_REPO:-.}/.data:/coding/.data
       # The data root: this installation's knowledge, per scope. Fail-closed on
@@ -193,12 +194,12 @@ services:
       # CodeGraph index, mounted OVER the read-only workspace.
       #
       # CODEGRAPH_DIR accepts only a plain directory name — absolute paths are
-      # rejected — so the index cannot simply be pointed at /coding/.data. Docker
+      # rejected — so the index cannot simply be pointed at /coding/data. Docker
       # also cannot create a mountpoint under a :ro parent, which is why the repo
       # ships a tracked, empty .codegraph/ for this bind to attach to. The parent
       # stays read-only; only this subpath is writable, and every byte lands in
-      # .data/codegraph on the host. Verified end-to-end before adopting.
-      - ${CODING_REPO:-.}/.data/codegraph:/workspace/coding/.codegraph
+      # var/cache/codegraph of the data home. Verified end-to-end before adopting.
+      - ${CODING_DATA_HOME:?unset — export it from bin/coding-data-home, or start via coding --claude}/var/cache/codegraph:/workspace/coding/.codegraph
       # km-core peer package — Phase 42 strangler adapter (Plan 01).
       # Mounted at /coding/node_modules/@fwornle/km-core so that
       # `import('@fwornle/km-core')` from the bind-mounted semantic-analysis
@@ -304,7 +305,7 @@ services:
       # used to hide the image's model and the listener died with EROFS trying
       # to download into this directory. fastembed >= 2.1.1 everywhere: 2.1.0
       # downloads from the qdrant-fastembed GCS bucket, which now answers 403.
-      - ${CODING_REPO:-.}/.data/fastembed-cache:/coding/local_cache:ro
+      - ${CODING_DATA_HOME:?unset — export it from bin/coding-data-home, or start via coding --claude}/var/cache/fastembed:/coding/local_cache:ro
       # Reproducibility/snapshot rig (Phase 67) — lib/experiments/experiment-restore.mjs
       # imports ../repro/restore-snapshot.mjs during spec resolution (the /api/experiments/specs
       # matrix preview loads the spec resolver chain), so lib/repro must be mounted too

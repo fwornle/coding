@@ -14,20 +14,18 @@ set -e
 
 MODE="${1:-update}"
 TARGET="${CODEGRAPH_TARGET:-/workspace/coding}"
-DATA_DIR="${CODEGRAPH_DATA_DIR:-/coding/.data/codegraph}"
+DATA_DIR="${CODEGRAPH_DATA_DIR:-/coding/data/var/cache/codegraph}"
 DB="${DATA_DIR}/codegraph.db"
 META="${CODEGRAPH_META_DIR:-/coding/.data/code-graph-meta/codegraph}/metadata.json"
 PROGRESS="${DATA_DIR}/progress.json"
 
 mkdir -p "${DATA_DIR}" "$(dirname "${META}")"
 
-# The container runs as root, but .data is a bind mount of the HOST's tree:
-# hand what this wrote back to the host user who owns /coding/.data. Root-only
-# files there (graphify's cache is written 0600) made `coding update` fail
-# copying .data into the next release with EACCES. No-op when .data is
-# root-owned itself, and never fails the caller.
+# The container may run as root, but the data home is a bind mount of the HOST's
+# folder: hand what this wrote back to the host user, who owns /coding/data.
+# No-op when that is root-owned itself, and never fails the caller.
 give_back() {
-    _owner="$(stat -c %u:%g /coding/.data 2>/dev/null)" || return 0
+    _owner="$(stat -c %u:%g /coding/data 2>/dev/null)" || return 0
     [ -n "${_owner}" ] && [ "${_owner}" != "0:0" ] || return 0
     chown -R "${_owner}" "$@" 2>/dev/null || true
 }

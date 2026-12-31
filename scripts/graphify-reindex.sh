@@ -10,8 +10,8 @@ set -uo pipefail
 
 REPO="${1:-/workspace/coding}"
 MODE="${2:-update}"
-OUT="${GRAPHIFY_OUT:-/coding/.data/graphify/graphify-out}"
-DIR="$(dirname "$OUT")"                 # .data/graphify
+OUT="${GRAPHIFY_OUT:-/coding/data/var/cache/graphify/graphify-out}"
+DIR="$(dirname "$OUT")"                 # var/cache/graphify
 PROGRESS="$DIR/progress.json"
 META="$DIR/metadata.json"
 LOG="$DIR/reindex.log"
@@ -20,13 +20,11 @@ PYBIN=/coding/integrations/graphify/.venv/bin/python
 
 mkdir -p "$OUT"
 
-# The container runs as root, but .data is a bind mount of the HOST's tree:
-# hand what this wrote back to the host user who owns /coding/.data. Root-only
-# files there (graphify's cache is written 0600) made `coding update` fail
-# copying .data into the next release with EACCES. No-op when .data is
-# root-owned itself, and never fails the caller.
+# The container may run as root, but the data home is a bind mount of the HOST's
+# folder: hand what this wrote back to the host user, who owns /coding/data.
+# No-op when that is root-owned itself, and never fails the caller.
 give_back() {
-    _owner="$(stat -c %u:%g /coding/.data 2>/dev/null)" || return 0
+    _owner="$(stat -c %u:%g /coding/data 2>/dev/null)" || return 0
     [ -n "${_owner}" ] && [ "${_owner}" != "0:0" ] || return 0
     chown -R "${_owner}" "$@" 2>/dev/null || true
 }

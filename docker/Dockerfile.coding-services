@@ -280,8 +280,8 @@ RUN chmod +x /usr/local/bin/dolt-serve.sh
 # gate passes; installing it here only makes it available.
 #
 # CODEGRAPH_DIR takes a plain directory NAME and rejects absolute paths, so the index
-# cannot be pointed at /coding/.data directly. The repo is mounted read-only, so
-# docker-compose binds .data/codegraph over /workspace/coding/.codegraph instead —
+# cannot be pointed at /coding/data directly. The repo is mounted read-only, so
+# docker-compose binds var/cache/codegraph (data home) over /workspace/coding/.codegraph instead —
 # which is why the repo ships a tracked, empty .codegraph/ for the mount to attach to.
 RUN npm install -g @colbymchenry/codegraph@1.5.0 && \
     codegraph --version
@@ -307,7 +307,7 @@ ENV SEMANTIC_ANALYSIS_PORT=3848 \
     BROWSER_ACCESS_PORT=3847 \
     CONSTRAINT_MONITOR_PORT=3849 \
     GRAPHIFY_MCP_PORT=3851 \
-    GRAPHIFY_OUT=/coding/.data/graphify/graphify-out \
+    GRAPHIFY_OUT=/coding/data/var/cache/graphify/graphify-out \
     CODEGRAPH_NO_DAEMON=1 \
     CODEGRAPH_NO_WATCH=1 \
     CODEGRAPH_NO_UPDATE_CHECK=1 \

@@ -7,22 +7,20 @@
 #   2. Serve the graph over the Streamable HTTP MCP transport.
 set -e
 
-GRAPHIFY_OUT="${GRAPHIFY_OUT:-/coding/.data/graphify/graphify-out}"
+GRAPHIFY_OUT="${GRAPHIFY_OUT:-/coding/data/var/cache/graphify/graphify-out}"
 GRAPH="${GRAPHIFY_OUT}/graph.json"
-DIR="$(dirname "${GRAPHIFY_OUT}")"          # .data/graphify
+DIR="$(dirname "${GRAPHIFY_OUT}")"          # var/cache/graphify
 META="${DIR}/metadata.json"
 TARGET="${GRAPHIFY_TARGET:-/workspace/coding}"
 PORT="${GRAPHIFY_MCP_PORT:-3851}"
 VENV=/coding/integrations/graphify/.venv
 export GRAPHIFY_OUT
 
-# The container runs as root, but .data is a bind mount of the HOST's tree:
-# hand what this wrote back to the host user who owns /coding/.data. Root-only
-# files there (graphify's cache is written 0600) made `coding update` fail
-# copying .data into the next release with EACCES. No-op when .data is
-# root-owned itself, and never fails the caller.
+# The container may run as root, but the data home is a bind mount of the HOST's
+# folder: hand what this wrote back to the host user, who owns /coding/data.
+# No-op when that is root-owned itself, and never fails the caller.
 give_back() {
-    _owner="$(stat -c %u:%g /coding/.data 2>/dev/null)" || return 0
+    _owner="$(stat -c %u:%g /coding/data 2>/dev/null)" || return 0
     [ -n "${_owner}" ] && [ "${_owner}" != "0:0" ] || return 0
     chown -R "${_owner}" "$@" 2>/dev/null || true
 }

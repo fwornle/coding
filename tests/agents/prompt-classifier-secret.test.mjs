@@ -148,7 +148,7 @@ describe('the judge reads its bearer token from .env', () => {
       'strategy: llm',
       'knn:',
       '  model_path: .data/prompt-classifier/knn-model.json',
-      '  cache_dir: .data/fastembed-cache',
+      '  cache_dir: /elsewhere/fastembed',
       '  fallback_to_llm: true',
       'rubric: |',
       '  You route requests to a model tier. Answer with EXACTLY one word: small, medium, or high.',

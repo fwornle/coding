@@ -9,7 +9,7 @@ Graphify turns this repo into a navigable code knowledge graph (tree-sitter AST 
 `graph.json`), served over an HTTP MCP endpoint. All Python runs **inside the `coding-services`
 container** — the host `graphify` command (`bin/graphify`) forwards to it via `docker exec`.
 
-- **Graph output:** `.data/graphify/graphify-out/graph.json` (bind-mounted; `built_at_commit` stamps the indexed commit)
+- **Graph output:** `~/.coding/data/<scope>/var/cache/graphify/graphify-out/graph.json` (bind-mounted; `built_at_commit` stamps the indexed commit)
 - **MCP endpoint:** `http://localhost:3851/mcp` (tools: `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `graph_stats`, `god_nodes`, …)
 - **Host CLI:** `graphify …` (shim → container)
 
@@ -44,11 +44,11 @@ graphify extract /workspace/coding --code-only   # full code re-extract, no LLM/
 ```
 
 Note: paths are **container paths** — this repo is mounted read-only at `/workspace/coding`;
-output is written to the bind-mounted `.data/graphify`.
+output is written to the bind-mounted `~/.coding/data/<scope>/var/cache/graphify`.
 
 ## Notes
 
 - If `graphify: container 'coding-services' is not running` appears, start it:
   `cd docker && docker-compose up -d coding-services`.
-- The graph is file-based — no database. It persists across sessions in `.data/graphify`.
+- The graph is file-based — no database. It persists across sessions in `~/.coding/data/<scope>/var/cache/graphify`.
 - This replaces the former code-graph-rag / Memgraph stack.

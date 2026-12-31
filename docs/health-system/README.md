@@ -238,7 +238,7 @@ When running in Docker mode, the health system also monitors MCP SSE servers:
 
 ## Graphify Graph Freshness
 
-Graph freshness is file-based: the verifier reads the `built_at_commit` stamp inside `.data/graphify/graphify-out/graph.json` and compares it against `HEAD` to report how many commits behind the graph is. The dashboard shows the built commit, e.g. `coding @ abc123`, and offers a **Re-index** button that runs `graphify update`.
+Graph freshness is file-based: the verifier reads the `built_at_commit` stamp inside `~/.coding/data/<scope>/var/cache/graphify/graphify-out/graph.json` and compares it against `HEAD` to report how many commits behind the graph is. The dashboard shows the built commit, e.g. `coding @ abc123`, and offers a **Re-index** button that runs `graphify update`.
 
 ### Service Supervision Hierarchy
 

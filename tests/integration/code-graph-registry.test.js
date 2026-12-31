@@ -184,7 +184,7 @@ describe('derived values', () => {
   it('artifact paths resolve for host and container', () => {
     const id = registry.active;
     expect(artifactPathFor(registry, id, { inContainer: true }).startsWith('/coding/')).toBe(true);
-    expect(artifactPathFor(registry, id, { inContainer: false }).startsWith(REPO)).toBe(true);
+    expect(artifactPathFor(registry, id, { env: { CODING_DATA_HOME: '/data-home' } }).startsWith('/data-home/var/cache/')).toBe(true);
   });
 
   it('runtime env includes the artifact dir var when declared', () => {

@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { trimLogs } from '../../lib/runtime/trim-logs.mjs';
-import { moveDaemonFiles, moveEvalData, moveRunData } from '../../lib/runtime/move-out-of-repo.mjs';
-import { evalDir, kgbenchDir, logsDir, retiredLevelDbDirs, stateDir } from '../../lib/paths/index.mjs';
+import { CACHES, moveCaches, moveDaemonFiles, moveEvalData, moveRunData } from '../../lib/runtime/move-out-of-repo.mjs';
+import { CACHE_DIRS, cacheDir, evalDir, kgbenchDir, logsDir, retiredLevelDbDirs, stateDir } from '../../lib/paths/index.mjs';
 import { armDir, checkDir, disarmDir } from '../../lib/health/retired-leveldb.mjs';
 
 let root;
@@ -178,5 +178,31 @@ describe('moveRunData', () => {
     put('kgbench/runs/k1/supervise.pid', '');
     put('experiments/runs/r1/progress.json', '{"overall":"complete"}');
     assert.deepEqual(moveRunData({ repoRoot, ...opts }).moved, ['experiments', 'kgbench']);
+  });
+});
+
+describe('caches', () => {
+  test('every cache has an old name, and an unknown one throws', () => {
+    assert.deepEqual(Object.keys(CACHES).sort(), [...CACHE_DIRS].sort());
+    assert.throws(() => cacheDir('fastembed-cache'), /unknown folder/);
+  });
+
+  test('only the named ones move, and an empty or absent folder is no move', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'caches-'));
+    try {
+      const dataDir = path.join(tmp, '.data');
+      const opts = { dataDir, dataHome: path.join(tmp, 'home'), env: {} };
+      fs.mkdirSync(path.join(dataDir, 'graphify'), { recursive: true });
+      fs.mkdirSync(path.join(dataDir, 'fastembed-cache'));
+      fs.writeFileSync(path.join(dataDir, 'fastembed-cache', 'model.onnx'), 'm');
+      fs.writeFileSync(path.join(dataDir, 'graphify', 'metadata.json'), '{}');
+      assert.deepEqual(moveCaches({ ...opts, names: ['fastembed', 'codegraph'] }), {
+        moved: [path.join(dataDir, 'fastembed-cache')], left: [], failed: [],
+      });
+      assert.ok(fs.existsSync(path.join(cacheDir('fastembed', opts), 'model.onnx')));
+      assert.ok(fs.existsSync(path.join(dataDir, 'graphify', 'metadata.json')));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
