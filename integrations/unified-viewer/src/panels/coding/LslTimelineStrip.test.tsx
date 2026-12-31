@@ -86,6 +86,7 @@ vi.mock('@/graph/useVisibleEntityIds', () => ({
 }))
 
 import LslTimelineStrip, { formatScaleLabel } from './LslTimelineStrip'
+import { mergeSessions } from './useLslSessions'
 import { useViewerStore } from '@/store/viewer-store'
 import { ApiClient } from '@/api/ApiClient'
 
@@ -1951,6 +1952,29 @@ describe('LslTimelineStrip', () => {
     const r = renderStripWithPayload({ sessions: makeSessions(), total: 3 })
     try {
       await waitFor(() => screen.getAllByTestId(/^lsl-tick-/))
+      expect(screen.queryByTestId('lsl-nofm-badge')).toBeNull()
+    } finally {
+      r.restore()
+    }
+  })
+
+  test('sessions of one hour are one tick holding every project, and merging them hides nothing', async () => {
+    const hour = { id: 'c197ef', startAt: nowMinusHours(3), endAt: nowMinusHours(2) }
+    const sessions = [
+      { ...hour, project: 'a', observationCount: 0, entityIds: [] },
+      { ...hour, project: 'b', observationCount: 2, entityIds: ['x', 'y'] },
+      { ...hour, project: 'b', observationCount: 2, entityIds: ['x', 'y'] },
+      { ...hour, project: 'c', observationCount: 1, entityIds: ['z'], source: 'batch' as const },
+    ]
+    expect(mergeSessions(sessions)).toEqual([
+      { ...hour, project: 'a, b, c', observationCount: 3, entityIds: ['x', 'y', 'z'], source: 'batch' },
+    ])
+    const r = renderStripWithPayload({ sessions, total: 4 })
+    try {
+      const ticks = await waitFor(() => screen.getAllByTestId(/^lsl-tick-/))
+      expect(ticks).toHaveLength(1)
+      // The first row was empty; the hour is not.
+      expect(ticks[0]).not.toHaveAttribute('aria-disabled')
       expect(screen.queryByTestId('lsl-nofm-badge')).toBeNull()
     } finally {
       r.restore()

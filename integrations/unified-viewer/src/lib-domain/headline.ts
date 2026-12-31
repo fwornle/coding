@@ -69,7 +69,9 @@ function prosePart(md: string): string {
 
 /** The body under a named markdown section, or null when absent. */
 function section(md: string, heading: string): string | null {
-  const re = new RegExp(`^##+\\s*${heading}\\s*$([\\s\\S]*?)(?=^##+\\s|\\Z)`, 'im')
+  // `(?![\s\S])` is the end of the text: JS has no `\Z`, which under `i` matched a
+  // plain "z" and cut the section there.
+  const re = new RegExp(`^##+\\s*${heading}\\s*$([\\s\\S]*?)(?=^##+\\s|(?![\\s\\S]))`, 'im')
   const m = md.match(re)
   const body = m?.[1]?.trim()
   return body ? body : null

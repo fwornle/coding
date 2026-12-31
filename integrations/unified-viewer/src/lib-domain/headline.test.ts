@@ -62,6 +62,12 @@ describe('headline', () => {
     expect(h).not.toMatch(/wor…$/) // not cut mid-token
   })
 
+  test('a "z" in the Purpose does not end it, and Purpose may be the last section', () => {
+    expect(headline({ description: '## Purpose\nA dashboard that visualizes sizes. More.\n\n## Usage\nRun it.' }))
+      .toBe('A dashboard that visualizes sizes.')
+    expect(headline({ description: 'Intro.\n\n## Purpose\nSummarizes runs.' })).toBe('Summarizes runs.')
+  })
+
   test('falls back to the name, then to empty', () => {
     expect(headline({ name: 'OnlyAName' })).toBe('OnlyAName')
     expect(headline({})).toBe('')
