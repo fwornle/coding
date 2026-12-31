@@ -206,6 +206,12 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    gate result is in `docs/benchmarks/code-graph`, its index sidecar next to the index. Nothing under
    `.data/` is tracked, `coding update` does not carry the old copies, and experiment sandboxes are
    stripped of `config/kb-ab-sampler` and `config/kb-eval` (both spell out graded answers).
-6. Quarantine what is left (also `.data/ontologies/suggestions`, unread since 2026-01), then drop the `.data`
-   mount and the folder. `docker/entrypoint.sh` takes the user it runs as from the owner of `/coding/.data`:
-   point it at `/coding/data` first.
+6. **Leftovers quarantined, mount dropped** (done 2026-12-31): `workflow-logs`, `workflow-exit.log`,
+   `batch-debug.json`, the ontology suggestions, the strays of the proxy tools. The container has no
+   `/coding/.data` any more; its user comes from the owner of `/coding/data`. On the host `.data/` holds
+   only decoys until the quarantine is deleted (step 7, from 2027-01-30 on, asked for separately);
+   `quarantine.mjs status` and the health card report any new entry in it. Live places that still used it
+   moved: model probe results, avenue worktrees (`var/avenues`), the token scripts' default database.
+   Still naming old `.data/knowledge-export` or `observation-export` paths: one-off scripts, `bin/{clean,fix}-knowledge-base`,
+   the copilot adapters and four semantic-analysis agents. They only read, and find nothing.
+7. Delete the quarantine after 30 quiet days; remove those dead readers; diagrams (`docs/puml`) and docs.

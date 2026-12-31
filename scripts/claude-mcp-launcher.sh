@@ -15,8 +15,7 @@ else
     CODING_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-# Export for Claude Code to know where the knowledge base is
-export CODING_KNOWLEDGE_EXPORT="$CODING_REPO_DIR/.data/knowledge-export"
+# Export for Claude Code to know where the tools are
 export CODING_TOOLS_PATH="$CODING_REPO_DIR"
 
 # Path to the MCP config file
@@ -169,7 +168,7 @@ if [[ -f "$SHARED_MEMORY" ]]; then
    - ✅ ALWAYS use: semantic workflow run wave-analysis --team coding
    - ✅ Use vkb to visualize knowledge graph
    - ❌ There is NO working knowledge-base CLI by the old name - a constraint blocks it
-   - 📊 Knowledge stored in GraphDB, exported to .data/knowledge-export/*.json
+   - 📊 Knowledge stored in Dolt, exported per project to .coding/kb/
 
 4. **Verify logging is working:**
    - Check if today's session is being logged

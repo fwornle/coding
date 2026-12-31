@@ -184,7 +184,7 @@ describe('caches of an older version', () => {
     fs.writeFileSync(path.join(data, 'codegraph', 'codegraph.db'), 'old');
     fs.mkdirSync(home);
     const { run } = docker({ config: { services: { s: { volumes: [
-      bind(data, '/coding/.data'), bind(home, '/coding/data'), bind(path.join(home, 'var', 'cache', 'codegraph'), '/cg'),
+      bind(path.dirname(data), '/workspace/coding'), bind(home, '/coding/data'), bind(path.join(home, 'var', 'cache', 'codegraph'), '/cg'),
     ] } } } });
     return { data, cache: path.join(home, 'var', 'cache'), run };
   };
@@ -222,7 +222,7 @@ describe('caches of an older version', () => {
 
   test('without a data home mount nothing is moved', async () => {
     const { data } = setup();
-    const { run } = docker({ config: { services: { s: { volumes: [bind(data, '/coding/.data')] } } } });
+    const { run } = docker({ config: { services: { s: { volumes: [bind(path.dirname(data), '/workspace/coding')] } } } });
     assert.deepEqual((await prepare({ run })).moved, []);
     assert.ok(fs.existsSync(path.join(data, 'graphify', 'graphify-out', 'graph.json')));
   });
@@ -241,7 +241,7 @@ test('coding-compose --prepare works out the data home itself when the shell doe
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
 case "$*" in
   *config*) [ -n "$CODING_DATA_HOME" ] && [ -n "$CODING_SCOPE" ] || { echo "required variable is missing" >&2; exit 1; }
-    printf '{"services":{"s":{"volumes":[{"type":"bind","source":"${repo}/.data","target":"/coding/.data"},{"type":"bind","source":"%s","target":"/coding/data"}]}}}' "$CODING_DATA_HOME" ;;
+    printf '{"services":{"s":{"volumes":[{"type":"bind","source":"${repo}","target":"/workspace/coding"},{"type":"bind","source":"%s","target":"/coding/data"}]}}}' "$CODING_DATA_HOME" ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });

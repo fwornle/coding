@@ -4,7 +4,7 @@
  * Its writable mounts are the host's directories: files root wrote there
  * (graphify's 0600 AST cache) could not be deleted by the user, and
  * `coding update` could not read them to carry .data into the next release.
- * entrypoint.sh takes the ids from the owner of /coding/.data and supervisord
+ * entrypoint.sh takes the ids from the owner of /coding/data and supervisord
  * starts every program as CODING_RUN_USER. Asserted against the files' text:
  * a test that needs a Docker daemon gets skipped where it matters.
  */
@@ -34,8 +34,8 @@ describe('coding-services programs run as the host user', () => {
     assert.match(dockerfile, /^ENV CODING_RUN_USER=root$/m);
   });
 
-  test('the entrypoint takes the ids from /coding/.data and exports CODING_RUN_USER', () => {
-    assert.match(entrypoint, /stat -c %u:%g \/coding\/\.data/);
+  test('the entrypoint takes the ids from /coding/data and exports CODING_RUN_USER', () => {
+    assert.match(entrypoint, /stat -c %u:%g \/coding\/data/);
     assert.match(entrypoint, /CODING_RUN_USER=node/);
     assert.match(entrypoint, /^export CODING_RUN_USER$/m);
   });
@@ -44,7 +44,7 @@ describe('coding-services programs run as the host user', () => {
     assert.ok(entrypoint.indexOf('export CODING_RUN_USER') < entrypoint.lastIndexOf('exec "$@"'));
   });
 
-  test('a root-owned .data keeps the old behaviour', () => {
+  test('a root-owned data home keeps the old behaviour', () => {
     assert.match(entrypoint, /if \[ "\$run_uid" != "0" \]/);
   });
 });

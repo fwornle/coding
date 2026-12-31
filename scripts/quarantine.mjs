@@ -30,7 +30,7 @@ export function main(argv = process.argv.slice(2), base = {}) {
     if (argv.includes('--json')) out(JSON.stringify(s, null, 2));
     else {
       const recs = new Map(records(opts).map((r) => [r.key, r]));
-      for (const i of s.items) out(`${i.state.padEnd(10)} ${i.key.padEnd(32)} ${mb(recs.get(i.key).bytes).padStart(9)}  ${i.message}`);
+      for (const i of s.items) out(`${i.state.padEnd(10)} ${i.key.padEnd(32)} ${mb(recs.get(i.key)?.bytes ?? 0).padStart(9)}  ${i.message}`);
       out(s.message);
     }
     return s.status === 'passed' ? 0 : 2;

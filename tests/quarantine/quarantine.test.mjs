@@ -24,7 +24,7 @@ const state = () => status(opts).items.map((i) => i.state);
 
 beforeEach(() => {
   base = fs.mkdtempSync(path.join(os.tmpdir(), 'quarantine-'));
-  opts = { repoRoot: at(), dataHome: path.join(base, 'data'), quarantineRoot: path.join(base, 'q'), catalogue: [STORE, LOGS] };
+  opts = { repoRoot: at(), dataHome: path.join(base, 'data'), quarantineRoot: path.join(base, 'q'), catalogue: [STORE, LOGS], emptied: [] };
   write(at('.data/store/exports/general.json'), '{"nodes":[]}');
   write(at('.data/store/level.db/LOCK'), '');
   write(at('.data/old-a.log')); write(at('.data/old-b.log')); write(at('.data/live.log'));
@@ -103,6 +103,16 @@ describe('watching', () => {
     read('b');
     assert.deepEqual(absorbScans(opts), []);
     assert.deepEqual(status(opts).items.filter((i) => i.state !== 'quiet').map((i) => i.key), ['b']);
+  });
+
+  test('a new entry in an emptied folder is reported', () => {
+    opts.emptied = ['.data'];
+    fs.rmSync(at('.data/live.log')); move(STORE); move(LOGS);
+    assert.equal(status(opts).items.some((i) => i.state === 'written'), false);
+    write(at('.data/stray.json'));
+    const s = status(opts);
+    assert.equal(s.status, 'failed');
+    assert.match(s.message, /stray\.json is new: something still writes to \.data\//);
   });
 
   test('in a folder in daily use a read does not count, a write does', () => {

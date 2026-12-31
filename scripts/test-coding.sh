@@ -575,18 +575,6 @@ else
     fi
 fi
 
-print_check ".data directory for knowledge databases"
-DATA_DIR="$CODING_ROOT/.data"
-if dir_exists "$DATA_DIR"; then
-    print_pass ".data directory exists"
-else
-    print_fail ".data directory not found"
-    if may_repair "Creating .data directory..."; then
-        mkdir -p "$DATA_DIR"
-        print_fixed ".data directory created"
-    fi
-fi
-
 print_check "Qdrant vector database (optional)"
 if timeout 3s curl -s http://localhost:6333/health >/dev/null 2>&1; then
     print_pass "Qdrant is running on localhost:6333"

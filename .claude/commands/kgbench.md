@@ -318,7 +318,7 @@ trusting a single number.
 
 **The dashboard covers fact 3 only, and it is a different question.** Its launcher marks each
 model `verified` / `unverified` / `rejected` and blocks a launch on an unverified one until
-you tick an override. That comes from `.data/llm-proxy/model-availability.json`, written by
+you tick an override. That comes from `~/.coding/data/<scope>/var/llm-proxy/model-availability.json`, written by
 `scripts/llm-model-probe.mjs` — which the `Re-probe models` button runs host-side (minutes:
 probes serialise on a shared override key, and each one is a real completion).
 

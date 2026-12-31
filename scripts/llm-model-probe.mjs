@@ -44,6 +44,7 @@
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { proxyDataDir } from '../lib/paths/index.mjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,7 +53,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const SETTINGS = `${BASE}/api/llm/settings`;
 const COMPLETE = `${BASE}/api/complete`;
 const PROBE_PROCESS = 'model-probe';
-const OUT_PATH = path.join(REPO_ROOT, '.data', 'llm-proxy', 'model-availability.json');
+const OUT_PATH = path.join(proxyDataDir(), 'llm-proxy', 'model-availability.json');
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);

@@ -58,7 +58,7 @@ import * as path from 'node:path';
 import * as process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { GraphKMStore, isProject } from '@fwornle/km-core';
-import { doltConnection, graphExportsDir } from '../lib/paths/index.mjs';
+import { doltConnection, graphExportsDir, logsDir } from '../lib/paths/index.mjs';
 import { migrationStore } from '../lib/kb/curation.mjs';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -70,7 +70,7 @@ function parseArgs(argv) {
   const args = {
     source: path.join(graphExportsDir(), 'general.json'),
     database: 'knowledge',
-    logDir: path.resolve(process.cwd(), '.data'),
+    logDir: logsDir(),
     limit: null,
     dryRun: false,
     help: false,
@@ -103,7 +103,7 @@ function printUsage() {
       'Flags:',
       '  --source=<path>    JSON export to read (default <data home>/kb/knowledge-graph/exports/general.json)',
       '  --database=<name>  Dolt database to write (default knowledge; KM_DOLT_URL picks the server)',
-      '  --log-dir=<dir>    Where to write the summary JSON (default .data/)',
+      '  --log-dir=<dir>    Where to write the summary JSON (default var/logs in the data home)',
       '  --limit=<N>        Process at most N entities (testing)',
       '  --dry-run          Scan + summary only, NO putEntity writes',
       '  --help, -h         Show this usage and exit 0',

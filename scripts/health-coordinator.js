@@ -4249,7 +4249,7 @@ async function runAllChecks() {
       // Quarantined data still in use is worth finding, not a broken database: it
       // is shown on the card and never degrades the aggregate.
       const quarantineRule = dbRules.quarantine_untouched;
-      const quarantined = quarantineRule && quarantineRule.enabled !== false ? (absorbQuarantineScans(), quarantineStatus()) : null;
+      const quarantined = quarantineRule && quarantineRule.enabled !== false ? (absorbQuarantineScans(), quarantineStatus({ repoRoot: REPO_ROOT })) : null;
       const doltRule = dbRules.dolt_availability;
       const doltRuleOn = !!doltRule && doltRule.enabled !== false &&
         (!doltRule.feature || ruleFeatureActive(doltRule.feature, currentFeatures()));
@@ -5276,7 +5276,7 @@ app.post('/kgbench/cancel', async (req, res) => {
 });
 
 // POST /kgbench/probe-models — run scripts/llm-model-probe.mjs on the host and refresh
-// .data/llm-proxy/model-availability.json.
+// llm-proxy/model-availability.json in the proxy's data folder.
 //
 // Host-only for two reasons: the probe targets the proxy on 127.0.0.1, and it temporarily
 // INSTALLS a processOverride to select each candidate (the only way a model can be chosen —

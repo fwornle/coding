@@ -125,9 +125,6 @@ services:
     volumes:
       # Persistent data.
       #
-      # `.data` holds only leftovers now: knowledge and machine data are in the
-      # data root below, shipped files in config/.
-      - ${CODING_REPO:-.}/.data:/coding/.data
       # The data root: this installation's knowledge, per scope. Fail-closed on
       # purpose — a compose run with no CODING_DATA_HOME would otherwise mount
       # some default path and open an EMPTY graph, which is indistinguishable
