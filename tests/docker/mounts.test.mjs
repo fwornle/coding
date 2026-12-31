@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 import {
   bindsFromConfig, describePrepared, hostPath, looksLikeFile, parentBind, prepareMounts, SEED_MARKER,
@@ -216,4 +217,34 @@ describe('caches of an older version', () => {
     assert.deepEqual((await prepare({ run })).moved, []);
     assert.ok(fs.existsSync(path.join(data, 'graphify', 'graphify-out', 'graph.json')));
   });
+});
+
+test('coding-compose --prepare works out the data home itself when the shell does not export it', { skip: process.platform === 'win32' }, () => {
+  // `docker compose config` fails without CODING_DATA_HOME, and the preparation was
+  // skipped with a warning: the container then started with empty caches (2026-12-31).
+  const bin = path.join(root, 'bin');
+  const home = path.join(root, 'home');
+  const repo = path.join(root, 'repo');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(home);
+  fs.mkdirSync(path.join(repo, '.data', 'codegraph'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.data', 'codegraph', 'codegraph.db'), 'db');
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+case "$*" in
+  *config*) [ -n "$CODING_DATA_HOME" ] && [ -n "$CODING_SCOPE" ] || { echo "required variable is missing" >&2; exit 1; }
+    printf '{"services":{"s":{"volumes":[{"type":"bind","source":"${repo}/.data","target":"/coding/.data"},{"type":"bind","source":"%s","target":"/coding/data"}]}}}' "$CODING_DATA_HOME" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const { CODING_DATA_HOME: _d, CODING_SCOPE: _s, ...env } = process.env;
+  const here = path.resolve(import.meta.dirname, '..', '..');
+  const r = spawnSync(process.execPath, [path.join(here, 'bin', 'coding-compose'), '--prepare'], {
+    encoding: 'utf8', env: { ...env, HOME: home, CODING_HOME: home, CODING_REPO: here, CODING_GPU: 'off', PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /moved the cache .*codegraph/);
+  assert.ok(!fs.existsSync(path.join(repo, '.data', 'codegraph')));
+  const moved = fs.readdirSync(root, { recursive: true }).filter((f) => String(f).endsWith('codegraph.db'));
+  assert.equal(moved.length, 1);
+  assert.ok(String(moved[0]).startsWith('home'), moved[0]);
 });
