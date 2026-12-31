@@ -257,6 +257,7 @@ describe('ObservationConsolidator → km-core round-trip (Phase 44 Plan 17)', ()
     await store.open();
     const consolidator = new ObservationConsolidator({
       dbPath: path.join(dir, 'observations.db'),
+      stateDir: path.join(dir, 'state'),
       kmStore: store,
       runId: 'test-' + label + '-' + Date.now(),
     });

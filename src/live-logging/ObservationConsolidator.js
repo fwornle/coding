@@ -202,6 +202,8 @@ export class ObservationConsolidator {
    */
   constructor(options = {}) {
     this.dbPath = options.dbPath || '.observations/observations.db';
+    // Holds the marks of the weekly passes; a test passes its own.
+    this.stateDir = options.stateDir || stateDir();
     const proxyPort = process.env.LLM_CLI_PROXY_PORT || '12435';
     this.proxyUrl = options.proxyUrl || process.env.LLM_CLI_PROXY_URL || `http://localhost:${proxyPort}`;
     this.provider = options.provider || null;
@@ -2380,7 +2382,7 @@ export class ObservationConsolidator {
    * @param {number} minDays
    */
   _isCadenceDue(sentinelName, project, minDays) {
-    const sentinelPath = path.join(stateDir(), `${sentinelName}-${project}.iso`);
+    const sentinelPath = path.join(this.stateDir, `${sentinelName}-${project}.iso`);
     try {
       const raw = fs.readFileSync(sentinelPath, 'utf8').trim();
       const last = new Date(raw).getTime();
@@ -2395,9 +2397,9 @@ export class ObservationConsolidator {
    * Record that a cadence-guarded pass ran successfully.
    */
   _markCadenceDone(sentinelName, project) {
-    const sentinelPath = path.join(stateDir(), `${sentinelName}-${project}.iso`);
+    const sentinelPath = path.join(this.stateDir, `${sentinelName}-${project}.iso`);
     try {
-      fs.mkdirSync(stateDir(), { recursive: true });
+      fs.mkdirSync(this.stateDir, { recursive: true });
       fs.writeFileSync(sentinelPath, new Date().toISOString() + '\n');
     } catch (err) {
       process.stderr.write(`[Consolidator] ${sentinelName} sentinel write failed (non-fatal): ${err.message}\n`);
