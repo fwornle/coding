@@ -620,6 +620,99 @@ describe('ObservationConsolidator → km-core round-trip (Phase 44 Plan 17)', ()
     }
   }, 30000);
 
+  test('Test 5b: decay survives insights without last_updated, and writes only what changed', async () => {
+    const fx = await makeFixture('test5b');
+    try {
+      const weeksAgo = (n) => new Date(Date.now() - n * 7 * 86400000).toISOString();
+      const put = async (name, createdAt, metadata) => {
+        const row = { id: crypto.randomUUID(), topic: name, summary: name, confidence: 0.9, digest_ids: [], last_updated: createdAt, created_at: createdAt, metadata: {}, project: 'coding' };
+        const entity = legacyInsightToEntity(row, 'test-seed-5b', createdAt);
+        const { last_updated: _l, createdAt: _c, ...rest } = entity.metadata;
+        delete entity.validFrom;
+        return fx.store.putEntity({ ...entity, createdAt, metadata: { ...rest, confidence: 0.9, baseConfidence: 0.9, ...metadata } }, { skipOntologyCheck: true });
+      };
+      // 40 weeks without churn: two quarters beyond the 13-week grace, 0.04 off.
+      const undated = await put('no last_updated', weeksAgo(40), {});
+      const camel = await put('lastUpdated', weeksAgo(40), { lastUpdated: weeksAgo(1) });
+      const broken = await put('unreadable last_updated', weeksAgo(40), { last_updated: 'soon' });
+
+      const before = JSON.stringify(await fx.store.getEntity(undated));
+      const dry = await fx.consolidator._decayConfidence({ dryRun: true });
+      expect(dry.changes.find((c) => c.id === undated).to).toBeCloseTo(0.86, 3);
+      expect(JSON.stringify(await fx.store.getEntity(undated))).toBe(before);
+
+      await fx.consolidator._decayConfidence();
+      const conf = async (id) => (await fx.store.getEntity(id)).metadata.confidence;
+      expect(await conf(undated)).toBeCloseTo(0.86, 3);
+      expect(await conf(broken)).toBeCloseTo(0.86, 3);
+      expect(await conf(camel)).toBe(0.9);
+
+      const again = await fx.consolidator._decayConfidence();
+      expect(again.changes).toEqual([]);
+    } finally {
+      try { await fx.store.close(); } catch { /* ok */ }
+      try { rmSync(fx.dir, { recursive: true, force: true }); } catch { /* ok */ }
+    }
+  }, 30000);
+
+  test('Test 5c: an insight with no date at all is left alone', async () => {
+    const fx = await makeFixture('test5c');
+    const entity = { id: 'no-date', name: 'n', ontologyClass: 'Insight', metadata: { confidence: 0.5 } };
+    const writes = [];
+    fx.consolidator._kmStore = { findByOntologyClass: async () => [entity], batch: async (ops) => writes.push(...ops), getEntity: async () => entity };
+    try {
+      expect(await fx.consolidator._decayConfidence()).toEqual({ scanned: 0, undated: 1, changes: [] });
+      expect(writes).toEqual([]);
+    } finally {
+      try { await fx.store.close(); } catch { /* ok */ }
+      try { rmSync(fx.dir, { recursive: true, force: true }); } catch { /* ok */ }
+    }
+  }, 30000);
+
+  test('Test 5d: verifyInsights checks in its own process, writes verdicts in one batch and archives the long-stuck', async () => {
+    const fx = await makeFixture('test5d');
+    try {
+      const day = 86400000;
+      const put = (name, summary, metadata = {}) => fx.store.putEntity({
+        name, entityType: 'Insight', ontologyClass: 'Insight', layer: 'pattern', description: summary,
+        metadata: { project: 'coding', summary, ...metadata },
+      }, { skipOntologyCheck: true });
+      writeFileSync(path.join(fx.dir, 'real-file-for-verify.sh'), 'x');
+      const obs = path.join(fx.dir, '.observations', 'observations.db');
+      fx.consolidator.dbPath = obs;
+      fx.consolidator._resolveProjectRoot = () => fx.dir;
+      mkdirSync(path.join(fx.dir, 'lib', 'deep'), { recursive: true });
+      writeFileSync(path.join(fx.dir, 'lib', 'deep', 'there.js'), 'x');
+      const fresh = await put('fresh', 'Uses `lib/deep/there.js`.');
+      const stuck = await put('stuck', 'Uses `lib/deep/gone-for-good.js`.', { codeVerification: { firstZeroAt: new Date(Date.now() - 40 * day).toISOString() } });
+      const newlyZero = await put('newly zero', 'Uses `lib/deep/gone-too.js`.');
+
+      let batches = 0;
+      const batch = fx.store.batch.bind(fx.store);
+      fx.store.batch = (ops) => { batches++; return batch(ops); };
+      const res = await fx.consolidator.verifyInsights({ project: 'coding' });
+
+      expect(res).toMatchObject({ scanned: 3, freshCount: 1, staleCount: 2, archivedCount: 1 });
+      expect(batches).toBe(1);
+      const meta = async (id) => (await fx.store.getEntity(id)).metadata;
+      expect((await meta(fresh)).codeVerification.verificationRatio).toBe(1);
+      expect((await meta(stuck)).archivedAt).toBeDefined();
+      expect((await meta(newlyZero)).archivedAt).toBeUndefined();
+      expect((await meta(newlyZero)).codeVerification.firstZeroAt).toBeTruthy();
+    } finally {
+      try { await fx.store.close(); } catch { /* ok */ }
+      try { rmSync(fx.dir, { recursive: true, force: true }); } catch { /* ok */ }
+    }
+  }, 60000);
+
+  test('Test 5e: an aborted verification ends its process and writes nothing', async () => {
+    const { verifyInOwnProcess } = await import('../../src/live-logging/insight-verification.mjs');
+    const abort = new AbortController();
+    const run = verifyInOwnProcess({ dbPath: '/nonexistent/.observations/x.db', insights: [] }, { signal: abort.signal });
+    abort.abort();
+    await expect(run).rejects.toThrow('aborted');
+  });
+
   // ───────────────────────────────────────────────────────────────────────
   // Test 6 — T-44-17-01 perf gate
   // ───────────────────────────────────────────────────────────────────────

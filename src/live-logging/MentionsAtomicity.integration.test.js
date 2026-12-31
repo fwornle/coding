@@ -156,6 +156,15 @@ function createMockKmStore(overrides = {}) {
       callLog.push({ op: 'mergeAttributes', id, patch });
       if (entities.has(id)) entities.set(id, { ...entities.get(id), ...patch });
     },
+    async getEntity(id) {
+      return entities.get(id) ?? null;
+    },
+    async batch(ops) {
+      for (const op of ops) {
+        if (op.type === 'addRelation') await store.addRelation(op.relation);
+        else await store.mergeAttributes(op.id, op.attributes);
+      }
+    },
   };
   return store;
 }
@@ -861,5 +870,46 @@ describe('Phase 58 integration — bridge backfill emits missing mentions (Test 
     await consolidator._relinkOrphanOnlineInsights();
     const mentionsCountAfter = kmStore._relations.filter((r) => r.type === 'mentions').length;
     assert.equal(mentionsCountAfter, mentionsCountBefore, 'second bridge call adds NO new mentions edges (idempot)');
+  });
+
+  it('bridge: an insight nothing fits is asked about once, and again only after a rewrite', async () => {
+    const kmStore = createMockKmStore();
+    seedCandidates(kmStore);
+    const id = 'lonely-insight';
+    kmStore._entities.set(id, {
+      id, name: 'Lonely', entityType: 'Insight', ontologyClass: 'Insight', description: 'about nothing here',
+      createdAt: '2026-01-01T00:00:00.000Z', metadata: { project: 'coding' },
+    });
+    kmStore._relations.push({ from: id, to: 'p-coding', type: 'about' });
+    let calls = 0;
+    restoreFetch = installFetchStub({ classifierReturn: '[]' });
+    const stub = globalThis.fetch;
+    globalThis.fetch = async (url, ...rest) => { if (String(url).includes('/api/complete')) calls++; return stub(url, ...rest); };
+    const consolidator = new ObservationConsolidator({ kmStore });
+
+    await consolidator._relinkOrphanOnlineInsights();
+    await consolidator._relinkOrphanOnlineInsights();
+    assert.equal(calls, 1);
+
+    const e = kmStore._entities.get(id);
+    kmStore._entities.set(id, { ...e, metadata: { ...e.metadata, last_updated: new Date(Date.now() + 1000).toISOString() } });
+    await consolidator._relinkOrphanOnlineInsights();
+    assert.equal(calls, 2);
+  });
+
+  it('bridge: stops after three failed calls in a row and marks nothing', async () => {
+    const kmStore = createMockKmStore();
+    seedCandidates(kmStore);
+    for (let i = 0; i < 10; i++) {
+      kmStore._entities.set(`i${i}`, { id: `i${i}`, name: `I${i}`, entityType: 'Insight', ontologyClass: 'Insight', description: `text ${i}`, metadata: { project: 'coding' } });
+      kmStore._relations.push({ from: `i${i}`, to: 'p-coding', type: 'about' });
+    }
+    restoreFetch = installFetchStub({ classifierThrow: true });
+    const stub = globalThis.fetch;
+    const bodies = new Set();
+    globalThis.fetch = async (url, init) => { if (String(url).includes('/api/complete')) bodies.add(init?.body); return stub(url, init); };
+    await new ObservationConsolidator({ kmStore })._relinkOrphanOnlineInsights();
+    assert.equal(bodies.size, 3);
+    assert.ok([...kmStore._entities.values()].every((e) => !e.metadata?.mentionsCheckedAt));
   });
 });

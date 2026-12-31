@@ -71,6 +71,7 @@ import { ObservationWriter } from './ObservationWriter.js';
 import { computeTrust, storedTrust } from '@fwornle/km-core';
 import { loadMentionCandidates, classifyMentions } from './MentionsClassifier.js';
 import { linkInsightToDigests } from '../../lib/kb/insight-lineage.mjs';
+import { verifyInOwnProcess } from './insight-verification.mjs';
 
 /**
  * Cosine threshold for treating a new insight as a near-duplicate of an
@@ -152,6 +153,24 @@ export function isSynthesisCandidate(entity, { nowMs = Date.now(), maxAgeDays = 
  */
 export function isDigested(m) {
   return Boolean(m?.digested_at || m?.digestedAt);
+}
+
+/** Metadata writes per batch: one write each would be one changeset each. */
+const METADATA_BATCH = 250;
+/** Give up on the mentions relink after this many failed LLM calls in a row. */
+const MENTIONS_MAX_FAILURES = 3;
+
+/**
+ * Do two decay results say the same? `computedAt`, the newest churn time and the
+ * part of a week move on every run without changing anything a reader sees.
+ */
+function sameDecay(a, b) {
+  if (!a) return false;
+  const key = (d) => JSON.stringify([
+    d.baseConfidence, d.ageDrag, d.emergentDrag, d.truthfulnessDrag, d.finalConfidence,
+    Math.floor(d.weeksOld), d.churnedSinceLastUpdate, d.measurable,
+  ]);
+  return key(a) === key(b);
 }
 
 export class ObservationConsolidator {
@@ -337,6 +356,22 @@ export class ObservationConsolidator {
       project: typeof m.project === 'string' ? m.project : 'unknown',
       _entity: entity,
     };
+  }
+
+  /**
+   * When an insight's content was last written, in ms; null when nothing says.
+   * Insights imported into Dolt carry no `last_updated` and key insights spell it
+   * `lastUpdated`. `updatedAt` is no substitute: the decay pass itself moves it.
+   * @param {import('@fwornle/km-core').Entity} entity
+   * @returns {number|null}
+   */
+  _insightWrittenMs(entity) {
+    const m = entity.metadata ?? {};
+    for (const v of [m.last_updated, m.lastUpdated, entity.validFrom, entity.createdAt, m.createdAt]) {
+      const ms = typeof v === 'string' ? Date.parse(v) : NaN;
+      if (Number.isFinite(ms)) return ms;
+    }
+    return null;
   }
 
   /**
@@ -2584,8 +2619,10 @@ export class ObservationConsolidator {
     // semantics as the writer path uses (PATTERNS landmine 8).
     let candidates = [];
     let candidatesLoaded = false;
+    let failuresInARow = 0;
 
     for (const insight of insightEntities2) {
+      if (this.abortSignal?.aborted) break;
       // Idempotency gate — bail out fast on Insights with existing mentions.
       let existing;
       try {
@@ -2597,6 +2634,10 @@ export class ObservationConsolidator {
         continue;
       }
       if (Array.isArray(existing) && existing.length > 0) continue;
+      if (insight.metadata?.archivedAt) continue;
+      // Asked before and nothing fitted: ask again only after a rewrite.
+      const checkedMs = Date.parse(insight.metadata?.mentionsCheckedAt ?? '');
+      if (Number.isFinite(checkedMs) && (this._insightWrittenMs(insight) ?? 0) <= checkedMs) continue;
 
       // Lazy-load candidates only when we have an Insight that actually needs
       // classification — avoids paying the load cost when steady-state
@@ -2615,51 +2656,75 @@ export class ObservationConsolidator {
       let mentionIds = [];
       try {
         ({ ids: mentionIds } = await classifyMentions(summary, candidates));
+        failuresInARow = 0;
       } catch (err) {
         process.stderr.write(
           `[Consolidator] bridge: mentions classify for ${insight.id.slice(0, 8)} failed: ${err.message}\n`,
         );
+        if (++failuresInARow >= MENTIONS_MAX_FAILURES) {
+          process.stderr.write(`[Consolidator] bridge: ${failuresInARow} failures in a row — leaving the rest for the next run\n`);
+          break;
+        }
         continue;
       }
 
-      for (const targetId of mentionIds) {
-        if (!targetId || targetId === insight.id) continue; // self-loop guard
-        // Per-target dedup probe — the upper-level existing-check looked at
-        // the from-side; this checks the precise (from,to,type) triple in
-        // case a parallel writer just wrote one.
-        let dup;
-        try {
-          dup = await kmStore.findRelations({ from: insight.id, to: targetId, type: 'mentions' });
-        } catch (err) {
-          process.stderr.write(
-            `[Consolidator] bridge: dedup probe ${insight.id.slice(0, 8)}->${targetId.slice(0, 8)} failed (non-fatal): ${err.message}\n`,
-          );
-          continue;
-        }
-        if (Array.isArray(dup) && dup.length > 0) continue;
-
-        try {
-          await kmStore.addRelation({
-            from: insight.id,
-            to: targetId,
-            type: 'mentions',
-            metadata: {
-              source: 'consolidator-bridge',
-              classifiedAt: new Date().toISOString(),
-              classifier: 'llm-haiku',
+      // The edges and the mark are one write, so an insight is never asked about
+      // again because only half of its answer was stored.
+      const classifiedAt = new Date().toISOString();
+      const targets = [...new Set(mentionIds)].filter((t) => t && t !== insight.id);
+      try {
+        const current = await kmStore.getEntity(insight.id);
+        if (!current) continue;
+        await kmStore.batch([
+          ...targets.map((to) => ({
+            type: 'addRelation',
+            trusted: true,
+            relation: {
+              from: insight.id,
+              to,
+              type: 'mentions',
+              metadata: { source: 'consolidator-bridge', classifiedAt, classifier: 'llm-haiku' },
             },
-          });
-          mentionsRelinked++;
-        } catch (err) {
-          process.stderr.write(
-            `[Consolidator] bridge: mentions edge ${insight.id.slice(0, 8)}->${targetId.slice(0, 8)} `
-            + `failed (non-fatal): ${err.message}\n`,
-          );
-        }
+          })),
+          {
+            type: 'mergeAttributes',
+            id: insight.id,
+            attributes: { metadata: { ...(current.metadata ?? {}), mentionsCheckedAt: classifiedAt } },
+          },
+        ]);
+        mentionsRelinked += targets.length;
+      } catch (err) {
+        process.stderr.write(
+          `[Consolidator] bridge: mentions of ${insight.id.slice(0, 8)} not stored (non-fatal): ${err.message}\n`,
+        );
       }
     }
 
     return created + mentionsRelinked;
+  }
+
+  /**
+   * Merge a patch into the metadata of many entities, in batches. Each entity is
+   * read again right before its batch: the work that led here can take minutes, and
+   * metadata is replaced whole, so an older copy would undo what was written since.
+   * @param {Array<{id: string, patch: (entity: Object) => Object|null}>} changes  null = leave it
+   * @returns {Promise<number>} how many were written
+   */
+  async _patchMetadata(changes) {
+    let written = 0;
+    for (let i = 0; i < changes.length; i += METADATA_BATCH) {
+      const ops = [];
+      for (const { id, patch } of changes.slice(i, i + METADATA_BATCH)) {
+        const entity = await this._kmStore.getEntity(id);
+        const p = entity ? patch(entity) : null;
+        if (p) ops.push({ type: 'mergeAttributes', id, attributes: { metadata: { ...(entity.metadata ?? {}), ...p } } });
+      }
+      if (ops.length > 0) await this._kmStore.batch(ops);
+      written += ops.length;
+      // Let waiting requests in between two batches.
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return written;
   }
 
   /**
@@ -2675,8 +2740,16 @@ export class ObservationConsolidator {
    *     and resets when the ratio climbs back above 0.5.
    *
    * Floor stays at 0.3 (matches the previous behaviour).
+   *
+   * An insight without any date is left alone. Only insights whose result changed
+   * are written, in batches: one write each would be one changeset each.
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.dryRun=false]  compute, write nothing
+   * @returns {Promise<{scanned: number, undated: number, changes: Array<{id: string, topic: string, from: number, to: number, breakdown: Object}>}>}
+   *   `changes` holds what is (or would be) written
    */
-  async _decayConfidence() {
+  async _decayConfidence({ dryRun = false } = {}) {
     if (!this._kmStore) throw new Error('[ObservationConsolidator] km-core not configured — pass options.kmStore');
     const kmStore = this._kmStore;
 
@@ -2696,8 +2769,10 @@ export class ObservationConsolidator {
     // same projection via _toLegacyInsightRow and keep both shapes around
     // (entity for mergeAttributes, row for parsing).
     const insightEntities = await kmStore.findByOntologyClass('Insight');
-    if (insightEntities.length === 0) return;
-    const insights = insightEntities.map(e => ({
+    const dated = insightEntities.filter((e) => this._insightWrittenMs(e) !== null);
+    const outcome = { scanned: dated.length, undated: insightEntities.length - dated.length, changes: [] };
+    if (dated.length === 0) return outcome;
+    const insights = dated.map(e => ({
       ...this._toLegacyInsightRow(e),
       _entity: e,
     }));
@@ -2718,9 +2793,10 @@ export class ObservationConsolidator {
         : null;
       return {
         id: ins.id,
+        topic: ins.topic,
         currentConfidence: ins.confidence,
         baseConfidence: typeof meta.baseConfidence === 'number' ? meta.baseConfidence : null,
-        lastUpdatedMs: new Date(ins.last_updated).getTime(),
+        lastUpdatedMs: this._insightWrittenMs(ins._entity),
         referencedFiles,
         ratio,
         totalClaims,
@@ -2737,6 +2813,7 @@ export class ObservationConsolidator {
     let churnGated = 0;
     let emergentApplied = 0;
     let truthfulnessApplied = 0;
+    const writes = [];
 
     for (const p of parsed) {
       // Backfill baseConfidence on first run — capture the current
@@ -2828,20 +2905,20 @@ export class ObservationConsolidator {
       metaPatch.staleDragApplied = null;
       metaPatch.staleDragAt = null;
 
-      // Phase 44 Plan 17: merge both meta + confidence into one km-core
-      // mergeAttributes call when both change. RFC-7396 json_patch semantics
-      // (delete-on-null) are NOT preserved by the JS object spread; null
-      // keys accumulate but downstream readers null-check.
-      const prevMeta = p._entity.metadata ?? {};
-      const nextMeta = { ...prevMeta, ...metaPatch };
-      if (Math.abs(finalConfidence - p.currentConfidence) >= 0.005) {
-        nextMeta.confidence = finalConfidence;
-        await kmStore.mergeAttributes(p._entity.id, { metadata: nextMeta });
+      const confidenceMoved = Math.abs(finalConfidence - p.currentConfidence) >= 0.005;
+      if (confidenceMoved) {
+        metaPatch.confidence = finalConfidence;
         adjusted++;
-      } else {
-        await kmStore.mergeAttributes(p._entity.id, { metadata: nextMeta });
       }
+      if (!confidenceMoved && !baseMissing && sameDecay(p._entity.metadata?.decayBreakdown, decayBreakdown)) continue;
+      writes.push({ id: p._entity.id, metaPatch });
+      outcome.changes.push({ id: p._entity.id, topic: p.topic, from: p.currentConfidence, to: finalConfidence, breakdown: decayBreakdown });
     }
+    if (dryRun) return outcome;
+
+    // RFC-7396 json_patch semantics (delete-on-null) are NOT preserved by the JS
+    // object spread; null keys accumulate but downstream readers null-check.
+    await this._patchMetadata(writes.map(({ id, metaPatch }) => ({ id, patch: () => metaPatch })));
 
     if (adjusted > 0 || backfilled > 0 || churnGated > 0 || emergentApplied > 0 || truthfulnessApplied > 0) {
       process.stderr.write(
@@ -2849,9 +2926,11 @@ export class ObservationConsolidator {
         + `${backfilled} baseConfidence backfilled, `
         + `${churnGated} churn-gated age drag, `
         + `${emergentApplied} emergent drag, `
-        + `${truthfulnessApplied} truthfulness drag\n`
+        + `${truthfulnessApplied} truthfulness drag, `
+        + `${writes.length} of ${outcome.scanned} written, ${outcome.undated} without a date\n`
       );
     }
+    return outcome;
   }
 
   /**
@@ -4269,20 +4348,14 @@ ${memberBlock}`,
     // them as their own search roots so files inside submodules verify too.
     const submoduleRoots = [];
     for (const root of roots) {
-      try {
-        const out = execFileSync(
-          'git', ['-C', root, 'submodule', 'status'],
-          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }
-        );
-        for (const line of out.split('\n')) {
-          // Format: " <sha> <path> (...)" or "-<sha> <path>" or "+<sha> <path> (...)"
-          const m = /^[\s+\-U]?[0-9a-f]+\s+(\S+)/.exec(line);
-          if (m) {
-            const sub = path.join(root, m[1]);
-            if (fs.existsSync(path.join(sub, '.git'))) submoduleRoots.push(sub);
-          }
-        }
-      } catch { /* not a git repo, no submodules, or git unavailable */ }
+      // From .gitmodules, not `git submodule status`: that took 4.4 s over 26
+      // checkouts and held obs-api's event loop on every consolidation.
+      let declared = '';
+      try { declared = fs.readFileSync(path.join(root, '.gitmodules'), 'utf8'); } catch { continue; }
+      for (const m of declared.matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)) {
+        const sub = path.join(root, m[1]);
+        if (fs.existsSync(path.join(sub, '.git'))) submoduleRoots.push(sub);
+      }
     }
     return [...roots, ...submoduleRoots];
   }
@@ -4503,7 +4576,8 @@ ${memberBlock}`,
 
   /**
    * Bulk-verify every insight in the given project. Useful as a periodic
-   * maintenance pass alongside compactInsights().
+   * maintenance pass alongside compactInsights(). The check runs in a process of
+   * its own (insight-verification.mjs); the verdicts are written here, in batches.
    *
    * @param {Object} [options]
    * @param {string} [options.project='coding']
@@ -4539,25 +4613,8 @@ ${memberBlock}`,
         searchRoots: [],
         unverifiableReason: 'project source not on disk',
       };
-      const results = [];
-      if (persist) {
-        for (const ins of insights) {
-          try {
-            const entity = ins._entity;
-            if (entity) {
-              const prev = entity.metadata ?? {};
-              await kmStore.mergeAttributes(entity.id, {
-                metadata: { ...prev, codeVerification: verification },
-              });
-            }
-          } catch (err) {
-            process.stderr.write(`[verifier] Persist failed for ${ins.id}: ${err.message}\n`);
-          }
-          results.push({ topic: ins.topic, id: ins.id, ...verification });
-        }
-      } else {
-        for (const ins of insights) results.push({ topic: ins.topic, id: ins.id, ...verification });
-      }
+      if (persist) await this._patchMetadata(insights.map((ins) => ({ id: ins._entity.id, patch: () => ({ codeVerification: verification }) })));
+      const results = insights.map((ins) => ({ topic: ins.topic, id: ins.id, ...verification }));
       process.stderr.write(`[verifier] ${project}: no on-disk root — marked ${insights.length} insight(s) unverifiable\n`);
       return {
         scanned: insights.length,
@@ -4570,12 +4627,19 @@ ${memberBlock}`,
       };
     }
 
-    const roots = this._defaultSearchRoots();
-    process.stderr.write(`[verifier] Verifying ${insights.length} insights against ${roots.length} root(s)\n`);
-    const results = [];
-    for (const ins of insights) {
-      results.push({ topic: ins.topic, ...(await this.verifyInsight(ins, { roots, persist })) });
-    }
+    process.stderr.write(`[verifier] Verifying ${insights.length} insights in a process of its own\n`);
+    const verdicts = await verifyInOwnProcess({
+      dbPath: path.resolve(this.dbPath),
+      insights: insights.map((ins) => ({
+        id: ins.id,
+        summary: ins.summary,
+        metadata: { codeVerification: { firstZeroAt: ins._entity.metadata?.codeVerification?.firstZeroAt ?? null } },
+      })),
+    }, {
+      signal: this.abortSignal,
+      onProgress: (done, total) => process.stderr.write(`[verifier] ${done}/${total} insights checked\n`),
+    });
+    const results = verdicts.map((v, i) => ({ topic: insights[i].topic, ...v }));
     // Bands. Null ratio = UNVERIFIABLE (no claims to measure); not counted
     // toward fresh/partial/stale and excluded from avgRatio.
     const measured = results.filter((r) => typeof r.verificationRatio === 'number');
@@ -4595,32 +4659,23 @@ ${memberBlock}`,
     if (persist) {
       const ARCHIVE_THRESHOLD_MS = 30 * 86400 * 1000;
       const now = Date.now();
-      // Build a quick lookup so the "already archived?" check doesn't
-      // require a second km-core query per insight.
-      const entityByLegacyId = new Map(insights.map(i => [i.id, i._entity]));
-      for (const r of results) {
-        if (r.verificationRatio !== 0) continue;
-        if (!r.firstZeroAt) continue;
-        const stuckMs = now - new Date(r.firstZeroAt).getTime();
-        if (!Number.isFinite(stuckMs) || stuckMs < ARCHIVE_THRESHOLD_MS) continue;
-        const entity = entityByLegacyId.get(r.id);
-        if (!entity) continue;
-        // Avoid double-archiving on every sweep.
-        const prev = entity.metadata ?? {};
-        if (prev.archivedAt) continue;
-        try {
-          await kmStore.mergeAttributes(entity.id, {
-            metadata: {
-              ...prev,
-              archivedAt: new Date(now).toISOString(),
-              archiveReason: `stuck at verificationRatio=0 for ${Math.floor(stuckMs / 86400000)} days — code claims no longer exist`,
-            },
-          });
-          archivedCount++;
-        } catch (err) {
-          process.stderr.write(`[verifier] Archive failed for ${r.id}: ${err.message}\n`);
-        }
-      }
+      await this._patchMetadata(verdicts.map(({ id: _id, ...verification }, i) => ({
+        id: insights[i]._entity.id,
+        patch: (entity) => {
+          // Rewritten while the check ran: this verdict is about the old text.
+          if (this._toLegacyInsightRow(entity).summary !== insights[i].summary) return null;
+          const patch = { codeVerification: verification };
+          const stuckMs = verification.verificationRatio === 0 && verification.firstZeroAt
+            ? now - Date.parse(verification.firstZeroAt)
+            : NaN;
+          if (stuckMs >= ARCHIVE_THRESHOLD_MS && !entity.metadata?.archivedAt) {
+            patch.archivedAt = new Date(now).toISOString();
+            patch.archiveReason = `stuck at verificationRatio=0 for ${Math.floor(stuckMs / 86400000)} days — code claims no longer exist`;
+            archivedCount++;
+          }
+          return patch;
+        },
+      })));
       if (archivedCount > 0) {
         process.stderr.write(`[verifier] Auto-archived ${archivedCount} insight(s) stuck at zero for >= 30 days\n`);
       }
