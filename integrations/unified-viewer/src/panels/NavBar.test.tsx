@@ -14,7 +14,7 @@
 //   items are the profile's `navBar.modes`: VKB only Knowledge Graph, VOKB
 //   Issue Triage and Knowledge Graph.
 
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -228,5 +228,36 @@ describe('NavBar', () => {
     renderAt('/viewer/coding', vi.fn(), [])
     const badge = screen.getByTestId('etm-tail-trigger-badge')
     expect(badge.textContent).toBe('2')
+  })
+
+  describe('Blood version button', () => {
+    const answer = (ui: string) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { headers: { 'X-Coding-Viewer-UI': ui } }))
+    afterEach(() => { vi.restoreAllMocks() })
+
+    test('links to the same page with ui=blood where the server has the build', async () => {
+      answer('blood')
+      renderAt('/viewer/coding?entity=abc&ui=react&mode=changes')
+      expect(await screen.findByTestId('switch-to-blood')).toHaveAttribute('href', '/viewer/coding?entity=abc&ui=blood')
+    })
+
+    test('VKB leads back to the Blood version for a visitor it sent to VOKB', () => {
+      renderAt('/viewer/okb?ui=blood')
+      expect(screen.getByTestId('nav-link-coding')).toHaveAttribute('href', '/viewer/coding?ui=blood')
+      cleanup()
+      renderAt('/viewer/okb')
+      expect(screen.getByTestId('nav-link-coding')).toHaveAttribute('href', '/viewer/coding')
+    })
+
+    test('is absent without the build, and on VOKB', async () => {
+      const asked = answer('js')
+      renderAt('/viewer/coding')
+      await act(async () => {})
+      expect(asked).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('switch-to-blood')).toBeNull()
+      cleanup()
+      renderAt('/viewer/okb')
+      await act(async () => {})
+      expect(asked).toHaveBeenCalledTimes(1)
+    })
   })
 })
