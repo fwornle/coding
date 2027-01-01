@@ -1,105 +1,52 @@
 @startuml ukb-workflow
 !include _standard-style.puml
 
-
-title UKB Processing Workflow
+title Knowledge Workflow - One wave-analysis Run
 
 actor Developer
-participant "UKB CLI" as ukb
-participant "Session Analyzer" as session
-participant "Git Analyzer" as git
-participant "Specstory Analyzer" as spec
-participant "Pattern Engine" as pattern
-participant "Knowledge Base" as kb
-participant "MCP Memory" as mcp
-participant "Web Visualizer" as vkb
+participant "semantic CLI" as cli
+participant "semantic-analysis\n:3848" as sse
+participant "obs-api :12436\nWaveController" as wave
+participant "rapid-llm-proxy" as llm
+database "km-core store\n(Dolt)" as store
+participant "Dashboard :3032" as dash
 
-== Initialization ==
-Developer -> ukb: ukb [--options]
-ukb -> session: analyze_session()
-session -> session: detect_project()
-session -> session: get_main_language()
-session -> ukb: session_info
+== Start ==
+Developer -> cli: semantic workflow run wave-analysis
+cli -> sse: POST
+sse -> wave: start (or attach to the running one)
+wave --> cli: workflow id, returns at once
 
-ukb -> ukb: init_processing_state(project)
-note right: Load ~/.ukb-processing-state.json\nTrack incremental processing
-
-== Schema Check ==
-ukb -> ukb: needs_schema_migration()
-alt Schema Migration Needed
-  ukb -> ukb: migrate_entities.js
-  ukb -> kb: update schema to v2.0
-end
-
-== Mode Selection ==
-alt Full History Mode
-  ukb -> git: get entire git history
-  note right: All commits for comprehensive understanding
-else Incremental Mode (Default)
-  ukb -> git: get commits since last analysis
-  note right: Only new commits since last run
-end
-
-== Git Analysis ==
-alt Full History Mode
-  git -> git: analyze_git_history_comprehensively()
-  loop for each commit
-    git -> git: categorize_commit(message)
-    git -> git: score_significance(category, content)
-    alt significance >= 6
-      git -> pattern: create_historical_insight()
-    end
+== Waves 1-3: components, sub-components, details ==
+wave -> store: load manifest and existing graph
+loop for each wave
+  wave -> llm: analyze (up to 4 agents in parallel)
+  wave -> wave: QA score
+  alt score below 60
+    wave -> llm: run the wave once more with the findings
   end
-  git -> pattern: create_evolution_patterns()
-else Incremental Mode
-  git -> git: analyze_commits_conservatively()
-  git -> git: high_threshold_filtering()
+  wave -> llm: classify against the ontology
+  wave -> store: persist the wave's entities
+  wave -> dash: workflow-progress.json
 end
 
-== Specstory Analysis ==
-spec -> spec: find_recent_specstory_files()
-loop for each file
-  alt not analyzed before OR force_reprocess
-    spec -> spec: extract_domain_context()
-    spec -> spec: extract_problem_solution_pairs()
-    alt meaningful_context AND problem AND solution
-      spec -> pattern: create_domain_specific_insight()
-      spec -> spec: mark_specstory_analyzed(file)
-    end
-  else
-    spec -> spec: skip already analyzed file
-  end
-end
+== KG operators ==
+wave -> wave: conv, aggr, embed, dedup, pred
+wave -> store: merge into the graph
 
-== Pattern Creation ==
-pattern -> pattern: validate_pattern_quality()
-pattern -> pattern: generate_meaningful_names()
-pattern -> pattern: create_insight_pages()
-pattern -> kb: add_structured_entities()
-
-== Knowledge Storage ==
-kb -> kb: export_to_json(.data/knowledge-export/)
-kb -> kb: persist_to_leveldb()
-kb -> kb: create_project_relationships()
-
-== State Update ==
-ukb -> ukb: update_last_analyzed_commit()
-ukb -> ukb: mark_files_processed()
-ukb -> ukb: update_processing_timestamps()
-
-== Visualization ==
-Developer -> vkb: vkb
-vkb -> kb: load_knowledge_graph()
-vkb -> Developer: interactive_knowledge_browser
+== Wave 4: insights ==
+wave -> llm: insight document per entity,\ndiagrams for L1 and L2
+wave -> store: link insights
 
 == Results ==
-ukb -> Developer: processing_summary
-note right
-  ✅ Knowledge base updated!
-  📊 Total entities: X
-  🔗 Total relations: Y
-  💾 Exports: .data/knowledge-export/coding.json
-  📁 Checkpoint: .data/ukb-last-run.json
+store -> store: export to <repo>/.coding/kb/
+wave -> dash: report and trace\n(data home var/workflow/)
+Developer -> dash: History tab
+
+note over cli, dash
+  Every run surveys the whole repository and merges the
+  result: known entities are updated, not duplicated.
+  A debug run (--debug) uses canned answers and writes nothing.
 end note
 
 @enduml

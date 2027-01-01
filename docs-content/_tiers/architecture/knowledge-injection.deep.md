@@ -30,7 +30,7 @@ The pipeline is fully agent-agnostic: Claude, Copilot, OpenCode, and Pi all rece
 ### Data Flow
 
 1. **Write path**: ETM creates observations → Redis pub/sub → embedding listener → Qdrant upsert
-2. **Read path**: Agent prompt → adapter → retrieval client → retrieval service → Qdrant + SQLite → RRF fusion → token-budgeted markdown → agent context
+2. **Read path**: Agent prompt → adapter → retrieval client → retrieval service → Qdrant + km-core store → RRF fusion → token-budgeted markdown → agent context
 
 ## Retrieval Pipeline
 
@@ -42,11 +42,11 @@ The retrieval service (`POST /api/retrieve`, served by obs-api on `:12436`; the 
 port 3033 by default, the dashboard API, which is a thin forwarder to obs-api —
 `CODING_RETRIEVAL_PORT` overrides it) processes each request through:
 
-1. **Working Memory (Step 0)**: Queries VKB for Project + Component entities, parses STATE.md for current milestone/phase, checks for cross-agent session state. Fixed 300-token budget.
+1. **Working Memory (Step 0)**: Reads Project + Component entities from the knowledge store, parses STATE.md for current milestone/phase, checks for cross-agent session state. Fixed 300-token budget.
 
 2. **Parallel Search (Step 1)**: Runs three search strategies simultaneously:
    - Qdrant semantic search across 4 collections (observations, digests, insights, kg_entities)
-   - SQLite FTS5 keyword search
+   - Keyword search over the km-core store
    - Recency scoring with time-decay
 
 3. **RRF Fusion (Step 2)**: Merges results using Reciprocal Rank Fusion with:

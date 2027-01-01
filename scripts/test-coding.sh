@@ -1796,63 +1796,12 @@ print_section "PHASE 8: End-to-End Integration Testing"
 print_test "Full system integration"
 
 print_check "Knowledge base state"
-# Check for GraphDB and knowledge export files
 GRAPHDB_DIR="$("$CODING_ROOT/bin/coding-data-home" 2>/dev/null)/kb/knowledge-graph"
-EXPORT_DIR="$CODING_ROOT/.data/knowledge-export"
-
 if [ -d "$GRAPHDB_DIR" ]; then
     print_pass "Knowledge graph directory exists at $GRAPHDB_DIR"
-
-    # Check for export files
-    if [ -d "$EXPORT_DIR" ]; then
-        EXPORT_FILES=$(find "$EXPORT_DIR" -maxdepth 1 -name "*.json" 2>/dev/null)
-        if [ -n "$EXPORT_FILES" ]; then
-            print_pass "Knowledge export files found:"
-            for file in $EXPORT_FILES; do
-                BASENAME=$(basename "$file")
-                ENTITY_COUNT=$(jq '.entities | length' "$file" 2>/dev/null || echo "0")
-                RELATION_COUNT=$(jq '.relations | length' "$file" 2>/dev/null || echo "0")
-                print_info "  $BASENAME - Entities: $ENTITY_COUNT, Relations: $RELATION_COUNT"
-            done
-        else
-            print_info "No export files yet in .data/knowledge-export/ (normal for new installations)"
-        fi
-    fi
-elif [ -d "$EXPORT_DIR" ]; then
-    print_info "Export directory exists but GraphDB not initialized"
-    print_info "GraphDB will be created when first entity is added"
 else
     print_info "No knowledge data found (normal for new installations)"
-    print_info "It will be created at $GRAPHDB_DIR when teams add their first entity"
-fi
-
-print_check "Git integration"
-cd "$CODING_ROOT"
-# Check for knowledge export files in .data/knowledge-export/
-EXPORT_DIR=".data/knowledge-export"
-KB_FILES_FOUND=false
-
-if [ -d "$EXPORT_DIR" ]; then
-    # Check export files
-    for kb_file in "$EXPORT_DIR"/*.json; do
-        if [ -f "$kb_file" ]; then
-            KB_FILES_FOUND=true
-            RELATIVE_PATH="${kb_file#$CODING_ROOT/}"
-            if git status --porcelain | grep -q "$RELATIVE_PATH"; then
-                print_pass "$RELATIVE_PATH is tracked by git and has changes"
-            elif git ls-files --error-unmatch "$kb_file" >/dev/null 2>&1; then
-                print_pass "$RELATIVE_PATH is tracked by git"
-            else
-                print_info "$RELATIVE_PATH exists but not tracked"
-                print_info "Knowledge exports are auto-generated from GraphDB"
-            fi
-        fi
-    done
-fi
-
-if [ "$KB_FILES_FOUND" = false ]; then
-    print_info "No knowledge export files yet (normal for new installations)"
-    print_info "Export files at .data/knowledge-export/ will be tracked in git when created"
+    print_info "obs-api creates it at $GRAPHDB_DIR with the first entity"
 fi
 
 # UKB command removed - use: semantic workflow run wave-analysis --team coding instead

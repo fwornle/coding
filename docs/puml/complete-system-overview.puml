@@ -23,7 +23,7 @@ ai -down-> realtime : all interactions
 ' Knowledge Management - three systems on shared km-core kernel (v7.1)
 package "Knowledge Management" as km #FFF9E6 {
   component "System A\nOnline Learning\n(observations/digests/insights)" as learning <<core>>
-  component "System B\nUKB / semantic-analysis\n(VKB viewer)" as ukb <<cli>>
+  component "System B\nWave analysis (UKB)\nsemantic-analysis" as ukb <<cli>>
   component "System C\nOKB / OKM\n(VOKB viewer, port 3002)" as okb <<core>>
   component "@fwornle/km-core\nshared kernel\n(GraphKMStore, Ontology,\n LayeredDedup, createKMRouter)" as kmcore <<core>>
 
@@ -48,26 +48,26 @@ learning -down-> localllm : sensitive\ndata
 package "MCP Integration Servers" as mcp #E0E7FF {
   [Semantic Analysis\n(14 Agents)] as semantic <<mcp>>
   [Constraint Monitor] as mcp_constraint <<mcp>>
-  [Code Graph RAG] as code_graph <<mcp>>
+  [graphify\n(Code Graph)] as code_graph <<mcp>>
 }
 
 constraints -down-> mcp_constraint : violations
 
 ' Storage Layer (vertical stack)
 database "Storage Layer" as storage #F5F5F5 {
-  database "Graph DB\n(Primary Knowledge)\n.data/knowledge-graph/" as graphdb <<primary>>
+  database "km-core store\n(Graphology + Dolt)\ndata home var/dolt" as graphdb <<primary>>
   database "Qdrant\n(Docker Vector Search)" as qdrant <<search>>
-  database "SQLite\n(Analytics Only)\n.data/knowledge.db" as sqlite <<analytics>>
+  database "token-usage.db\n(SQLite, token usage)" as sqlite <<analytics>>
   folder ".coding/history/\n(Session Logs)" as lsl_logs <<logs>>
 }
 
-' Git-tracked JSON exports (MANDATORY bidirectional sync)
-file ".data/knowledge-export/*.json\n(Git-Tracked - MANDATORY)" as json #F9F9F9
+' Per-project exports, shared by git
+file "<repo>/.coding/kb/<project>.json\n(private git repo per project)" as json #F9F9F9
 
 km -down-> storage : all knowledge
 lsl -down-> lsl_logs : sessions
 mcp -down-> graphdb : insights
-graphdb <-down-> json : MANDATORY auto-sync\n(5s debounce)
+graphdb <-down-> json : export (debounced),\nmerged in at start
 
 note right of realtime
   **Real-Time Monitoring**
@@ -92,19 +92,17 @@ end note
 
 note right of graphdb
   **PRIMARY STORAGE**
-  • Both auto & manual knowledge
-  • Team-scoped (team:entity)
-  • Persistent (Level DB)
-  • Auto-exports to JSON (5s)
+  • Session learning and wave analysis
+  • obs-api is the only writer
+  • Persisted in Dolt, full history
+  • Exports to each repo
 end note
 
 note right of json
-  **MANDATORY SYNC (Phase 4)**
-  REQUIRED for team collaboration
-  Auto-export: 5s after changes
-  Auto-import: on startup
-  Cross-project persistence
-  Git-tracked by design
+  **Shared per project**
+  obs-api exports into each repo
+  At start every export is merged in
+  Pushed by `coding sync --push`
 end note
 
 @enduml

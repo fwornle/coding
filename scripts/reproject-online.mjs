@@ -16,7 +16,7 @@
  * A's data is read-only throughout. The script writes ONLY to a throwaway
  * Dolt database `reproject_<pid>_<ts>` (dropped when the script ends) and
  * its exports under `KM_GRAPH_DIR` (default
- * `/tmp/km-core-reproject-<runId>`); `.data/observation-export/` is
+ * `/tmp/km-core-reproject-<runId>`); the observation export is
  * never modified (SC#2 met by construction — `reprojectFromOnlineStore`
  * supports only the `jsonExports` source path; SQLite is rejected).
  *
@@ -27,7 +27,7 @@
  *   node scripts/reproject-online.mjs --resolve-dry-run # reproject (writes) + resolveEntities (dry-run only)
  *
  * Env:
- *   OBSERVATION_EXPORT_DIR  default ./.data/observation-export
+ *   OBSERVATION_EXPORT_DIR  default observationExportDir() in the data home
  *   KM_GRAPH_DIR            default /tmp/km-core-reproject-<runId> (exports, checkpoint)
  *   KM_DOLT_URL             Dolt server (lib/paths doltConnection)
  *   KM_ONTOLOGY_DIR         default <km-core-pkg-root>/ontology (auto-resolved
@@ -50,7 +50,7 @@
 import path from 'node:path';
 import process from 'node:process';
 import { randomUUID } from 'node:crypto';
-import { doltConnection } from '../lib/paths/index.mjs';
+import { doltConnection, observationExportDir } from '../lib/paths/index.mjs';
 import {
   GraphKMStore,
   dropDoltDatabase,
@@ -86,7 +86,7 @@ if (DRY_RUN && (RESOLVE || RESOLVE_DRY_RUN)) {
 const runId = randomUUID();
 const obsExportDir =
   process.env.OBSERVATION_EXPORT_DIR ||
-  path.resolve(process.cwd(), '.data/observation-export');
+  observationExportDir();
 const kmGraphDir =
   process.env.KM_GRAPH_DIR ||
   path.join('/tmp', 'km-core-reproject-' + runId);

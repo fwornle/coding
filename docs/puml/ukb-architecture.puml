@@ -1,168 +1,62 @@
 @startuml ukb-architecture
 !include _standard-style.puml
 
-title UKB (Update Knowledge Base) - Current Architecture (km-core)
+title Knowledge Workflow (wave analysis) - Architecture
 
 top to bottom direction
 
-' Entry point
-package "CLI Entry Point" {
-  [bin/semantic\nworkflow run wave-analysis] as cli
-  note right of cli
-    The UKB pass is a workflow, not a CLI
-    of its own: bin/semantic POSTs to the
-    :3848 SSE server, which runs it in the
-    process that owns the graph.
-    (lib/ukb-unified/ was the former entry
-    point and is deleted.)
-  end note
+package "Start" {
+  component "bin/semantic\nworkflow run wave-analysis" as cli <<cli>>
+  component "semantic-analysis SSE server\n:3848 (coding-services)" as sse <<api>>
 }
 
-' Core Services
-package "Core Services" {
-  [TeamCheckpointManager] as checkpoint
-  [GapAnalyzer] as gap
-  [WorkflowOrchestrator] as orchestrator
-  [DatabaseManager] as db_mgr
+package "obs-api :12436 (host)" {
+  component "POST /api/workflows/wave-analysis\none run at a time" as route <<api>>
+  component "WaveController" as wave <<agent>>
+  component "QA · classify · persist\nafter every wave" as steps <<core>>
+  component "KG operators\nconv aggr embed dedup pred merge" as ops <<core>>
+  component "km-core GraphKMStore\n(Graphology in memory)" as store <<core>>
 }
 
-' Input processing
-package "Knowledge Extraction" {
-  [Git History Analyzer] as git_analyzer
-  [StreamingKnowledgeExtractor] as extractor
-  [Pattern Detector] as pattern
-  [Significance Scorer] as scorer
+package "Inputs" {
+  component "Component manifest" as manifest <<util>>
+  component "graphify graph.json\n(code graph)" as graph <<storage>>
+  component "Repository code and docs" as code <<util>>
 }
 
-' Ontology integration
-package "Ontology Layer" {
-  [OntologyClassifier] as ontology
-  [4-Layer Classification] as layers
+package "Results" {
+  database "Dolt `knowledge`\n(data home var/dolt)" as dolt <<storage>>
+  file "<repo>/.coding/kb/\nknowledge-graph/ + insights/" as export
+  folder "data home var/workflow/\nprogress, reports, traces" as state
 }
 
-' Database layer
-package "Persistence (km-core)" {
-  [km-core-adapter] as km_adapter
-  [GraphKMStore\n(@fwornle/km-core)] as km_store
-  [persistWithKmCore()] as persist_fn
-  [mergeEntities()\n(deduplication)] as merge_fn
+package "Watch" {
+  component "Dashboard :3032\nUKB Workflows" as dash <<api>>
+  component "Knowledge viewer\n:3032/viewer/coding" as viewer <<api>>
 }
 
-' Storage layer
-package "Persistent Storage" {
-  database "Graphology\n(via km-core)" as graphology
-  database "LevelDB\n(<dataHome>/var/)" as leveldb
-  database "SQLite\n(.data/knowledge.db)" as sqlite_db
-  database "Qdrant\n(Vector DB)" as qdrant_db
-}
+cloud "rapid-llm-proxy\n:12435" as proxy <<external>>
 
-' Synchronized JSON export
-package "Git-Tracked Export" {
-  [GraphKnowledgeExporter] as exporter
-  file "JSON Files\n(<dataHome>/kb/…/exports)" as json_export
-}
+cli --> sse
+sse --> route : hands the run over
+route --> wave : in process
+manifest --> wave
+graph --> wave
+code --> wave
+wave --> steps
+steps --> ops
+ops --> store
+wave ..> proxy : LLM calls,\ntagged per step
+store --> dolt
+store --> export : export (debounced)
+wave --> state
+state --> dash
+store --> viewer : /api/v1
 
-' Visualization
-package "Visualization" {
-  [VKB Visualizer] as vkb
-  [Web UI (port 8080)] as web
-}
-
-' Core processing flow
-cli --> checkpoint
-cli --> gap
-cli --> orchestrator
-cli --> db_mgr
-orchestrator --> db_mgr
-orchestrator --> git_analyzer
-
-' Knowledge extraction
-git_analyzer --> extractor
-extractor --> pattern
-pattern --> scorer
-scorer --> extractor
-
-' Ontology classification
-extractor --> ontology
-ontology --> layers
-
-' Database management
-db_mgr --> km_adapter
-km_adapter --> km_store
-km_adapter --> persist_fn
-km_adapter --> merge_fn
-
-checkpoint --> gap
-
-' Storage
-km_store --> graphology
-km_store --> leveldb
-sqlite --> sqlite_db
-qdrant --> qdrant_db
-
-' Automatic JSON export (REQUIRED - keeps all storage layers in sync)
-km_store --> exporter : auto-export\n(5s debounce)
-exporter --> json_export : git-tracked\nsynchronization
-
-' Visualization
-leveldb --> vkb
-graphology --> vkb
-vkb --> web
-
-note right of checkpoint
-  **Team-wide Checkpoint**
-  • .data/ukb-last-run.json
-  • Git-tracked for team sync
-  • Enables incremental processing
-  • Tracks last commit & session
-end note
-
-note right of km_store
-  **km-core Persistence (System B)**
-  • GraphKMStore wraps Graphology
-  • LevelDB: <dataHome>/var/knowledge-graph/leveldb
-  • Entity resolution via ontology
-  • mergeEntities() deduplication
-  • KM_CORE_PERSISTENCE flag retired
-  • Legacy persistence modules removed
-  • **Shared with Systems A (online learning)
-    and C (OKB/OKM) — see
-    km-core-unified-architecture**
-end note
-
-note right of extractor
-  **Knowledge Processing Pipeline**
-  • Pattern detection
-  • Significance scoring (1-10)
-  • Ontology classification
-  • MCP semantic analysis integration
-end note
-
-note right of ontology
-  **4-Layer Classification**
-  1. Heuristic patterns
-  2. Keyword matching
-  3. Semantic similarity
-  4. LLM classification
-
-  Confidence threshold: 0.7
-end note
-
-note right of exporter
-  **Automatic Synchronization**
-  • Debounced: 5000ms
-  • Team-based files
-  • Git-tracked exports
-  • REQUIRED for sync
-  • Keeps all layers in sync
-end note
-
-note bottom of db_mgr
-  **Multi-Database Orchestration**
-  • km-core (knowledge graph)
-  • SQLite (relational queries)
-  • Qdrant (vector search - optional)
-  • Health status monitoring
+note right of route
+  obs-api holds the one live store
+  and is its only writer, so the
+  run happens in its process.
 end note
 
 @enduml

@@ -88,9 +88,9 @@ All three knowledge streams persist through the same **`@fwornle/km-core`** libr
 1. **Trigger**: `semantic workflow run wave-analysis --team coding` (saying "ukb" in an agent chat runs it)
 2. **Extract**: four waves plus six graph operators — see [Building the Knowledge](../guides/knowledge-workflows.md)
 3. **Classify**: 4-layer ontology pipeline via km-core's `OntologyRegistry`
-4. **Persist**: `persistWithKmCore()` writes to the km-core graph in the data home (`var/knowledge-graph/leveldb/`)
+4. **Persist**: `persistWithKmCore()` writes to the same km-core graph; the run executes inside obs-api, the store's only writer
 5. **Merge**: km-core `mergeEntities()` + `LayeredDeduplicator`
-6. **Export**: data home `kb/knowledge-graph/exports/general.json` (git-tracked, 5s debounce)
+6. **Export**: each repo's `.coding/kb/knowledge-graph/<project>.json` and insight documents in `.coding/kb/insights/`
 
 **System C — OKB / OKM Flow** (cross-repo, `_work/rapid-automations/.../operational-knowledge-management`):
 

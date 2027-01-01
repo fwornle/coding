@@ -46,25 +46,25 @@ learning -down-> localllm : sensitive\ndata
 package "MCP Integration Servers" as mcp #E0E7FF {
   [Semantic Analysis\n(14 Agents)] as semantic <<mcp>>
   [Constraint Monitor] as mcp_constraint <<mcp>>
-  [Code Graph RAG] as code_graph <<mcp>>
+  [graphify\n(Code Graph)] as code_graph <<mcp>>
 }
 
 constraints -down-> mcp_constraint : violations
 
 ' Storage Layer
 database "Storage Layer" as storage #F5F5F5 {
-  database "Graph DB\n(Primary Knowledge)\n.data/knowledge-graph/" as graphdb <<primary>>
+  database "km-core store\n(Graphology + Dolt)\ndata home var/dolt" as graphdb <<primary>>
   database "Qdrant\n(Docker Vector Search)" as qdrant <<search>>
-  database "SQLite\n(Analytics Only)\n.data/knowledge.db" as sqlite <<analytics>>
+  database "token-usage.db\n(SQLite, token usage)" as sqlite <<analytics>>
   folder ".specstory/history/\n(Session Logs)" as lsl_logs <<logs>>
 }
 
-' Git-tracked JSON exports
-file ".data/knowledge-export/*.json\n(Git-Tracked)" as json #F9F9F9
+' Per-project exports, shared by git
+file "<repo>/.coding/kb/<project>.json\n(private git repo per project)" as json #F9F9F9
 
 km -down-> storage : all knowledge
 lsl -down-> lsl_logs : sessions
 mcp -down-> graphdb : insights
-graphdb <-down-> json : auto-sync\n(5s debounce)
+graphdb <-down-> json : export (debounced),\nmerged in at start
 
 @enduml

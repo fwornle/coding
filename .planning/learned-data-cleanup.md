@@ -214,4 +214,9 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    moved: model probe results, avenue worktrees (`var/avenues`), the token scripts' default database.
    Still naming old `.data/knowledge-export` or `observation-export` paths: one-off scripts, `bin/{clean,fix}-knowledge-base`,
    the copilot adapters and four semantic-analysis agents. They only read, and find nothing.
-7. Delete the quarantine after 30 quiet days; remove those dead readers; diagrams (`docs/puml`) and docs.
+7. **Dead readers and diagrams** (done 2027-01-01): 13 one-off scripts and modules, 4 files of semantic-analysis
+   and the old export readers in its agents are gone; 29 diagrams shown nowhere are deleted, the 16 on the
+   site and in the README show the present storage. Left: pages under `docs/` from before the site
+   (continuous learning, GraphDB migration, memory systems, …) with their own old diagrams; text and picture
+   agree there, both describe the system of 2025.
+8. From 2027-01-30: delete the quarantine if it stayed quiet (asked for separately).
