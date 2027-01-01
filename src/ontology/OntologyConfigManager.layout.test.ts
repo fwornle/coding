@@ -22,7 +22,7 @@
 
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve, basename, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,15 +37,10 @@ const __dirname = dirname(__filename);
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
 const ONTOLOGY_DIR = join(REPO_ROOT, 'config', 'ontologies');
 
-const TEAMS = [
-  'agentic',
-  'cluster-reprocessing',
-  'code-entities',
-  'coding',
-  'raas',
-  'resi',
-  'ui',
-];
+// Every team with an ontology on disk; development-knowledge is the upper one.
+const TEAMS = readdirSync(ONTOLOGY_DIR)
+  .filter((f) => f.endsWith('-ontology.json') && f !== 'development-knowledge-ontology.json')
+  .map((f) => f.slice(0, -'-ontology.json'.length));
 
 // Two-tier paths that callers (tools.ts:2779-2780) construct today. These do
 // NOT exist on disk; the resolver must accept them and find the flat-layout
@@ -74,10 +69,11 @@ describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integrati
       existsSync(join(ONTOLOGY_DIR, 'coding-ontology.json')),
       `sanity-gate: coding-ontology.json must exist in ${ONTOLOGY_DIR}`,
     );
+    assert.ok(TEAMS.length > 1, `sanity-gate: expected several team ontologies, got: ${TEAMS.join(', ')}`);
   });
 
   // -------------------------------------------------------------------------
-  // Test A: parameterised across all 7 teams — initialize() succeeds against
+  // Test A: parameterised across every team on disk — initialize() succeeds against
   // the real flat layout when the caller passes the two-tier paths.
   // -------------------------------------------------------------------------
   it('Test A: initialize() succeeds against REAL flat layout for every team currently on disk', async () => {
@@ -163,12 +159,12 @@ describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integrati
   //   is now declared in `config/ontologies/upper.json` with `name` +
   //   `repoRoot` properties and `relationships: {}`. Because every team's
   //   `<team>-ontology.json` declares `meta.extends: "upper"`, the
-  //   `Project` class is visible to all 7 teams' km-core registries on the
+  //   `Project` class is visible to every team's km-core registries on the
   //   next registry load — zero per-team duplication.
   //
   //   This plan (42.1.2 Plan 02) RESTORES the positive assertion the
   //   original 42.1.1 plan asked for, parameterised across every team in
-  //   the existing `TEAMS` literal. The Phase 42.1.1 "layer-2 follow-up —
+  //   `TEAMS`. The Phase 42.1.1 "layer-2 follow-up —
   //   Project class not on disk" known-residual closes when this test
   //   goes green. Cross-reference: Phase 42.1.1 Plan 01 SUMMARY § Known
   //   Residuals (NEW); Phase 42.1.2 CONTEXT.md § Verification Boundary
@@ -216,8 +212,7 @@ describe('Phase 42.1.1 Plan 01 Task 2 — OntologyConfigManager layout integrati
       // (2) Component — canary class, sourced from coding-ontology.json
       // (matches registry-adoption.test.ts:88). Only the 'coding' team's
       // lower ontology declares Component; other teams' lower ontologies
-      // declare their own L2 classes (e.g. AgentFramework for agentic,
-      // EmbeddedFunction for resi). Gate this assertion to team='coding'
+      // declare their own L2 classes (e.g. EmbeddedFunction for resi). Gate this assertion to team='coding'
       // so it stays a true canary, not a false positive.
       if (team === 'coding') {
         assert.equal(

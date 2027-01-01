@@ -179,10 +179,16 @@ describe('gate helpers', () => {
   });
 
   test('a relay whose service is down answers 502', async () => {
-    const dead = await echoServer();
-    const { g } = await gate({ httpGet: [{ listen: 0, port: dead + 1, paths: ['/health/state'] }] });
+    // Hold the port until the gate listens. An unheld one (say, the next number)
+    // is what the kernel hands the gate itself, which then relays to itself
+    // until the machine has no free port left.
+    const svc = net.createServer();
+    await new Promise((r) => svc.listen(0, '127.0.0.1', r));
+    const dead = svc.address().port;
+    const { g } = await gate({ httpGet: [{ listen: 0, port: dead, paths: ['/health/state'] }] });
+    await new Promise((r) => svc.close(r));
     const status = await new Promise((resolve) => {
-      http.get({ host: '127.0.0.1', port: g.ports[`get:${dead + 1}`], path: '/health/state' }, (res) => { res.resume(); resolve(res.statusCode); })
+      http.get({ host: '127.0.0.1', port: g.ports[`get:${dead}`], path: '/health/state' }, (res) => { res.resume(); resolve(res.statusCode); })
         .on('error', () => resolve('error'));
     });
     assert.equal(status, 502);
