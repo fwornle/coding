@@ -89,7 +89,7 @@ semantic workflow run wave-analysis --team coding
 - ✅ Deliberate, high-quality capture
 - ✅ 14-agent semantic analysis workflow
 
-**See**: [Semantic Analysis Documentation](../knowledge-management/semantic-analysis.md)
+**See**: [Update the Knowledge Base](../knowledge-management/ukb-update.md)
 
 #### Why Both Systems?
 
@@ -97,7 +97,7 @@ semantic workflow run wave-analysis --team coding
 |--------|-------------------|-------------------|
 | **Capture** | Automatic, real-time | Manual trigger, AI-driven |
 | **Quality** | Good, contextual | Excellent, AI-analyzed |
-| **Effort** | Zero | Low (just type "ukb") |
+| **Effort** | Zero | Low (one command) |
 | **Use Case** | In-the-moment solutions | Architectural decisions |
 | **Timing** | During coding | After reflection |
 
@@ -149,15 +149,15 @@ The system:
 From curriculum-alignment project:
 
 ```bash
-ukb --interactive  # Writes to coding/.data/knowledge-graph/
-vkb                # Reads from coding/.data/knowledge-graph/
+kb search "viewport culling"   # searches the shared knowledge base
+vkb                            # opens it in the browser
 ```
 
 From nano-degree project:
 
 ```bash
-ukb --interactive  # SAME database: coding/.data/knowledge-graph/
-vkb                # SAME database: coding/.data/knowledge-graph/
+kb search "viewport culling"   # the same knowledge base
+vkb
 ```
 
 **Result**: ALL projects share the same knowledge base, isolated by team via node IDs.
@@ -185,14 +185,11 @@ coding --claude
 
 #### Manual Capture (UKB)
 
-**For deliberate, structured insights:**
+**For a structured survey of a whole repo:**
 
 ```bash
-# Automatic capture from git commits
-ukb --auto
-
-# Interactive capture for deep insights
-ukb --interactive
+# Study the whole repo in four waves
+semantic workflow run wave-analysis --team coding
 ```
 
 #### Storage Pattern
@@ -224,8 +221,6 @@ Reusable solutions that work across multiple projects:
 ### WorkflowPattern
 Standard workflows and processes:
 - ClaudeCodeStartupPattern
-- UKB Command Execution
-- VKB Command Execution
 
 ### CodingInsight
 Specific learnings from problem-solving:
@@ -269,9 +264,8 @@ cat /Users/you/Agentic/coding/.data/knowledge-export/coding.json | jq '.entities
 When you solve something that could help in other projects:
 
 ```bash
-ukb --interactive
-# Provide detailed context and mark high significance
-# Automatically saved to central database and exported to JSON
+# Propose it; it is held until a person accepts it in the viewer's Changes view
+kb propose --data '{"kb":"coding","rationale":"...","entities":[{"name":"...","entityType":"Detail","description":"..."}]}'
 ```
 
 ### 4. Reference Patterns in CLAUDE.md
@@ -300,7 +294,7 @@ coding --claude
 
 ### Sharing Knowledge
 
-1. Capture insights with `ukb` (from any project)
+1. Capture insights: automatically in every session, or with the wave analysis
 2. Auto-export creates JSON at `coding/.data/knowledge-export/${team}.json`
 3. Commit JSON exports:
 

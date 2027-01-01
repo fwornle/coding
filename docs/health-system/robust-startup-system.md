@@ -480,17 +480,14 @@ const SERVICE_CONFIGS = {
 
 ## Troubleshooting
 
-### VKB Server Won't Start
+### The Knowledge Viewer Won't Open
 
 ```bash
-# Check VKB logs
-tail -f /tmp/vkb-server.log
+# Does the container serve the viewer?
+curl -sI http://localhost:3032/viewer/coding | head -1
 
-# Test VKB health endpoint
-curl http://localhost:8080/health
-
-# Check if port is blocked
-lsof -i :8080
+# Does obs-api serve its data?
+curl -s http://localhost:12436/health
 ```
 
 ### Constraint Monitor Won't Start

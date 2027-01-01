@@ -180,7 +180,7 @@ That is the self-improving loop: today's session is tomorrow's context.
 | System | Command | Description |
 |--------|---------|-------------|
 | **LSL** | Automatic | Runs in background, no commands needed |
-| **UKB** | `semantic workflow run wave-analysis --team coding` | Knowledge extraction pass (async, 10–20 min) |
+| **UKB** | `semantic workflow run wave-analysis --team coding` | Knowledge extraction pass (async, 45–75 min) |
 | **UKB** | `semantic workflow run wave-analysis --team coding --debug` | Same pass with a mocked LLM, single-stepped |
 | **UKB** | `semantic workflow status` | Progress of the current run |
 | **VKB** | `vkb` | Open the knowledge viewer (`127.0.0.1:3032/viewer/coding`) |
@@ -188,9 +188,8 @@ That is the self-improving loop: today's session is tomorrow's context.
 | **Health** | `coding --health` | Check all service health |
 | **Health** | Dashboard | View at `localhost:3032` |
 
-UKB is the name of the extraction workflow, not a shell command (the `ukb` command was removed
-in Nov 2025). Saying "ukb" in an agent chat is resolved by the `/semantic` skill to
-`semantic workflow run wave-analysis --team coding`. The `--debug` variant runs the same pass
+UKB (update knowledge base) is the name of the extraction workflow. In an agent chat, say "ukb"
+and the `/semantic` skill runs `semantic workflow run wave-analysis --team coding`. The `--debug` variant runs the same pass
 with a mocked LLM, single-stepped — useful for watching the agent workflow without spending
 tokens.
 

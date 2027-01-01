@@ -63,18 +63,18 @@ provider — and so carry complete configurations and worked examples rather tha
 </a>
 
 <a href="vkb-visualization/" class="thumbnail-card">
-  <img src="../images/vkb-cli-architecture.png" alt="VKB Visualization">
+  <img src="../images/vkb-hero.png" alt="VKB Visualization">
   <div class="card-content">
     <h3>VKB Visualization</h3>
-    <p>Interactive knowledge graph exploration, CLI commands, and HTTP API endpoints</p>
+    <p>Interactive knowledge graph exploration: open it with <code>vkb</code></p>
   </div>
 </a>
 
 <a href="knowledge-workflows/" class="thumbnail-card">
-  <img src="../images/ukb-architecture.png" alt="Knowledge Workflows">
+  <img src="../images/health-monitor-multi-agent-wf.png" alt="Knowledge Workflows">
   <div class="card-content">
     <h3>Knowledge Workflows</h3>
-    <p>14-agent UKB system, continuous learning, and SmartOrchestrator coordination</p>
+    <p>The wave analysis of a whole repo: start it, follow it, and see the result</p>
   </div>
 </a>
 

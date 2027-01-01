@@ -192,7 +192,7 @@ Files requiring Logger migration are prioritized as follows:
 ### Phase 3: Knowledge Management
 - `src/knowledge-management/` - UKB services
 - `src/databases/` - Database managers
-- `lib/vkb-server/` - VKB API
+- `integrations/unified-viewer/` - Knowledge viewer
 
 ### Phase 4: Live Logging
 - `src/live-logging/` - LSL system

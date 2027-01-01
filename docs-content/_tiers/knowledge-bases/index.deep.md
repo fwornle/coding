@@ -43,9 +43,8 @@ Two paths feed the same graph:
 | **Online learning** ([Observational Memory](../core-systems/observational-memory.md)) | continuously — every agent exchange in a coding-managed session | observations, consolidated into digests and promoted to insights |
 | **Wave analysis** ([Building the Knowledge](../guides/knowledge-workflows.md)) | on demand: `semantic workflow run wave-analysis --team coding` (45–75 min) | the component hierarchy, insights and insight documents — from the code, its docs and code graph, and the insights online learning has already recorded |
 
-The analysis pass is what people call **"ukb"** (update knowledge base). There is no `ukb`
-command any more; saying "ukb" in an agent chat makes the `/semantic` skill run the command
-above.
+In an agent chat, say **"ukb"** (update knowledge base) and the `/semantic` skill runs the
+command above for you.
 
 ### Where it lives
 

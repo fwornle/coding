@@ -149,6 +149,6 @@ A completed run can be **forked into avenues**: the same prompt swept across the
 
 ![Avenues — fork lineage, isolated worktrees, promote / prune](../images/avenue-fork-lineage.png)
 
-**Service ports involved:** dashboard `:3032` · dashboard API `:3033` · vkb / experiments API `:8080` · llm-proxy `:12435` · obs-api / retrieval `:12436`. The proxy, obs-api, and ETM run as auto-respawning launchd daemons (`com.coding.*`).
+**Service ports involved:** dashboard `:3032` · dashboard API `:3033` · llm-proxy `:12435` · obs-api / retrieval / experiments API `:12436`. The proxy, obs-api, and ETM run as auto-respawning launchd daemons (`com.coding.*`).
 
 See the [Dashboard Reference](dashboard-reference.md) for every tab, column, badge, and tooltip.

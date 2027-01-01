@@ -68,24 +68,17 @@ CODING_TEAM=resi claude-mcp
 
 ### Adding Knowledge to Your Team
 
-When `CODING_TEAM` is set, new knowledge goes to your team file:
+Sessions add knowledge automatically, to the project they ran in. To survey a whole repo:
 
 ```bash
-# Add entity to your team's knowledge base
-ukb --add-entity --name "TeamSpecificPattern" --type "TechnicalPattern"
-
-# Interactive mode (saves to team file)
-ukb --interactive
+semantic workflow run wave-analysis --team coding
 ```
 
 ### Viewing Team Knowledge
 
 ```bash
-# View your team's knowledge
+# Open the viewer; the Teams filter selects what you see
 vkb
-
-# View specific team (if you have access)
-CODING_TEAM=ui vkb
 ```
 
 ### Cross-Team Patterns
@@ -212,7 +205,7 @@ echo $CODING_TEAM
 ls shared-memory-${CODING_TEAM}.json
 
 # Test knowledge loading
-ukb --status --team $CODING_TEAM
+kb scope
 ```
 
 ### Knowledge Going to Wrong Team

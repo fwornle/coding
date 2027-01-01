@@ -135,11 +135,11 @@ const best = await detector.getBest();
 Structured insight capture:
 
 ```bash
-# Auto-analysis from git commits
-ukb
+# Study the whole repo (runs in the background)
+semantic workflow run wave-analysis --team coding
 
-# Structured interactive capture
-ukb --interactive
+# Progress of the run
+semantic workflow status
 
 # Visualization
 vkb

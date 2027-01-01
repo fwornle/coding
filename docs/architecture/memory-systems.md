@@ -106,39 +106,27 @@ value: {
 
 The graph database is accessible through multiple interfaces for different use cases:
 
-#### 1. CLI Access (UKB Commands)
+#### 1. CLI Access (`kb`)
 ```bash
-# Create entity
-ukb add "Pattern" "API Design Pattern"
+# Search entities
+kb search "API design" --type Insight
 
-# Query entities
-ukb query --team coding --type Pattern
+# One entity, with provenance
+kb get <id>
 
-# View relationships
-ukb relations --from "Pattern1"
+# Its neighbours
+kb traverse <id> --depth 2
 ```
 
 **Used by**: Any CLI-based coding agent (Claude Code, Cursor, Aider, etc.)
 
-#### 2. HTTP API (VKB Server)
+#### 2. HTTP API (obs-api, `:12436`)
 ```bash
-# Get all entities for team
-GET /api/entities?team=coding
+# List entities
+GET /api/v1/entities?limit=50
 
-# Get entity details
-GET /api/entities/:id
-
-# Get relationships
-GET /api/relations?team=coding
-
-# Create entity
-POST /api/entities
-{
-  "name": "PatternName",
-  "entityType": "Pattern",
-  "team": "coding",
-  "observations": [...]
-}
+# List relations
+GET /api/v1/relations
 ```
 
 **Used by**: Web interfaces, VS Code extensions, remote agents

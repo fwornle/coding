@@ -386,8 +386,7 @@ configuration has since changed.
 | Port | Service | Key routes |
 |------|---------|-----------|
 | **12435** | rapid-llm-proxy / token tap | `/api/complete`, `/api/token-usage/recent`, `/v1/copilot/…`, `/api/llm/settings` |
-| **12436** | obs-api / retrieval | `/api/retrieve` |
-| **8080** | vkb-server / experiments API | `/api/experiments/*` |
+| **12436** | obs-api / retrieval / experiments | `/api/retrieve`, `/api/experiments/*` |
 | **3032** | dashboard | Performance page |
 | **3034** | health coordinator | `/health/state` |
 | **3033** | Health API | — |

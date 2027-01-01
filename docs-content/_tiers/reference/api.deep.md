@@ -222,7 +222,7 @@ GET /api/alerts?limit=10
 ### Knowledge Graph API (Port 12436)
 
 The knowledge viewer (`vkb`, served at `:3032/viewer/coding`) reads its data from km-core's REST
-surface on the observations API. There is no separate VKB server on `:8080` any more.
+surface on the observations API.
 
 #### List Entities
 

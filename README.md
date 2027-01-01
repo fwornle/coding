@@ -253,7 +253,7 @@ Real-time code quality enforcement through PreToolUse hooks
 
 #### [🧠 Knowledge Management](docs/knowledge-management/)
 **Two Complementary Approaches** for knowledge capture and retrieval:
-- **Manual/Batch (UKB)**: Git analysis and interactive capture for team sharing
+- **On demand (UKB)**: `semantic workflow run wave-analysis --team coding` studies the whole repo in four waves
 - **Online (Continuous Learning)**: Real-time session learning with semantic search
 - **Visualization (VKB)**: Web-based graph visualization — `vkb` opens it (served by the coding-services container at `http://127.0.0.1:3032/viewer/coding`)
 - **Ontology Classification**: 4-layer classification pipeline
@@ -278,7 +278,7 @@ Real-time per-exchange observations from live coding sessions, inspired by the o
 - **[System Health Dashboard](integrations/system-health-dashboard/)** - Real-time health visualization
 - **[Constraint Monitor](integrations/constraint-monitor/)** - PreToolUse hook enforcement
 - **[Semantic Analysis](integrations/mcp-semantic-analysis/)** - 11-agent AI analysis system
-- **[VKB Visualizer](integrations/vkb-visualizer/)** - Knowledge graph visualization
+- **[Unified Viewer](integrations/unified-viewer/)** - Knowledge graph visualization, opened by `vkb`
 - **[All Integrations](integrations/)** - Complete integration list
 
 ### Skills & Commands
@@ -326,8 +326,8 @@ PreToolUse hook integration for real-time code quality enforcement:
 
 Capture, organize, and visualize development insights with git-based team collaboration:
 
-- **UKB (Update Knowledge Base)**: Auto git analysis + interactive capture
-- **VKB (Visualize Knowledge Base)**: Web-based graph visualization
+- **UKB (Update Knowledge Base)**: `semantic workflow run wave-analysis --team coding`, or say "ukb" in an agent chat
+- **VKB (Visualize Knowledge Base)**: Web-based graph visualization, opened by `vkb`
 - **Graph Database**: Agent-agnostic persistent storage (Graphology + Level)
 - **Git-Tracked JSON**: Team collaboration via pretty JSON exports
 - **Auto-Sync**: Import on startup, export on changes (5s debounce)
@@ -363,10 +363,11 @@ Capture, organize, and visualize development insights with git-based team collab
 ### Knowledge Management
 
 ```bash
-# Start visualization server
-vkb
+# Update the knowledge base (runs in the background)
+semantic workflow run wave-analysis --team coding
 
-# Opens http://127.0.0.1:3032/viewer/coding
+# Open the knowledge graph: http://127.0.0.1:3032/viewer/coding
+vkb
 ```
 
 ### Constraint Monitoring
