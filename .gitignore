@@ -236,6 +236,7 @@ local_cache/
 .mcp-sync/
 .observations/
 .pids/
+.ruff_cache/
 .spec-workflow/
 .live-process-registry.json
 .services-running.json
