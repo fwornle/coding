@@ -11,8 +11,9 @@ const codingRepo = process.env.CODING_REPO || path.join(__dirname, '..');
 // which combined-status-line.js also uses — the two MUST agree on the filename
 // or this fast path silently never finds the cache the full render writes.
 const { paneIdentity, borrowTail } = require(path.join(codingRepo, 'lib', 'statusline', 'pane-cache-key.cjs'));
+const { logsDir, statusLineDir } = require(path.join(codingRepo, 'lib', 'paths', 'data-home.cjs'));
 const { projectPath, projectName, agent: paneAgent, paneWidth, reserve: paneReserve, features: paneFeatures, suffix: cacheSuffix } = paneIdentity();
-const cacheFile = path.join(codingRepo, '.logs', `combined-status-line-cache${cacheSuffix}.txt`);
+const cacheFile = path.join(statusLineDir(), `combined-status-line-cache${cacheSuffix}.txt`);
 
 // The `statusline` feature, off: print nothing and exit 0 before reading any
 // cache. Exit 0 matters — tmux's status-right is wrapped in
@@ -108,7 +109,7 @@ function ageToActivityIcon(ageMs) {
 // pre-fix sidecar is still on disk during the first post-fix tick.
 function readProjectMapping() {
   try {
-    const file = path.join(codingRepo, '.logs', 'combined-status-line-projects.json');
+    const file = path.join(statusLineDir(), 'combined-status-line-projects.json');
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch { return {}; }
 }
@@ -370,7 +371,7 @@ const BG_REFRESH_THRESHOLD_MS = 10000;
 
 if (!cachedContent.trimEnd() && projectName) {
   try {
-    const logsDir = path.join(codingRepo, '.logs');
+    const cacheDir = statusLineDir();
     // The borrowable tail is EVERY key component that is not the pane's identity:
     // width and the feature fingerprint. Only project and agent may differ.
     //
@@ -385,10 +386,10 @@ if (!cachedContent.trimEnd() && projectName) {
     // and a line carrying badges for features this pane has turned off can
     // never be adopted (an all-on `-w220.txt` no longer ends with `-w220-f7.txt`).
     const tailSuffix = borrowTail({ paneWidth, reserve: paneReserve, features: paneFeatures });
-    const siblings = fs.readdirSync(logsDir)
+    const siblings = fs.readdirSync(cacheDir)
       .filter(f => f.startsWith('combined-status-line-cache-') && f.endsWith(tailSuffix));
     for (const sib of siblings) {
-      const sibPath = path.join(logsDir, sib);
+      const sibPath = path.join(cacheDir, sib);
       const stat = fs.statSync(sibPath);
       const age = Date.now() - stat.mtimeMs;
       if (age < CACHE_TTL_MS) {
@@ -481,7 +482,7 @@ function logFailure(reason, code, signal) {
       stdoutTail: output.replace(/\r?\n$/, '').split('\n').slice(-2).join('\n'),
     };
     fs.appendFileSync(
-      path.join(codingRepo, '.logs', 'csl-failures.jsonl'),
+      path.join(logsDir(), 'csl-failures.jsonl'),
       JSON.stringify(entry) + '\n'
     );
   } catch { /* logging must never throw */ }

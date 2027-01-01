@@ -147,8 +147,7 @@
         "**/README*",
         "**/CLAUDE.md",
         "package.json",
-        "src/**/*.js",
-        ".spec-workflow/**/*"
+        "src/**/*.js"
       ],
       "exclude_patterns": [
         "node_modules/**",
@@ -177,8 +176,7 @@
         "**/CHANGELOG*",
         "**/CLAUDE.md",
         "package.json",
-        "src/**/*.js",
-        ".spec-workflow/**/*"
+        "src/**/*.js"
       ]
     },
     "performance": {

@@ -38,7 +38,8 @@ stop_process() {
 }
 
 # Read current services if available
-SERVICES_FILE=".services-running.json"
+VAR_DIR="$(node "$(dirname "${BASH_SOURCE[0]}")/bin/coding-data-home" --var)"
+SERVICES_FILE="$VAR_DIR/state/services-running.json"
 if [ -f "$SERVICES_FILE" ]; then
     echo "📋 Reading current services from $SERVICES_FILE"
     
@@ -79,7 +80,7 @@ for port in 8080 8001; do
 done
 
 # Log shutdown
-echo "$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ") - Services stopped" >> logs/live-logging.log
+echo "$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ") - Services stopped" >> "$VAR_DIR/logs/live-logging.log"
 
 # Remove services tracking file
 if [ -f "$SERVICES_FILE" ]; then

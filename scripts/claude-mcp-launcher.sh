@@ -141,42 +141,6 @@ if [[ -f "$SHARED_MEMORY" ]]; then
     entity_count=$(jq '.entities | length' "$SHARED_MEMORY" 2>/dev/null || echo "0")
     relation_count=$(jq '.relations | length' "$SHARED_MEMORY" 2>/dev/null || echo "0")
     echo -e "${GREEN}🧠 Knowledge Base: $entity_count entities, $relation_count relations${NC}"
-    
-    # Create startup reminder for Claude
-    SYNC_DIR="$CODING_REPO_DIR/.mcp-sync"
-    mkdir -p "$SYNC_DIR"
-    cat > "$SYNC_DIR/startup-reminder.md" << 'STARTUP_EOF'
-# 🚨 CLAUDE CODE STARTUP CHECKLIST 🚨
-
-## MANDATORY FIRST STEPS:
-
-1. **Query VKB for patterns:**
-   ```
-   vkb search "ConditionalLoggingPattern"
-   vkb search "ReduxStateManagementPattern"
-   vkb search "ClaudeCodeStartupPattern"
-   ```
-
-2. **Apply patterns immediately:**
-   - ❌ NEVER use console.log 
-   - ✅ ALWAYS use Logger class
-   - ❌ NEVER use local React state
-   - ✅ ALWAYS use Redux patterns
-
-3. **Knowledge Management Rules:**
-   - ❌ NEVER edit GraphDB files directly
-   - ✅ ALWAYS use: semantic workflow run wave-analysis --team coding
-   - ✅ Use vkb to visualize knowledge graph
-   - ❌ There is NO working knowledge-base CLI by the old name - a constraint blocks it
-   - 📊 Knowledge stored in Dolt, exported per project to .coding/kb/
-
-4. **Verify logging is working:**
-   - Check if today's session is being logged
-   - Ensure the repo's history dir (.coding/history)
-
-## ⚠️ FAILURE TO FOLLOW = ARCHITECTURAL MISTAKES ⚠️
-
-STARTUP_EOF
 
 fi
 

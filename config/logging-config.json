@@ -5,7 +5,6 @@
   "level": "info",
   "console": true,
   "file": false,
-  "filePath": "logs/app.log",
   "colors": true,
   "timestamp": true,
 

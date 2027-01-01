@@ -430,11 +430,6 @@ class E2ETestFramework extends EventEmitter {
     const uniqueHashes = new Set(userHashes);
     ctx.assertEqual(uniqueHashes.size, users.length, 'Each user should have unique hash');
     
-    // Test buffer file separation
-    for (const [i, userHash] of userHashes.entries()) {
-      const bufferPath = `.mcp-sync/tool-interaction-buffer-${userHash}.jsonl`;
-      ctx.assert(!bufferPath.includes('undefined'), `Buffer path should be valid for user ${users[i]}`);
-    }
   }
 
   async testHealthMonitoring(ctx) {

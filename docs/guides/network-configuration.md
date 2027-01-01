@@ -94,7 +94,7 @@ The status line reflects the new P: state within **≤5 seconds** (one tmux refr
 | Step | Latency | Mechanism |
 |------|---------|-----------|
 | proxydetox stop/start | instant | `launchctl unload`/`load` |
-| Cache invalidation | instant | `rm .logs/combined-status-line-cache-*.txt` |
+| Cache invalidation | instant | `rm <data home>/var/state/statusline/combined-status-line-cache-*.txt` |
 | Coordinator re-probe | instant | `POST /health/refresh` resets rate-limiter + forces tick |
 | tmux renders | ≤5s | `status-interval 5` picks up fresh state |
 
@@ -240,7 +240,7 @@ CODING_FORCE_CN=true coding --opencode --dry-run
 |---|---|---|
 | `N:OPEN` when on office LAN | Coordinator started on hotspot; stale DNS servers (pre-`dig` fix) or process running old code | Restart coordinator: `launchctl stop com.coding.health-coordinator && launchctl start com.coding.health-coordinator` |
 | `P:ON` after `px off` | Pre-2026-07-26 badge showed daemon truth only | Fixed: badge is now three-state — `px off` with the daemon loaded renders `P:AUTO` (expected; the always-on daemon auto-DIRECTs off-CN). `P:OFF` now only means the daemon is down |
-| Status line takes >10s to show P: change | Cache files not invalidated; coordinator not notified | Ensure `px` does `rm .logs/combined-status-line-cache-*.txt` AND `curl -s -X POST http://localhost:3034/health/refresh` |
+| Status line takes >10s to show P: change | Cache files not invalidated; coordinator not notified | Ensure `px` does `rm <data home>/var/state/statusline/combined-status-line-cache-*.txt` AND `curl -s -X POST http://localhost:3034/health/refresh` |
 | LLM proxy 500s after `px off` | Proxy dead but LLM proxy still routing through `ProxyAgent` | LLM proxy now has `smartFetch()` with 5s proxy-alive cache — recovers automatically |
 | 502 Bad Gateway in OpenCode | Proxy interfering with streaming API | Check proxydetox is running: `lsof -i :3128` |
 | All API calls timeout (000) | Inside VPN/CN without proxy | Run `px` to start proxydetox, or set `HTTP_PROXY` |

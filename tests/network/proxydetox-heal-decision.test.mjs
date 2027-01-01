@@ -154,7 +154,7 @@ describe('neededProbes — the steady state stays free', () => {
 });
 
 describe('the 2026-08-30 incident, replayed', () => {
-  // .logs/health-coordinator.log, 09:35:04 -> 09:36:21. The VPN was in
+  // health-coordinator.log, 09:35:04 -> 09:36:21. The VPN was in
   // transition. Every line in that window logged "port alive"/"port listening",
   // so the socket was bound throughout and the daemon was never at fault —
   // yet the coordinator kickstarted it repeatedly and three `coding --pi`
@@ -206,7 +206,7 @@ describe('the 2026-08-30 incident, replayed', () => {
 });
 
 describe('2026-10-03, leaving VPN: the heal debounce raced the location hysteresis', () => {
-  // .logs/health-coordinator.log, 08:12:46-08:12:56Z. The socket stayed bound,
+  // health-coordinator.log, 08:12:46-08:12:56Z. The socket stayed bound,
   // the host had internet directly, the corporate host was unreachable through
   // the proxy -- the VPN-transition shape -- while the location probe had said
   // `open` twice and the hysteresis held `vpn` (2/3). The third failure healed:

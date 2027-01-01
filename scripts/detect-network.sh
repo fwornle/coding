@@ -197,7 +197,7 @@ ensure_proxydetox_up() {
   # behind it is unreachable — and only the first is fixable here. This function
   # used to answer both with bootout + bootstrap + kickstart, three times, on
   # every launch, with no debounce. On 2026-08-30 09:35 that ran on a healthy
-  # daemon whose socket was bound the whole time (see .logs/health-coordinator.log
+  # daemon whose socket was bound the whole time (see health-coordinator.log
   # and lib/network/proxydetox-heal-decision.mjs), while the VPN was mid-
   # transition, and three `coding --pi` launches failed inside the window.
   #

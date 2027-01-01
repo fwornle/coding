@@ -66,7 +66,7 @@ the store reaches the host.
 | Claude Code | `~/.claude/projects/<dir>/<session>.jsonl` | this project's folder is mounted into the box; the boxed Claude writes the same files. A session in a git worktree elsewhere is not logged | by session id: the launcher pins it (`--session-id`) and records it — exact |
 | Copilot CLI | `~/.copilot/session-state/<id>/events.jsonl` | the folder is mounted into the box | by time: a box run of Copilot in that project was live then |
 | OpenCode | `~/.local/share/opencode/opencode.db` (one SQLite database, WAL) | **not** shared: the box keeps its own database and exports a single-file copy to `~/.coding/box/opencode/<home volume>/opencode.db` (below) | by store: read from the box copy or the host database — exact |
-| Pi | `<project>/.observations/pi-sessions/` | already in the project, which the box mounts | by time, as for Copilot |
+| Pi | `<data home>/var/pi-sessions/<project>/` | that one folder, mounted from the host | by time, as for Copilot |
 
 **Why OpenCode is different.** OpenCode keeps all its sessions in one SQLite
 database in WAL mode, and forces that mode. WAL needs a shared-memory index

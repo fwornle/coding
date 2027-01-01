@@ -408,7 +408,7 @@ coding --lsl-status
 
 1. Is `AGENT_ENABLE_PIPE_CAPTURE=true` set in config?
 2. Is `AGENT_PROMPT_REGEX` a valid regex?
-3. Check capture file exists: `ls $CODING_REPO/.logs/capture/`
+3. Check capture file exists: `ls <data home>/var/logs/capture/`
 4. Check capture-monitor.js logs
 
 ---

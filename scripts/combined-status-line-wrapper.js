@@ -31,7 +31,8 @@ const codingRepo = process.env.CODING_REPO || join(__dirname, '..');
 const require = createRequire(import.meta.url);
 const { paneIdentity } = require(join(codingRepo, 'lib', 'statusline', 'pane-cache-key.cjs'));
 const { suffix: cacheSuffix } = paneIdentity();
-const cacheFile = join(codingRepo, '.logs', `combined-status-line-cache${cacheSuffix}.txt`);
+const { statusLineDir } = require(join(codingRepo, 'lib', 'paths', 'data-home.cjs'));
+const cacheFile = join(statusLineDir(), `combined-status-line-cache${cacheSuffix}.txt`);
 
 // The `statusline` feature, off: print nothing and exit 0 before touching the
 // cache. Exit 0 matters — tmux's status-right is wrapped in
@@ -44,7 +45,7 @@ if (!statuslineEnabled()) {
 }
 
 // Invalidation flag — `px` toggle writes this to force immediate re-render
-const invalidateFlag = join(codingRepo, '.logs', 'statusline-invalidate');
+const invalidateFlag = join(statusLineDir(), 'statusline-invalidate');
 let cacheInvalidated = false;
 try {
   if (existsSync(invalidateFlag)) {

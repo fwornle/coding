@@ -26,6 +26,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+
+import { piSessionsDir } from '../../lib/paths/index.mjs';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -162,6 +164,7 @@ configure_proxy_routing
     PATH: `${box.shims}:${process.env.PATH}`,
     HOME: box.home,
     CODING_REPO: box.repo,
+    CODING_DATA_HOME: path.join(box.dir, 'data-home'),
     TARGET_PROJECT_DIR: box.project,
     LLM_PROXY_PORT: String(up.address().port),
     LLM_CLI_PROXY_PORT: String(up.address().port),
@@ -179,7 +182,9 @@ configure_proxy_routing
     const timer = setTimeout(() => child.kill('SIGKILL'), 60_000);
     child.on('close', (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
   });
+  const inName = (p) => p.replace(/\//g, '-'); // as piSessionsDir() spells a project
   const norm = (s) => String(s)
+    .split(inName(box.dir)).join('<box>')
     .split(box.dir).join('<box>')
     .split(fs.realpathSync(box.dir)).join('<box>')
     .split(String(up.address().port)).join('<up>')
@@ -198,7 +203,7 @@ configure_proxy_routing
     const leftovers = fs.readdirSync(cfg).filter((f) => /\.(coding-ours|coding-preserved|tmp)$/.test(f));
     if (leftovers.length) files[`${rel}/<leftovers>`] = leftovers;
   }
-  const sessions = path.join(box.project, '.observations', 'pi-sessions');
+  const sessions = piSessionsDir(box.project, { dataHome: path.join(box.dir, 'data-home'), env: {} });
   return {
     row: name,
     rc: Number((state.match(/__RC__=(\d+)/) || [])[1] ?? r.status),

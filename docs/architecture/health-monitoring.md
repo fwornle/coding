@@ -362,7 +362,7 @@ pkill -f 'enhanced-transcript-monitor.js.*coding'
 nohup env -i HOME=$HOME PATH=$PATH \
   CODING_REPO="$PWD" \
   node scripts/enhanced-transcript-monitor.js "$PWD" \
-  >> .logs/etm-coding.log 2>&1 &
+  >> "$(bin/coding-data-home --var)"/logs/etm-coding.log 2>&1 &
 ```
 
 ### Status line shows residual chars (`12:411`, `13:0656`)
@@ -382,6 +382,6 @@ curl -fs http://localhost:3034/health/state \
 stat /Users/.../target.jsonl
 
 # Force a fresh statusline render
-rm -f .logs/combined-status-line-cache-*.txt
+rm -f "$(bin/coding-data-home --var)"/state/statusline/combined-status-line-cache-*.txt
 node scripts/combined-status-line.js
 ```

@@ -2,7 +2,7 @@
  * lib/network/proxy-mode-flip.mjs — the rule that stops "the same network,
  * spelled differently" from reading as a network change.
  *
- * The first sequence below is a replay of what .logs/health-coordinator.log
+ * The first sequence below is a replay of what health-coordinator.log
  * actually recorded on 2026-09-02 from 18:30:47Z: the host said `vpn`, the
  * proxy said `corporate`, and the detector dispatched a proxy restart every
  * 60s for as long as the laptop stayed on the VPN. Restarts landed on in-flight

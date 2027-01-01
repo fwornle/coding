@@ -13,6 +13,7 @@ import { AutoInsightTrigger } from './auto-insight-trigger.js';
 import ConfigurableRedactor from '../src/live-logging/ConfigurableRedactor.js';
 import { repoHistoryDir } from '../lib/history/paths.cjs';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
+import { stateFile } from '../lib/paths/index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,7 +24,7 @@ class PostSessionLogger {
     this.projectPath = projectPath;
     this.codingRepo = codingRepo;
     this.sessionId = sessionId;
-    this.sessionFile = path.join(codingRepo, '.mcp-sync', 'current-session.json');
+    this.sessionFile = stateFile('current-session.json');
     this.redactor = null; // Initialized lazily
   }
 

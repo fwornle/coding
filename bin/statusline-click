@@ -32,7 +32,7 @@ note() { [ -n "$PANE" ] && tmux display-message -t "$PANE" "$*" || true; }
 # debugging this — it decides whether to look at this script or at the binding
 # that calls it. One line per click; nothing else rotates this file, so it caps
 # itself rather than growing for the life of the install.
-: "${STATUSLINE_CLICK_LOG:=$CODING_REPO/.logs/statusline-click.log}"
+: "${STATUSLINE_CLICK_LOG:=$(node "$CODING_REPO/bin/coding-data-home" --var 2>/dev/null)/logs/statusline-click.log}"
 mkdir -p "$(dirname "$STATUSLINE_CLICK_LOG")" 2>/dev/null
 
 # All logging goes through here, and the whole GROUP is redirected.
@@ -41,7 +41,7 @@ mkdir -p "$(dirname "$STATUSLINE_CLICK_LOG")" 2>/dev/null
 # left to right, so when the append fails the shell reports it on stderr that is
 # still the terminal — the 2>/dev/null arrives too late to matter. On a
 # read-only checkout every click then printed
-#   bash: .logs/statusline-click.log: Read-only file system
+#   bash: statusline-click.log: Read-only file system
 # and tmux renders any output from run-shell in a view the user must dismiss:
 # a diagnostic aid becoming the interruption it exists to prevent. Found by
 # running this script in a container with the repo mounted read-only.

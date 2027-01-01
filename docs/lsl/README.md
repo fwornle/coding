@@ -452,7 +452,7 @@ coding --restart-monitor
 
 ```bash
 # Verify monitor is processing exchanges
-tail -50 .logs/transcript-monitor-test.log
+tail -50 "$(bin/coding-data-home --var)"/logs/transcript-monitor-test.log
 
 # Check if LSL files exist for today
 ls -la .specstory/history/ | grep "$(date +%Y-%m-%d)"

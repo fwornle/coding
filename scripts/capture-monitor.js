@@ -16,12 +16,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
+import { logsDir } from '../lib/paths/index.mjs';
 
 const CAPTURE_FILE = process.env.CAPTURE_FILE;
 const PROMPT_REGEX_STR = process.env.AGENT_PROMPT_REGEX;
 const CODING_REPO = process.env.CODING_REPO;
 const SESSION_ID = process.env.SESSION_ID || `capture-${process.pid}`;
-const LOG_DIR = process.env.COPI_LOG_DIR || (CODING_REPO ? path.join(CODING_REPO, '.logs', 'capture') : null);
+const LOG_DIR = process.env.COPI_LOG_DIR || path.join(logsDir(), 'capture');
 
 if (!CAPTURE_FILE) {
   process.stderr.write('[capture-monitor] Error: CAPTURE_FILE not set\n');

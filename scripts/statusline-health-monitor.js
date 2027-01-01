@@ -20,7 +20,7 @@
  *
  * Preserved:
  *  - --daemon CLI flag
- *  - Cache file path (.logs/statusline-health-status.txt) — file SHAPE may
+ *  - Cache file path (statusline-health-status.txt in statusLineDir()) — file SHAPE may
  *    change per SPEC Boundaries (cache format NOT a backward-compat commitment).
  *  - runIfMain entry point
  */
@@ -30,6 +30,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
+import { logsDir, statusLineDir } from '../lib/paths/index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -62,8 +63,8 @@ class StatusLineHealthMonitor {
     this.updateInterval = options.updateInterval || 2000;
     this.isDebug = options.debug || false;
 
-    this.logPath = path.join(this.codingRepoPath, '.logs', 'statusline-health.log');
-    this.cachePath = path.join(this.codingRepoPath, '.logs', 'statusline-health-status.txt');
+    this.logPath = path.join(logsDir(), 'statusline-health.log');
+    this.cachePath = path.join(statusLineDir(), 'statusline-health-status.txt');
 
     this.lastStatus = null;
     this.updateTimer = null;
@@ -77,10 +78,7 @@ class StatusLineHealthMonitor {
   }
 
   ensureLogDirectory() {
-    const logDir = path.dirname(this.logPath);
-    if (!fs.existsSync(logDir)) {
-      fs.mkdirSync(logDir, { recursive: true });
-    }
+    for (const file of [this.logPath, this.cachePath]) fs.mkdirSync(path.dirname(file), { recursive: true });
   }
 
   /**
@@ -211,7 +209,7 @@ The monitor reads health from the coordinator at:
   ${COORDINATOR}/health/state
 
 And writes the tmux statusline cache to:
-  .logs/statusline-health-status.txt
+  ${path.join(statusLineDir(), 'statusline-health-status.txt')}
 
 Heartbeat (kind=service_status, source=statusline-health-monitor) is POSTed
 to the coordinator on every tick so the SoT knows this daemon is alive.

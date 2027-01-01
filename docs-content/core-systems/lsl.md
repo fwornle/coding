@@ -30,7 +30,7 @@ secrets — without you doing anything.
     ## When logging looks stalled
 
     The `[LSL●]` badge appears in the status bar **only when this pane's logging is unhealthy** —
-    no badge is good news. If it does appear, check the per-project log under `.logs/`.
+    no badge is good news. If it does appear, check the per-project log under `<data home>/var/logs/`.
 
 === "📚 Full"
 

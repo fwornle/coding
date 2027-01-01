@@ -116,8 +116,7 @@ if [ "${CODING_RUN_AS_ROOT:-}" != "true" ]; then
         # logs/ on first write, which only root could do in the image's tree.
         mkdir -p /coding/integrations/constraint-monitor/logs
         for d in /coding/integrations/constraint-monitor/logs \
-                 /coding/integrations/constraint-monitor/dashboard/.next \
-                 /coding/.health; do
+                 /coding/integrations/constraint-monitor/dashboard/.next; do
             [ -e "$d" ] && chown -R node:node "$d"
         done
         # Give back what earlier root runs left in the writable mounts, so the

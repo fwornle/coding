@@ -22,6 +22,7 @@ import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 import { launchCell, runCell, runMatrix, composeTaskId, cellName, configureProxyRoutingEnv, detectSandboxEscape } from '../../lib/experiments/experiment-runner.mjs';
+import { piSessionsDir } from '../../lib/paths/index.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 
@@ -508,7 +509,7 @@ test('configureProxyRoutingEnv: copilot BYOK — task-scoped URL, all envs set, 
 test('configureProxyRoutingEnv: a pi cell writes its config into the cell sandbox, never ~/.pi or the repo', async () => {
   const box = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-cell-'));
   try {
-    const env = await configureProxyRoutingEnv('pi', { HOME: path.join(box, 'home'), ANTHROPIC_API_KEY: 'k' }, {
+    const env = await configureProxyRoutingEnv('pi', { HOME: path.join(box, 'home'), CODING_DATA_HOME: path.join(box, 'data-home'), ANTHROPIC_API_KEY: 'k' }, {
       port: 12435, probe: async () => ({ status: 'running' }), route: '1', taskId: 't-pi',
       targetProjectDir: path.join(box, 'wt'), piConfigDir: path.join(box, 'data', 'pi-agent'),
     });
@@ -520,7 +521,8 @@ test('configureProxyRoutingEnv: a pi cell writes its config into the cell sandbo
     assert.deepEqual(models.providers['rapid-proxy-pi'].headers, { 'x-agent': 'pi' });
     assert.ok(fs.existsSync(path.join(box, 'data', 'pi-agent', 'extensions', 'coding-proxy-headers.ts')));
     assert.ok(!fs.existsSync(path.join(box, 'home', '.pi')), 'the user\'s ~/.pi is never touched');
-    assert.ok(fs.existsSync(path.join(box, 'wt', '.observations', 'pi-sessions')));
+    assert.equal(env.PI_CODING_AGENT_SESSION_DIR, piSessionsDir(path.join(box, 'wt'), { dataHome: path.join(box, 'data-home'), env: {} }));
+    assert.ok(fs.existsSync(env.PI_CODING_AGENT_SESSION_DIR));
   } finally {
     fs.rmSync(box, { recursive: true, force: true });
   }

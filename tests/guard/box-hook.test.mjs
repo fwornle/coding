@@ -62,7 +62,8 @@ function runHook(input, env = {}) {
       cwd: TMP,
       env: {
         ...clean,
-        CODING_TOOLS_PATH: TMP, // violation history goes here, not into the repo's .mcp-sync
+        CODING_TOOLS_PATH: TMP,
+        CODING_DATA_HOME: TMP, // violation history goes here, not into the real one
         CONSTRAINT_CONFIG_PATH: RULES,
         CODING_GUARD_MODE: 'box',
         CODING_GUARD_KEYS: paths.publicDir,

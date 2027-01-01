@@ -101,9 +101,7 @@ services:
       - OLLAMA_BASE_URL=http://host.docker.internal:11434
       # LLM CLI Proxy - HTTP bridge to host's claude/copilot-cli commands
       - LLM_CLI_PROXY_URL=http://host.docker.internal:12435
-      # Observations API - host-side gateway for .observations/observations.db
-      # (single-owner pattern; bind-mount of .observations/ will be removed
-      # once retrieval is also migrated)
+      # Observations API - the host-side owner of the knowledge store
       - OBS_API_URL=http://host.docker.internal:12436
       # Health Coordinator — host-side SoT for system health (Phase 33)
       # In-container readers (dashboard, constraint-monitor) reach the host
@@ -150,11 +148,6 @@ services:
       # prompt hook — so all four agree on what a violation is.
       - ${CODING_REPO:-.}/lib/health:/coding/lib/health:ro
       - ${CODING_REPO:-.}/lib/features/vendor:/coding/lib/features/vendor:ro
-      # NOTE: .observations is intentionally NOT bind-mounted. Phase 5 of the
-      # observations-api migration: the host obs-api service is the single
-      # owner of observations.db, and the container reaches it via HTTP at
-      # OBS_API_URL (host.docker.internal:12436). Eliminates SQLite WAL/SHM
-      # corruption from concurrent openers across the Docker bind-mount boundary.
       # The shipped ontologies. Mounted live so an edited class reaches the
       # container's stores without an image rebuild, as obs-api sees it.
       - ${CODING_REPO:-.}/config/ontologies:/coding/config/ontologies:ro
@@ -265,10 +258,6 @@ services:
       # when the host replaces the file (git checkout) the container keeps
       # reading a deleted copy and the monitor's health probe fails with ENOENT.
       - ${CODING_REPO:-.}/config/constraints:/coding/config/constraints:ro
-      # Violation history — both the host hook (writer) and the in-container
-      # dashboard (reader) must see the same file so what's logged appears on
-      # the dashboard.
-      - ${CODING_REPO:-.}/.mcp-sync:/coding/.mcp-sync:rw
       # Observation pipeline (live-mounted as a directory so new files like
       # ObservationSanitizer.js are picked up without rebuilding the image).
       - ${CODING_REPO:-.}/src/live-logging:/coding/src/live-logging:ro

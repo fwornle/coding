@@ -296,9 +296,6 @@ RUN chmod +x /entrypoint.sh
 # Copy .env.example as template
 COPY .env.example ./.env.example
 
-# Create data directories
-RUN mkdir -p /coding/.health
-
 # Environment variables for service ports
 # Who supervisord runs the programs as. entrypoint.sh sets the host user's ids;
 # this default only applies to a container started without the entrypoint.

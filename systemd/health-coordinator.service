@@ -16,8 +16,8 @@ Environment=HEALTH_COORDINATOR_PORT=3034
 ExecStart=/bin/sh -c 'exec node "$$@"' node "__CODING_REPO__/scripts/health-coordinator.js"
 Restart=always
 RestartSec=30
-StandardOutput=append:__CODING_REPO__/.logs/health-coordinator.log
-StandardError=append:__CODING_REPO__/.logs/health-coordinator.log
+StandardOutput=append:__CODING_VAR__/logs/health-coordinator.log
+StandardError=append:__CODING_VAR__/logs/health-coordinator.log
 
 [Install]
 WantedBy=default.target

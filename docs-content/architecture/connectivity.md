@@ -156,7 +156,7 @@ The health coordinator (`scripts/health-coordinator.js`, probes in
 | LLM proxy down at launch | launcher | waits 5 × 2 s, then stops with the restart command | — | `proxy-routing.mjs` |
 | `:3128` broken at launch | launcher | defers to the coordinator's cause; waits up to 20 s for a restart in progress; heals itself only if the coordinator blames the daemon or does not answer | one attempt | `detect-network.sh` `ensure_proxydetox_up` |
 
-Every proxydetox decision is logged in `.logs/health-coordinator.log` with its cause, and
+Every proxydetox decision is logged in `<data home>/var/logs/health-coordinator.log` with its cause, and
 published in `/health/state` as `network.proxy_heal_cause`:
 
 - `healthy`

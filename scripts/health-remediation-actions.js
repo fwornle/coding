@@ -19,6 +19,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, writeFileSync } from 'fs';
 import ProcessStateManager from './process-state-manager.js';
+import { stateFile } from '../lib/paths/index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -432,14 +433,14 @@ case 'restart_constraint_monitor':
   }
 
   /**
-   * Regenerate .services-running.json from health checks
+   * Regenerate services-running.json from health checks
    * This file is critical for the status line API indicator
    */
   async regenerateServicesFile(details) {
     try {
-      this.log('Regenerating .services-running.json from health checks...');
+      this.log('Regenerating services-running.json from health checks...');
 
-      const statusFile = `${this.codingRoot}/.services-running.json`;
+      const statusFile = stateFile('services-running.json');
 
       const constraintPort = process.env.CONSTRAINT_MONITOR_PORT || '3849';
       const dashboardPort = process.env.HEALTH_DASHBOARD_PORT || '3032';

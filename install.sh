@@ -3509,7 +3509,9 @@ create_llm_proxy_launchd() {
         /usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:RAPID_LLM_PROXY_DIR string $proxy_dir" "$rendered"
     fi
 
-    mkdir -p "$HOME/Library/LaunchAgents" "$CODING_REPO/.logs"
+    local logs_dir
+    logs_dir="$(node "$CODING_REPO/bin/coding-data-home" --var)/logs"
+    mkdir -p "$HOME/Library/LaunchAgents" "$logs_dir"
 
     # Every agent launched through `coding` talks to this proxy, so the reload must
     # never leave the job unloaded: that is ECONNREFUSED in every running session,
@@ -3559,7 +3561,7 @@ create_llm_proxy_launchd() {
         success "  LLM proxy running as a LaunchAgent on port $proxy_port"
     else
         warning "  LaunchAgent loaded but the proxy is not answering /health on port $proxy_port"
-        info "  Why it did not start: $CODING_REPO/.logs/llm-proxy-service.log"
+        info "  Why it did not start: $logs_dir/llm-proxy-service.log"
         INSTALLATION_WARNINGS+=("LLM proxy: loaded but /health on port $proxy_port did not answer within 60s")
     fi
 }
@@ -3751,7 +3753,9 @@ create_llm_proxy_systemd() {
         unit_add_env "$rendered" RAPID_LLM_PROXY_DIR "$proxy_dir"
     fi
 
-    mkdir -p "$unit_dir" "$CODING_REPO/.logs"
+    local logs_dir
+    logs_dir="$(node "$CODING_REPO/bin/coding-data-home" --var)/logs"
+    mkdir -p "$unit_dir" "$logs_dir"
     mv "$rendered" "$service_path"
     systemctl --user daemon-reload
     systemctl --user enable llm-cli-proxy.service >/dev/null 2>&1 || true
@@ -3776,7 +3780,7 @@ create_llm_proxy_systemd() {
         success "  LLM proxy running as a systemd user service on port $proxy_port"
     else
         warning "  systemd unit active but the proxy is not answering /health on port $proxy_port"
-        info "  Why it did not start: $CODING_REPO/.logs/llm-proxy-service.log, journalctl --user -u llm-cli-proxy"
+        info "  Why it did not start: $logs_dir/llm-proxy-service.log, journalctl --user -u llm-cli-proxy"
         INSTALLATION_WARNINGS+=("LLM proxy: unit started but /health on port $proxy_port did not answer within 60s")
     fi
 }

@@ -205,7 +205,7 @@ The monitor supports four transcript sources, auto-detected per project:
 | **Claude Code** | `.jsonl` files in `~/.claude/projects/` | Claude Code |
 | **Copilot CLI** | `events.jsonl` in `~/.copilot/session-state/` | GitHub Copilot CLI |
 | **OpenCode** | SQLite database (`~/.local/share/opencode/opencode.db`) | OpenCode |
-| **Pi** | session files in `<project>/.observations/pi-sessions/` | Pi |
+| **Pi** | session files in `<data home>/var/pi-sessions/<project>/` | Pi |
 
 All sources are normalized to a common exchange format before processing. Agents with their
 own session transcripts are read directly; an agent that only prints to a terminal is captured
@@ -282,7 +282,7 @@ symlink.
 
 ```bash
 # Verify monitor is processing
-tail -50 .logs/transcript-monitor-test.log
+tail -50 "$(bin/coding-data-home --var)"/logs/transcript-monitor-test.log
 
 # Check today's files
 ls -la .coding/history/$(date +%Y/%m)/ | grep "$(date +%Y-%m-%d)"

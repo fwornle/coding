@@ -12,8 +12,8 @@ Environment=CODING_GUARD_PORT=3035
 ExecStart=/bin/sh -c 'exec node "$$@"' node "__CODING_REPO__/scripts/coding-guard-daemon.mjs"
 Restart=always
 RestartSec=30
-StandardOutput=append:__CODING_REPO__/.logs/guard.log
-StandardError=append:__CODING_REPO__/.logs/guard.log
+StandardOutput=append:__CODING_VAR__/logs/guard.log
+StandardError=append:__CODING_VAR__/logs/guard.log
 
 [Install]
 WantedBy=default.target

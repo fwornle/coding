@@ -39,8 +39,6 @@
   ],
   "plugin": [],
   "navigationLinks": {
-    "User Guide": "https://github.com/agent-agnostic-coding-tools/docs/ontology-integration-guide.md",
-    "Requirements": "../../.spec-workflow/specs/ontology-integration/requirements.md",
-    "Design": "../../.spec-workflow/specs/ontology-integration/design.md"
+    "User Guide": "https://github.com/agent-agnostic-coding-tools/docs/ontology-integration-guide.md"
   }
 }

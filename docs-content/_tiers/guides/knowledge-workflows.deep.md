@@ -283,7 +283,7 @@ curation policy **holds** every one, so they appear in the viewer's Changes view
 moment you are active** (fresh transcript and keyboard or mouse input within 10 minutes), the
 same presence gate as consolidation: composing proposals is background LLM work, and nothing is
 gained by doing it overnight. A run with nobody present still detects, and leaves the findings
-for the next run. Output goes to `.logs/kb-gaps.log`; run reports and state to
+for the next run. Output goes to `<data home>/var/logs/kb-gaps.log`; run reports and state to
 `<data home>/var/kb-gaps/`.
 
 ```bash

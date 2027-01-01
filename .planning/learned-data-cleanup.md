@@ -220,3 +220,28 @@ Each step: code, tests, move the data, restart what uses it, check, then the nex
    (continuous learning, GraphDB migration, memory systems, …) with their own old diagrams; text and picture
    agree there, both describe the system of 2025.
 8. From 2027-01-30: delete the quarantine if it stayed quiet (asked for separately).
+
+## The other runtime folders (2027-01-01)
+
+| Was | Is |
+|---|---|
+| `.logs/`, `logs/` | `var/logs` (`logsDir()`); the status line's files → `var/state/statusline` (`statusLineDir()`); prompt traces of the knowledge workflow → `var/logs/prompt-traces` (`promptTracesDir()`), deleted after 14 days by the health coordinator |
+| `.health/` | `var/state/transcript-monitor` (`transcriptMonitorDir()`) |
+| `.mcp-sync/violation-history.json` | `var/state`; the container reads it through its mount of the data home, the extra mount is gone |
+| `.pids/`, `.services-running.json`, `.live-process-registry.json` | `var/state` (`stateFile(name)`) |
+| `<project>/.observations/pi-sessions` | `var/pi-sessions/<project path>` (`piSessionsDir()`), moved per project once pi has been idle for a day |
+| `.observations/config.json` | `config/observations.json` |
+| `.observations/consolidation-heartbeat.json` | `var/state` |
+
+Moved by `moveCheckoutFiles()` and `movePiSessions()` in `lib/runtime/move-out-of-repo.mjs`, which the
+daemon installers run. A path in `config/health-verification-rules.json` that starts with `var:` lies in
+the data home. `tests/runtime` rejects new code that names one of the old folders.
+
+Removed: the deployment script of the old LSL system with its `.lsl/config.json`, `AgentAgnosticCache`,
+the event logger, the violation capture service, and the buffer between the PostToolUse hook and the live
+logging coordinator. The coordinator generated the hook as CommonJS inside this ES-module repo, so it never loaded. The
+registered hook is a no-op since; unregister it with the next agent-box image.
+
+Quarantined: `.cache`, `.claude-resume`, `.spec-workflow`, `.ruff_cache`, `.lsl`, the old verifier's
+files, and `.observations/token-usage.db`: 991 calls of semantic-analysis (2026-09-08 to 10-01, 95 M
+tokens) that no row of the live database matches. Import them or not: open.

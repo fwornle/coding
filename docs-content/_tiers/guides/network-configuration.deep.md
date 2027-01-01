@@ -148,7 +148,7 @@ The status line reflects a toggle within **≤5 seconds**:
 |------|---------|-----------|
 | Shell env + `~/.bash_profile` intent | instant | `px` |
 | proxydetox loaded (`px` on only) | instant | `launchctl load` if not running (macOS) |
-| Cache invalidation | instant | `rm .logs/combined-status-line-cache-*.txt` |
+| Cache invalidation | instant | `rm <data home>/var/state/statusline/combined-status-line-cache-*.txt` |
 | Coordinator re-probe | instant | `POST /health/refresh` |
 | tmux renders | ≤5s | `status-interval 5` picks up fresh state |
 
@@ -193,7 +193,7 @@ curl -s localhost:12435/health | jq '.networkMode'      # what the proxy believe
 
 If those two disagree after mapping `vpn` to `corporate` for three ticks (~15 s,
 `PROXY_STALE_CONFIRM_TICKS`), the coordinator nudges the proxy and, if that does not settle it,
-restarts it. `network.proxy_heal_cause` and `.logs/health-coordinator.log` say what it decided
+restarts it. `network.proxy_heal_cause` and `<data home>/var/logs/health-coordinator.log` say what it decided
 and why.
 
 ### Kerberos
@@ -315,7 +315,7 @@ CODING_FORCE_CN=true  coding --opencode --dry-run   # simulate inside CN
 | Symptom | Cause | Fix |
 |---|---|---|
 | `502 proxy forward failed after 3 attempts` right after joining VPN, `K:NO` | No Kerberos ticket (expired overnight) | macOS: wait ~15 s for the automatic request, or use the Kerberos SSO menu. Linux / WSL: `kinit` |
-| Same 502, ticket present, `P:OFF` | proxydetox stale after the network change | The coordinator restarts it (once per change, 45 s apart); `tail .logs/health-coordinator.log` shows the cause |
+| Same 502, ticket present, `P:OFF` | proxydetox stale after the network change | The coordinator restarts it (once per change, 45 s apart); `tail <data home>/var/logs/health-coordinator.log` shows the cause |
 | Every call fails on VPN with "fetch failed", `egress DEGRADED` in the proxy log | No proxy answered the LLM proxy's egress test | Fix `:3128` (above); the pin follows within 30 s, or at once on the coordinator's nudge |
 | `N:OPEN` when on office LAN | Coordinator running old code, or the PAC host does not resolve | Restart it: `launchctl kickstart -k gui/$(id -u)/com.coding.health-coordinator` (macOS), `systemctl --user restart health-coordinator.service` (Linux / WSL); check `dig +short muc.proxy-pac.bmwgroup.net` |
 | `P:AUTO` instead of `P:ON` | `px` is off — expected; proxydetox still serves every session | `px` if you want your shell's own commands proxied too |

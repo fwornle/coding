@@ -13,9 +13,7 @@ AGENT_REQUIRES_COMMANDS="claude"
 
 # Check for MCP config generation requirement
 agent_check_requirements() {
-  if [ -f "$CODING_REPO/.mcp-sync/sync-required.json" ]; then
-    _agent_log "MCP memory sync required, will be handled by Claude on startup"
-  fi
+  :
 }
 
 # Pre-launch: validate connectivity, log mode info

@@ -45,8 +45,9 @@ import { checkRetiredLevelDb } from '../lib/health/retired-leveldb.mjs';
 import { isContainedRunDir } from '../lib/experiments/run-dirs.mjs';
 import { absorbScans, status as quarantineStatus } from '../lib/quarantine/index.mjs';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
-import { logsDir, stateDir } from '../lib/paths/index.mjs';
-import { trimLogs } from '../lib/runtime/trim-logs.mjs';
+import { logsDir, promptTracesDir, stateDir, stateFile } from '../lib/paths/index.mjs';
+import { dropOldFiles, TRACE_KEEP_DAYS, trimLogs } from '../lib/runtime/trim-logs.mjs';
+import { resolveRulePath } from '../lib/health/rule-path.mjs';
 import { decideProxydetoxHeal, neededProbes } from '../lib/network/proxydetox-heal-decision.mjs';
 import { restartProxydetox } from '../lib/network/proxydetox-restart.mjs';
 import { classifyTickGap } from '../lib/network/tick-gap.mjs';
@@ -92,7 +93,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const PORT = parseInt(process.env.HEALTH_COORDINATOR_PORT || '3033', 10);
 const TICK_MS = parseInt(process.env.HEALTH_COORDINATOR_TICK_MS || '5000', 10);
 const STARTED_AT = Date.now();
-const LOG_PATH = path.join(REPO_ROOT, '.logs', 'health-coordinator.log');
+const LOG_PATH = path.join(logsDir(), 'health-coordinator.log');
 const RULES_PATH = path.join(REPO_ROOT, 'config', 'health-verification-rules.json');
 const DOCKER_INSPECT_TIMEOUT_MS = 5_000;
 
@@ -188,7 +189,7 @@ function shouldInject(kind) {
   return null;
 }
 
-// Ensure .logs/ exists (matches obs-api pattern).
+// The log folder may not exist yet on a fresh install.
 try { fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true }); } catch { /* race-safe */ }
 const log = createRotatingLogger({ logPath: LOG_PATH, prefix: 'HealthCoordinator' });
 
@@ -1244,7 +1245,7 @@ function maybeMineKbGaps(now = Date.now()) {
     last = Date.parse(state.lastRunAt) || 0;
   } catch { /* never ran */ }
   if (now - last < KB_GAPS_INTERVAL_MS) return;
-  const logFile = path.join(REPO_ROOT, '.logs', 'kb-gaps.log');
+  const logFile = path.join(logsDir(), 'kb-gaps.log');
   let fd;
   try { fd = fs.openSync(logFile, 'a'); } catch (err) { log(`[kb-gaps] cannot open ${logFile}: ${err.message}`); return; }
   log('[kb-gaps] starting the daily gap-mining run');
@@ -1273,7 +1274,7 @@ function maybeGateKb(now = Date.now()) {
   const features = currentFeatures();
   if (!features || features.observations !== true) return;
   maybeGateKb._startedAt = now;
-  const logFile = path.join(REPO_ROOT, '.logs', 'kb-eval.log');
+  const logFile = path.join(logsDir(), 'kb-eval.log');
   let fd;
   try { fd = fs.openSync(logFile, 'a'); } catch (err) { log(`[kb-eval] cannot open ${logFile}: ${err.message}`); return; }
   const child = spawn(process.execPath, [path.join(REPO_ROOT, 'scripts', 'kb-eval.mjs'), 'auto'], {
@@ -1283,7 +1284,7 @@ function maybeGateKb(now = Date.now()) {
   const done = (code) => {
     maybeGateKb._child = null;
     try { fs.closeSync(fd); } catch { /* closed */ }
-    if (code) log(`[kb-eval] auto run exited ${code} (see .logs/kb-eval.log)`);
+    if (code) log(`[kb-eval] auto run exited ${code} (see ${logFile})`);
   };
   child.on('exit', done);
   child.on('error', (err) => { log(`[kb-eval] spawn failed: ${err.message}`); done(-1); });
@@ -2768,7 +2769,7 @@ const ETM_CHILD_LOG_MAX_BYTES = 20 * 1024 * 1024;
 
 function openEtmChildLog(projectName) {
   try {
-    const logPath = path.join(REPO_ROOT, '.logs', `etm-${projectName}.log`);
+    const logPath = path.join(logsDir(), `etm-${projectName}.log`);
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     try {
       if (fs.statSync(logPath).size > ETM_CHILD_LOG_MAX_BYTES) {
@@ -4439,7 +4440,7 @@ async function runAllChecks() {
         let freshest = 0;
         for (const p of paths) {
           try {
-            const resolved = path.isAbsolute(p) ? p : path.join(REPO_ROOT, p);
+            const resolved = resolveRulePath(p, REPO_ROOT);
             const s = fs.statSync(resolved);
             if (s.mtimeMs > freshest) freshest = s.mtimeMs;
             status = 'present';  // at least one path stat'd successfully
@@ -4461,7 +4462,7 @@ async function runAllChecks() {
   if (!Array.isArray(currentState.processes)) currentState.processes = [];
 
   // Probe stale_pids: check consolidation heartbeat for orphaned processes
-  const heartbeatPath = path.join(REPO_ROOT, '.observations', 'consolidation-heartbeat.json');
+  const heartbeatPath = stateFile('consolidation-heartbeat.json');
   let stalePidStatus = 'passed';
   let stalePidDetail = 'No stale PIDs';
   try {
@@ -4584,13 +4585,15 @@ function absorbQuarantineScans() {
   }
 }
 
-/** Hourly size limit for the host daemons' logs (lib/runtime/trim-logs.mjs). */
+/** Hourly: size limit for the host daemons' logs, age limit for prompt traces (lib/runtime/trim-logs.mjs). */
 const TRIM_LOGS_MS = 60 * 60_000;
 function trimDaemonLogs() {
   try {
     const { trimmed, failed } = trimLogs({ dir: logsDir() });
     for (const t of trimmed) log(`logs: trimmed ${path.basename(t.file)}, ${Math.round(t.freed / 1048576)} MB freed`);
-    for (const f of failed) log(`logs: could not trim ${path.basename(f.file)}: ${f.error}`, 'WARN');
+    const old = dropOldFiles({ dir: promptTracesDir() });
+    if (old.dropped) log(`logs: deleted ${old.dropped} prompt trace(s) older than ${TRACE_KEEP_DAYS} days, ${Math.round(old.freed / 1048576)} MB freed`);
+    for (const f of [...failed, ...old.failed]) log(`logs: could not trim ${path.basename(f.file)}: ${f.error}`, 'WARN');
   } catch (err) {
     log(`logs: trimming failed: ${err.message}`, 'WARN');
   }

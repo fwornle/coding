@@ -12,7 +12,7 @@
  * nothing to keep in sync when pi changes.
  *
  * config/agents/pi.sh pins PI_CODING_AGENT_SESSION_DIR to
- * <project>/.observations/pi-sessions/, so there is also no directory to guess.
+ * piSessionsDir(<project>) in the data home, so there is also no directory to guess.
  * pi's default is ~/.pi/agent/sessions/--<cwd-with-slashes-replaced>--/, which is
  * why mastra needed a findMastraTranscriptDir() heuristic and claude needs
  * encoded-path discovery. Pinning removes that class of bug outright.

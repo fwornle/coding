@@ -17,8 +17,12 @@ __pycache__
 *.pyc
 *.pyo
 
-# Data directories (mounted as volumes)
+# Runtime folders of older versions
 .data
+.health
+.logs
+.observations
+.cache
 
 # IDE and editor files
 .vscode
@@ -72,7 +76,7 @@ Thumbs.db
 # Session history (legacy layout; transcripts now live in .coding/history)
 .specstory/
 
-# MCP sync
+# MCP sync, of older versions
 .mcp-sync/
 
 # Test fixtures and mocks

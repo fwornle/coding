@@ -8,7 +8,7 @@ import { jestExcludedFilesRelative } from './scripts/lib/test-inventory.mjs';
 //     see a single node:test registration and reported "Your test suite must
 //     contain at least one test" for each.
 //   * executable harnesses — `#!/usr/bin/env node`, run as `node <file>` (several
-//     are invoked by scripts/deploy-enhanced-lsl.sh and scripts/test-coding.sh).
+//     are invoked by scripts/test-coding.sh).
 //     Same misleading "must contain at least one test". They keep their paths
 //     BECAUSE those scripts reference them; excluding beats renaming here.
 const NOT_JEST_SUITES = jestExcludedFilesRelative().map(

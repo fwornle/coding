@@ -26,6 +26,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { statusLineDir } from '../lib/paths/index.mjs';
 
 const REPO = process.env.CODING_REPO || process.cwd();
 
@@ -87,14 +88,14 @@ function toHtml(line, { fgDefault = '#d0d0d0' } = {}) {
  * caller was looking at, an error visible only by reading the output carefully.
  */
 function newestCache() {
-  const dir = join(REPO, '.logs');
+  const dir = statusLineDir();
   const candidates = readdirSync(dir)
     .filter((f) => f.startsWith('combined-status-line-cache-') && f.endsWith('.txt'))
     .map((f) => join(dir, f))
     .map((f) => ({ f, mtime: statSync(f).mtimeMs, body: readFileSync(f, 'utf8') }))
     .filter((x) => x.body.trim())
     .sort((a, b) => b.mtime - a.mtime);
-  if (!candidates.length) throw new Error('no status-line cache in .logs — is the status line on?');
+  if (!candidates.length) throw new Error('no status-line cache — is the status line on?');
   return candidates[0].body;
 }
 

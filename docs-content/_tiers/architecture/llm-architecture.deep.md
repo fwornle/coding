@@ -629,7 +629,7 @@ GET /api/token-usage/recent?limit=50     # Recent calls
 
 ### Storage
 
-- **Database**: `.observations/token-usage.db` (SQLite)
+- **Database**: `<data home>/var/llm-proxy/token-usage.db` (SQLite)
 - **Retention**: All calls logged indefinitely
 - **Size**: ~1KB per logged call
 

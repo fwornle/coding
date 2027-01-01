@@ -26,6 +26,8 @@ set -e
 
 # shellcheck source=scripts/lib/port-pids.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/port-pids.sh"
+# shellcheck source=scripts/lib/code-root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/code-root.sh"
 
 # The agent → proxy wiring (lib/agents/proxy-routing.mjs). `_coding_wiring
 # pre-launch|route <agent>` runs one phase and evals the shell it prints:
@@ -214,11 +216,13 @@ _load_env_files() {
 # configuration nobody could parse is worse than refusing with the reason.
 _resolve_features() {
   local snapshot="$CODING_REPO/.coding/runtime/features.json"
-  mkdir -p "$CODING_REPO/.logs"
+  local err_file
+  err_file="$(coding_var_dir)/logs/features-resolve.err"
+  mkdir -p "$(dirname "$err_file")"
 
-  if ! node "$CODING_REPO/bin/coding-features" snapshot >/dev/null 2>"$CODING_REPO/.logs/features-resolve.err"; then
+  if ! node "$CODING_REPO/bin/coding-features" snapshot >/dev/null 2>"$err_file"; then
     _agent_log "❌ Feature configuration is invalid — refusing to start."
-    sed 's/^/    /' "$CODING_REPO/.logs/features-resolve.err" >&2 2>/dev/null || true
+    sed 's/^/    /' "$err_file" >&2 2>/dev/null || true
     _agent_log "   Fix it, or reset with: coding-features profile full"
     exit 1
   fi

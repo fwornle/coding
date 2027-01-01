@@ -33,7 +33,7 @@ import {
 import ProcessStateManager from './process-state-manager.js';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { loadFeatures } from '../lib/features/index.mjs';
-import { logsDir } from '../lib/paths/index.mjs';
+import { logsDir, stateFile } from '../lib/paths/index.mjs';
 import { writeSnapshot } from '../lib/features/snapshot.cjs';
 import { ensureProxy } from '../lib/agents/ensure-proxy.mjs';
 
@@ -388,7 +388,7 @@ const SERVICE_CONFIGS = {
       }
 
       // Fallback: Check PID file (process may be running but not registered in PSM)
-      const pidFile = path.join(CODING_DIR, '.pids', 'statusline-health-monitor.pid');
+      const pidFile = stateFile('statusline-health-monitor.pid');
       try {
         if (fs.existsSync(pidFile)) {
           const existingPid = parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
@@ -773,10 +773,10 @@ async function registerWithPSM(result, scriptPath) {
 }
 
 /**
- * Create .services-running.json status file for status line
+ * Create services-running.json status file for status line
  */
 async function createServicesStatusFile(results, features) {
-  const statusFile = path.join(CODING_DIR, '.services-running.json');
+  const statusFile = stateFile('services-running.json');
 
   const servicesRunning = results.successful
     .filter(r => r.status === 'success')
@@ -1086,7 +1086,7 @@ async function startAllServices() {
     process.exit(1);
   }
 
-  // Create .services-running.json status file for status line
+  // Create services-running.json status file for status line
   try {
     await createServicesStatusFile(results, features);
   } catch (error) {

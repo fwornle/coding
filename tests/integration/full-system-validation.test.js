@@ -482,61 +482,12 @@ class LiveLoggingCoordinatorTests {
     return true;
   }
 
-  async testBufferProcessing(coordinator) {
-    console.log('  🧪 Testing buffer processing...');
-    
-    // Create hook buffer file
-    const bufferPath = join(process.cwd(), `.mcp-sync/tool-interaction-buffer-${coordinator.userHash}.jsonl`);
-    const testInteractions = [
-      {
-        timestamp: new Date().toISOString(),
-        sessionId: coordinator.sessionId,
-        userHash: coordinator.userHash,
-        toolCall: { name: 'test-tool-1', params: { test: 1 } },
-        result: { success: true },
-        context: { buffer: true }
-      },
-      {
-        timestamp: new Date().toISOString(),
-        sessionId: coordinator.sessionId,
-        userHash: coordinator.userHash,
-        toolCall: { name: 'test-tool-2', params: { test: 2 } },
-        result: { success: true },
-        context: { buffer: true }
-      }
-    ];
-
-    // Write to buffer
-    await fs.mkdir(join(process.cwd(), '.mcp-sync'), { recursive: true });
-    const bufferContent = testInteractions.map(i => JSON.stringify(i)).join('\n') + '\n';
-    writeFileSync(bufferPath, bufferContent);
-
-    const { duration } = await TestUtils.measurePerformance(async () => {
-      await coordinator.processBufferedInteractions();
-    });
-
-    assert(duration < TEST_CONFIG.performanceThresholds.bufferProcessing,
-      `Buffer processing took ${duration}ms, should be < ${TEST_CONFIG.performanceThresholds.bufferProcessing}ms`);
-
-    // Check buffer was cleared
-    const remainingContent = readFileSync(bufferPath, 'utf8');
-    assert(remainingContent.trim() === '', 'Buffer should be cleared after processing');
-
-    console.log(`    ✅ Buffer processing completed in ${duration}ms`);
-    return true;
-  }
-
   async testMultiUserSupport(coordinator) {
     console.log('  🧪 Testing multi-user support...');
     
     // Test user hash generation
     assert(coordinator.userHash.length === 6, 'User hash should be 6 characters');
     assert(coordinator.userInfo.userIdentifier === TEST_CONFIG.testUser, 'User identifier should match');
-
-    // Test user-specific buffer path
-    const stats = coordinator.getSessionStats();
-    const expectedBufferPath = `.mcp-sync/tool-interaction-buffer-${coordinator.userHash}.jsonl`;
-    assert(stats.bufferFilePath === expectedBufferPath, 'Buffer path should be user-specific');
 
     console.log(`    ✅ Multi-user support functional (User: ${coordinator.userInfo.userIdentifier}, Hash: ${coordinator.userHash})`);
     return true;
@@ -603,26 +554,6 @@ class SystemIntegrationTests {
     return true;
   }
 
-  async testDeploymentScript() {
-    console.log('  🧪 Testing deployment script...');
-    
-    const result = await TestUtils.runScript(
-      join(projectRoot, 'scripts/deploy-enhanced-lsl.sh'),
-      ['--dry-run'],
-      { 
-        env: { TRANSCRIPT_SOURCE_PROJECT: this.tempDir },
-        ignoreExitCode: true,
-        timeout: 15000
-      }
-    );
-
-    // Should complete deployment checks
-    assert(result.code === 0 || result.stdout.includes('dry-run') || result.stderr.includes('validation'),
-      'Deployment script should complete validation checks');
-
-    console.log('    ✅ Deployment script validation completed');
-    return true;
-  }
 
   async testMigrationTools() {
     console.log('  🧪 Testing migration tools...');
@@ -723,7 +654,6 @@ class FullSystemValidation {
         if (coordinator.result) {
           coordinator = coordinator.result;
           await this.runTest('Manual Interaction Capture', () => coordinatorTests.testManualInteractionCapture(coordinator));
-          await this.runTest('Buffer Processing', () => coordinatorTests.testBufferProcessing(coordinator));
           await this.runTest('Multi-User Support', () => coordinatorTests.testMultiUserSupport(coordinator));
           await this.runTest('System Health', () => coordinatorTests.testSystemHealth(coordinator));
           await this.runTest('Session Finalization', () => coordinatorTests.testSessionFinalization(coordinator));
@@ -739,7 +669,6 @@ class FullSystemValidation {
       console.log('\n🔧 === System Integration Tests ===');
       const integrationTests = new SystemIntegrationTests(this.tempDir);
       await this.runTest('Configuration Validation', () => integrationTests.testConfigurationValidation());
-      await this.runTest('Deployment Script', () => integrationTests.testDeploymentScript());
       await this.runTest('Migration Tools', () => integrationTests.testMigrationTools());
 
       // Results summary
