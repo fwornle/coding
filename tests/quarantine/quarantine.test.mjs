@@ -74,7 +74,7 @@ describe('watching', () => {
     assert.deepEqual(state(), ['quiet']);
   });
 
-  test('a pass over the whole folder is noted and watched again; one item read alone stays reported', (t) => {
+  test('a pass over the whole folder is noted and watched again; an item read alone twice is reported', (t) => {
     const ids = ['a', 'b', 'c'];
     opts.catalogue = ids.map((id) => ({ id, base: 'repo', path: `.data/${id}.txt`, why: 'test' }));
     for (const id of ids) write(at(`.data/${id}.txt`));
@@ -85,11 +85,7 @@ describe('watching', () => {
     const age = () => { for (const r of records(opts)) fs.writeFileSync(path.join(opts.quarantineRoot, r.key, 'record.json'), JSON.stringify({ ...r, armedAt: '2026-01-01T00:00:00.000Z' })); };
 
     age();
-    read('a'); read('b');
-    assert.deepEqual(absorbScans(opts), [], 'two items are not a pass');
-    assert.equal(status(opts).status, 'failed');
-
-    read('c');
+    for (const id of ids) read(id);
     assert.deepEqual(absorbScans(opts).sort(), ids);
     const s = status(opts);
     assert.equal(s.status, 'passed');
@@ -99,6 +95,16 @@ describe('watching', () => {
     read('b');
     assert.deepEqual(absorbScans(opts), ['b'], 'just armed: the scanner');
     assert.equal(records(opts).find((r) => r.key === 'b').hits.length, 1, 'and nothing to note');
+    age();
+    read('b');
+    assert.deepEqual(absorbScans(opts), ['b'], 'the pass was still running');
+    assert.deepEqual(records(opts).find((r) => r.key === 'b').hits.map((h) => h.state), ['scan', 'scan']);
+
+    // Long after that pass: one read is noted, the next one is reported.
+    for (const r of records(opts)) fs.writeFileSync(path.join(opts.quarantineRoot, r.key, 'record.json'), JSON.stringify({ ...r, hits: [], armedAt: '2026-01-01T00:00:00.000Z' }));
+    read('b');
+    assert.deepEqual(absorbScans(opts), ['b']);
+    assert.match(status(opts).message, /none used; read once, watching: b$/);
     age();
     read('b');
     assert.deepEqual(absorbScans(opts), []);
