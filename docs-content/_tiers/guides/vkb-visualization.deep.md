@@ -283,8 +283,7 @@ Backends are fixed at build time (`src/config/system-endpoints.ts`); override wi
 With every image build (`docker compose -f docker/docker-compose.yml build coding-services`,
 and the release images on GHCR). The build is `vite build` only — not `npm run build`, which
 type-checks first and would let a type error anywhere in the viewer keep everyone from opening
-it. The step fails the image build if it produces no `dist/index.html`. Nothing builds the
-viewer on the host any more.
+it. The step fails the image build if it produces no `dist/index.html`.
 
 ### Feature gating
 
@@ -303,16 +302,7 @@ npm test               # vitest
 The dev server reads the same obs-api. What everyone else sees is the image's build, so a
 change to the viewer reaches `vkb` with the next image build. End-to-end specs live in
 `tests/e2e/unified-viewer/` (`npx playwright test --project=unified-viewer`).
+### Switching between VKB and VOKB
 
-## History
-
-Until 2026-09-08 `vkb` started a separate server, vkb-server, on `:8080`, with
-`start/stop/status/logs/fg/port` subcommands. That server was retired when the unified viewer
-replaced it (its experiment and kgbench APIs moved to obs-api first), and with it went the
-command — leaving the viewer reachable only through its dev server until `vkb` came back as
-this launcher. From 2026-10-05 obs-api served a host build (`:12436/viewer/`, built by the
-installer and by `vkb` when stale); since 2026-11-28 the container serves the image's build on
-`:3032`, so the host needs no npm and no build for it.
-
-On 2026-12-05 VOKB moved into the unified viewer, and since 2026-12-06 both systems share the
-viewer's top bar; a switch between them clears the selection, search and per-system filters.
+Both systems share the viewer's top bar; a switch between them clears the selection, search and
+per-system filters.

@@ -335,7 +335,7 @@ Enable single-step mode to pause the workflow after each agent completes, allowi
 
 1. Open the UKB Workflow Monitor
 2. Toggle "Single-Step Mode" checkbox before starting a workflow
-3. Or say `ukb debug` in Claude chat — the `/semantic` skill runs `semantic workflow run wave-analysis --team coding --debug`
+3. Or say "ukb debug" in the agent chat — the `/semantic` skill runs `semantic workflow run wave-analysis --team coding --debug`
 
 **Controls:**
 
@@ -366,7 +366,7 @@ to `qwen-local` when the on-prem cluster is reachable. See
 
 - **In the dashboard**: the global LLM dropdown in the workflow modal, or the per-agent cycle
   button on a graph node
-- **Via agent chat**: say `ukb debug` — the `/semantic` skill runs
+- **Via agent chat**: say "ukb debug" — the `/semantic` skill runs
   `semantic workflow run wave-analysis --team coding --debug` (mock LLM, single-step)
 
 There is no environment variable for the mode; `SEMANTIC_LLM_MODE` is read by nothing.
@@ -531,10 +531,9 @@ The system uses explicit error handling instead of silent degradation:
 **Error Message:**
 ```
 Failed to initialize graph database: Level DB is locked by another process (PID: 12345).
-This is likely the VKB server. To fix:
-  1. Stop VKB server: vkb server stop
-  2. Or kill the process: kill 12345
-  3. Then retry your command
+To fix:
+  1. Stop the process that holds the lock: kill 12345
+  2. Then retry your command
 ```
 
 ---
@@ -635,12 +634,11 @@ node scripts/process-state-manager.js status
 Output:
 ```
 Process Health Status:
-   Total: 5 | Healthy: 5 | Unhealthy: 0
+   Total: 4 | Healthy: 4 | Unhealthy: 0
 
 Global Services:
    global-service-coordinator (PID: 13296, uptime: 9492m)
    global-lsl-coordinator (PID: 13816, uptime: 9491m)
-   vkb-server (PID: 6074, uptime: 858m)
    statusline-health-monitor (PID: 39770, uptime: 1m)
 
 Project Services:
@@ -699,10 +697,7 @@ than "is running".
 # Check what's holding the lock
 lsof .data/knowledge-graph/LOCK
 
-# Stop VKB server
-vkb server stop
-
-# Or kill the process
+# Stop that process
 kill <PID>
 ```
 

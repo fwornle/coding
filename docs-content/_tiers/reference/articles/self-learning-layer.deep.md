@@ -95,7 +95,7 @@ A multi-agent (currently 14 agents) AI system analyzes git history and conversat
 
 A visualization of the (configurable) multi-agent system has been added to the health board to better understand what is going on inside the multi-agent system used for semantic analysis of repositories.
 
-The knowledge base is updated from within the coding agent. `ukb` is not a shell command - it is a chat keyword: type "ukb" (or "ukb full") in the agent's chat and its `/semantic` skill runs `semantic workflow run wave-analysis --team coding`, a production pass with real LLM calls. "ukb debug" (or "ukb full debug") runs the same workflow with `--debug`. In debug mode you can single-step through the agentic workflow, switch from publicly hosted LLMs to locally run LLMs (Docker Model Runner with llama.cpp) or use mocked LLM calls.
+The knowledge base is updated from within the coding agent: type "ukb" (or "ukb full") in the agent's chat and its `/semantic` skill runs `semantic workflow run wave-analysis --team coding`, a production pass with real LLM calls. "ukb debug" (or "ukb full debug") runs the same workflow with `--debug`. In debug mode you can single-step through the agentic workflow, switch from publicly hosted LLMs to locally run LLMs (Docker Model Runner with llama.cpp) or use mocked LLM calls.
 
 ![Tracing the multi-agent system](images/health-monitor-multi-agent-wf-7.png)
 *Use the tracing tool to inspect what goes into each agent, what comes back from the LLM, number of tokens, latencies, etc.*

@@ -358,9 +358,8 @@ that picks a band for foreground chat, per-provider timeouts and the editing rul
 semantic workflow run wave-analysis --team coding --debug
 ```
 
-runs the knowledge workflow with mocked LLM calls, single-stepped from the dashboard. There is
-no `ukb` shell command: saying "ukb debug" in an agent chat is resolved by the `/semantic` skill
-to the line above.
+runs the knowledge workflow with mocked LLM calls, single-stepped from the dashboard. In an
+agent chat, say "ukb debug" and the `/semantic` skill runs the line above.
 
 There is no environment switch for routing. Older pages described `SEMANTIC_LLM_MODE`,
 `SEMANTIC_LLM_PROVIDER`, `UKB_LLM_PROVIDER`, `LEARNING_LLM_PROVIDER` and

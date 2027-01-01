@@ -190,7 +190,7 @@ The monitoring system is built on 9 interconnected classes across 6 architectura
 
 | Type | Scope | Lifecycle | Examples |
 |------|-------|-----------|----------|
-| `global` | System-wide singleton | Managed by coordinator/watchdog | `vkb-server`, `constraint-dashboard`, `global-service-coordinator` |
+| `global` | System-wide singleton | Managed by coordinator/watchdog | `constraint-dashboard`, `global-service-coordinator` |
 | `per-project` | One instance per project | Managed by coordinator | `enhanced-transcript-monitor` |
 | `per-session` | Tied to Claude session | Auto-cleanup on session end | Custom session services |
 
@@ -343,7 +343,7 @@ const cleaned = await psm.cleanupDeadProcesses();
 **Solution**:
 ```bash
 # Check running processes
-ps aux | grep -E "(vkb-server|coordinator|dashboard)"
+ps aux | grep -E "(coordinator|dashboard)"
 
 # Register manually
 CODING_REPO=$(pwd) node scripts/psm-register.js <name> <pid> <type> <script>

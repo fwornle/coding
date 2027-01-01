@@ -78,17 +78,33 @@ coding --force --claude
 
 ### vkb
 
-View Knowledge Base visualization.
+Open the knowledge viewer in your browser (needs the `knowledge` feature).
 
 ```bash
-# Open in browser
-vkb
+vkb              # the coding knowledge:    http://127.0.0.1:3032/viewer/coding
+vkb okb          # the operational knowledge: http://127.0.0.1:3032/viewer/okb
+vkb --no-open    # print the URL only
+```
 
-# Version info
-vkb --version
+### semantic
 
-# Debug mode
-vkb --debug
+Analyze the repo and update the knowledge base.
+
+```bash
+semantic workflow run wave-analysis --team coding           # production run (45–75 min, in the background)
+semantic workflow run wave-analysis --team coding --debug   # mock LLM, single-step
+semantic workflow status                                    # progress of the current run
+```
+
+See [Building the Knowledge](../guides/knowledge-workflows.md).
+
+### kb
+
+Search and read the knowledge base from the shell.
+
+```bash
+kb search "authentication pattern"   # ranked hits
+kb get <id>                          # one entity, with provenance and relations
 ```
 
 ## Install and Update
@@ -329,15 +345,12 @@ docker compose -f docker/docker-compose.yml ps
 
 ## Knowledge Base
 
-### Within Claude Code Session
+### In an agent chat
 
-```
-# Incremental analysis
-"ukb" or "update knowledge base"
-
-# Full analysis
-"full ukb" or "fully update knowledge base"
-```
+| Say | The agent runs |
+|---|---|
+| "ukb" or "ukb full" | `semantic workflow run wave-analysis --team coding` |
+| "ukb debug" | `semantic workflow run wave-analysis --team coding --debug` |
 
 ### Command Line
 

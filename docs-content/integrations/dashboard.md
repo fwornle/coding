@@ -27,12 +27,6 @@ vkb  # Opens browser automatically
 - **Type Filtering** - Filter by entity class
 - **Significance Filter** - Show high-value entities only
 - **Relationship Explorer** - View entity connections
-- **Source Toggle** - Switch between UKB and Continuous Learning data
-
-### Data Sources
-
-- **GraphDB** - Manual UKB insights
-- **Qdrant** - Continuous Learning embeddings
 
 ## Constraint Monitor Dashboard
 
@@ -111,7 +105,6 @@ ls -la "$(bin/coding-data-home)"/var/cache/graphify/graphify-out/graph.json
 All dashboard ports are configured in `.env.ports`:
 
 ```bash
-VKB_PORT=8080
 CONSTRAINT_DASHBOARD_PORT=3030
 CONSTRAINT_API_PORT=3031
 SYSTEM_HEALTH_DASHBOARD_PORT=3032
@@ -143,10 +136,10 @@ npm run build
 
 ```bash
 # Check if port is in use
-lsof -i :8080
+lsof -i :3032
 
-# Start VKB server manually
-cd lib/vkb-server && node index.js
+# Is the container up and serving the viewer?
+curl -sI http://localhost:3032/viewer/coding | head -1
 ```
 
 ### Data not updating

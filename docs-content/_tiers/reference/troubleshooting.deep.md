@@ -199,8 +199,8 @@ docker compose -f docker/docker-compose.yml restart
 ## Knowledge Base Issues
 
 An empty or stale graph usually means no extraction pass has run recently, rather than a broken
-store. The pass (`semantic workflow run wave-analysis --team coding`, which the chat keyword
-`ukb` resolves to through the `/semantic` skill) is asynchronous and takes 10–20 minutes.
+store. The pass (`semantic workflow run wave-analysis --team coding`, or "ukb" in an
+agent chat) is asynchronous and takes 45–75 minutes.
 
 ### VKB Won't Start
 

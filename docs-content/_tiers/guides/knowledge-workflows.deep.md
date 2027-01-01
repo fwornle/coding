@@ -298,17 +298,6 @@ node scripts/mine-kb-gaps.mjs --report                  # review outcomes per de
 have been reviewed 10 times, an acceptance rate below 50 % turns it off until the file says
 `enabled: force`; `--report` shows each detector's numbers and state.
 
-## If you are looking for the older system
-
-- `ukb` is not a shell command, and there is no semantic-analysis MCP server; the `semantic`
-  CLI is the one entry point.
-- The 14-agent batch pipeline with its orchestrator is not the "ukb" pass; wave-analysis is.
-- Knowledge is not exported to `.data/knowledge-export/` and there is no
-  `.data/ukb-last-run.json` checkpoint; it lives per project under `.coding/kb/`.
-- The continuous-learning setup with a SQLite analytics database and a monthly budget
-  (`config/knowledge-system.json`) is superseded by Observational Memory; cost is controlled
-  through proxy routing.
-
 ## Troubleshooting
 
 | Symptom | Cause and fix |

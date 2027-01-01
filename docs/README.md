@@ -22,10 +22,9 @@ Central documentation for the unified semantic analysis & knowledge management s
 - **[VSCode CoPilot](integrations/vscode-copilot.md)** - Enhanced CoPilot integration
 
 ### Knowledge Management
-- **[Knowledge Management Overview](knowledge-management/README.md)** - UKB/VKB systems
-- **[Update Knowledge Base (UKB)](knowledge-management/ukb-update.md)** - Capturing insights and knowledge
-- **[Visualize Knowledge Base (VKB)](knowledge-management/vkb-visualize.md)** - Web-based knowledge visualization
-- **[Knowledge Workflows](knowledge-management/workflows.md)** - Common patterns and use cases
+- **[Knowledge Management Overview](knowledge-management/README.md)** - what it holds, how it is made, how to read it
+- **[Update the Knowledge Base](knowledge-management/ukb-update.md)** - The wave analysis: start, follow, cancel
+- **[View the Knowledge Base](knowledge-management/vkb-visualize.md)** - `vkb` and the viewer
 
 ### Architecture
 - **[Architecture Overview](architecture/README.md)** - System architecture, principles, and patterns

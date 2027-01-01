@@ -122,20 +122,13 @@ The system is built on **self-contained integration components**, each with its 
 
 **Capture insights from development work**
 
-- Interactive insight capture
-- Automatic git commit analysis
-- Pattern extraction from conversations
-- Significance scoring (1-10)
-- PlantUML diagram generation
+- Learns from every session automatically
+- Studies a whole repo on demand, in four waves: project, components, details, insights
 
 **Usage:**
 ```bash
-# Manual insight
-ukb "Problem: X, Solution: Y, Technologies: Z"
-
-# Auto-analyze git history
-cd /path/to/project
-ukb  # Analyzes recent commits
+semantic workflow run wave-analysis --team coding
+semantic workflow status
 ```
 
 ### Visualize Knowledge Base (VKB)
@@ -150,7 +143,7 @@ ukb  # Analyzes recent commits
 
 **Usage:**
 ```bash
-vkb  # Opens http://localhost:8080
+vkb  # Opens http://127.0.0.1:3032/viewer/coding
 ```
 
 **Learn more:** [Knowledge Management Documentation](knowledge-management/README.md)
@@ -215,8 +208,8 @@ coding --project ~/Agentic/my-project
 # LSL automatically captures and classifies conversations
 # Constraint monitor blocks quality violations
 
-# At end of day, capture key insights
-ukb  # Auto-analyzes git commits since last run
+# Now and then, study the whole repo (runs in the background)
+semantic workflow run wave-analysis --team coding
 
 # View accumulated knowledge
 vkb
