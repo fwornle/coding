@@ -70,8 +70,8 @@ semantic -down-> sqlite : LLM calls
 status -up-> lsl : monitors
 status -up-> constraints : monitors
 
-' Optional export
-graphdb -right-> json : manual export\n(ukb export)
+' Export
+graphdb -right-> json : automatic export
 
 ' Notes
 note right of graphdb
