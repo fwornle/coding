@@ -2,8 +2,6 @@
 
 Complete guide to installing, configuring, and using the unified semantic analysis & knowledge management system.
 
-> **⚠️ IMPORTANT:** The `ukb` command-line tool has been removed. Knowledge base updates are now triggered exclusively through the MCP semantic-analysis server workflow (accessible only via Claude Code agents with MCP access). This prevents confusion caused by the shell command not having access to the MCP server.
-
 ## Prerequisites
 
 `./install.sh` distinguishes what it genuinely needs from what merely improves
@@ -304,7 +302,6 @@ curl http://localhost:3849/health  # constraint-monitor
 | Semantic Analysis SSE | 3848 | HTTP/SSE |
 | Constraint Monitor SSE | 3849 | HTTP/SSE |
 | Graphify MCP | 3851 | HTTP |
-| VKB Server | 8080 | HTTP |
 | Qdrant | 6333/6334 | HTTP/gRPC |
 | Redis | 6379 | TCP |
 
@@ -396,7 +393,6 @@ All service ports are centralized in `.env.ports`. This is the **single source o
 
 ```bash
 # Key ports (see .env.ports for complete list)
-VKB_PORT=8080                    # Knowledge visualization
 CONSTRAINT_DASHBOARD_PORT=3030   # Constraint monitor UI
 CONSTRAINT_API_PORT=3031         # Constraint monitor API
 SYSTEM_HEALTH_DASHBOARD_PORT=3032  # Health dashboard UI
@@ -486,12 +482,12 @@ The test script operates in three modes for safety:
 
 ```bash
 # Test commands
-vkb --version
+vkb --help
 coding --version   # "coding X (release)" or "(dev checkout <path> @ <sha>)"
 coding --help      # subcommands (update, box, …) first, then launch options
 
 # View the knowledge graph
-vkb  # Should open browser to http://localhost:8080
+vkb  # Opens http://127.0.0.1:3032/viewer/coding
 
 # Test Claude Code integration
 coding  # Launches Claude Code with all MCPs
@@ -519,21 +515,19 @@ coding pi          # Pi
 
 ### Knowledge Base Updates
 
-Knowledge base updates are triggered exclusively through the MCP semantic-analysis server (accessible only via Claude Code agents with MCP access).
+The wave analysis studies the whole repo and updates the knowledge base. It runs in the background
+for 45–75 minutes:
 
-Within a Claude Code session, use these commands:
-
+```bash
+semantic workflow run wave-analysis --team coding
+semantic workflow status
 ```
-# Incremental analysis (faster - recent changes only)
-"ukb" or "update knowledge base"
 
-# Full analysis (thorough - entire codebase)
-"full ukb" or "fully update knowledge base"
-```
+In an agent chat, saying "ukb" starts the same run.
 
 To view the knowledge graph:
 ```bash
-vkb  # Opens browser to http://localhost:8080
+vkb  # Opens http://127.0.0.1:3032/viewer/coding
 ```
 
 ### Use Semantic Analysis
@@ -691,11 +685,9 @@ ls -la .data/knowledge-export/*.json
 echo $CODING_TOOLS_PATH
 echo $CODING_REPO
 
-# Test knowledge base via Claude Code session
-# Run "ukb" or "update knowledge base" within Claude Code
+# Is an analysis running, and how far is it?
+semantic workflow status
 ```
-
-**Note**: There is no `ukb` shell command. Knowledge base updates are triggered exclusively through the MCP semantic-analysis server within Claude Code sessions.
 
 ### Knowledge Viewer Won't Start
 

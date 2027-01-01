@@ -322,8 +322,7 @@ three days. These files are written only by the render loop, so their mtime mean
 in that pane until its next render, which rewrites the file.
 
 Only those three prefixes are matched, and only with a `.json` extension. The temp
-directory is shared with the OS and with the rest of this repo (`vkb-server.pid`,
-`kgbench-needles-*`, the copilot KB stash), so a wildcard sweep there would be a footgun.
+directory is shared with the OS and with the rest of this repo (`kgbench-needles-*`, the copilot KB stash), so a wildcard sweep there would be a footgun.
 
 **Windows also gets a scheduled task.** macOS purges `/var/folders` and Linux ships
 systemd-tmpfiles for `/tmp`, so on those the launch-time sweep plus the OS is enough.

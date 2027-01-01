@@ -851,7 +851,7 @@ await psm.registerService({
 ```
 
 **PSM Service Types:**
-- `global`: Machine-wide services (statusline-health-monitor, vkb-server)
+- `global`: Machine-wide services (statusline-health-monitor)
 - `per-project`: Project-specific services (enhanced-transcript-monitor)
 - `per-session`: Session-specific services
 
@@ -863,12 +863,11 @@ node scripts/process-state-manager.js status
 
 # Output example:
 📊 Process Health Status:
-   Total: 5 | Healthy: 5 | Unhealthy: 0
+   Total: 4 | Healthy: 4 | Unhealthy: 0
 
 Global Services:
    ✅ global-service-coordinator (PID: 13296, uptime: 9492m)
    ✅ global-lsl-coordinator (PID: 13816, uptime: 9491m)
-   ✅ vkb-server (PID: 6074, uptime: 858m)
    ✅ statusline-health-monitor (PID: 39770, uptime: 1m)
 
 Project Services:
@@ -882,13 +881,12 @@ Project Services:
 
 ### "Level DB is locked by another process"
 
-**Cause**: VKB server or another process has exclusive lock on `.data/knowledge-graph/LOCK`
+**Cause**: Another process has exclusive lock on `.data/knowledge-graph/LOCK`
 
 **Resolution**:
 1. Check what's holding the lock: `lsof .data/knowledge-graph/LOCK`
-2. Stop VKB server: `vkb server stop`
-3. Or kill the process: `kill <PID>`
-4. Retry your command
+2. Stop that process: `kill <PID>`
+3. Retry your command
 
 **Prevention**: The health monitoring system now detects this automatically and reports it in `ProcessStateManager.getHealthStatus()`.
 
@@ -899,10 +897,9 @@ With fail-fast architecture, these errors are now explicit instead of silent:
 **Error Message**:
 ```
 Failed to initialize graph database: Level DB is locked by another process (PID: 12345).
-This is likely the VKB server. To fix:
-  1. Stop VKB server: vkb server stop
-  2. Or kill the process: kill 12345
-  3. Then retry your command
+To fix:
+  1. Stop the process that holds the lock: kill 12345
+  2. Then retry your command
 ```
 
 **What Changed**: System no longer silently degrades to in-memory mode, preventing data loss.

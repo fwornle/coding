@@ -192,10 +192,9 @@ semantic workflow run wave-analysis --team coding           # production pass, r
 semantic workflow run wave-analysis --team coding --debug   # mock LLM, single-stepping
 ```
 
-Within an agent session you can just ask for it in chat: the keyword "ukb" (or "ukb full")
-makes the agent's `/semantic` skill run the first command, "ukb debug" the second. `ukb` is
-not a shell command. The run goes on in the background for 10–20 minutes; follow it on the
-dashboard.
+Within an agent session you can just ask for it in chat: "ukb" (or "ukb full") makes the
+agent's `/semantic` skill run the first command, "ukb debug" the second. The run goes on in the
+background for 45–75 minutes; follow it on the dashboard.
 
 ### Share with your team
 

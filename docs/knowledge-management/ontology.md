@@ -204,6 +204,5 @@ const counts = await queryEngine.aggregateByEntityClass('coding');
 ## Integration
 
 - [Knowledge Management](./README.md) -- UKB integrates with ontology classification
-- [Workflows](./workflows.md) -- UKB analysis workflows use the classification pipeline
+- [Update the Knowledge Base](./ukb-update.md) -- the wave analysis uses the classification pipeline
 - [Multi-Team Setup](./multi-team-setup.md) -- Team-specific lower ontologies
-- [Semantic Analysis](./semantic-analysis.md) -- MCP tools for ontology operations

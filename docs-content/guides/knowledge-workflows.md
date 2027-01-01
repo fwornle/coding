@@ -12,8 +12,8 @@ the online learning that runs in every session, plus the daily gap miner and wee
     components, their sub-components, then details, and finally an insight document for each.
     It reads the code, the code graph, the docs and what online learning has already
     recorded, and writes a component hierarchy plus insights into the same graph that
-    sessions feed continuously. People call it **"ukb"**; there is no `ukb` command any
-    more, but saying "ukb" in an agent chat makes the agent run it for you.
+    sessions feed continuously. In an agent chat you can also just say **"ukb"** (update
+    knowledge base), and the agent starts it for you.
 
     ## Start it
 

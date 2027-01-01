@@ -27,7 +27,7 @@ The coding system runs as a Docker Compose stack with 3 containers and 10 intern
 
 | Container | Image | Role | Ports | Memory |
 |-----------|-------|------|-------|--------|
-| `coding-services` | docker-coding-services | Main application (10 services) | 3030-3031, 3032-3033, 3847-3849, 3851, 8080 | ~17.9% |
+| `coding-services` | docker-coding-services | Main application (10 services) | 3030-3031, 3032-3033, 3847-3849, 3851 | ~17.9% |
 | `coding-qdrant` | qdrant/qdrant:latest | Vector database | 6333, 6334 | ~2.7% |
 | `coding-redis` | redis:7-alpine | Cache & state | 6379 | ~0.1% |
 
@@ -65,9 +65,8 @@ User-facing web applications and APIs.
 
 | Service | Port | Purpose |
 |---------|------|---------|
-| **vkb-server** | 8080 | Knowledge graph viewer (D3.js visualization), entity CRUD API, insight document serving |
 | **health-dashboard** | 3033 | Health verification API, UKB workflow monitoring, SSE real-time updates |
-| **health-dashboard-frontend** | 3032 | React + Redux UI, real-time health status, workflow visualization |
+| **health-dashboard-frontend** | 3032 | React + Redux UI, real-time health status, workflow visualization, and the knowledge viewer under `/viewer/` (opened by `vkb`) |
 | **constraint-dashboard** | 3030 | Constraint Monitor Dashboard (Next.js), violations timeline, compliance tracking |
 | **constraint-dashboard-api** | 3031 | Constraint Monitor REST API, enforcement engine, configuration management |
 
@@ -98,7 +97,6 @@ Background monitoring services.
 | semantic-analysis | Embeddings & search | Response cache | - |
 | graphify | - | - | - (static `graph.json` file) |
 | constraint-monitor | Constraint embeddings | Enforcement state | - |
-| vkb-server | Semantic search | - | Knowledge graph (Graphology) |
 | UKB workflow | Entity vectors | - | Persist entities |
 
 ### Knowledge Management Pipeline
@@ -133,8 +131,7 @@ Git History / Session Logs
 
 | Port | Service | Protocol | URL |
 |------|---------|----------|-----|
-| 8080 | VKB Knowledge Viewer | HTTP | http://localhost:8080 |
-| 3032 | Health Dashboard UI | HTTP | http://localhost:3032 |
+| 3032 | Health Dashboard UI, knowledge viewer | HTTP | http://localhost:3032, http://localhost:3032/viewer/coding |
 | 3033 | Health Dashboard API | HTTP/WS | http://localhost:3033 |
 | 3848 | Semantic Analysis MCP | SSE | http://localhost:3848 |
 | 3849 | Constraint Monitor MCP | SSE | http://localhost:3849 |
@@ -179,8 +176,6 @@ The health-verifier daemon runs every 15 seconds and checks:
 | Category | Check | Docker Behavior |
 |----------|-------|-----------------|
 | Databases | Qdrant availability | Uses QDRANT_URL env var (container hostname) |
-| Databases | LevelDB lock | Disabled (VKB owns lock legitimately) |
-| Services | VKB Server (:8080) | HTTP health check |
 | Services | Constraint Monitor (:3849) | HTTP health check |
 | Services | Health Dashboard API (:3033) | HTTP health check |
 | Services | Dashboard frontend (:3030) | Disabled in Docker |
@@ -192,11 +187,9 @@ The health-verifier daemon runs every 15 seconds and checks:
 When violations are detected, remediation uses `supervisorctl`:
 
 ```
-restart_vkb_server        → supervisorctl restart web-services:vkb-server
 restart_constraint_monitor → supervisorctl restart backend-services:constraint-monitor
 restart_health_api        → supervisorctl restart web-services:health-dashboard
 restart_health_frontend   → supervisorctl restart web-services:health-dashboard-frontend
-kill_lock_holder          → SKIPPED (VKB owns lock)
 start_qdrant             → SKIPPED (external container)
 ```
 
