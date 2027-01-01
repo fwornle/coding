@@ -454,16 +454,6 @@ if [[ -d "$HOME/.coding/data" ]]; then
     echo "   $HOME/.coding/data/ - PRESERVED (knowledge store)"
 fi
 
-if [[ -d "$CODING_REPO/.data/knowledge-export" ]]; then
-    EXPORT_FILES=$(find "$CODING_REPO/.data/knowledge-export" -name "*.json" 2>/dev/null || true)
-    if [[ -n "$EXPORT_FILES" ]]; then
-        echo -e "${GREEN}📊 Knowledge export files preserved:${NC}"
-        echo "$EXPORT_FILES" | while read -r file; do
-            [[ -n "$file" ]] && echo "   $(basename "$file")"
-        done
-    fi
-fi
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Items the mutation manifest in install.sh declares but this script used to
 # miss entirely: the ~/bin/coding symlink, global slash commands, the git

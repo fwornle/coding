@@ -48,7 +48,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { evalDir } from '../lib/paths/index.mjs';
+import { evalDir, observationExportDir } from '../lib/paths/index.mjs';
 
 import {
   CELL_VARIANTS,
@@ -82,7 +82,7 @@ import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_ROOT = evalDir('kb-ab-sampler');
-const INSIGHTS = path.join(REPO_ROOT, '.data', 'observation-export', 'insights.json');
+const INSIGHTS = path.join(observationExportDir(), 'insights.json');
 
 // The probes and the coinage tier-and-family guard live in lib/experiments/kb-ab-probes.mjs, so
 // that scripts/kb-ab-mine-facts.mjs applies the IDENTICAL filter. A fact retired on one path and

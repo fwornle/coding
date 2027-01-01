@@ -15,7 +15,7 @@ package "Skill / CLI Layer" as cli_layer {
 
 package "Per-cell lifecycle (runCell)" as cell_layer {
   component "preflightAgent\n(/api/complete gate)" as preflight <<core>>
-  component "restoreForCell\n(isolated worktree + sandbox .data)" as restore <<core>>
+  component "restoreForCell\n(isolated worktree + sandbox data)" as restore <<core>>
   component "neutralizeSandboxRules\n(strip CLAUDE.md / AGENTS.md ...)" as strip <<core>>
   component "cell-injection.mjs\n(kb-on: inject per agent channel)" as inject <<core>>
   component "sandbox-escape guard\n(dirty-set diff + PWD pin)" as escape <<core>>
@@ -30,7 +30,7 @@ package "Scoring" as score_layer {
 package "Retrieval gate (obs-api :12436)" as retr_layer {
   component "retrieve()\n(IDF floor + RRF)" as retrieve <<core>>
   component "relevance-judge.js\n(LLM keep/drop, fail-CLOSED)" as rjudge <<agent>>
-  database "Qdrant + SQLite FTS5\n(insights/digests/entities/obs)" as vecdb <<storage>>
+  database "Qdrant + km-core store\n(insights/digests/entities/obs)" as vecdb <<storage>>
 }
 
 package "Token Attribution" as token_layer {
@@ -39,7 +39,7 @@ package "Token Attribution" as token_layer {
 }
 
 package "Experiment Store" as store_layer {
-  database ".data/experiments/leveldb\nRun · Score · Outcome · Route" as store <<storage>>
+  database "Dolt: experiments\nRun · Score · Outcome · Route" as store <<storage>>
   component "compare.mjs\n(honesty spine, composite)" as compare_lib <<core>>
   artifact "reports/<task_hash>.json" as report <<storage>>
 }

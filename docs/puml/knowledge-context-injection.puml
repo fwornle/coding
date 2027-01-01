@@ -43,24 +43,22 @@ rectangle "Shared Infrastructure" as SHARED {
   component "Agent Profiles\n(agent-profiles.json)" <<util>> as PROFILES
 }
 
-rectangle "Retrieval Service (port 3033)" as RETRIEVAL {
+rectangle "Retrieval Service (obs-api, port 12436)" as RETRIEVAL {
   component "Working Memory\n(KG + STATE.md)" <<core>> as WM
   component "Hybrid Search\n(Semantic + Keyword + Recency)" <<core>> as SEARCH
   component "RRF Fusion\n(Per-Agent Weights)" <<core>> as FUSION
-  component "Token Budget\n(300 WM + 700 Semantic)" <<core>> as BUDGET
+  component "Token Budget\n(300 WM + rest of budget)" <<core>> as BUDGET
   component "Context Boost\n(project/cwd/files)" <<core>> as BOOST
 }
 
 database "Qdrant\n(Vector DB)" <<storage>> as QDRANT {
-  [observations\n(645 vectors)]
-  [digests\n(132 vectors)]
-  [insights\n(12 vectors)]
-  [kg_entities\n(675 vectors)]
+  [observations]
+  [digests]
+  [insights]
+  [kg_entities]
 }
 
-database "SQLite\n(FTS5)" <<storage>> as SQLITE
-
-database "VKB / KG\n(Graphology)" <<storage>> as KG
+database "km-core store\n(Graphology + Dolt)" <<storage>> as KG
 
 rectangle "Write-Time Pipeline" as WRITE {
   component "ETM\n(Observation Writer)" <<core>> as ETM
@@ -92,7 +90,7 @@ CLAUDE_HOOK SYNC_LINE CLIENT : callRetrieval()
 OC_ADAPTER SYNC_LINE CLIENT : callRetrieval()
 CP_ADAPTER SYNC_LINE CLIENT : callRetrieval()
 CP_HOOK SYNC_LINE CLIENT : callRetrieval()
-MA_ADAPTER SYNC_LINE CLIENT : callRetrieval()
+PI_ADAPTER SYNC_LINE CLIENT : callRetrieval()
 
 ' === Client sends agent identity ===
 CLIENT SYNC_LINE RETRIEVAL : POST /api/retrieve\n{query, context, agent}
@@ -102,10 +100,10 @@ PROFILES DATA_LINE FUSION : tier weight\nmultipliers
 WM SYNC_LINE KG : fetch Project +\nComponent entities
 WM SYNC_LINE BUDGET : 300 tokens\n(prefix)
 SEARCH SYNC_LINE QDRANT : semantic search
-SEARCH SYNC_LINE SQLITE : keyword search
+SEARCH SYNC_LINE KG : keyword search
 SEARCH DATA_LINE FUSION : scored results
 FUSION DATA_LINE BOOST : context-boosted\nresults
-BOOST DATA_LINE BUDGET : 700 tokens\n(semantic)
+BOOST DATA_LINE BUDGET : rest of budget\n(semantic)
 
 ' === Write-time embedding ===
 ETM ASYNC_LINE REDIS : new observation\nevent

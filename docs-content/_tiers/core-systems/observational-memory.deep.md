@@ -1,6 +1,6 @@
 Real-time observation capture from live coding sessions across all agents, with LLM-powered summarization, consolidation into daily digests, and synthesis into persistent project insights. Inspired by Mastra's Observer/Reflector memory hierarchy, adapted for cross-agent project knowledge management.
 
-> **2026-06-05 update (Phase 44 Plan 18):** the runtime store is the km-core `GraphKMStore` (`.data/knowledge-graph/`). The SQLite file at `.observations/observations.db` was archived to `.observations/observations.db.archived.2026-06-05` once Plan 44-18 Tasks 1-4 cut Pruner + RetrievalService freshness-rerank to km-core (commits `cf6c8da45` → `c837dc421`). All four writer/consolidator/pruner/retrieval surfaces are now km-core-native. SQLite-WAL, single-owner, and corruption-recovery references below describe **historical** behavior preserved for context; current writes and reads flow through km-core only.
+> **2026-06-05 update (Phase 44 Plan 18):** the runtime store is the km-core `GraphKMStore` (the Dolt database `knowledge`). The SQLite file at `.observations/observations.db` was archived to `.observations/observations.db.archived.2026-06-05` once Plan 44-18 Tasks 1-4 cut Pruner + RetrievalService freshness-rerank to km-core (commits `cf6c8da45` → `c837dc421`). All four writer/consolidator/pruner/retrieval surfaces are now km-core-native. SQLite-WAL, single-owner, and corruption-recovery references below describe **historical** behavior preserved for context; current writes and reads flow through km-core only.
 
 ## Overview
 
@@ -18,7 +18,7 @@ Each observation is structured rather than free text (Intent/Approach/Artifacts/
 
 > **2026-12-20 update:** the store keeps the **full** observation/digest history in Dolt. The 7-day `ObservationPruner` is gone, and the JSON archive that used to hold everything older was imported (`scripts/migrate-cold-store-to-dolt.mjs`). obs-api opens the store with progressive hydration, which serves the last 14 days at once and streams older history in behind. History travels with each repo as monthly files under `.coding/kb/knowledge-graph/history/`. `observation-export/*.json` (below) is now a derived copy of the store.
 
-The runtime store is the km-core graph store, persisted in Dolt; the system also exports JSON to `<data home>/kb/observation-export/` — mirroring the UKB knowledge-export pattern. The SQLite store (`.observations/observations.db`) that the Architecture, Database and Error Recovery sections below describe was archived once the writer, consolidator, pruner and retrieval paths all moved to km-core; that material is kept because it explains why several current design choices exist, not because it describes what runs today.
+The runtime store is the km-core graph store, persisted in Dolt; the system also exports JSON to `<data home>/kb/observation-export/` — mirroring the UKB knowledge-export pattern. The SQLite store (`.observations/observations.db`) that the Database and Error Recovery sections below describe was archived once the writer, consolidator, pruner and retrieval paths all moved to km-core; that material is kept because it explains why several current design choices exist, not because it describes what runs today.
 
 The observations API (port 12436) also serves the shared km-core REST surface from `@fwornle/km-core` at `/api/v1/` — the API the knowledge viewer reads. The operational knowledge base answers the same API from its own server; see [Knowledge Bases](../knowledge-bases/index.md#two-knowledge-bases-one-library).
 
@@ -30,20 +30,20 @@ The observations API (port 12436) also serves the shared km-core REST surface fr
 
 ### Single-owner architecture
 
-The runtime DB has exactly **one owner**: a host process called the **Observations API server** (`scripts/observations-api-server.mjs`, port `12436`). Every other consumer — the transcript monitor, the dashboard inside the `coding-services` container, the consolidator, the retrieval pipeline — reaches `observations.db` exclusively through this HTTP service. The `.observations` directory is **not** bind-mounted into the container.
+The runtime DB has exactly **one owner**: a host process called the **Observations API server** (`scripts/observations-api-server.mjs`, port `12436`). Every other consumer — the transcript monitor, the dashboard inside the `coding-services` container, the consolidator, the retrieval pipeline — reaches the knowledge store exclusively through this HTTP service.
 
-This eliminates the classic SQLite-on-Docker-Desktop-Mac corruption pattern where concurrent processes (host writer + container reader) lose WAL/SHM coherence across the bind-mount boundary, producing periodic `observations.db.corrupted-*` files. Pattern mirrors the OKB/VKB approach: one writer, everyone else over HTTP.
+The rule dates from the SQLite store, where it removed a corruption pattern of Docker Desktop on the Mac: concurrent processes (host writer + container reader) lose WAL/SHM coherence across the bind-mount boundary, producing periodic `observations.db.corrupted-*` files. Pattern mirrors the OKB/VKB approach: one writer, everyone else over HTTP.
 
 ### Components
 
 | Component | Location | Role |
 |-----------|----------|------|
-| **Observations API server** | `scripts/observations-api-server.mjs` | Host service (port 12436). **Single owner** of `observations.db`. Hosts `ObservationWriter`, `ObservationConsolidator`, `RetrievalService` in-process |
-| **ObservationWriter** | `src/live-logging/ObservationWriter.js` | Summarizes exchanges via LLM proxy, writes to SQLite with dedup. Runs inside the obs-api server |
+| **Observations API server** | `scripts/observations-api-server.mjs` | Host service (port 12436). **Single owner** of the knowledge store. Hosts `ObservationWriter`, `ObservationConsolidator`, `RetrievalService` in-process |
+| **ObservationWriter** | `src/live-logging/ObservationWriter.js` | Summarizes exchanges via LLM proxy, writes to the store with dedup. Runs inside the obs-api server |
 | **ObservationConsolidator** | `src/live-logging/ObservationConsolidator.js` | Consolidates observations into digests and insights via LLM. Runs in-process inside the obs-api server |
 | **RetrievalService** | `src/retrieval/retrieval-service.js` | Keyword + semantic + RRF retrieval. Runs in-process inside the obs-api server |
 | **ObservationExporter** | `src/live-logging/ObservationExporter.js` | JSON copy of the store in `<data home>/kb/observation-export/` (written once hydrated; no merge with the previous file) |
-| **ObservationApiClient** | `src/live-logging/ObservationApiClient.js` | Thin HTTP shim used by the transcript monitor (replaces direct SQLite access) |
+| **ObservationApiClient** | `src/live-logging/ObservationApiClient.js` | Thin HTTP shim used by the transcript monitor (nothing else opens the store) |
 | **ETM Observation Tap** | `scripts/enhanced-transcript-monitor.js` | Fires observations per prompt-set via the API client (fire-and-forget) |
 | **Consolidation CLI** | `scripts/consolidate-observations.js` | Legacy stand-alone CLI/daemon. The dashboard's `POST /api/consolidation/run` no longer spawns it — consolidation runs in-process inside the obs-api server |
 | **Health API (dashboard)** | `integrations/system-health-dashboard/server.js` | Container service (port 3033). Now a **thin HTTP forwarder** to the host obs-api for all observation/digest/insight/retrieve/consolidation calls |
@@ -60,9 +60,9 @@ This eliminates the classic SQLite-on-Docker-Desktop-Mac corruption pattern wher
 4. **Summary sanitization** -- `_sanitizeSummary()` strips unfilled template placeholders and LLM self-correction artifacts
 5. **Serialized write** -- `_serializedWrite()` acquires a promise-chain lock to prevent TOCTOU races between concurrent calls
 6. **Dedup check** -- content hash + semantic keyword similarity (Jaccard + containment) against a 4-hour sliding window
-7. **Storage** -- observation written to SQLite with metadata (agent, project, LLM model/provider, tokens). The obs-api holds the only RW handle in the system
-8. **JSON export** -- debounced (10s coalesce) export to `.data/observation-export/observations.json`
-9. **Dashboard** -- the dashboard inside the container forwards `/api/observations*` to the host obs-api at `host.docker.internal:12436`; it never opens SQLite directly
+7. **Storage** -- observation written to the km-core store with metadata (agent, project, LLM model/provider, tokens). The obs-api holds the only RW handle in the system
+8. **JSON export** -- debounced export into the repo's `.coding/kb/knowledge-graph/history/<project>/<YYYY-MM>.json`
+9. **Dashboard** -- the dashboard inside the container forwards `/api/observations*` to the host obs-api at `host.docker.internal:12436`; it never opens the store directly
 
 ## Supported Agents
 
@@ -110,7 +110,7 @@ Phases B/C/D (Apr 26) made the consolidation pipeline project-aware end-to-end:
 
 ### Heartbeat-backed consolidation status
 
-Consolidation now runs **in-process inside the host obs-api server** rather than as a child process spawned by the dashboard. The obs-api already owns the SQLite handle, so a single in-process call replaces the previous `spawn(consolidate-observations.js)` flow — no second writer, no WAL race, no orphan-child timeout enforcement to worry about.
+Consolidation now runs **in-process inside the host obs-api server** rather than as a child process spawned by the dashboard. The obs-api already owns the store, so a single in-process call replaces the previous `spawn(consolidate-observations.js)` flow — no second writer, no orphan-child timeout enforcement to worry about.
 
 The obs-api writes `.observations/consolidation-heartbeat.json` every ~2 seconds while a run is in flight (any stderr line refreshes it, so the last log message is always exposed as `lastMessage`). `GET /api/consolidation/status` returns that heartbeat as `inflight: { pid, alive, ageMs, startedAt, lastMessage }`. On graceful shutdown the obs-api waits up to 20 s for the in-flight run to drain.
 
@@ -424,6 +424,6 @@ All endpoints below are exposed by **both** the host obs-api server (`localhost:
 The host obs-api server implements automatic error recovery for the observations database:
 
 - **Single persistent handle**: the writer keeps one RW connection open for the lifetime of the process; a separate handle is opened per consolidation run via `ObservationConsolidator.init()`
-- **Corruption invalidation**: when any query fails with "malformed", "corrupt", or "disk I/O", the cached writer is closed via `invalidateDb()` and the next request lazily reopens. `SafeDatabase` runs an integrity check on open and auto-recovers via SHM/WAL deletion or `sqlite3 .dump | sqlite3` reimport, with the prior corrupt file preserved as `observations.db.corrupted-<ts>`
+- **Corruption invalidation**: when any query fails with "malformed", "corrupt", or "disk I/O", the cached writer is closed via `invalidateDb()` and the next request lazily reopens. `SafeDatabase` (removed with the last SQLite code, 2027-01-01) ran an integrity check on open and recovered via SHM/WAL deletion or `sqlite3 .dump | sqlite3` reimport, with the prior corrupt file preserved as `observations.db.corrupted-<ts>`
 - **WAL checkpoint**: writer runs `PRAGMA wal_checkpoint(TRUNCATE)` periodically and on shutdown
 - **Container resilience**: the dashboard's HTTP forwarders return 502 when the host obs-api is unreachable; the SPA surfaces this as a transient error rather than corrupting the cached state

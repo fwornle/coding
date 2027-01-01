@@ -24,7 +24,7 @@ package "Reporters (host)" {
   end note
 }
 
-package "Coordinator (single SoT, in container)" {
+package "Coordinator (single SoT, host)" {
   component "health-coordinator.js\n:3034" as COORD <<core>>
   database "/health/state\n(in-memory)" as STATE <<storage>>
   COORD -[#888]- STATE
@@ -47,12 +47,12 @@ package "Consumers" {
 }
 
 package "Probed services" {
-  component "VKB :8080" as VKB <<infra>>
+  component "Knowledge viewer\n:3032/viewer" as VKB <<infra>>
   component "Constraint Monitor\n:3030 / :3031" as CM <<infra>>
   component "Semantic Analysis SSE\n:3848" as SA <<infra>>
   component "LLM CLI Proxy\n:12435" as PROXY <<infra>>
-  component "obs_api\n:3035" as OBS <<infra>>
-  component "graphify graph.json\nLevelDB / Qdrant" as DBS <<storage>>
+  component "obs_api\n:12436" as OBS <<infra>>
+  component "graphify graph.json\nDolt / Qdrant" as DBS <<storage>>
   component "Container healthcheck" as CONTAINER <<infra>>
   component "Network (PAC URL\n+ proxy :3128)" as NET <<infra>>
   note bottom of NET
@@ -63,9 +63,11 @@ package "Probed services" {
   end note
   note bottom of DBS
     **Sub-check probes**
-    leveldb_lock_check: LevelDB lock file
+    dolt_availability: Dolt SQL :3850
     qdrant_availability: Qdrant REST :6333
     graph_integrity: graphify graph.json + :3851
+    retired_leveldb_untouched,
+    quarantine_untouched: retired data unused
     stale_pids: orphan heartbeat files
     All probed every coordinator tick
     and mapped to passed/failed.
@@ -99,7 +101,7 @@ legend right
   |= Component |= Where it runs |= Cadence |
   | EnhancedTranscriptMonitor | host (one per project) | every 2s heartbeat |
   | health-verifier.js | host (CLI, one-shot) | manual / scheduled |
-  | health-coordinator.js | inside coding-services container | continuous |
+  | health-coordinator.js | host (launchd / systemd) | continuous |
   | combined-status-line.js | host (per render) | every 5s via tmux |
   | system-health-dashboard | inside container | continuous |
   | health-prompt-hook.js | host (per prompt) | per Claude prompt |

@@ -524,7 +524,7 @@ identical everywhere.
 
 | command | feature |
 |---------|---------|
-| `bin/semantic`, `bin/clean-knowledge-base`, `bin/fix-knowledge-base` | `knowledge` |
+| `bin/semantic` | `knowledge` |
 | `bin/graphify`, `bin/codegraph` | `codegraph` |
 | `bin/constraints` | `constraints` |
 | `bin/log-session` | `lsl` |

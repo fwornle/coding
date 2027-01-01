@@ -1,13 +1,13 @@
 @startuml consolidator-heartbeat-flow
 !include _standard-style.puml
 
-title Consolidation Flow with In-Process Heartbeat\n(host obs-api owns observations.db)
+title Consolidation Flow with In-Process Heartbeat\n(host obs-api owns the knowledge store)
 
 actor User
 participant "Dashboard\n(server.js, container)" as D <<api>>
 participant "Observations API\n(host, :12436)" as A <<api>>
 database ".observations/\nconsolidation-\nheartbeat.json" as HB <<storage>>
-database ".observations/\nobservations.db" as DB <<storage>>
+database "km-core store\n(Dolt: knowledge)" as DB <<storage>>
 participant "ObservationConsolidator\n(in-process)" as OC <<core>>
 
 == Trigger ==
@@ -18,8 +18,8 @@ note right
   Dashboard is a thin forwarder.
   Consolidation runs in-process inside
   the obs-api server, which already
-  owns the SQLite handle — no spawn,
-  no second writer, no WAL race.
+  owns the store — no spawn,
+  no second writer.
 end note
 activate A
 

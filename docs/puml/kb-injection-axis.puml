@@ -14,7 +14,7 @@ package "kb-on — gated retrieval (obs-api :12436)" as on_pkg {
   component "retrieveCellKnowledge()\nPOST /api/retrieve (composite task_id)" as retr <<core>>
   component "IDF-weighted floor\n(drop 0-overlap; rare terms win)" as idf <<core>>
   component "relevance-judge.js\n(one batched LLM keep/drop)" as judge <<agent>>
-  database "Qdrant + SQLite FTS5\ninsights · digests · entities · obs" as vec <<storage>>
+  database "Qdrant + km-core store\ninsights · digests · entities · obs" as vec <<storage>>
 }
 
 package "Per-agent native channel" as chan_pkg {
