@@ -244,4 +244,7 @@ registered hook is a no-op since; unregister it with the next agent-box image.
 
 Quarantined: `.cache`, `.claude-resume`, `.spec-workflow`, `.ruff_cache`, `.lsl`, the old verifier's
 files, and `.observations/token-usage.db`: 991 calls of semantic-analysis (2026-09-08 to 10-01, 95 M
-tokens) that no row of the live database matches. Import them or not: open.
+tokens). Two were already in the live database, from the Claude transcripts; the other 989 were
+imported on 2027-01-01, marked `tool_call_id = 'import:observations-token-usage:<old id>'`. The old
+format did not separate cached input, so their cost at list price is too high. The hourly JSON exports
+do not contain them: a token database rebuilt from the exports needs the import again.
