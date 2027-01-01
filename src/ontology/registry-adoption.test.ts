@@ -90,33 +90,27 @@ describe('Phase 42 Plan 03 — registry adoption', () => {
     assert.equal(registry.isValidClass('NonExistentClassXyz123'), false);
   });
 
-  // Test 5: the registry loads the 8 flattened ontology JSONs, finds Component
-  // (declared in coding-ontology.json) and Detail (added in Task 1 per D-53b),
-  // and reports >= 8 loaded domains (upper + 7 lowers).
-  it('Test 5: km-core registry loads 8 flattened files and resolves Component + Detail', async () => {
+  // Test 5: every ontology file in the flat directory (one with `meta` and
+  // `classes`) is loaded as a domain; display settings and the old-format upper
+  // are not. Component (coding-ontology.json) and Detail (D-53b) resolve.
+  it('Test 5: km-core registry loads every flattened ontology file and resolves Component + Detail', async () => {
     const m = await import('@fwornle/km-core');
     const registry = new m.OntologyRegistry({ ontologyDir: ONTOLOGY_DIR });
 
-    // Sanity check the directory contents — exactly 8 *.json at the root.
-    const files = readdirSync(ONTOLOGY_DIR).filter((f) => f.endsWith('.json'));
-    assert.equal(
-      files.length,
-      8,
-      `expected 8 flattened ontology JSONs at root, found ${files.length}: ${files.join(', ')}`,
-    );
+    const expected = readdirSync(ONTOLOGY_DIR)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => JSON.parse(readFileSync(join(ONTOLOGY_DIR, f), 'utf8')))
+      .filter((o) => o.meta?.name && o.classes)
+      .map((o) => o.meta.name as string);
+    for (const name of ['upper', 'coding-ontology', 'coding.lower']) {
+      assert.ok(expected.includes(name), `${name} must be on disk`);
+    }
+    assert.deepEqual([...registry.getLoadedDomains()].sort(), expected.sort());
 
     // hasClass semantics (km-core named isValidClass): verify Component +
     // Detail both resolve.
     assert.equal(registry.isValidClass('Component'), true, 'Component must be valid');
     assert.equal(registry.isValidClass('Detail'), true, 'Detail must be valid (D-53b)');
-
-    // Domain count: upper + 7 lowers (8 distinct domains, agentic/cluster/code/
-    // coding/raas/resi/ui + upper).
-    const domains = registry.getLoadedDomains();
-    assert.ok(
-      domains.length >= 8,
-      `expected ≥ 8 loaded domains, got ${domains.length}: ${domains.join(', ')}`,
-    );
   });
 });
 

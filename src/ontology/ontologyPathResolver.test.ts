@@ -26,6 +26,7 @@ import {
   mkdirSync,
   writeFileSync,
   existsSync,
+  readdirSync,
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -180,16 +181,11 @@ describe('Phase 42.1.1 Plan 01 Task 1 — ontologyPathResolver', () => {
     assert.equal(upper.layout, 'flat');
 
     // Every team currently in config/ontologies/ resolves.
-    const TEAMS = [
-      'agentic',
-      'cluster-reprocessing',
-      'code-entities',
-      'coding',
-      'raas',
-      'resi',
-      'ui',
-    ];
-    for (const team of TEAMS) {
+    const teams = readdirSync(ONTOLOGY_DIR)
+      .filter((f) => f.endsWith('-ontology.json') && f !== 'development-knowledge-ontology.json') // that one is the upper
+      .map((f) => f.slice(0, -'-ontology.json'.length));
+    assert.ok(teams.length > 1, `expected several team ontologies, got: ${teams.join(', ')}`);
+    for (const team of teams) {
       const result = resolveOntologyPath({ kind: 'lower', team, basePath: REPO_ROOT });
       assert.ok(
         existsSync(result.resolvedPath),
