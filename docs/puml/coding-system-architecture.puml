@@ -19,33 +19,33 @@ package "Core Systems" as core #E8F5E8 {
 ' Knowledge Management
 package "Knowledge Management" as km #FFF9E6 {
   [Knowledge Extractor\n(Continuous Learning)] as extractor <<core>>
-  [UKB CLI\n(Manual Capture)] as ukb <<cli>>
-  [VKB Server\n(Visualization)] as vkb <<api>>
+  [Wave analysis\n(semantic workflow run)] as ukb <<cli>>
+  [Knowledge viewer\n(:3032/viewer)] as vkb <<api>>
 }
 
 ' MCP Integration Layer
 package "MCP Integrations" as mcp #E0E7FF {
   [Semantic Analysis\n(14 Agents)] as semantic <<mcp>>
   [Constraint Monitor\n(Dashboard)] as mcp_constraints <<mcp>>
-  [Code Graph RAG\n(AST Search)] as code_graph <<mcp>>
+  [graphify\n(Code Graph)] as code_graph <<mcp>>
 }
 
 ' Storage Layer
 package "Storage Layer" as storage #F5F5F5 {
-  database "Graph Database\n(Graphology + Level)\n.data/knowledge-graph/" as graphdb <<storage>>
+  database "km-core store\n(Graphology + Dolt)\ndata home var/dolt" as graphdb <<storage>>
   database "Qdrant\n(Docker Vector Search)" as qdrant <<storage>>
-  database "SQLite\n(Analytics)\n.data/knowledge.db" as sqlite <<storage>>
+  database "token-usage.db\n(SQLite)\ndata home var/llm-proxy" as sqlite <<storage>>
 }
 
 ' File Outputs
 folder ".coding/history/" as lsl_logs #F0F0F0
-file ".data/knowledge-export/\n<team>.json" as json #F0F0F0
+file "<repo>/.coding/kb/\n<project>.json" as json #F0F0F0
 
 ' User interactions
 dev -down-> ai : uses
 ai -down-> lsl : all interactions
 ai -down-> constraints : tool calls
-ai -down-> ukb : manual insights
+ai -down-> ukb : starts a run
 
 ' Core system flows
 lsl -down-> extractor : classified content
@@ -62,40 +62,35 @@ vkb -up-> qdrant : semantic search
 ' MCP integrations
 semantic -down-> graphdb : insights
 
-' Analytics
-lsl -down-> sqlite : session metrics
-constraints -down-> sqlite : violations
-extractor -down-> sqlite : budget tracking
+' Token usage
+extractor -down-> sqlite : LLM calls\n(via rapid-llm-proxy)
+semantic -down-> sqlite : LLM calls
 
 ' Status monitoring
 status -up-> lsl : monitors
 status -up-> constraints : monitors
 
-' Optional export
-graphdb -right-> json : manual export\n(ukb export)
+' Export
+graphdb -right-> json : automatic export
 
 ' Notes
 note right of graphdb
   **PRIMARY KNOWLEDGE STORAGE**
-  • Both auto & manual knowledge
-  • Team-scoped (team:entity)
-  • Persistent (Level DB)
-  • Auto-saves every 5s
+  • Session learning and wave analysis
+  • Persisted in Dolt, with full history
+  • obs-api (:12436) is the only writer
 end note
 
 note right of sqlite
-  **ANALYTICS ONLY**
-  • Budget tracking
-  • Session metrics
-  • Embedding cache
+  **TOKEN USAGE ONLY**
+  • One row per LLM call
   • NOT knowledge storage
 end note
 
 note right of json
-  **OPTIONAL**
-  Manual export only
-  Not automatic
-  For git tracking
+  **Shared by git**
+  One private repo per project
+  Pushed by `coding sync --push`
 end note
 
 note bottom of mcp

@@ -13,19 +13,19 @@ rectangle "Observations API Server\n(host, port 12436)\nSINGLE OWNER" <<api>> as
   component "ObservationWriter" as OW <<core>>
   component "ObservationConsolidator" as OC <<core>>
   component "RetrievalService" as RS <<core>>
-  component "ObservationExporter" as EXP <<core>>
+  component "km-core export" as EXP <<core>>
 }
 
-rectangle "SQLite store" <<storage>> {
-  database ".observations/observations.db\nobservations | digests | insights" as DB <<storage>>
+rectangle "km-core store" <<storage>> {
+  database "Graphology in memory + Dolt `knowledge`\nobservations | digests | insights" as DB <<storage>>
 }
 
 rectangle "LLM Services" {
   component "LLM Proxy\n(port 12435)" as LLM <<agent>>
 }
 
-rectangle "Git-Tracked Export" <<storage>> {
-  file ".data/observation-export/\nobservations.json | digests.json | insights.json" as EX
+rectangle "Exports (git, per project)" <<storage>> {
+  file "<repo>/.coding/kb/knowledge-graph/\n<project>.json | history/<project>/<YYYY-MM>.json" as EX
 }
 
 rectangle "Dashboard (container)" <<infra>> {
@@ -44,11 +44,11 @@ OC DATA_LINE DB : reads observations,\nwrites digests + insights
 OC SYNC_LINE LLM : consolidateDay()\nsynthesizeInsights()
 
 ' Retrieval (in-process, runs alongside writer)
-RS DATA_LINE DB : keyword search\n(FTS5)
+RS DATA_LINE DB : keyword search
 
 ' Export (debounced after writes, full after consolidation)
-OW ASYNC_LINE EXP : debounced (10s)
-OC ASYNC_LINE EXP : exportAll()
+OW ASYNC_LINE EXP : debounced
+OC ASYNC_LINE EXP : debounced
 EXP DATA_LINE EX
 
 ' Dashboard forwarders → host
@@ -57,10 +57,9 @@ UI --> DASH_API : fetch + poll
 
 note right of OBSAPI
   **Single-owner pattern** (mirrors OKB).
-  Container has no observations.db access:
-  the .observations bind mount was removed.
   All reads, writes, retrieval, consolidation
-  go through this one process.
+  go through this one process; the container
+  asks it over HTTP.
 end note
 
 note right of OC
@@ -68,7 +67,6 @@ note right of OC
   POST /api/consolidation/run (manual + dashboard)
   Dashboard AutoConsolidate: every 30 min
     when pendingPast >= 10
-  Daemon (legacy): node scripts/consolidate-observations.js --daemon
 
   **Thresholds:**
   Digests: per day, skip today (auto)
@@ -80,7 +78,8 @@ note bottom of DB
   **Dedup:** serialized write lock
   + stemmed keyword Jaccard/containment
   + LLM summary sanitization
-  **WAL mode**, single in-process owner
+  Full history is kept; the last 14 days
+  load first at start
 end note
 
 @enduml

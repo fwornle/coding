@@ -1,90 +1,50 @@
 @startuml vkb-cli-architecture
 !include _standard-style.puml
 
-title VKB-CLI Architecture
+title Knowledge Viewer - Architecture
 
 top to bottom direction
 
-skinparam componentStyle rectangle
-skinparam component {
-  BackgroundColor #E8F5E8
-  FontSize 12
-  FontColor #000000
-}
-skinparam package {
-  BackgroundColor #F8F8F8
-  BorderColor #888888
-  FontSize 14
-  FontColor #000000
-}
-skinparam note {
-  BackgroundColor #FFFACD
-  FontSize 10
-  FontColor #000000
-}
-skinparam arrow {
-  FontSize 10
-  FontColor #000000
+actor "Developer" as dev
+
+package "Open it" {
+  component "vkb  |  vkb okb" as vkb <<cli>>
+  component "Health dashboard\n(Knowledge viewer button)" as dash <<api>>
 }
 
-package "Command Layer" {
-  [vkb (bash wrapper)] as vkb
-  [vkb-cli.js] as vkbcli
+package "coding-services container" {
+  component "static-server.js :3032\n/viewer/coding  /viewer/okb" as web <<api>>
+  component "unified-viewer build\n(React, D3 or Sigma)" as ui <<core>>
 }
 
-package "VKB Server Module (lib/vkb-server)" {
-  [index.js\n(VKBServer class)] as index
-  [cli.js\n(Commander CLI)] as cli
-  [server-manager.js] as servermgr
-  [data-processor.js] as dataproc
-  [utils/logging.js] as logging
+package "Data" {
+  component "obs-api :12436\n/api/v1 (host)" as obs <<api>>
+  component "OKM API\n(operational knowledge)" as okm <<api>>
 }
 
-package "External Dependencies" {
-  [Python 3\nHTTP Server] as python
-  [memory-visualizer\n(React App)] as visualizer
-  [GraphDatabaseService\n(GraphDB)] as graphdb
-  [DatabaseManager\n(SQLite + Qdrant)] as dbmgr
-  [knowledge-management/] as km
-}
+database "km-core store\n(Graphology + Dolt)" as store <<storage>>
 
-package "Node.js Dependencies" {
-  [commander] as commander
-  [chalk] as chalk
-  [node-fetch] as fetch
-}
+dev --> vkb
+dev --> dash
+vkb --> web : opens the page
+dash --> web
+web --> ui : serves
+ui --> obs : entities, relations,\nlive stream
+ui --> okm : VOKB
+obs --> store
 
-' Command flow
-vkb --> vkbcli : delegates all commands
-vkbcli --> cli : spawns CLI process
+note right of vkb
+  Checks the feature and that the
+  viewer and obs-api answer, then
+  opens the browser. It starts no
+  server of its own.
+end note
 
-' CLI routing
-cli --> index : server operations
-
-' VKBServer operations
-index --> servermgr : start/stop/status
-index --> dataproc : prepare data
-index --> logging : log messages
-
-' Server management
-servermgr --> python : spawn/kill process
-servermgr --> fetch : health checks
-
-' Data processing (Phase 4: GraphDB primary)
-dataproc --> graphdb : query entities/relations\n(online mode - default)
-dataproc --> dbmgr : initialize databases
-dataproc --> km : create symlink
-dataproc --> visualizer : write memory.json
-
-' External deps
-cli --> commander : CLI framework
-logging --> chalk : colored output
-servermgr --> fetch : HTTP requests
-
-note right of vkb : Minimal wrapper\n~130 lines\n(was 579 lines)
-note right of index : Core API\nProgrammatic access
-note right of servermgr : Process lifecycle\nPort management
-note right of dataproc : Phase 4: GraphDB primary\nJSON exports for git-tracking\nDefault mode: online
-note right of graphdb : .data/knowledge-graph/\nGraphology + LevelDB\nPRIMARY storage
+note right of obs
+  The viewer asks for the last
+  14 days of observations and
+  digests; older history stays
+  in the store.
+end note
 
 @enduml

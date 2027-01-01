@@ -224,7 +224,6 @@ When you write your own, add `cache_read_tokens` and `cache_write_tokens` to `to
 | `_work/rapid-llm-proxy/proxy-bridge/server.mjs` | `/api/token-usage/{summary,recent}`, `GET/PUT /api/llm/settings`, `canonicalizeModelName()` + `MODEL_CANONICAL_MAP`, `currentWindow()` (30 s-cached fetch from `/health/state` with local fallback) |
 | `_work/rapid-llm-proxy/bin/start-llm-proxy.sh` | Exports `LLM_PROXY_USER_HASH` (from `scripts/user-hash-generator.js`) and `LSL_TIMEZONE` before `exec node` |
 | `scripts/health-coordinator.js` | Publishes `lsl_meta.current_window` (HHMM-HHMM, local-time) on `/health/state` — single source of truth for time-window |
-| `scripts/migrate-token-usage-export.mjs` | One-shot, `--dry-run`, idempotent. Used once to bucket the legacy monolithic `.data/llm-proxy-export/token-usage.json` into the per-hour layout. |
 | `integrations/system-health-dashboard/src/pages/token-usage.tsx` | Frontend page (tabs + Settings dialog); custom `TreemapTooltip` + SVG `<title>` fallback |
 | `integrations/system-health-dashboard/server.js` | Reverse-proxy to the proxy |
 

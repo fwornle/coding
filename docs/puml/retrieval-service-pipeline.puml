@@ -15,18 +15,18 @@ rectangle "Observations API Server\n(host, localhost:12436)\nPOST /api/retrieve"
   component "Input Validation\n{query, budget, threshold, context}" <<api>> as INPUT
 }
 
-rectangle "RetrievalService.retrieve()\n(in-process, shares writer's db handle)" as SERVICE {
+rectangle "RetrievalService.retrieve()\n(in-process, shares the writer's store)" as SERVICE {
 
   rectangle "Step 0: Working Memory" as STEP0 {
     component "buildWorkingMemory()" <<core>> as BUILD_WM
-    component "fetchKGStructure()\nVKB :8080" <<core>> as FETCH_KG
+    component "fetchKGStructure()\n(same store)" <<core>> as FETCH_KG
     component "parseStateFrontmatter()\nSTATE.md" <<core>> as PARSE_STATE
     component "readSessionState()\ncross-agent" <<core>> as READ_SESSION
   }
 
   rectangle "Step 1: Parallel Search" as STEP1 {
     component "Qdrant Semantic\n(4 collections)" <<core>> as SEMANTIC
-    component "SQLite FTS5\n(keyword)" <<core>> as KEYWORD
+    component "Keyword search\n(km-core store)" <<core>> as KEYWORD
     component "Recency\n(time decay)" <<core>> as RECENCY
   }
 
@@ -37,7 +37,7 @@ rectangle "RetrievalService.retrieve()\n(in-process, shares writer's db handle)"
   }
 
   rectangle "Step 3: Assembly" as STEP3 {
-    component "Token Budget\n(300 WM + 700 semantic)" <<core>> as BUDGET
+    component "Token Budget\n(300 WM + rest of budget)" <<core>> as BUDGET
     component "Markdown Assembly\n(tier headers)" <<core>> as MARKDOWN
   }
 }
@@ -63,7 +63,7 @@ BUILD_WM SYNC_LINE PARSE_STATE : milestone, phase,\nblockers
 BUILD_WM SYNC_LINE READ_SESSION : previous agent\nsession (if any)
 
 INPUT SYNC_LINE SEMANTIC : query embedding\n→ cosine similarity
-INPUT SYNC_LINE KEYWORD : FTS5 / LIKE
+INPUT SYNC_LINE KEYWORD : query terms
 INPUT SYNC_LINE RECENCY : time-decay scores
 
 SEMANTIC DATA_LINE RRF

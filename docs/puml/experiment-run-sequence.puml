@@ -60,7 +60,7 @@ loop each (variant × repeat) cell  —  serial: awaited · parallel: pooled
     proxy -> proxy: record token_usage(task_id, fg/bg)
     runner -> mstop: cell complete (exit code = terminal state)
     mstop -> mstop: escape guard — diff real repo dirty-set
-    group store lock  (parallel: serialized — single-owner LevelDB)
+    group store lock  (parallel: serialized — one writer at a time)
         mstop -> judge: gate (test_command) + 5-dim rubric (forceScore)
         judge -> proxy: POST /api/complete (Opus 4.8)
         mstop -> proxy: aggregate tokens by task_id
