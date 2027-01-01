@@ -84,11 +84,11 @@ during startup before the session became interactive — usually a transient tim
 race (e.g. an MCP pre-flight gate such as VKB on port 8080 not yet ready). The
 wrapper now surfaces *why* instead of failing silently: it prints a `⚠️ Session …
 exited` diagnostic with the tail of the captured launch output, and writes the
-full log to `.logs/launch/<session>.log`.
+full log to `<data home>/var/logs/launch/<session>.log`.
 
 ```bash
 # Inspect the most recent failed launch
-ls -t .logs/launch/*.log | head -1 | xargs tail -40
+ls -t "$(bin/coding-data-home --var)"/logs/launch/*.log | head -1 | xargs tail -40
 
 # Re-running usually clears a startup timing race
 coding --claude

@@ -24,7 +24,7 @@ import featureGate from '../lib/statusline/feature-gate.cjs';
 import { visibleCellWidth } from '../lib/statusline/visible-cell-width.cjs';
 import { markClickable, buildProjectTag, decorate as decorateClickable } from '../lib/statusline/clickable.cjs';
 import { loadFeatures } from '../lib/features/index.mjs';
-import { stateDir } from '../lib/paths/index.mjs';
+import { logsDir, stateDir, stateFile, statusLineDir } from '../lib/paths/index.mjs';
 import { isToolsRepo } from '../lib/scope/index.mjs';
 import { restartingServices } from '../lib/health/deliberate-restart.mjs';
 import { OK_SERVICE_STATUSES } from '../lib/health/violations.mjs';
@@ -306,7 +306,7 @@ class CombinedStatusLine {
       }
 
       // Per-step timing — stamped on `this` so the SYS:TIMEOUT handler can
-      // dump it to .logs/csl-failures.jsonl. Without this, every timeout
+      // dump it to csl-failures.jsonl in logsDir(). Without this, every timeout
       // was a black box ("why did it fire? no record anywhere").
       this._stepTimings = [];
       const timeStep = async (name, fn) => {
@@ -906,7 +906,7 @@ class CombinedStatusLine {
   async getConstraintStatus() {
     try {
       // Check if constraint monitor is running
-      const servicesPath = join(rootDir, '.services-running.json');
+      const servicesPath = stateFile('services-running.json');
       if (!existsSync(servicesPath)) {
         return { status: 'offline', compliance: 0, violations: 0 };
       }
@@ -977,7 +977,7 @@ class CombinedStatusLine {
   async getSemanticStatus() {
     try {
       // Check MCP semantic analysis connection
-      const servicesPath = join(rootDir, '.services-running.json');
+      const servicesPath = stateFile('services-running.json');
       let services = null;
       let needsRegeneration = false;
 
@@ -1019,12 +1019,12 @@ class CombinedStatusLine {
   }
 
   /**
-   * Self-healing: Regenerate .services-running.json from health checks
+   * Self-healing: Regenerate services-running.json from health checks
    * Called when the file is missing or invalid
    */
   async regenerateServicesFile() {
     try {
-      const servicesPath = join(rootDir, '.services-running.json');
+      const servicesPath = stateFile('services-running.json');
 
       // Check which services are healthy
       const constraintHealthy = await this.checkHttpHealth('http://localhost:3031/api/health');
@@ -1284,7 +1284,7 @@ class CombinedStatusLine {
     try {
       // Phase 33: source of truth for sessions/GCM is the coordinator
       // (`http://localhost:3034/health/state`), replacing the legacy
-      // `.logs/statusline-health-status.txt` written by a host daemon that
+      // `statusline-health-status.txt` written by a host daemon that
       // no longer exists. Output shape is preserved unchanged so the
       // downstream Sessions Display rendering (per-project labels with
       // active-pane underline) works as before.
@@ -1544,7 +1544,7 @@ class CombinedStatusLine {
       // out of the fast-path patch set and their icon freezes at
       // whatever the cache says.
       try {
-        const projectsFile = join(rootDir, '.logs', 'combined-status-line-projects.json');
+        const projectsFile = join(statusLineDir(), 'combined-status-line-projects.json');
         const mapping = {};
         const seen = new Set();
         // Freshest lastBeat per project, used by the fast-path patcher to
@@ -2077,26 +2077,7 @@ class CombinedStatusLine {
         // Ignore PSM errors
       }
 
-      // Source 2: Health files
-      try {
-        const healthDir = join(codingPath, '.health');
-        if (existsSync(healthDir)) {
-          const files = fs.readdirSync(healthDir);
-          for (const file of files) {
-            const match = file.match(/^(.+)-transcript-monitor-health\.json$/);
-            if (match) {
-              const projectPath = join(agenticDir, match[1]);
-              if (existsSync(projectPath)) {
-                projects.add(projectPath);
-              }
-            }
-          }
-        }
-      } catch {
-        // Ignore health file errors
-      }
-
-      // Source 3: Claude transcript directories with ACTIVE sessions only
+      // Source 2: Claude transcript directories with ACTIVE sessions only
       // Only spawn monitors for projects with actively-written transcripts (< 2 min)
       // This prevents orphaned monitors for sessions that closed without explicit stop
       try {
@@ -2240,7 +2221,7 @@ class CombinedStatusLine {
       }
 
       // Fallback: Check status file freshness
-      const statusFile = join(codingPath, '.logs', 'statusline-health-status.txt');
+      const statusFile = join(statusLineDir(), 'statusline-health-status.txt');
 
       if (existsSync(statusFile)) {
         const stats = fs.statSync(statusFile);
@@ -3049,28 +3030,6 @@ class CombinedStatusLine {
         }
       }
 
-      // Fallback: Check health files if pgrep found nothing
-      // Health files updated in last 30 seconds indicate running monitor
-      if (runningProjects.size === 0) {
-        const healthDir = join(rootDir, '.health');
-        if (existsSync(healthDir)) {
-          const healthFiles = fs.readdirSync(healthDir)
-            .filter(f => f.endsWith('-transcript-monitor-health.json'));
-
-          for (const file of healthFiles) {
-            const filePath = join(healthDir, file);
-            const fileStats = fs.statSync(filePath);
-            const fileAge = Date.now() - fileStats.mtime.getTime();
-
-            // If health file updated in last 30 seconds, monitor is running
-            if (fileAge < 30000) {
-              const projectName = file.replace('-transcript-monitor-health.json', '');
-              runningProjects.add(projectName);
-            }
-          }
-        }
-      }
-
     } catch (error) {
       if (process.env.DEBUG_STATUS) {
         console.error(`DEBUG: getRunningTranscriptMonitorsSync error: ${error.message}`);
@@ -3195,7 +3154,7 @@ async function main() {
     // because the line is absent by request, not broken.
     //
     // This is checked before the cache read on purpose. A line rendered while
-    // the feature was on is still sitting in .logs under a DIFFERENT key (the
+    // the feature was on is still sitting in statusLineDir() under a DIFFERENT key (the
     // fingerprint is part of the filename), and the borrow path in
     // status-line-fast.cjs would happily adopt it otherwise.
     if (!featureGate.statuslineEnabled()) {
@@ -3214,7 +3173,7 @@ async function main() {
     // this writer and status-line-fast.cjs's reader cannot drift apart — see
     // lib/statusline/pane-cache-key.cjs for why each component is in the key.
     const { paneWidth, suffix: cacheSuffix } = paneCacheKey.paneIdentity();
-    const cacheFile = join(rootDir, '.logs', `combined-status-line-cache${cacheSuffix}.txt`);
+    const cacheFile = join(statusLineDir(), `combined-status-line-cache${cacheSuffix}.txt`);
     try {
       if (existsSync(cacheFile)) {
         const stat = fs.statSync(cacheFile);
@@ -3255,7 +3214,7 @@ async function main() {
           transcriptSourceProject: process.env.TRANSCRIPT_SOURCE_PROJECT || null,
           codingRepo: process.env.CODING_REPO || rootDir,
         };
-        const logPath = join(rootDir, '.logs', 'csl-failures.jsonl');
+        const logPath = join(logsDir(), 'csl-failures.jsonl');
         // Use appendFileSync to ensure the record lands even if the
         // process is about to exit(1). `fs` is the ESM default-import
         // namespace at the top of this file.

@@ -229,22 +229,12 @@
       }
     },
     "files": {
-      "health_file_freshness": {
-        "enabled": true,
-        "severity": "warning",
-        "check_type": "file_age",
-        "max_age_seconds": 120,
-        "path_pattern": ".health/*.json",
-        "description": "Health files should be updated regularly",
-        "auto_heal": false,
-        "recommendation": "Check if health monitors are running"
-      },
       "log_file_size": {
         "enabled": true,
         "severity": "info",
         "check_type": "file_size",
         "max_size_mb": 100,
-        "path_pattern": ".logs/*.log",
+        "path_pattern": "var:logs/*.log",
         "description": "Log files should be rotated when large",
         "auto_heal": false,
         "recommendation": "Implement log rotation or clean old logs"
@@ -254,9 +244,8 @@
         "severity": "critical",
         "check_type": "disk_usage",
         "paths": [
-          ".data",
-          ".logs",
-          ".health"
+          "var:logs",
+          "var:state"
         ],
         "min_free_gb": 1,
         "description": "Ensure sufficient disk space for operations",
@@ -267,7 +256,7 @@
         "enabled": true,
         "severity": "warning",
         "check_type": "file_exists_valid_json",
-        "path": ".services-running.json",
+        "path": "var:state/services-running.json",
         "required_fields": [
           "timestamp",
           "services",
@@ -322,9 +311,7 @@
     }
   },
   "reporting": {
-    "report_path": ".health/verification-report.json",
-    "status_path": ".health/verification-status.json",
-    "log_path": ".logs/health-verifier.log",
+    "log_path": "var:logs/health-verifier.log",
     "include_details": true,
     "include_recommendations": true
   },

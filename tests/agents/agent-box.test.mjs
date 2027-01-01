@@ -202,8 +202,8 @@ describe('boxRunArgs — host integrations keep working', () => {
   });
 
   test('pi session dir and a CA bundle are mounted at the same path', () => {
-    const argv = boxRunArgs({ ...base, agent: 'pi', env: { PI_CODING_AGENT_SESSION_DIR: '/Users/u/proj/.observations/pi-sessions', NODE_EXTRA_CA_CERTS: '/Users/u/ca.pem' } });
-    assert.ok(volumes(argv).includes('/Users/u/proj/.observations/pi-sessions:/Users/u/proj/.observations/pi-sessions'));
+    const argv = boxRunArgs({ ...base, agent: 'pi', env: { PI_CODING_AGENT_SESSION_DIR: '/Users/u/.coding/data/s/var/pi-sessions/-Users-u-proj', NODE_EXTRA_CA_CERTS: '/Users/u/ca.pem' } });
+    assert.ok(volumes(argv).includes('/Users/u/.coding/data/s/var/pi-sessions/-Users-u-proj:/Users/u/.coding/data/s/var/pi-sessions/-Users-u-proj'));
     assert.ok(volumes(argv).includes('/Users/u/ca.pem:/Users/u/ca.pem:ro'));
   });
 

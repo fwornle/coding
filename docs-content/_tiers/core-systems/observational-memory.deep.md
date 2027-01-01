@@ -112,7 +112,7 @@ Phases B/C/D (Apr 26) made the consolidation pipeline project-aware end-to-end:
 
 Consolidation now runs **in-process inside the host obs-api server** rather than as a child process spawned by the dashboard. The obs-api already owns the store, so a single in-process call replaces the previous `spawn(consolidate-observations.js)` flow — no second writer, no orphan-child timeout enforcement to worry about.
 
-The obs-api writes `.observations/consolidation-heartbeat.json` every ~2 seconds while a run is in flight (any stderr line refreshes it, so the last log message is always exposed as `lastMessage`). `GET /api/consolidation/status` returns that heartbeat as `inflight: { pid, alive, ageMs, startedAt, lastMessage }`. On graceful shutdown the obs-api waits up to 20 s for the in-flight run to drain.
+The obs-api writes `<data home>/var/state/consolidation-heartbeat.json` every ~2 seconds while a run is in flight (any stderr line refreshes it, so the last log message is always exposed as `lastMessage`). `GET /api/consolidation/status` returns that heartbeat as `inflight: { pid, alive, ageMs, startedAt, lastMessage }`. On graceful shutdown the obs-api waits up to 20 s for the in-flight run to drain.
 
 Concurrent triggers are coalesced — a second `POST /api/consolidation/run` while one is in flight attaches to the same promise instead of starting a new run. The dashboard's `POST /api/consolidation/run` is a thin HTTP forwarder; the dashboard's auto-consolidation daemon (every 30 min when `pendingPast >= 10`) likewise forwards rather than spawning.
 
@@ -252,7 +252,7 @@ The observation system exports human-readable JSON to `.data/observation-export/
 
 ### ObservationWriter config
 
-`.observations/config.json`:
+`config/observations.json`:
 
 ```json
 {

@@ -256,7 +256,7 @@ describe('Session capture — pi (native session JSONL)', () => {
   it('the agent config pins the session directory rather than generating hooks', () => {
     const src = readText('lib/agents/proxy-routing.mjs');
     expect(src).toMatch(/PI_CODING_AGENT_SESSION_DIR/);
-    expect(src).toMatch(/pi-sessions/);
+    expect(src).toMatch(/piSessionsDir/);
     // No hook generation, and nothing written into the user's config root.
     expect(src).not.toMatch(/hooks\.json/);
     expect(readText('config/agents/pi.sh')).not.toMatch(/hooks\.json/);

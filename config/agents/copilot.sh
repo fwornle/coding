@@ -39,7 +39,9 @@ agent_check_requirements() {
 # Start CoPilot HTTP adapter server and set log dir
 agent_pre_launch() {
   # Set copi log directory
-  export COPI_LOG_DIR="$CODING_REPO/.logs/copi"
+  local logs_dir
+  logs_dir="$(coding_var_dir)/logs"
+  export COPI_LOG_DIR="$logs_dir/copi"
   mkdir -p "$COPI_LOG_DIR"
 
   _agent_log "Starting CoPilot HTTP adapter server..."
@@ -50,7 +52,7 @@ agent_pre_launch() {
   fi
 
   cd "$CODING_REPO"
-  nohup node lib/adapters/copilot-http-server.js > .logs/copilot-http-adapter.log 2>&1 &
+  nohup node lib/adapters/copilot-http-server.js > "$logs_dir/copilot-http-adapter.log" 2>&1 &
   HTTP_SERVER_PID=$!
 
   sleep 2

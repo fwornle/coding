@@ -446,7 +446,7 @@ EOF_MOUSE_COPY
   # pre-flight gate inside claude-mcp-launcher.sh, a transient proxy/auth
   # hiccup, etc.) we can surface WHY instead of dropping the user back to a
   # bare shell with no explanation.
-  local launch_log_dir="${coding_repo}/.logs/launch"
+  local launch_log_dir="$(node "${coding_repo}/bin/coding-data-home" --var)/logs/launch"
   mkdir -p "$launch_log_dir" 2>/dev/null || true
   find "$launch_log_dir" -type f -mtime +7 -delete 2>/dev/null || true
   local launch_log="${launch_log_dir}/${session_name}-$(date +%s).log"
@@ -487,7 +487,7 @@ EOF_MOUSE_COPY
   # --- Optional: pipe-pane capture for non-native agents ---
   local capture_monitor_pid=""
   if [ "${AGENT_ENABLE_PIPE_CAPTURE}" = "true" ]; then
-    local capture_dir="${COPI_LOG_DIR:-${coding_repo}/.logs/capture}"
+    local capture_dir="${COPI_LOG_DIR:-$(node "${coding_repo}/bin/coding-data-home" --var)/logs/capture}"
     mkdir -p "$capture_dir"
     find "$capture_dir" -type f -mtime +14 -delete 2>/dev/null || true
     local capture_file="${capture_dir}/capture-${session_name}-$(date +%s).txt"

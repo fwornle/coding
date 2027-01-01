@@ -76,14 +76,13 @@ if [[ "$MODE" == supervisor ]]; then
 else
   DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 fi
-# The units log under both, like the plists; systemd's append: does not create
-# the directory.
+# The units log to the runtime folder; systemd's append: does not create it.
 VAR_DIR="$(coding_var_dir)"
-mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state" "${REPO_ROOT}/.logs"
-# Files from before 2026-12-30 follow; again after the restart (see the module).
+mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state"
+# Files of older versions follow; again after the restart (see the module).
 move_old_files() {
   node "${REPO_ROOT}/lib/runtime/move-out-of-repo.mjs" "${REPO_ROOT}" \
-    || log "WARN: could not move old files out of ${REPO_ROOT}/.data"
+    || log "WARN: could not move old files out of ${REPO_ROOT}"
 }
 move_old_files
 

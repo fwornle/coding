@@ -17,8 +17,8 @@ Environment=CODING_REPO=__CODING_REPO__
 ExecStart=/bin/bash "__CODING_REPO__/scripts/llm-proxy-service.sh"
 Restart=always
 RestartSec=10
-StandardOutput=append:__CODING_REPO__/.logs/llm-proxy-service.log
-StandardError=append:__CODING_REPO__/.logs/llm-proxy-service.log
+StandardOutput=append:__CODING_VAR__/logs/llm-proxy-service.log
+StandardError=append:__CODING_VAR__/logs/llm-proxy-service.log
 
 [Install]
 WantedBy=default.target

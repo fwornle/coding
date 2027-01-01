@@ -32,9 +32,9 @@
     <key>RunAtLoad</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>__CODING_REPO__/.logs/prompt-classifier.log</string>
+    <string>__CODING_VAR__/logs/prompt-classifier.log</string>
     <key>StandardErrorPath</key>
-    <string>__CODING_REPO__/.logs/prompt-classifier.log</string>
+    <string>__CODING_VAR__/logs/prompt-classifier.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

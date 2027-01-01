@@ -197,8 +197,8 @@ export function nodeTestFiles({ root = REPO_ROOT } = {}) {
 
 /**
  * Executable harnesses: a `#!…node` shebang and no jest registrations. They are
- * run as `node <file>` — scripts/deploy-enhanced-lsl.sh and scripts/test-coding.sh
- * invoke several of them by path — but jest collected them through the *.test.js
+ * run as `node <file>` — scripts/test-coding.sh
+ * invokes several of them by path — but jest collected them through the *.test.js
  * glob and reported "Your test suite must contain at least one test" for each.
  *
  * Both conditions are required. The shebang alone would let a jest suite that

@@ -228,8 +228,8 @@ obs-api owns the graph and is the only writer into each repo's `.coding/kb/`. Wa
 runs inside obs-api too: `semantic workflow run` asks the `coding-services` container, which hands
 the run to obs-api over HTTP, because a separate process could not open the single-owner store. Health has no files:
 every service POSTs its signals to the coordinator, which keeps the state in memory and serves
-it at `/health/state`. The `.health/` directory that remains holds only the transcript monitors'
-crash-recovery state.
+it at `/health/state`. Only the transcript monitors keep files, their crash-recovery state in
+`<data home>/var/state/transcript-monitor/`.
 
 ---
 

@@ -44,6 +44,7 @@ const execAsync = promisify(exec);
 import ProcessStateManager from './process-state-manager.js';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { createRotatingLogger } from '../lib/utils/log-rotator.js';
+import { resolveRulePath } from '../lib/health/rule-path.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -89,7 +90,7 @@ class HealthVerifier extends EventEmitter {
     this.psm = new ProcessStateManager({ codingRoot: this.codingRoot });
 
     // Log path comes from rules config; rotating logger handles 10MB rollover.
-    this.logPath = path.join(this.codingRoot, this.rules.reporting.log_path);
+    this.logPath = resolveRulePath(this.rules.reporting.log_path, this.codingRoot);
     this.ensureDirectories();
 
     // Phase 33: rotating logger from lib/utils/log-rotator.js (no inline 10MB block).
@@ -116,7 +117,7 @@ class HealthVerifier extends EventEmitter {
   }
 
   /**
-   * Ensure log directory exists (we still write to .logs for rotation).
+   * Ensure log directory exists (the log is rotated there).
    */
   ensureDirectories() {
     const dir = path.dirname(this.logPath);
@@ -345,7 +346,7 @@ class HealthVerifier extends EventEmitter {
       let allPresent = true;
       const details = { paths: [] };
       for (const p of paths) {
-        const abs = path.isAbsolute(p) ? p : path.join(this.codingRoot, p);
+        const abs = resolveRulePath(p, this.codingRoot);
         if (fsSync.existsSync(abs)) {
           const st = fsSync.statSync(abs);
           details.paths.push({ path: abs, present: true, mtime: st.mtimeMs });

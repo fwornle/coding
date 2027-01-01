@@ -578,61 +578,6 @@ class CoordinationBenchmarks {
     };
   }
   
-  async benchmarkBufferProcessing() {
-    console.log('  🧪 Benchmarking buffer processing performance...');
-    
-    process.env.USER = 'benchmark-user';
-    
-    const { default: LiveLoggingCoordinator } = await import(join(projectRoot, 'scripts/live-logging-coordinator.js'));
-    
-    const coordinator = new LiveLoggingCoordinator({
-      enableOperationalLogging: false
-    });
-    
-    try {
-      // Wait for initialization
-      let attempts = 0;
-      while (!coordinator.isActive && attempts < 20) {
-        await new Promise(resolve => setTimeout(resolve, 50));
-        attempts++;
-      }
-      
-      // Create test buffer data
-      const bufferPath = join(process.cwd(), `.mcp-sync/tool-interaction-buffer-${coordinator.userHash}.jsonl`);
-      await fs.mkdir(join(process.cwd(), '.mcp-sync'), { recursive: true });
-      
-      const testInteractions = Array.from({ length: 100 }, (_, i) => ({
-        timestamp: new Date().toISOString(),
-        sessionId: coordinator.sessionId,
-        userHash: coordinator.userHash,
-        toolCall: { name: `test-tool-${i}`, params: { test: i } },
-        result: { success: true, data: `result-${i}` },
-        context: { buffer: true }
-      }));
-      
-      const bufferContent = testInteractions.map(i => JSON.stringify(i)).join('\n') + '\n';
-      writeFileSync(bufferPath, bufferContent);
-      
-      const startTime = performance.now();
-      await coordinator.processBufferedInteractions();
-      const endTime = performance.now();
-      
-      const duration = endTime - startTime;
-      const passed = duration < PERFORMANCE_TARGETS.coordination.bufferProcessing;
-      
-      console.log(`    Buffer processing time: ${duration.toFixed(2)}ms for 100 interactions`);
-      
-      return {
-        passed,
-        duration,
-        target: PERFORMANCE_TARGETS.coordination.bufferProcessing,
-        interactionsProcessed: testInteractions.length
-      };
-    } finally {
-      await coordinator.cleanup();
-    }
-  }
-  
   async benchmarkUserHashGeneration() {
     console.log('  🧪 Benchmarking user hash generation...');
     
@@ -1089,7 +1034,6 @@ class LSLBenchmarkRunner {
       const coordinationTests = new CoordinationBenchmarks();
       
       this.results.coordination.initialization = await coordinationTests.benchmarkInitialization();
-      this.results.coordination.bufferProcessing = await coordinationTests.benchmarkBufferProcessing();
       this.results.coordination.userHashGeneration = await coordinationTests.benchmarkUserHashGeneration();
       this.results.coordination.sessionFinalization = await coordinationTests.benchmarkSessionFinalization();
       

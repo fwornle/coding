@@ -28,6 +28,8 @@ echo ""
 
 # Load environment variables from .env files (for API keys like GROQ_API_KEY)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOGS_DIR="$(node "$SCRIPT_DIR/bin/coding-data-home" --var)/logs"
+mkdir -p "$LOGS_DIR"
 if [ -f "$SCRIPT_DIR/.env" ]; then
     set -a
     source "$SCRIPT_DIR/.env"
@@ -302,7 +304,7 @@ if node scripts/psm-register.js --check transcript-monitor global 2>/dev/null; t
 else
     # Start the transcript monitor (this handles session transitions)
     echo "📋 Starting Transcript Monitor with session transitions..."
-    nohup node scripts/enhanced-transcript-monitor.js > transcript-monitor.log 2>&1 &
+    nohup node scripts/enhanced-transcript-monitor.js >> "$LOGS_DIR/etm.log" 2>&1 &
     TRANSCRIPT_PID=$!
     echo "   Transcript Monitor PID: $TRANSCRIPT_PID"
 
@@ -319,7 +321,7 @@ if node scripts/psm-register.js --check live-logging-coordinator global 2>/dev/n
 else
     # Start the live-logging coordinator (this handles MCP integration)
     echo "🔄 Starting Live Logging Coordinator..."
-    nohup node scripts/live-logging-coordinator.js > logs/live-logging.log 2>&1 &
+    nohup node scripts/live-logging-coordinator.js > "$LOGS_DIR/live-logging.log" 2>&1 &
     LIVE_LOGGING_PID=$!
     echo "   Live Logging Coordinator PID: $LIVE_LOGGING_PID"
 
@@ -330,7 +332,7 @@ else
 fi
 
 # Log startup
-echo "$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ") - Live Logging System started: Transcript Monitor PID $TRANSCRIPT_PID, Coordinator PID $LIVE_LOGGING_PID" >> logs/live-logging.log
+echo "$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ") - Live Logging System started: Transcript Monitor PID $TRANSCRIPT_PID, Coordinator PID $LIVE_LOGGING_PID" >> "$LOGS_DIR/live-logging.log"
 
 # Start Knowledge Base Qdrant (for vector search and semantic retrieval)
 echo "🟢 Starting Knowledge Base Qdrant (port 6334)..."
@@ -422,12 +424,12 @@ if [ "$HEALTH_API_PID" != "not-installed" ]; then
     fi
 
     # Start the API server in background (port 3033)
-    SYSTEM_HEALTH_API_PORT=${SYSTEM_HEALTH_API_PORT:-3033} nohup npm run api > "$CODING_DIR/logs/system-health-api.log" 2>&1 &
+    SYSTEM_HEALTH_API_PORT=${SYSTEM_HEALTH_API_PORT:-3033} nohup npm run api > "$LOGS_DIR/system-health-api.log" 2>&1 &
     HEALTH_API_PID=$!
     echo "   System Health API PID: $HEALTH_API_PID (port 3033)"
 
     # Start the dashboard frontend in background (port 3032)
-    SYSTEM_HEALTH_DASHBOARD_PORT=${SYSTEM_HEALTH_DASHBOARD_PORT:-3032} nohup npm run dev > "$CODING_DIR/logs/system-health-dashboard.log" 2>&1 &
+    SYSTEM_HEALTH_DASHBOARD_PORT=${SYSTEM_HEALTH_DASHBOARD_PORT:-3032} nohup npm run dev > "$LOGS_DIR/system-health-dashboard.log" 2>&1 &
     HEALTH_DASHBOARD_PID=$!
     echo "   System Health Dashboard PID: $HEALTH_DASHBOARD_PID (port 3032)"
 

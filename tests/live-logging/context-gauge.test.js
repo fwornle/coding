@@ -320,17 +320,22 @@ describe('contextWindowFor — the model catalogue outranks the regex table', ()
 
   let dir;
   let prevRepo;
+  let prevHome;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(tmp, 'catalogue-'));
-    // The derived cache is keyed on the source's mtime+size and written under
-    // $CODING_REPO/.logs — give each test its own so they cannot share one.
+    // The derived cache is keyed on the source's mtime+size and written to the
+    // data home — give each test its own so they cannot share one.
     prevRepo = process.env.CODING_REPO;
+    prevHome = process.env.CODING_DATA_HOME;
     process.env.CODING_REPO = dir;
+    process.env.CODING_DATA_HOME = dir;
     limits._resetForTests();
   });
   afterEach(() => {
     if (prevRepo === undefined) delete process.env.CODING_REPO;
     else process.env.CODING_REPO = prevRepo;
+    if (prevHome === undefined) delete process.env.CODING_DATA_HOME;
+    else process.env.CODING_DATA_HOME = prevHome;
     process.env.OPENCODE_MODELS_JSON = path.join(tmp, 'no-catalogue.json');
     process.env.OPENCODE_CONFIG = path.join(tmp, 'no-config.json');
     limits._resetForTests();
@@ -414,7 +419,7 @@ describe('contextWindowFor — the model catalogue outranks the regex table', ()
     // disk or the gauge costs a third of the render budget every tick.
     catalogue({ 'github-copilot': { models: { 'claude-opus-5': { limit: { context: 1_000_000 } } } } });
     expect(gauge.contextWindowFor('claude-opus-5', 'github-copilot')).toBe(1_000_000);
-    const cache = path.join(dir, '.logs', 'model-context-limits.json');
+    const cache = path.join(dir, 'var', 'state', 'statusline', 'model-context-limits.json');
     expect(fs.existsSync(cache)).toBe(true);
     expect(JSON.parse(fs.readFileSync(cache, 'utf8')).byPair['github-copilot/claude-opus-5'])
       .toBe(1_000_000);

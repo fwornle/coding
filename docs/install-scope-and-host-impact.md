@@ -113,7 +113,7 @@ Skipped unless you opt in.
 ### Background services that survive logout
 
 Skipped unless you opt in with `CODING_INSTALL_SYSTEM_SERVICES=1`. Without it,
-`coding` starts the LLM proxy on demand (log: `.logs/llm-proxy-service.log`); it
+`coding` starts the LLM proxy on demand (log: `<data home>/var/logs/llm-proxy-service.log`); it
 then runs until you stop it or log out.
 
 | Path | Action | Platform |

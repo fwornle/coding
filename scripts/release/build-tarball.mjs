@@ -42,7 +42,6 @@ export const EXCLUDE = [
   ['test', 'older test fixtures'],
   ['test-results', 'Playwright output that was committed by accident'],
   ['glass', 'the glass extraction sources; glass has its own releases'],
-  ['.spec-workflow', 'spec drafts'],
   ['.specstory', 'session history belongs to the learning repo, not the tools'],
   ['docs-content', 'the docs site source; the site is published separately (deploy-docs)'],
   ['docs/images', 'rendered diagrams and screenshots for the docs site'],

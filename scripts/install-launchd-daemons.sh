@@ -46,18 +46,17 @@ RENDER_DIR="$(mktemp -d)"
 trap 'rm -rf "${RENDER_DIR}"' EXIT
 DEST_DIR="${HOME}/Library/LaunchAgents"
 UID_VAL="$(id -u)"
-# The templates log under both: the sub-agent daemons and sweepers to the runtime
-# folder, the long-running services to .logs/. launchd will not create either.
+# The templates log to the runtime folder; launchd will not create it.
 if ! command -v node >/dev/null 2>&1; then
   log "node is not on PATH — the daemons run node and cannot start without it"
   exit 1
 fi
 VAR_DIR="$(coding_var_dir)"
-mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state" "${REPO_ROOT}/.logs"
-# Files from before 2026-12-30 follow; again after the reload (see the module).
+mkdir -p "${DEST_DIR}" "${VAR_DIR}/logs" "${VAR_DIR}/state"
+# Files of older versions follow; again after the reload (see the module).
 move_old_files() {
   node "${REPO_ROOT}/lib/runtime/move-out-of-repo.mjs" "${REPO_ROOT}" \
-    || log "WARN: could not move old files out of ${REPO_ROOT}/.data"
+    || log "WARN: could not move old files out of ${REPO_ROOT}"
 }
 move_old_files
 

@@ -237,7 +237,7 @@ curl -fs http://localhost:3034/health/state \
 coding --restart-monitor
 
 # If still failing, check logs
-tail -100 .logs/transcript-monitor-test.log
+tail -100 "$(bin/coding-data-home --var)"/logs/transcript-monitor-test.log
 ```
 
 ### A Project Missing from the Status Line
@@ -326,7 +326,8 @@ cd docker && docker compose build --no-cache && docker compose up -d
 ### Reset to Clean State
 
 !!! warning "Data Loss"
-    This removes all local data including knowledge base and session logs.
+    This removes this machine's logs, caches and service state. The knowledge base, the session
+    logs and the token usage are in other folders of the data home and stay.
 
 Reach for it last: it discards local state — caches, indexes, health files — that is usually
 not the problem, and a reset that "fixes" an issue without identifying it tends to be a reset
@@ -338,7 +339,7 @@ docker compose -f docker/docker-compose.yml down 2>/dev/null
 pkill -f "coding"
 
 # Remove state files
-rm -rf .data .health .logs .cache
+var="$(bin/coding-data-home --var)" && [ -n "$var" ] && rm -rf "$var/logs" "$var/state" "$var/cache"
 rm -f .transition-in-progress
 
 # Reinstall

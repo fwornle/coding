@@ -16,6 +16,7 @@ hardenProcessGit();
 const require = createRequire(import.meta.url);
 // Where a repo's transcripts live (T9): <repo>/.coding/history, not the legacy symlink.
 const { repoHistoryDir, CODING_DIR } = require('../lib/history/paths.cjs');
+const { logsDir, piSessionsDir, transcriptMonitorDir } = require('../lib/paths/data-home.cjs');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -24,8 +25,8 @@ config({ path: join(codingRoot, '.env') });
 
 // ETM runs on the host, but the `claude-mcp` launcher exports
 // CODING_TOOLS_PATH=/coding (the in-container bind-mount path) for tools that
-// run inside docker. ETM inheriting that env then tries to mkdir('/coding/.health')
-// and read '/coding/config/redaction/redaction-patterns.json' on the host —
+// run inside docker. ETM inheriting that env then tries to read
+// '/coding/config/redaction/redaction-patterns.json' on the host —
 // neither exists, every poll fails, the pipeline stalls silently. Resolve a
 // host-safe coding path for ETM's own filesystem ops, keeping the env var as
 // a last-resort fallback for legitimately host-side overrides (like a
@@ -1155,7 +1156,7 @@ class EnhancedTranscriptMonitor {
   getStateFilePath() {
     const projectName = path.basename(this.config.projectPath);
     const stateFileName = `${projectName}-transcript-monitor-state.json`;
-    return path.join(HOST_CODING_PATH, '.health', stateFileName);
+    return path.join(transcriptMonitorDir(), stateFileName);
   }
 
   /**
@@ -2539,8 +2540,8 @@ class EnhancedTranscriptMonitor {
    * Find the pi session directory.
    *
    * config/agents/pi.sh pins PI_CODING_AGENT_SESSION_DIR to
-   * <project>/.observations/pi-sessions/, so that env var is authoritative when
-   * present and the project-relative path is just the fallback for a pi started
+   * piSessionsDir(<project>), so that env var is authoritative when present and
+   * the computed path is just the fallback for a pi started
    * outside the launcher. This is why there is no guesswork here: pi's own
    * default would be ~/.pi/agent/sessions/--<cwd-with-slashes-replaced>--/, and
    * the mastra version of this function had to probe a directory and infer the
@@ -2554,7 +2555,7 @@ class EnhancedTranscriptMonitor {
       process.env.AGENT_TRANSCRIPT_FMT === 'pi' ||
       process.env.CODING_TRANSCRIPT_FORMAT === 'pi';
 
-    const sessionDir = path.join(this.config.projectPath, '.observations', 'pi-sessions');
+    const sessionDir = piSessionsDir(this.config.projectPath);
     if (fs.existsSync(sessionDir)) {
       return sessionDir;
     }
@@ -6138,7 +6139,7 @@ async function reprocessHistoricalTranscripts(projectPath = null) {
 // CLI interface
 async function main() {
   // CRITICAL DEBUGGING: Log spawn source with full stack trace
-  const spawnLogFile = join(codingRoot, '.logs', 'monitor-spawn-debug.log');
+  const spawnLogFile = join(logsDir(), 'monitor-spawn-debug.log');
   try {
     const logEntry = {
       timestamp: new Date().toISOString(),

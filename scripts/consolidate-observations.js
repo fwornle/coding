@@ -13,6 +13,7 @@
 import { ObservationConsolidator } from '../src/live-logging/ObservationConsolidator.js';
 import path from 'node:path';
 import fs from 'node:fs';
+import { stateFile } from '../lib/paths/index.mjs';
 
 const args = process.argv.slice(2);
 const dateFlag = args.indexOf('--date');
@@ -29,12 +30,11 @@ const includeTodayFlag = args.includes('--include-today');
 
 const dbPath = path.resolve('.observations/observations.db');
 
-// Heartbeat file lives next to the database so the dashboard (which already
-// knows .observations/) can read it without extra plumbing. Each line that
+// The health coordinator and obs-api read this heartbeat. Each line that
 // the consolidator writes to stderr bumps the heartbeat — that's our
 // "still alive" signal. Status endpoint reports the age; orphan sweep on
 // dashboard startup kills runs whose heartbeat has gone stale.
-const heartbeatPath = path.resolve('.observations/consolidation-heartbeat.json');
+const heartbeatPath = stateFile('consolidation-heartbeat.json');
 const HEARTBEAT_FLUSH_MS = 2000;
 
 let lastStderrLine = 'starting…';

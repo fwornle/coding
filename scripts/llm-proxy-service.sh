@@ -21,8 +21,8 @@
 # check.
 #
 # LOGS: launchd's StandardOut/ErrorPath can only name a fixed file, and the data home is
-# not fixed. So the service definition points at <repo>/.logs/llm-proxy-service.log,
-# which receives only what this script says before the redirect below, i.e. why
+# not fixed. So the service definition points at <data>/logs/llm-proxy-service.log as it
+# was at install time, which receives only what this script says before the redirect below, i.e. why
 # it could not start. Everything after that goes to <data>/llm-proxy/logs/{stdout,stderr}.log,
 # where the proxy's logs have lived since the data-home move.
 

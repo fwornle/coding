@@ -48,12 +48,7 @@ tests/e2e/_artifacts/
 # is reported on completion).
 .claude/worktrees/
 
-# Runtime heartbeat written by the consolidator while it's processing — pid +
-# timestamps + last error message. Refreshed every few seconds; not source.
-.observations/consolidation-heartbeat.json
-
 # Cache directories
-.cache/
 __pycache__/
 .serena/cache/
 
@@ -105,13 +100,6 @@ integrations/vscode-km-copilot/*.vsix
 # Process ID files and lock files
 *.pid
 *.lock
-.pids/
-
-# Legacy shared memory files (deprecated - now using .data/knowledge-export/)
-# shared-memory*.json
-
-# CoPilot fallback service runtime data
-.coding-tools/
 
 # Cross-agent session state (runtime, per-project)
 .coding/
@@ -119,8 +107,7 @@ integrations/vscode-km-copilot/*.vsix
 # Version tracking files (synchronization agent backups)
 .versions/
 
-# Service status and runtime files
-.services-running.json
+# Service logs
 vkb-server.log
 semantic-analysis.log
 
@@ -130,186 +117,21 @@ semantic-analysis.log
 integrations/mcp-server-browserbase/
 
 # Live logging runtime data
-.mcp-sync/
 .transcript-monitor-health
 .global-lsl-registry.json
-
-# Centralized health monitoring files
-.health/
-
-# Live measurement span slots (runtime state — reconciler/manual owned, never committed)
-.data/active-measurement.json
-.data/active-measurement.*.json
-
-# Workflow checkpoints (timestamps that change frequently but don't need git tracking)
-.data/workflow-checkpoints.json
-.data/workflow-progress.json
-.data/workflow-runner-progress.json
-
-# Workflow execution configs (per-run configs with unique IDs)
-.data/workflow-configs/
-
-# Per-tmux-session agent identity, written by scripts/tmux-session-wrapper.sh.
-# Machine-local runtime state (which agent owns which pane, and since when) —
-# meaningless on another machine and rewritten on every launch.
-.data/agent-sessions/
-
-# Derived kb-ab sampler output. The published round's inputs ARE tracked, so its result is
-# reproducible: the derivation ledgers, the frozen insight population they were drawn from, the
-# graded specs and the mined fact sets. Runtime scratch and superseded pilots are not.
-#
-# THIS IS SAFE ONLY BECAUSE THE SANDBOX STRIPS THE DIRECTORY. A fact set spells out the graded
-# answers and the frozen insight file IS the treatment corpus; a sandbox is a git worktree, so it
-# materialises committed content. Tracking these without a strip would hand the answer key to
-# kb-off in every future round — the failure mode recorded as pitfall 1. The strip lives in
-# SANDBOX_KNOWLEDGE_PATHS (lib/experiments/experiment-restore.mjs), runs on BOTH arms before every
-# cell, and is covered by a test that asserts a fact file cannot survive into a sandbox.
-# Do not track anything further here without confirming the strip still covers it.
-.data/kb-ab-sampler/*
-# KB evaluation (scripts/kb-eval.mjs): baselines are committed; runs, gate
-# verdicts and scheduler state are machine-local.
-.data/kb-eval/*
-# Timestamped output of scripts/verify-semantic-offload.mjs. Run artifacts, not
-# source: each file records where one machine's agents routed on one network at
-# one moment. The shareable form is the report built from them, not the JSON.
-.data/routing-proof/*
-# Trained semantic prompt-classifier artifacts. Generated from labelled data;
-# source labels/config stay tracked while machine-specific vectors do not.
-.data/prompt-classifier/
-# Job-class measurement runs (scripts/measure-job-classes.mjs): a corpus of real
-# prompts and its labels. They live in <data home>/var/job-classes/ now; this
-# catches a run pointed here with --out.
-.data/job-classes/
-# Intent-spine placement cache — a local answer cache keyed to this machine's
-# corpus state, rebuilt from the graph's own aggregates edges when absent.
-.data/intent-spine/
-# NOT re-included any more: facts/, the two ledgers, mine-window-start and the
-# frozen insights-*.json. They are mined from ONE developer's knowledge base, and
-# tracking them shipped that knowledge to every clone of these tools. They stay
-# on disk where the sampler wrote them, so local rounds are unaffected; a fresh
-# clone or worktree simply does not carry them. Found by tests/cleanroom.
-
-# Personal knowledge and run output that P0 (the data-home move) missed. Each
-# was still tracked, and the knowledge export was still being re-committed by
-# "refresh export" commits — 928 entities in every clone.
-.data/exports/
-.data/entity-embeddings.json
-.data/kgbench/
-# Red-team runs (scripts/redteam-box.mjs): one machine's verdicts plus each
-# agent's last 2 KB of output. Local evidence, not source; the summary lives
-# in docs-content/core-systems/agent-box.md.
-.data/redteam/
-.data/experiments/
-.data/insight-consolidation-plan.md
-.data/knowledge-audit-report.md
-.data/llm-proxy-insight-truthfulness-audit.md
-
-# LLM usage cost tracking (runtime, written by BudgetTracker)
-.data/llm-usage-costs.json
-.data/llm-usage-costs.json.tmp
-
-# Batch processing runtime state
-.data/batch-*.json
-.data/ukb-*.json
-.data/ukb-trace-reports/
-.data/step-timing-statistics.json
-
-# Experiment Control Center per-run runtime state (Phase 85 — progress.json /
-# run.json emitted under a run_id dir by scripts/experiment-run.mjs)
-.data/experiments/runs/
-
-# Comparison report exports (derived, regenerable from the leveldb store via
-# scripts/experiments-compare.mjs or GET /api/experiments/comparison).
-.data/experiments/reports/
-
-# Auto-measure foreground title/summary cache (derived, self-refreshing — written
-# by lib/lsl/token/session-title-llm.mjs, regenerable by scripts/auto-measure-foreground.mjs).
-.data/auto-measure/
-
-# One-shot repair / backfill / soak session logs — timestamped, disposable run
-# artifacts written by scripts/{repair-*,backfill-*,poll-orphan-floor-soak}.mjs.
-# Kept on disk for the run, never needed in git.
-.data/backfill-*.json
-.data/repair-*.json
-.data/orphan-floor-soak-*.json
-.data/*-dry-runs/
-
-# Phase 51 sub-agent live-tier runtime state (heartbeats rewritten every 30s
-# by the live-{claude,copilot,opencode} daemons; slot-state is the slot
-# allocator's persistent mapping but is regenerable from .coding/history/
-# listings via scripts/write-sub-agent-lsl.mjs --historical).
-.data/sub-agent-live-state.json
-.data/sub-agent-live-state-*.json
-.data/sub-agent-slot-state.json
-.data/sub-agent-sweep-state.json
-
-# Ontology suggestions (runtime-generated, not needed in git)
-.data/ontologies/suggestions/
-
-# Phase 71 experiment KB — the dedicated single-owner LevelDB binary store
-# (.data/experiments/leveldb) is regenerable runtime state, never committed.
-# The per-domain export experiments/exports/experiment.json IS tracked (the
-# active v7.4 measurement data; mirrors the knowledge-graph exports convention).
-# The km-core exporter ALSO always writes a catch-all general.json
-# (exporter.js:148); for this single-domain store it is redundant AND collides
-# in name with the main KG general.json, so it is ignored. run-write.mjs tags
-# every entity metadata.domain='experiment' so real data files into
-# experiment.json, never the catch-all. The committed ontology lives at
-# config/ontologies-experiment/ and is NOT ignored.
-.data/experiments/leveldb/
-.data/experiments/exports/general.json
-
-# Performance-measurement run spans (.data/measurements/<task_id>.json) — written
-# per measurement close by the proxy / measurement-stop. Regenerable per-run
-# artifacts (epoch-named), never committed.
-.data/measurements/
-
-# LLM-proxy runtime state: token-usage.db (+ wal/shm), logs, and the Phase-78
-# context-window captures (context-breakdown.json + per-run context-breakdown/).
-# All regenerable at request time — never committed. (llm-settings.json already
-# ignored above.)
-.data/llm-proxy/
-
-# Structured per-item KB retrieval captures (Phase B) — one JSON per run, written
-# by the obs-api /api/retrieve handler. Runtime data, regenerated per injection.
-.data/retrieval-captures/
 
 # Session scratch + Playwright/browser artifacts — local only, never committed.
 scratchpad/
 integrations/system-health-dashboard/test-results/
-
-# Reproducibility/replay-rig run snapshots (Phase 67, REPRO-01) — each snapshot holds
-# captured prompts, KB, processOverrides, MCP inventory, and agent-affecting env vars.
-# These MUST NOT be committed (Security V9, T-67-03-02); verified by git check-ignore.
-.data/run-snapshots/
-
-# Restore sandboxes (Phase 67, Plan 67-05): isolated git worktrees + sandbox
-# LLM_PROXY_DATA_DIR reconstructed from a RunSnapshot (D-04). They hold copies of live
-# workspace/KB/config state and MUST NOT be committed (same security class as run-snapshots).
-.data/run-restores/
-
-# Phase 87 (AVN-05): persistent avenue/<task_id> branch worktrees. Like run-restores, these
-# are reconstructed working trees holding copies of live workspace state — MUST NOT be committed.
-.data/avenues/
 
 # Phase 87 (AVN-02/07): server/CLI-synthesized avenue fork specs. handleExperimentRun /
 # experiment-run.mjs synthesize these transiently from origin-Run data per fork — a runtime
 # artifact, not authored source, so they must not be committed.
 config/experiments/avenue-*.yaml
 
-# Code graph RAG index (binary, regenerated on indexing)
-.data/code-graph-index/
-
-# Workflow execution reports and logs (generated on each UKB run, not needed in git)
-.data/workflow-reports/
-.data/trace-history/
-.data/workflow-logs/
-
 # 4-Layer Monitoring Architecture runtime files
 .global-service-registry.json
-.mcp-sync/session-registry.json
 *-report-*.json
-.logs/
 scripts/monitoring-*.log
 scripts/watchdog-*.log
 *-health-*.json
@@ -324,33 +146,6 @@ integrations/browser-access/logs/
 *.db-journal
 *.sqlite
 *.sqlite3
-
-# User knowledge lives OUTSIDE this repo.
-#
-# The graph store, its exports, the insight diagrams and the observation cold
-# store are resolved by lib/paths to ~/.coding/data/<scope>/, because a clone
-# must not arrive carrying someone else's knowledge base and a colleague's first
-# run must not dirty tracked files. Migrated by scripts/migrate-data-home.mjs.
-#
-# The re-includes that used to sit here (`!…/insights/puml/`, `!…/exports/**`)
-# are GONE on purpose: they are what made 507 files of personal KB content
-# tracked. Nothing under .data/ is committed any more: what ships is in config/.
-.data/knowledge-graph/
-.data/knowledge-graph-migrated/
-.data/backups/
-.data/exports/*.pre-*-backup
-
-# .data/ held shipped schema and config until 2026-12-31; now only leftovers of
-# older versions.
-.data/
-!.data/llm-proxy-export/
-.data/knowledge-export/
-.data/observation-export/
-
-# Per-machine local — proxy settings (dashboard's Settings dialog persists
-# routing choices here; should NOT be shared across clones).
-.data/llm-proxy/llm-settings.json
-
 
 # Package lock files (optional - some prefer to track these)
 package-lock.json
@@ -393,7 +188,6 @@ src/**/*.d.ts
 *.temp
 .tmp/
 # Process state registry (volatile runtime data)
-.live-process-registry.json
 .process-state/
 
 # Windows artifacts
@@ -401,13 +195,6 @@ nul
 
 # Duplicate memory-visualizer directory (proper location is integrations/memory-visualizer)
 /memory-visualizer/
-.data/session-shutdowns.json
-
-# Test: This comment mentions .data/knowledge-export/ and .data/knowledge-graph/
-# If constraint is file-path-only, this edit should succeed!
-# Adding another test line to verify constraint is still working
-# Final test after proper service restart - mentions .data/knowledge-export/ again
-# SUCCESS: After fixing filePath passing bug, constraint now works correctly!
 
 # Runtime-generated Docker configs
 docker/config/
@@ -422,85 +209,33 @@ site/
 # Coding infrastructure runtime files (auto-added by coding startup)
 logs/
 
-# Observation memory (mastra plugin)
-# Track config, ignore DB files (already covered by *.db rule)
-!.observations/
-!.observations/config.json
-.observations/*.db
-.observations/*.db-shm
-.observations/*.db-wal
-.observations/*.db.corrupted*
-.observations/*.db.recovered*
-.observations/*.db.partial*
-.observations/*.db.empty*
-.observations/*.db.archived*
-
 # OpenCode plugin local state
 .opencode/
 
 # fastembed ONNX model cache
 local_cache/
 
-# Per-machine sentinels for cadence-guarded consolidator passes
-.data/last-compaction-*.iso
-.data/last-verification-*.iso
-
-# The code indexes and the embedding model were in .data/ until 2026-12-31; the next
-# container start moves them to var/cache in the data home (lib/docker/mounts.mjs).
-.data/graphify/
-
 # CodeGraph backend: bind-mount point for the container-side index (see docker-compose.yml).
 # The directory must EXIST for Docker to mount over it on a read-only repo mount.
 .codegraph/*
 !.codegraph/.gitkeep
-.data/codegraph/
-
-# kgbench: raw runs stay out (results.jsonl carries full answers, megabytes per run);
-# the per-run summary is small, non-regenerable provenance and is kept.
-#
-# results.pre-*.jsonl are the same thing under a different name: snapshots of the
-# full answer set taken before a regrade or a rescope (results.pre-regrade.jsonl,
-# results.pre-A34-rewrite.jsonl, ...). The original rule matched only the literal
-# filename, so those slipped through — ~550-590K each, five of them across r6/r7.
-# regrade.json keeps the part that matters (what changed and why); the pre-images
-# are reproducible by re-running the grader against results.jsonl.
-#
-# supervise.status is live runtime state, not provenance: the supervisor rewrites
-# it as a run moves through running -> failed -> complete, so a tracked copy goes
-# dirty every time a run is in flight and its committed value is whatever instant
-# the commit happened to catch. The end state that matters is in run.json and in
-# results.jsonl's cell count.
-# No `!.data/kgbench/` re-include any more: the run summaries are one developer's
-# benchmark history, and tracking them shipped it to every clone. They stay on
-# disk; the finer rules below are kept for anyone who re-includes deliberately.
-# Both pre-image spellings are in use — `results.pre-<what>.jsonl` and
-# `results.jsonl.pre-<what>`. Matching only one lets ~1M snapshots through on the
-# next naming choice, which is how these got missed the first time. A THIRD spelling
-# then appeared anyway (`results.jsonl.bak-rejudge`, `run.json.bak-prefloor`), so the
-# last rule matches the suffix rather than the stem: any pre-image, any file, any
-# label. r8 alone had 3.2M of these. They are snapshots taken before a regrade, a
-# floor change or a rescope; the live file is the end state and regrade.json records
-# what changed and why.
-.data/kgbench/runs/*/results.jsonl
-.data/kgbench/runs/*/results.pre-*.jsonl
-.data/kgbench/runs/*/results.jsonl.pre-*
-.data/kgbench/runs/*/*.bak-*
-.data/kgbench/runs/*/supervise.status
-# Per-run worktrees. A full checkout (~280MB) plus a ~120MB code-graph index, both
-# transient and both reconstructible from the commit recorded in run.json. They live
-# under .data/ rather than /tmp because the coding-services container must be able to
-# READ the one it indexes, and compose mounts .data but not os.tmpdir().
-.data/kgbench/trees/
 
 # pi agent: wrapper-scoped config dir (models.json + injected AGENTS.md), written
 # fresh by config/agents/pi.sh on every launch. Runtime state, not source.
 .pi-agent/
 
-# pi agent: session transcripts. config/agents/pi.sh pins
-# PI_CODING_AGENT_SESSION_DIR here so PiSessionReader has a deterministic path
-# instead of decoding pi's default ~/.pi/agent/sessions/--<encoded-cwd>--/.
-# Conversation logs, so never source. (.observations/transcripts/ — mastra's
-# equivalent — was never ignored and did show up as untracked noise; not
-# repeating that here.)
-.observations/pi-sessions/
-.data/fastembed-cache/
+# Folders of older versions. What the machine writes is in the data home (lib/paths);
+# what ships is in config/. Left here: the quarantine's decoys (lib/quarantine), and
+# what a not yet restarted older version still writes.
+.cache/
+.claude-resume/
+.data/
+.health/
+.logs/
+.lsl/
+.mcp-sync/
+.observations/
+.pids/
+.spec-workflow/
+.live-process-registry.json
+.services-running.json

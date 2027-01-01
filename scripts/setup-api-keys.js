@@ -195,7 +195,7 @@ async function main() {
   }
 
   process.stdout.write('\nDone. Run the status line to verify:\n');
-  process.stdout.write('  rm -f .logs/combined-status-line-cache.txt && node scripts/combined-status-line.js\n\n');
+  process.stdout.write('  node scripts/combined-status-line.js\n\n');
 
   rl.close();
 }

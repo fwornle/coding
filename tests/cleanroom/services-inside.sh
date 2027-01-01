@@ -129,11 +129,11 @@ for tier in "$@"; do
 
   if grep -q '^health-coordinator on' "$OUT/plan-$tier.txt"; then
     wait_http 3034 60 && pass "[$tier] health coordinator answers :3034/health" \
-      || fail "[$tier] health coordinator not answering :3034 (tail: $(tail -3 .logs/health-coordinator.log 2>/dev/null | tr '\n' ' '))"
+      || fail "[$tier] health coordinator not answering :3034 (tail: $(tail -3 "$(bin/coding-data-home --var)/logs/"health-coordinator.log 2>/dev/null | tr '\n' ' '))"
   fi
   if grep -q '^obs-api on' "$OUT/plan-$tier.txt"; then
     wait_http 12436 120 && pass "[$tier] obs-api answers :12436/health" \
-      || fail "[$tier] obs-api not answering :12436 (tail: $(tail -3 .logs/obs-api.log 2>/dev/null | tr '\n' ' '))"
+      || fail "[$tier] obs-api not answering :12436 (tail: $(tail -3 "$(bin/coding-data-home --var)/logs/"obs-api.log 2>/dev/null | tr '\n' ' '))"
   fi
   if grep -q '^llm-cli-proxy on' "$OUT/plan-$tier.txt"; then
     if [ ! -f "$PROXY_BUNDLE" ]; then
@@ -142,7 +142,7 @@ for tier in "$@"; do
       [ -f "$UNIT_DIR/llm-cli-proxy.service" ] && pass "[$tier] the proxy's systemd unit is installed" \
         || fail "[$tier] no llm-cli-proxy.service (see install-$tier.log)"
       wait_http 12435 90 && pass "[$tier] the proxy answers :12435/health" \
-        || fail "[$tier] proxy not answering :12435 (tail: $(tail -3 .logs/llm-proxy-service.log 2>/dev/null | tr '\n' ' '))"
+        || fail "[$tier] proxy not answering :12435 (tail: $(tail -3 "$(bin/coding-data-home --var)/logs/"llm-proxy-service.log 2>/dev/null | tr '\n' ' '))"
     fi
   fi
 

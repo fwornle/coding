@@ -228,8 +228,7 @@ interface ProviderQuota {
 This dashboard consumes data from:
 - `scripts/health-verifier.js` - Health verification engine
 - `lib/api-quota-checker.js` - API quota checking (shared library)
-- `.health/verification-status.json` - Quick status file
-- `.health/verification-report.json` - Detailed report
+- `GET http://localhost:3034/health/state` - the health coordinator's live state
 
 ### Pre-Prompt Health Hook
 

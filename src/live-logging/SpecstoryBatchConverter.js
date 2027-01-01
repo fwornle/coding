@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { parseSpecstory } from './TranscriptNormalizer.js';
 import { ObservationWriter } from './ObservationWriter.js';
 import { ObservationApiClient } from './ObservationApiClient.js';
+import { stateFile } from '../../lib/paths/index.mjs';
 
 export class SpecstoryBatchConverter {
   /**
@@ -28,7 +29,7 @@ export class SpecstoryBatchConverter {
    * @param {string} [options.obsApiUrl] - Explicit base URL for ObservationApiClient (overrides env).
    */
   constructor(options = {}) {
-    this.manifestPath = options.manifestPath || '.observations/conversion-manifest.json';
+    this.manifestPath = options.manifestPath || stateFile('conversion-manifest.json');
     this.force = options.force || false;
     this.writerOptions = options.writerOptions || {};
     this.useApiClient = options.useApiClient !== false; // default true post-44-13

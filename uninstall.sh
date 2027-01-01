@@ -201,7 +201,7 @@ fi
 
 # Preserve .observations/ directory (user data, same as .data/ preservation pattern)
 if [[ -d "$CODING_REPO/.observations" ]]; then
-    echo -e "  ${GREEN}Preserved .observations/ directory (contains observation data)${NC}"
+    echo -e "  ${GREEN}Preserved .observations/ directory (an older version kept session data there)${NC}"
 fi
 
 # Clean up the retired Mastracode AGENT.

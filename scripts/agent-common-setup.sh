@@ -20,6 +20,8 @@ _AGENT_COMMON_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$_AGENT_COMMON_DIR/detect-network.sh"
 # Where a repo's transcripts live (T9): repo_history_dir
 source "$_AGENT_COMMON_DIR/lib/history-dir.sh"
+# The machine's runtime folder (logs/, state/): coding_var_dir
+source "$_AGENT_COMMON_DIR/lib/code-root.sh"
 
 # Ensure coding infrastructure runtime files are gitignored in target projects
 # These are created by coding services and should never be committed
@@ -43,8 +45,6 @@ ensure_coding_runtime_ignored() {
   local entries=(
     ".constraint-monitor.yaml"
     ".claude/settings.local.json"
-    ".health/"
-    ".logs/"
     "logs/"
     "*.log"
     # Session transcripts and the learning checkout. repo-link.mjs adds these
@@ -108,9 +108,11 @@ export -f ensure_private_history_repo
 pull_learning_repo() {
   local project_dir="$1"
   local coding_repo="${CODING_REPO:-$(cd "$_AGENT_COMMON_DIR/.." && pwd)}"
-  mkdir -p "$coding_repo/.logs" 2>/dev/null
+  local logs_dir
+  logs_dir="$(coding_var_dir)/logs"
+  mkdir -p "$logs_dir" 2>/dev/null
   ( node "$coding_repo/lib/history/sync.mjs" pull --repo "$project_dir" \
-      >> "$coding_repo/.logs/learning-sync.log" 2>&1 & ) 2>/dev/null
+      >> "$logs_dir/learning-sync.log" 2>&1 & ) 2>/dev/null
   return 0
 }
 export -f pull_learning_repo
@@ -199,8 +201,10 @@ start_transcript_monitoring() {
   # Log outside the project: dropping transcript-monitor.log into the user's
   # working tree is litter they never asked for. Same path the coordinator's
   # auto-spawner writes to, so a project has ONE log across both spawn paths.
-  mkdir -p "$coding_repo/.logs"
-  local etm_log="$coding_repo/.logs/etm-$(basename "$project_dir").log"
+  local logs_dir
+  logs_dir="$(coding_var_dir)/logs"
+  mkdir -p "$logs_dir"
+  local etm_log="$logs_dir/etm-$(basename "$project_dir").log"
 
   cd "$project_dir"
   # CRITICAL: Pass project_dir as argument to prevent fallback to process.cwd().
@@ -210,7 +214,7 @@ start_transcript_monitoring() {
   CODING_REPO="$coding_repo" \
   CODING_TOOLS_PATH="$coding_repo" \
   TRANSCRIPT_SOURCE_PROJECT="$project_real" \
-    nohup node "$coding_repo/scripts/enhanced-transcript-monitor.js" "$project_real" > "$etm_log" 2>&1 &
+    nohup node "$coding_repo/scripts/enhanced-transcript-monitor.js" "$project_real" >> "$etm_log" 2>&1 &
   local new_pid=$!
 
   sleep 1
@@ -228,11 +232,11 @@ start_transcript_monitoring() {
 # Uses mkdir-based locking (atomic on POSIX, works on macOS and Linux)
 start_statusline_health_monitor() {
   local coding_repo="$1"
-  local pidfile="$coding_repo/.pids/statusline-health-monitor.pid"
-  local lockdir="$coding_repo/.pids/statusline-health-monitor.lock.d"
-
-  # Ensure .pids directory exists
-  mkdir -p "$coding_repo/.pids"
+  local var_dir
+  var_dir="$(coding_var_dir)"
+  local pidfile="$var_dir/state/statusline-health-monitor.pid"
+  local lockdir="$var_dir/state/statusline-health-monitor.lock.d"
+  mkdir -p "$var_dir/state" "$var_dir/logs"
 
   # Use mkdir for atomic locking (works on macOS and Linux)
   # mkdir is atomic on POSIX systems - only one process can create the dir
@@ -289,7 +293,7 @@ start_statusline_health_monitor() {
 
   # Start the health monitor daemon in background
   cd "$coding_repo"
-  nohup node scripts/statusline-health-monitor.js --daemon --auto-heal > .logs/statusline-health-daemon.log 2>&1 &
+  nohup node scripts/statusline-health-monitor.js --daemon --auto-heal >> "$var_dir/logs/statusline-health-daemon.log" 2>&1 &
   local health_monitor_pid=$!
 
   # Write PID file immediately

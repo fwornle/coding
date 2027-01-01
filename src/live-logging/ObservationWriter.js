@@ -165,8 +165,11 @@ function resolveKmCoreOntologyDir() {
   }
 }
 
+/** The shipped settings; the same file whatever the working directory. */
+const CONFIG_PATH = fileURLToPath(new URL('../../config/observations.json', import.meta.url));
+
 /**
- * Load the observations config from .observations/config.json
+ * Load the observations config (config/observations.json)
  * @param {string} configPath
  * @returns {Object} Parsed config or defaults
  */
@@ -226,7 +229,7 @@ export class ObservationWriter {
    * @param {string} [options.proxyUrl] - LLM proxy URL (default: http://localhost:$LLM_CLI_PROXY_PORT)
    * @param {string} [options.model] - Model identifier for summarization
    * @param {number} [options.batchSize] - Messages per summarization batch
-   * @param {string} [options.configPath] - Path to .observations/config.json
+   * @param {string} [options.configPath] - Path to the settings (default config/observations.json)
    * @param {import('@fwornle/km-core').GraphKMStore} [options.kmStore] -
    *   Phase 44 Plan 12: pre-constructed km-core store. When supplied (preferred
    *   path — obs-api passes its own so writes + typed-view reads share one
@@ -238,7 +241,7 @@ export class ObservationWriter {
    *   constructing the kmStore (default: lib/paths `graphExportsDir()`).
    */
   constructor(options = {}) {
-    const configPath = options.configPath || path.resolve('.observations/config.json');
+    const configPath = options.configPath || CONFIG_PATH;
     const config = loadConfig(configPath);
 
     this.dbPath = options.dbPath || '.observations/observations.db';
@@ -764,7 +767,7 @@ export class ObservationWriter {
    * unresolved pronoun reference? Used in tandem with
    * `_buildPriorContext` to set `metadata.needs_lsl_resolution = true`
    * at capture time, so the Plan 01 async resolver can pre-filter rows
-   * worth re-summarizing without re-scanning all of `.observations/`.
+   * worth re-summarizing without re-scanning the store.
    *
    * The heuristic is intentionally lenient — false positives just mean
    * an extra LLM call by the resolver on its next sweep (bounded by

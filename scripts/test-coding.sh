@@ -2293,23 +2293,12 @@ test_enhanced_lsl() {
     print_section "Testing Enhanced LSL System"
     
     local lsl_tests_passed=0
-    local lsl_tests_total=7
-    
-    # Test 1: Configuration validation
-    print_test "Enhanced LSL configuration"
-    if [[ -f "$CODING_REPO/.lsl/config.json" ]]; then
-        print_pass "LSL configuration exists"
-        lsl_tests_passed=$((lsl_tests_passed + 1))
-    else
-        print_fail "LSL configuration missing"
-    fi
+    local lsl_tests_total=6
     
     # Test 2: Core scripts existence
     print_test "Enhanced LSL core scripts"
     local core_scripts_ok=0
     local core_scripts=(
-        "scripts/lsl-file-manager.js"
-        "scripts/enhanced-operational-logger.js"
         "scripts/user-hash-generator.js"
         "scripts/live-logging-coordinator.js"
         "scripts/enhanced-redaction-system.cjs"

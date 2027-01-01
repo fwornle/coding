@@ -251,7 +251,7 @@ curl -s localhost:12435/health | jq .egress        # direct or which proxy
 klist                                             # the Kerberos ticket
 ```
 
-`.logs/health-coordinator.log` names every restart and its cause:
+`<data home>/var/logs/health-coordinator.log` names every restart and its cause:
 `stale-after-change`, `restarting`, `no-ticket`, `network-change`.
 
 </div>

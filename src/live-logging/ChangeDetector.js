@@ -29,8 +29,7 @@ class ChangeDetector extends EventEmitter {
         '**/CHANGELOG*',
         '**/CLAUDE.md',
         'package.json',
-        'src/**/*.js',
-        '.spec-workflow/**/*'
+        'src/**/*.js'
       ],
       
       // Heuristic thresholds
@@ -74,7 +73,6 @@ class ChangeDetector extends EventEmitter {
       /CLAUDE\.md/i,
       /CHANGELOG/i,
       /package\.json$/,
-      /\.spec-workflow\//,
       /docs?\//,
       /src\/.*\.js$/
     ];

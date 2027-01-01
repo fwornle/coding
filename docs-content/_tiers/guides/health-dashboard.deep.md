@@ -37,7 +37,7 @@ that the one below it went quiet — and today the coordinator judges liveness b
 
 **Location:** `scripts/process-state-manager.js`
 
-- Unified registry for all system processes (`.live-process-registry.json`)
+- Unified registry for all system processes (`<data home>/var/state/live-process-registry.json`)
 - Atomic file operations via proper-lockfile
 - Session-aware process tracking (global, per-project, per-session)
 - Used by ALL other health system classes
@@ -588,15 +588,12 @@ Heartbeat staleness threshold is `HEARTBEAT_STALENESS_MS = 15_000`
 (coordinator marks `status='stopped'` after 15s without a beat); stopped
 entries are evicted after `EVICT_AFTER_STOPPED_MS = 5 * 60 * 1000`.
 
-### Legacy `.health/` Directory
+### Transcript Monitor State
 
-The `.health/` directory still exists but only holds the slimmer
-`*-transcript-monitor-state.json` files (per-ETM crash-recovery state),
-NOT the `*-transcript-monitor-health.json` files documented in earlier
-versions. The old health-JSON shape was retired at the Phase 33
-cutover (commit `8f304038e` and the coordinator-signal migration that
-followed). Plan 34-05 Task 2(d) removed the last reader sites in
-`scripts/combined-status-line.js` on 2026-05-11.
+Each monitor keeps its crash-recovery state in
+`<data home>/var/state/transcript-monitor/<project>-transcript-monitor-state.json`:
+where it stopped reading, so a restart does not log a session twice. It holds no
+health data; that is at the coordinator's `/health/state`.
 
 ---
 

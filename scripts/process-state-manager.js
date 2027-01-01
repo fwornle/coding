@@ -15,6 +15,7 @@ import fsSync from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import lockfile from 'proper-lockfile';
+import { stateFile } from '../lib/paths/index.mjs';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { isMainModule as isMainEntry } from '../lib/utils/esm-cli.js';
 
@@ -25,7 +26,7 @@ const scriptRoot = path.resolve(__dirname, '..');
 class ProcessStateManager {
   constructor(options = {}) {
     this.codingRoot = options.codingRoot || process.env.CODING_REPO || scriptRoot;
-    this.registryPath = path.join(this.codingRoot, '.live-process-registry.json');
+    this.registryPath = options.registryPath || stateFile('live-process-registry.json');
     this.lockOptions = {
       stale: 5000, // Consider lock stale after 5 seconds
       retries: {

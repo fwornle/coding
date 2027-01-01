@@ -59,10 +59,10 @@ The former VKB server on 8080 is retired; the viewer is served by the dashboard 
 |------|-------|
 | `<repo>/.coding/history/` | Session logs, `YYYY/MM/` |
 | `<repo>/.coding/kb/` | The repo's learned knowledge (knowledge-graph JSON per project, insights) — shared by git; see [Per-Repo Tenancy](../architecture/tenancy.md) |
-| `~/.coding/data/<scope>/var/` | Machine-local runtime: the live knowledge-graph LevelDB, the token-usage DB, measurements |
-| `.health/` | Health status files |
-| `.cache/` | SQLite databases and embeddings |
-| `.logs/` | Per-service logs |
+| `~/.coding/data/<scope>/var/` | Machine-local runtime: the live knowledge store (Dolt), the token-usage DB, measurements |
+| `<data home>/var/state/` | State of the host services: heartbeats, cursors, status-line caches |
+| `<data home>/var/cache/` | Code indexes and the embedding model |
+| `<data home>/var/logs/` | Per-service logs |
 
 ## Configuration Files
 

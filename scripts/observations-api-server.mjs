@@ -34,7 +34,7 @@ import { ObservationWriter, subscribeObservationWritten } from '../src/live-logg
 import { ObservationConsolidator } from '../src/live-logging/ObservationConsolidator.js';
 import { RetrievalService } from '../src/retrieval/retrieval-service.js';
 import { appendCapture } from '../src/retrieval/capture-store.js';
-import { cacheDir, evalDir, workflowDir } from '../lib/paths/index.mjs';
+import { cacheDir, evalDir, stateFile, workflowDir } from '../lib/paths/index.mjs';
 import { digestRow, keepObservation, observationIdIndex, observationRow } from '../src/live-logging/history-rows.js';
 import { ObservationExporter } from '../src/live-logging/ObservationExporter.js';
 import { LslObservationResolver } from '../src/live-logging/LslObservationResolver.js';
@@ -140,11 +140,7 @@ if (!process.env.CODING_REPO) {
 // The code graph is in the data home; semantic-analysis runs in this process and asks for it here.
 process.env.GRAPHIFY_OUT ||= path.join(cacheDir('graphify'), 'graphify-out');
 const PORT = parseInt(process.env.OBSERVATIONS_API_PORT || '12436', 10);
-// Heartbeat path stays under `.observations/` (a sibling of the now-archived
-// SQLite file) — directory is preserved post-archive for consolidation
-// heartbeat + config.json. Derived directly from REPO_ROOT now that the
-// `DB_PATH` constant has been removed (Plan 44-18 Task 5 cleanup commit).
-const HEARTBEAT_PATH = path.join(REPO_ROOT, '.observations', 'consolidation-heartbeat.json');
+const HEARTBEAT_PATH = stateFile('consolidation-heartbeat.json');
 
 // Single writer that owns the SQLite file. All reads and writes go through
 // this instance — eliminates concurrent openers across the Docker bind-mount

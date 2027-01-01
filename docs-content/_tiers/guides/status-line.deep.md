@@ -632,7 +632,7 @@ This replaces the previous approach of using agent-specific status bar APIs (e.g
 
 `status-line-fast.cjs` is the primary entry point invoked by tmux `status-right`. It's a CommonJS reader (no ESM module-load penalty under load) that serves the per-pane pre-rendered cache in ~60 ms:
 
-- Cache file: `.logs/combined-status-line-cache-<project>-w<paneWidth>.txt` (one per (project, pane-width) tuple — width key prevents cross-pane contamination)
+- Cache file: `<data home>/var/state/statusline/combined-status-line-cache-<project>-w<paneWidth>.txt` (one per (project, pane-width) tuple — width key prevents cross-pane contamination)
 - Cache TTL: 60 s in fast.cjs (a separate 30 s TTL inside CSL itself when CSL re-enters via its own cache check)
 - Fresh (<60 s): serves immediately, optionally patches lifecycle icons against current transcript mtimes, triggers background refresh if cache >20 s old or transcript activity is newer than cache
 - Stale or missing: spawns the full `combined-status-line.js` synchronously
@@ -665,7 +665,7 @@ The recurring trailing-digit residue at the right edge (`07:538`, `12:411`, `07:
 **Cache fast-path (normal operation):**
 
 1. **tmux status-interval**: `status-right` fires every 5 s → `status-line-fast.cjs`
-2. **Cache check**: read `.logs/combined-status-line-cache-<project>-w<paneWidth>.txt`
+2. **Cache check**: read `<data home>/var/state/statusline/combined-status-line-cache-<project>-w<paneWidth>.txt`
 3. Fresh (<30 s): pass through to tmux (with lifecycle-icon patching against current transcript mtimes), trigger background refresh if cache age >10 s or any tracked transcript is newer than cache
 4. Stale or missing: spawn `combined-status-line.js` synchronously and `child.stdin.end()` immediately so CSL's `readStdinInput()` doesn't hang waiting for EOF
 
@@ -675,8 +675,8 @@ The recurring trailing-digit residue at the right edge (`07:538`, `12:411`, `07:
 2. **Per-project activity age**: read the newest timestamped record in each `lsl[*].transcriptPath` (bounded tail read, NOT the file mtime) → bucket into the ramp (bright → mid → dark → very dark green → grey). A fresh ETM heartbeat (< 5 min) plus genuine content activity promotes a non-Active band to 🟢 (captures long-running agent turns and non-Claude sessions).
 3. **Constraint compliance**: separate call to constraint-monitor API (port 3031)
 4. **Render**: assemble parts, pad to paneWidth cells via `leftPadToStableCellWidth()` using VS16-aware `visibleCellWidth()` — see [Right-edge stability](#right-edge-stability-cell-width-consistency) above
-5. **Cache write**: save to `.logs/combined-status-line-cache-<project>-w<paneWidth>.txt`
-6. **Failure logging**: any 8 s SYS:TIMEOUT or fast.cjs spawn failure appends a JSON record to `.logs/csl-failures.jsonl` with per-step timings so future Claude sessions can see which sub-step blocked
+5. **Cache write**: save to `<data home>/var/state/statusline/combined-status-line-cache-<project>-w<paneWidth>.txt`
+6. **Failure logging**: any 8 s SYS:TIMEOUT or fast.cjs spawn failure appends a JSON record to `<data home>/var/logs/csl-failures.jsonl` with per-step timings so future Claude sessions can see which sub-step blocked
 
 ### Caching
 
@@ -892,7 +892,7 @@ tmux display-message -p -t wp '#{cursor_x}'    # 1 for ●, 2 for emoji
 The real cause is a width the renderer could not reserve correctly. Check the invariant directly — for each live cache, `pane_width − rendered_width` must equal the width of `status-left`:
 
 ```bash
-ls -t .logs/combined-status-line-cache-*-w*.txt | head -3
+ls -t "$(bin/coding-data-home --var)"/state/statusline/combined-status-line-cache-*-w*.txt | head -3
 # reserve == 0 means status-right was padded to the FULL pane width,
 # so status-left + status-right overruns the row.
 ```
@@ -916,7 +916,7 @@ Sessions get the correct command from `scripts/tmux-session-wrapper.sh`. Already
 
 ```bash
 # Check cache file freshness
-ls -la .logs/combined-status-line-cache.txt
+ls -la "$(bin/coding-data-home --var)"/state/statusline/combined-status-line-cache.txt
 
 # Test fast-path directly (should complete in <100ms)
 time node scripts/status-line-fast.cjs
@@ -941,7 +941,7 @@ curl -fs http://localhost:3034/health/state | jq '.generated_at, .lsl_by_project
 node scripts/health-verifier.js verify
 
 # Force a fresh render (clears the per-project cache)
-rm -f .logs/combined-status-line-cache-*.txt
+rm -f "$(bin/coding-data-home --var)"/state/statusline/combined-status-line-cache-*.txt
 node scripts/combined-status-line.js
 ```
 
@@ -1007,7 +1007,7 @@ grep -n 'rstrip\|trim()' scripts/combined-status-line-wrapper.js
 grep -n 'leftPadToStableCellWidth' scripts/combined-status-line.js
 
 # Cache file isn't truncated mid-codepoint
-xxd .logs/combined-status-line-cache-coding-w*.txt | tail -1
+xxd "$(bin/coding-data-home --var)"/state/statusline/combined-status-line-cache-coding-w*.txt | tail -1
 ```
 
 ---
@@ -1024,7 +1024,7 @@ xxd .logs/combined-status-line-cache-coding-w*.txt | tail -1
 | `scripts/health-coordinator.js` | Phase 33 SoT — collects signals at :3034, exposes `/health/state` |
 | `scripts/health-verifier.js` | Reporter-mode CLI: `verify`, `status`, `report` (no daemon) |
 | `scripts/enhanced-transcript-monitor.js` | Per-project ETM; POSTs `lsl_heartbeat` signals to coordinator |
-| `.logs/combined-status-line-cache-<project>-w<paneWidth>.txt` | Per-(pane, width) pre-rendered status cache |
+| `<data home>/var/state/statusline/combined-status-line-cache-<project>-w<paneWidth>.txt` | Per-(pane, width) pre-rendered status cache |
 
 **Retired (do not write/read):**
 

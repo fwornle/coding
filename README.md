@@ -66,7 +66,7 @@ coding copilot
 | **Claude Code** (default) | `coding` or `coding claude` | Session transcript (`~/.claude/projects/…/<session>.jsonl`) |
 | **GitHub Copilot CLI** | `coding copilot` | Session events (`~/.copilot/session-state/<id>/events.jsonl`) |
 | **OpenCode** | `coding opencode` | SQLite store — the host's own, plus the agent box's exported copy |
-| **Pi** | `coding pi` | Session JSONL (`<project>/.observations/pi-sessions/`) |
+| **Pi** | `coding pi` | Session JSONL (`<data home>/var/pi-sessions/<project>/`) |
 
 Where they run is the `run:` setting (`coding-features run auto|box|strict-box|host`). The default, `auto`, runs them in the agent box while `constraints` is on and on the host otherwise; `--box` / `--no-box` override it for one launch. See [Session logs from the box](docs-content/core-systems/agent-box.md#session-logs-from-the-box).
 

@@ -95,7 +95,7 @@ Enabling systemd and re-running `./install.sh` moves them to systemd.
 
 **Linux background services.** They run under your user manager
 (`systemctl --user list-units 'obs-api*' 'health-coordinator*'`, logs in
-`<coding>/.logs/` and `journalctl --user -u <name>`). Without lingering they stop at
+`<data home>/var/logs/` and `journalctl --user -u <name>`). Without lingering they stop at
 logout; on a headless or ssh-only account run `sudo loginctl enable-linger $USER`.
 
 ---

@@ -11,9 +11,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { trimLogs } from '../../lib/runtime/trim-logs.mjs';
-import { CACHES, LOG_FILES, moveCaches, moveDaemonFiles, moveEvalData, moveRunData, moveWorkflowData, STATE_FILES, WORKFLOW_ITEMS } from '../../lib/runtime/move-out-of-repo.mjs';
-import { agentSessionsDir, CACHE_DIRS, cacheDir, evalDir, kgbenchDir, logsDir, retiredLevelDbDirs, stateDir, workflowDir } from '../../lib/paths/index.mjs';
+import { dropOldFiles, trimLogs } from '../../lib/runtime/trim-logs.mjs';
+import { CACHES, LOG_FILES, moveCaches, moveCheckoutFiles, moveDaemonFiles, moveEvalData, movePiSessions, moveRunData, moveWorkflowData, STATE_FILES, WORKFLOW_ITEMS } from '../../lib/runtime/move-out-of-repo.mjs';
+import { agentSessionsDir, CACHE_DIRS, cacheDir, evalDir, kgbenchDir, logsDir, piSessionsDir, promptTracesDir, retiredLevelDbDirs, stateDir, stateFile, statusLineDir, transcriptMonitorDir, workflowDir } from '../../lib/paths/index.mjs';
 import { armDir, checkDir, disarmDir } from '../../lib/health/retired-leveldb.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -57,6 +57,117 @@ describe('trimLogs', () => {
 
   test('a missing folder is nothing to trim', () => {
     assert.deepEqual(trimLogs({ dir: path.join(root, 'none') }), { trimmed: [], failed: [] });
+  });
+});
+
+test('dropOldFiles deletes by age, files only', () => {
+  const day = 24 * 3600;
+  const write = (name, ageDays) => {
+    const file = path.join(root, name);
+    fs.writeFileSync(file, 'x'.repeat(10));
+    const t = Date.now() / 1000 - ageDays * day;
+    fs.utimesSync(file, t, t);
+  };
+  write('old.txt', 20);
+  write('new.txt', 2);
+  fs.mkdirSync(path.join(root, 'sub'));
+  assert.deepEqual(dropOldFiles({ dir: root, keepDays: 14 }), { dropped: 1, freed: 10, failed: [] });
+  assert.deepEqual(fs.readdirSync(root).sort(), ['new.txt', 'sub']);
+  assert.equal(dropOldFiles({ dir: path.join(root, 'none') }).dropped, 0);
+});
+
+describe('moveCheckoutFiles', () => {
+  const setup = () => {
+    const repoRoot = path.join(root, 'repo');
+    const opts = { dataHome: path.join(root, 'home'), env: {} };
+    const put = (rel, text, ageS = 0) => {
+      const file = path.join(repoRoot, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      const t = Date.now() / 1000 - ageS;
+      fs.utimesSync(file, t, t);
+      return file;
+    };
+    return { repoRoot, opts, put, read: (file) => fs.readFileSync(file, 'utf8') };
+  };
+
+  test('every folder goes to its place, and what is not known stays', () => {
+    const { repoRoot, opts, put, read } = setup();
+    put('.logs/health-coordinator.log', 'h\n');
+    put('.logs/launch/s1.log', 'l\n');
+    put('.logs/combined-status-line-cache-coding-w80.txt', 'line');
+    put('.logs/model-context-limits.json', '{}');
+    put('logs/semantic-analysis-prompt-1798099363249.txt', 'prompt');
+    put('logs/live-logging.log', 'e\n');
+    put('.health/coding-transcript-monitor-state.json', '{"cursor":1}');
+    put('.health/verification-history/QUARANTINED.json', 'decoy');
+    put('.observations/observations.db', 'decoy');
+    put('.observations/consolidation-heartbeat.json', '{}');
+    put('.pids/statusline-health-monitor.pid', '1');
+    put('.services-running.json', '{}');
+
+    const r = moveCheckoutFiles({ repoRoot, ...opts });
+    assert.deepEqual(r, { moved: ['.logs (4)', 'logs (2)', '.health (1)', '.pids (1)', '.observations (1)', '.services-running.json'], failed: [] });
+    assert.deepEqual(fs.readdirSync(repoRoot).sort(), ['.health', '.observations']);
+    assert.deepEqual(fs.readdirSync(path.join(repoRoot, '.health')), ['verification-history']);
+    assert.deepEqual(fs.readdirSync(path.join(repoRoot, '.observations')), ['observations.db']);
+    assert.equal(read(path.join(logsDir(opts), 'launch', 's1.log')), 'l\n');
+    assert.deepEqual(fs.readdirSync(statusLineDir(opts)).sort(), ['combined-status-line-cache-coding-w80.txt', 'model-context-limits.json']);
+    assert.deepEqual(fs.readdirSync(promptTracesDir(opts)), ['semantic-analysis-prompt-1798099363249.txt']);
+    assert.equal(read(path.join(transcriptMonitorDir(opts), 'coding-transcript-monitor-state.json')), '{"cursor":1}');
+    assert.ok(fs.existsSync(stateFile('services-running.json', opts)));
+    assert.deepEqual(moveCheckoutFiles({ repoRoot, ...opts }), { moved: [], failed: [] });
+  });
+
+  test('a service that still wrote the old place: its log is appended, the newer state wins', () => {
+    const { repoRoot, opts, put, read } = setup();
+    const cursor = path.join(transcriptMonitorDir(opts), 'x-transcript-monitor-state.json');
+    put('.logs/etm-x.log', 'a\n');
+    put('.health/x-transcript-monitor-state.json', 'first', 100);
+    moveCheckoutFiles({ repoRoot, ...opts });
+    put('.logs/etm-x.log', 'b\n');
+    put('.health/x-transcript-monitor-state.json', 'stale', 200);
+    moveCheckoutFiles({ repoRoot, ...opts });
+    assert.equal(read(path.join(logsDir(opts), 'etm-x.log')), 'a\nb\n');
+    assert.equal(read(cursor), 'first');
+    put('.health/x-transcript-monitor-state.json', 'newer');
+    moveCheckoutFiles({ repoRoot, ...opts });
+    assert.equal(read(cursor), 'newer');
+  });
+
+  test('violations of a hook that already writes the new place are added to the history', () => {
+    const { repoRoot, opts, put, read } = setup();
+    const v = (id, day) => ({ id, timestamp: `2026-12-${day}T00:00:00Z` });
+    put('.mcp-sync/violation-history.json', JSON.stringify({ violations: [v('a', '01'), v('b', '02')] }), 100);
+    const now = stateFile('violation-history.json', opts);
+    fs.mkdirSync(path.dirname(now), { recursive: true });
+    fs.writeFileSync(now, JSON.stringify({ violations: [v('c', '03'), v('b', '02')] }));
+    moveCheckoutFiles({ repoRoot, ...opts });
+    assert.deepEqual(JSON.parse(read(now)).violations.map((x) => x.id), ['a', 'b', 'c']);
+    assert.equal(fs.existsSync(path.join(repoRoot, '.mcp-sync')), false);
+
+    put('.mcp-sync/violation-history.json', 'cut off');
+    assert.equal(moveCheckoutFiles({ repoRoot, ...opts }).failed.length, 1, 'an unreadable file is reported and kept');
+    assert.equal(JSON.parse(read(now)).violations.length, 3);
+  });
+
+  test("pi's sessions leave an idle project, and wait in one that was used today", () => {
+    const { opts } = setup();
+    const session = (project, ageS) => {
+      const file = path.join(root, project, '.observations', 'pi-sessions', 's.jsonl');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, '{}\n');
+      const t = Date.now() / 1000 - ageS;
+      fs.utimesSync(file, t, t);
+      return path.join(root, project);
+    };
+    const idle = session('idle', 3 * 24 * 3600);
+    const live = session('live', 60);
+    assert.deepEqual(movePiSessions({ projects: [idle, live, path.join(root, 'none')], ...opts }), { moved: [idle], busy: [live] });
+    assert.equal(fs.existsSync(path.join(idle, '.observations')), false);
+    assert.deepEqual(fs.readdirSync(piSessionsDir(idle, opts)), ['s.jsonl']);
+    assert.ok(fs.existsSync(path.join(live, '.observations', 'pi-sessions', 's.jsonl')));
+    assert.notEqual(piSessionsDir('/a/b', opts), piSessionsDir('/a/c', opts));
   });
 });
 
@@ -137,8 +248,20 @@ test('no code names the old place of a moved file', () => {
   assert.equal(r.stdout, '');
 });
 
-test('nothing under .data/ is committed: what ships is in config/', () => {
-  assert.equal(spawnSync('git', ['ls-files', '.data'], { cwd: REPO, encoding: 'utf8' }).stdout, '');
+test('no code names a runtime folder of the checkout', () => {
+  const old = `(['"/]|repo[}a-zA-Z_]*/)\\.(logs|health|mcp-sync|pids|services-running\\.json|live-process-registry\\.json)(['"/\`]|$)`;
+  const r = spawnSync('git', ['grep', '-nE', '--recurse-submodules', old, '--', '*.js', '*.mjs', '*.cjs', '*.ts', '*.tsx', '*.sh', '*.plist', '*.service', '*.yml', 'bin', 'docker', 'config',
+    ':!tests', ':!*.test.*', ':!scripts/__tests__', ':!.planning', ':!docs', ':!lib/km-core', ':!integrations/graphify', ':!integrations/serena', ':!glass',
+    ':!lib/runtime/move-out-of-repo.mjs', ':!lib/quarantine/index.mjs', ':!config/ontologies*', ':!config/kgbench'],
+  { cwd: REPO, encoding: 'utf8' });
+  assert.ok(r.status === 0 || r.status === 1, r.stderr);
+  // Comments may say where something was; the transcript monitor knows the folder in other projects.
+  const hits = r.stdout.split('\n').filter((l) => l && !/^[^:]+:\d+:\s*(\/\/|\*|#)/.test(l) && !l.includes("clean.startsWith('.logs/')"));
+  assert.deepEqual(hits, []);
+});
+
+test('nothing in a runtime folder is committed: what ships is in config/', () => {
+  assert.equal(spawnSync('git', ['ls-files', '.data', '.observations', '.health', '.logs', '.lsl'], { cwd: REPO, encoding: 'utf8' }).stdout, '');
 });
 
 describe('moveWorkflowData', () => {

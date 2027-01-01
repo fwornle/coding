@@ -32,6 +32,7 @@ import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import { repoHistoryDir } from '../lib/history/paths.cjs';
+import { logsDir } from '../lib/paths/index.mjs';
 import * as defaultDaemons from '../lib/features/daemons.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -49,7 +50,7 @@ class MonitoringVerifier {
     // verdict from one machine.
     this.daemons = options.daemons || defaultDaemons;
     
-    this.logPath = path.join(this.codingRepoPath, '.logs', 'monitoring-verifier.log');
+    this.logPath = path.join(logsDir(), 'monitoring-verifier.log');
     // Phase 33 plan 07: the four legacy daemon scripts (system watchdog,
     // host process supervisor, global service coordinator, per-project LSL
     // coordinator) were deleted. The new authoritative supervisor is the
@@ -291,18 +292,7 @@ class MonitoringVerifier {
       
       for (const service of criticalServices) {
         if (service.healthFile) {
-          // Use centralized health directory in coding project
-          let healthPath;
-          if (service.useCentralizedHealth) {
-            // Health files use project name as prefix
-            const projectName = this.projectPath ? path.basename(this.projectPath) : 'coding';
-            healthPath = path.join(this.codingRepoPath, '.health', `${projectName}-${service.healthFile}`);
-          } else {
-            // Fallback to old logic for other services
-            healthPath = service.checkInCoding
-              ? path.join(this.codingRepoPath, service.healthFile)
-              : path.join(this.projectPath, service.healthFile);
-          }
+          const healthPath = path.join(service.checkInCoding ? this.codingRepoPath : this.projectPath, service.healthFile);
           const exists = fs.existsSync(healthPath);
           
           if (exists) {
@@ -484,7 +474,7 @@ class MonitoringVerifier {
         stepResults: this.results
       };
       
-      const reportPath = path.join(this.codingRepoPath, '.logs', 'monitoring-verification-report.json');
+      const reportPath = path.join(logsDir(), 'monitoring-verification-report.json');
       fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
       
       if (exitCode !== 0) {

@@ -184,7 +184,7 @@ async function fetchJson(path) {
         ? 'obs-api reports a consolidation IN FLIGHT — it is busy, not broken; '
           + 'this run overlapped a scheduled consolidation.'
         : 'obs-api reports no consolidation in flight, so this is a real stall — '
-          + 'check `sample <pid>` and .logs/, not the schedule.')
+          + 'check `sample <pid>` and the log folder, not the schedule.')
       + ` Last error: ${lastErr?.message ?? 'unknown'}`
   );
 }

@@ -14,9 +14,8 @@ const { setSettings, setProfile } = await import(join(REPO, 'lib/features/write.
 const { invalidateFeatures } = await import(join(REPO, 'lib/features/index.mjs'));
 
 let dir;
-// repoPath is a sandbox repo, not this checkout: the writer appends to
-// <repo>/.logs/features-audit.log, which must not collect test writes. It gets
-// its own config/agents/ so the agent list is the real one.
+// repoPath is a sandbox repo with its own config/agents/, so the agent list is the
+// real one. The audit log of a settings file given by path is written next to it.
 const opts = () => ({ repoPath: join(dir, 'repo'), homeConfigPath: join(dir, 'features.yaml'), force: true });
 
 beforeEach(() => {

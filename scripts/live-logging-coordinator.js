@@ -17,6 +17,7 @@ import { promisify } from 'util';
 import { runIfMain } from '../lib/utils/esm-cli.js';
 import ProcessStateManager from './process-state-manager.js';
 import { repoHistoryDir } from '../lib/history/paths.cjs';
+import { stateFile } from '../lib/paths/index.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const gzip = promisify(zlib.gzip);
@@ -619,7 +620,7 @@ class LiveLoggingCoordinator {
 
     // Integration tracking
     this.constraintMonitorIntegrated = false;
-    this.statusFilePath = join(process.cwd(), '.services-running.json');
+    this.statusFilePath = stateFile('services-running.json');
     
     this.initialize();
   }
@@ -648,9 +649,6 @@ class LiveLoggingCoordinator {
       
       // Check constraint monitor integration
       this.checkConstraintMonitorIntegration();
-      
-      // Set up monitoring hooks
-      await this.setupMonitoringHooks();
       
       // Start performance monitoring
       if (this.options.enablePerformanceMonitoring) {
@@ -733,73 +731,6 @@ class LiveLoggingCoordinator {
     }
   }
 
-  async setupMonitoringHooks() {
-    try {
-      await this.createHookInterface();
-      
-      // Set up periodic buffer processing
-      setInterval(async () => {
-        await this.processBufferedInteractions();
-      }, 5000); // Process every 5 seconds
-      
-      console.log('🔧 Monitoring hooks configured');
-    } catch (error) {
-      console.error('Hook setup error:', error);
-      if (this.operationalLogger) {
-        await this.operationalLogger.logError('Hook setup failed', { error: error.message });
-      }
-    }
-  }
-
-  async createHookInterface() {
-    const hookDir = join(process.cwd(), '.mcp-sync');
-    await fs.mkdir(hookDir, { recursive: true });
-    
-    const hookPath = join(hookDir, 'tool-interaction-hook.js');
-    
-    const hookContent = `
-// Enhanced Tool Interaction Hook for Live Logging v2.0
-// User: ${this.userHash}, Session: ${this.sessionId}
-
-const { existsSync, appendFileSync } = require('fs');
-const path = require('path');
-
-function captureToolInteraction(toolCall, result, context = {}) {
-  const interaction = {
-    timestamp: new Date().toISOString(),
-    sessionId: '${this.sessionId}',
-    userHash: '${this.userHash}',
-    userIdentifier: '${this.userInfo.userIdentifier}',
-    toolCall: toolCall,
-    result: result,
-    context: {
-      ...context,
-      multiUser: true,
-      coordinatorVersion: '2.0',
-      features: {
-        fileManager: ${!!this.fileManager},
-        operationalLogging: ${!!this.operationalLogger},
-        performanceMonitoring: ${this.options.enablePerformanceMonitoring}
-      }
-    }
-  };
-  
-  // User-specific buffer file
-  const bufferPath = path.join(process.cwd(), '.mcp-sync/tool-interaction-buffer-${this.userHash}.jsonl');
-  
-  try {
-    appendFileSync(bufferPath, JSON.stringify(interaction) + '\\n');
-  } catch (error) {
-    console.error('Hook capture error:', error);
-  }
-}
-
-module.exports = { captureToolInteraction };
-`;
-    
-    writeFileSync(hookPath, hookContent);
-  }
-
   setupPerformanceMonitoring() {
     // Monitor system resources
     setInterval(() => {
@@ -817,52 +748,6 @@ module.exports = { captureToolInteraction };
     }, 30000); // Every 30 seconds
     
     console.log('📈 Performance monitoring enabled');
-  }
-
-  async processBufferedInteractions() {
-    const bufferPath = join(process.cwd(), `.mcp-sync/tool-interaction-buffer-${this.userHash}.jsonl`);
-    
-    if (!existsSync(bufferPath)) {
-      return;
-    }
-    
-    try {
-      const startTime = Date.now();
-      const bufferContent = readFileSync(bufferPath, 'utf8').trim();
-      if (!bufferContent) {
-        return;
-      }
-      
-      const interactions = bufferContent.split('\n')
-        .filter(line => line.trim())
-        .map(line => JSON.parse(line))
-        .filter(interaction => {
-          // Only process interactions from this user
-          return !interaction.userHash || interaction.userHash === this.userHash;
-        });
-      
-      // Process each interaction
-      for (const interaction of interactions) {
-        await this.processToolInteraction(interaction);
-      }
-      
-      // Clear the buffer
-      writeFileSync(bufferPath, '');
-      
-      // Log performance
-      const processingTime = Date.now() - startTime;
-      if (this.operationalLogger && processingTime > 1000) {
-        await this.operationalLogger.logPerformance('buffer_processing', processingTime, {
-          interactionCount: interactions.length
-        });
-      }
-      
-    } catch (error) {
-      console.error('Buffer processing error:', error);
-      if (this.operationalLogger) {
-        await this.operationalLogger.logError('Buffer processing failed', { error: error.message });
-      }
-    }
   }
 
   async processToolInteraction(interaction) {
@@ -965,9 +850,6 @@ module.exports = { captureToolInteraction };
     try {
       console.log(`📋 Finalizing enhanced logging session: ${this.sessionId}`);
       
-      // Process any remaining buffered interactions
-      await this.processBufferedInteractions();
-      
       // Generate comprehensive session summary
       const sessionDuration = Date.now() - this.performanceMetrics.sessionStart;
       const fileMetrics = this.fileManager ? await this.fileManager.getSystemMetrics() : null;
@@ -1043,7 +925,6 @@ module.exports = { captureToolInteraction };
         timestamp: i.timestamp,
         userHash: i.userHash || this.userHash
       })),
-      bufferFilePath: `.mcp-sync/tool-interaction-buffer-${this.userHash}.jsonl`,
       coordinatorVersion: '2.0'
     };
   }
@@ -1087,22 +968,6 @@ module.exports = { captureToolInteraction };
       if (this.operationalLogger) {
         await this.operationalLogger.cleanup();
         console.log('📊 Operational Logger cleaned up');
-      }
-      
-      // Clean up user-specific hook files
-      const hookFiles = [
-        '.mcp-sync/tool-interaction-hook.js',
-        `.mcp-sync/tool-interaction-buffer-${this.userHash}.jsonl`
-      ].map(f => join(process.cwd(), f));
-      
-      for (const file of hookFiles) {
-        if (existsSync(file)) {
-          try {
-            await fs.unlink(file);
-          } catch (error) {
-            console.warn(`Could not clean up ${file}:`, error.message);
-          }
-        }
       }
       
       console.log('✅ Cleanup completed');
