@@ -65,8 +65,8 @@ jobs:
 
       # integrations/semantic-analysis is public, and the Dolt cut-over guard
       # (tests/kb/dolt-cutover.test.mjs) scans its source for LevelDB openers.
-      # Source only: nothing here installs or builds it.
-      - name: Check out integrations/semantic-analysis (source scan only)
+      # Its own tests run further down (semantic-setup).
+      - name: Check out integrations/semantic-analysis
         run: git submodule update --init --depth 1 integrations/semantic-analysis
 
       - uses: actions/setup-node@v4
@@ -177,6 +177,16 @@ jobs:
         id: setup
         run: node -e "import('@fwornle/km-core').then(m=>console.log('km-core OK:', typeof m.GraphKMStore))"
 
+      # After km-core's verify step: it links ../../lib/km-core and needs its dist/.
+      # Flags as in install.sh: openai's optional zod peer conflicts with ours.
+      - name: Install semantic-analysis dependencies
+        id: semantic-setup
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd integrations/semantic-analysis
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+
       # The unified-viewer's own install (the reasons it is separate are at its test
       # step below). Before node:test, which builds the viewer's align bundle in the
       # align extractor's tests (tests/align/extract.test.mjs: `vite: not found`
@@ -225,6 +235,16 @@ jobs:
       - name: node:test
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: npm run test:node
+
+      # These ran nowhere until 2027-01-01, and six had gone stale unnoticed.
+      # They read THIS repo's config/ontologies and src/ontology (a symlink in
+      # the submodule), so a change here can break them. `npm test` builds first;
+      # the strict tsc is a gate.
+      - name: semantic-analysis (tsc + node:test)
+        if: ${{ !cancelled() && steps.semantic-setup.outcome == 'success' }}
+        run: |
+          cd integrations/semantic-analysis
+          npm test
 
       - name: constraint-monitor (engine + adversarial hook suite)
         if: ${{ !cancelled() && steps.constraints-setup.outcome == 'success' }}
