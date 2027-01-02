@@ -31,6 +31,7 @@ const PROFILES = join(REPO, 'config', 'feature-profiles.yaml');
 function opts(extra = {}) {
   return {
     repoPath: dir,
+    dataHome: join(dir, 'data'),
     repoConfigPath: join(dir, 'repo-features.yaml'),
     homeConfigPath: join(dir, 'home-features.yaml'),
     profilesPath: PROFILES,
@@ -43,9 +44,9 @@ function writeHome(text) { writeFileSync(join(dir, 'home-features.yaml'), text);
 
 /** Put an arbitrary feature map on disk where the container would read it. */
 function putSnapshot(features, extra = {}) {
-  mkdirSync(join(dir, '.coding', 'runtime'), { recursive: true });
+  mkdirSync(join(dir, 'data', 'var', 'state', 'features'), { recursive: true });
   writeFileSync(
-    join(dir, '.coding', 'runtime', 'features.json'),
+    join(dir, 'data', 'var', 'state', 'features', 'features.json'),
     `${JSON.stringify({
       generatedAt: '2026-09-13T12:54:51.924Z',
       profile: null,

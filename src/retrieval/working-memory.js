@@ -13,6 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import { countTokens } from 'gpt-tokenizer';
+import { lastSessionFile } from '../../lib/paths/index.mjs';
 import { resolveScope, isPlaceholderScope } from '../../lib/scope/index.mjs';
 
 /** Firm 300-token ceiling for working memory (D-05). */
@@ -358,7 +359,7 @@ function formatRelativeTime(isoTimestamp) {
 /**
  * Read and validate cross-agent session state from project directory.
  *
- * Reads .coding/session-state.json, validates schema, and applies
+ * Reads what scripts/write-session-state.js left in the data home, validates schema, and applies
  * D-10 filtering rules (same-agent skip, staleness check).
  *
  * Fail-open: returns null on any error or when injection is not needed.
@@ -368,8 +369,7 @@ function formatRelativeTime(isoTimestamp) {
  */
 function readSessionState(projectDir) {
   try {
-    const statePath = `${projectDir}/.coding/session-state.json`;
-    const raw = readFileSync(statePath, 'utf8');
+    const raw = readFileSync(lastSessionFile(projectDir), 'utf8');
     const state = JSON.parse(raw);
 
     // Validate required fields

@@ -76,7 +76,7 @@ fi
 
 # An absent snapshot means "everything on" — the same convention the container
 # entrypoint uses — so a stale or missing file never silently skips a check.
-FEATURES_SNAPSHOT="$CODING_DIR/.coding/runtime/features.json"
+FEATURES_SNAPSHOT="$(node "$CODING_DIR/bin/coding-data-home" --var 2>/dev/null)/state/features/features.json"
 feature_enabled() {
     [ -f "$FEATURES_SNAPSHOT" ] || return 0
     node -e '

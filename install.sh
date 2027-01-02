@@ -174,7 +174,7 @@ repo|$CODING_REPO/.env|append|yes|local settings (history repo URL, feature flag
 repo|$CODING_REPO/.npmrc|create|yes|proxy for npm, only if env vars are not honoured
 repo|$CODING_REPO/.git/hooks/pre-commit|replace|yes|knowledge-snapshot guard, which also runs actionlint on staged workflows (original saved as pre-commit.coding-orig) [feature:knowledge]
 repo|$CODING_REPO/lib/km-core|checkout|yes|git submodule required for session logging
-repo|$CODING_REPO/.coding/|create|yes|per-launch agent config, so nothing global has to change
+repo|$CODING_REPO/.coding/|create|yes|this checkout's private learned data: session transcripts and knowledge
 repo|$CODING_REPO/.coding/history|create|yes|this checkout's session transcripts, in its own learning repo (ignored by this repo). An older .specstory/history here is moved into it [feature:lsl]
 home|~/.coding/features.yaml|create|yes|which tier (or features) of coding you chose to install
 home|~/.coding/scope|create|no|which tenant owns this machine's knowledge; also names the data root below. Not written if you decline to name one, and never overwritten

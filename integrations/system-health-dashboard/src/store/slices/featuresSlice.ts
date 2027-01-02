@@ -37,7 +37,7 @@ export interface FeatureState {
 }
 
 /**
- * Verdict from lib/features/snapshot.cjs — does .coding/runtime/features.json
+ * Verdict from lib/features/snapshot.cjs — does the snapshot in the data home
  * still match what the config resolves to? What this page shows is a LIVE
  * resolve; the container acts on the snapshot, and when the two disagree it is
  * running the older answer with no way to know it.

@@ -74,7 +74,7 @@ USAGE
   coding-features default-agent       The agent plain \`coding\` launches
   coding-features repair              Run install steps for features enabled
                                       after install (idempotent)
-  coding-features snapshot            Rewrite .coding/runtime/features.json
+  coding-features snapshot            Rewrite the resolved set in the data home
   coding-features json                Machine-readable resolved state
 
 OPTIONS

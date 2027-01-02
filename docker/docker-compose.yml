@@ -167,7 +167,7 @@ services:
       # RELATIVE symlink into .coding/kb (bin/init-history.sh): without these
       # two mounts semantic-analysis would fail to write insight documents and
       # the history readers would see an empty tree. Mounted next to
-      # .coding/runtime (read-only, below).
+      # the feature snapshot (read-only, below).
       - ${CODING_REPO:-.}/.coding/history:/coding/.coding/history
       - ${CODING_REPO:-.}/.coding/kb:/coding/.coding/kb
       - ${CODING_REPO:-.}/.coding/knowledge:/coding/.coding/knowledge
@@ -213,7 +213,7 @@ services:
       # sees ~/.coding/features.yaml), so it reads the flat snapshot the host
       # writes on every launch. entrypoint.sh turns it into a supervisord
       # override that keeps disabled programs from autostarting.
-      - ${CODING_REPO:-.}/.coding/runtime:/coding/.coding/runtime:ro
+      - ${CODING_DATA_HOME:?unset — export it from bin/coding-data-home, or start via coding --claude}/var/state/features:/coding/.coding/runtime:ro
       # Config files (live-mounted to avoid staleness)
       - ${CODING_REPO:-.}/.env:/coding/.env:ro
       - ${CODING_REPO:-.}/integrations/semantic-analysis/config:/coding/integrations/semantic-analysis/config:rw

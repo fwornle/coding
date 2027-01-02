@@ -151,7 +151,7 @@ echo ""
 #
 # The container cannot run the feature resolver: ~/.coding/features.yaml is on
 # the host and never mounted. It reads the flat snapshot the host writes on
-# every launch (.coding/runtime/features.json, mounted read-only) and turns it
+# every launch (var/state/features in the data home, mounted read-only) and turns it
 # into a supervisord include that flips `autostart` to false for the programs
 # whose feature is off.
 #

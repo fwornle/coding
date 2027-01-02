@@ -12,8 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { dropOldFiles, trimLogs } from '../../lib/runtime/trim-logs.mjs';
-import { CACHES, LOG_FILES, moveCaches, moveCheckoutFiles, moveDaemonFiles, moveEvalData, movePiSessions, moveRunData, moveWorkflowData, STATE_FILES, WORKFLOW_ITEMS } from '../../lib/runtime/move-out-of-repo.mjs';
-import { agentSessionsDir, CACHE_DIRS, cacheDir, evalDir, kgbenchDir, logsDir, piSessionsDir, promptTracesDir, retiredLevelDbDirs, stateDir, stateFile, statusLineDir, transcriptMonitorDir, workflowDir } from '../../lib/paths/index.mjs';
+import { CACHES, LOG_FILES, moveCaches, moveCheckoutFiles, moveDaemonFiles, moveEvalData, movePiSessions, moveRunData, moveWorkflowData, removeLaunchFiles, STATE_FILES, WORKFLOW_ITEMS } from '../../lib/runtime/move-out-of-repo.mjs';
+import { agentSessionsDir, CACHE_DIRS, cacheDir, evalDir, featuresSnapshotFile, kgbenchDir, launchConfigDir, logsDir, piSessionsDir, promptTracesDir, retiredLevelDbDirs, stateDir, stateFile, statusLineDir, transcriptMonitorDir, workflowDir } from '../../lib/paths/index.mjs';
 import { armDir, checkDir, disarmDir } from '../../lib/health/retired-leveldb.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -392,5 +392,32 @@ describe('caches', () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('what a launch generated inside .coding/', () => {
+  test('goes, unless a running session still reads it', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-'));
+    try {
+      const repoRoot = path.join(tmp, 'coding');
+      const other = path.join(tmp, 'other');
+      for (const d of ['runtime', 'claude-plugin', 'history']) fs.mkdirSync(path.join(repoRoot, '.coding', d), { recursive: true });
+      fs.mkdirSync(path.join(other, '.coding'), { recursive: true });
+      fs.writeFileSync(path.join(other, '.coding', 'session-state.json'), '{}');
+      const session = `claude --settings ${repoRoot}/.coding/runtime/claude-settings.json`;
+      const run = (processes) => removeLaunchFiles({ repoRoot, projects: [other], processes });
+      assert.deepEqual(run(() => session), { removed: [path.join(other, '.coding', 'session-state.json')], busy: true });
+      assert.equal(run(() => null).busy, true, 'where ps cannot tell, nothing goes');
+      assert.equal(run(() => 'claude --settings /elsewhere').removed.length, 2);
+      assert.deepEqual(fs.readdirSync(path.join(repoRoot, '.coding')), ['history']);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('two checkouts never share a launch folder', () => {
+    const opts = { dataHome: '/d', env: {} };
+    assert.notEqual(launchConfigDir('/a/coding', opts), launchConfigDir('/b/coding', opts));
+    assert.equal(path.dirname(featuresSnapshotFile(opts)), '/d/var/state/features');
   });
 });

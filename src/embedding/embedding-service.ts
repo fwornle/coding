@@ -1,5 +1,6 @@
 import { EmbeddingModel, FlagEmbedding } from "fastembed";
-import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -19,6 +20,10 @@ interface EmbeddingConfig {
 // Resolve relative to project root to work in both dev (tsx) and compiled (tsc) modes
 const projectRoot = join(__dirname, "..", "..");
 const configPath = join(projectRoot, "src", "embedding", "embedding-config.json");
+// The container has the model in its image, overlaid with the same folder of the data home.
+const { cacheDir } = createRequire(import.meta.url)(join(projectRoot, "lib", "paths", "data-home.cjs")) as {
+  cacheDir(name: string): string;
+};
 const config: EmbeddingConfig = JSON.parse(
   readFileSync(configPath, "utf-8")
 );
@@ -50,7 +55,7 @@ export class EmbeddingService {
       );
       this.model = await FlagEmbedding.init({
         model: EmbeddingModel.AllMiniLML6V2,
-        cacheDir: join(projectRoot, "local_cache"),
+        cacheDir: existsSync("/.dockerenv") ? join(projectRoot, "local_cache") : cacheDir("fastembed"),
       });
       process.stderr.write(
         `[EmbeddingService] Model initialized successfully (v${config.version})\n`

@@ -205,7 +205,7 @@ _load_env_files() {
   fi
 }
 
-# Resolve the active feature set and refresh .coding/runtime/features.json.
+# Resolve the active feature set and refresh the snapshot of it in the data home.
 #
 # Sets CODING_FEATURES (space-separated enabled ids) and CODING_NEEDS_DOCKER
 # (true/false), and exports them so every child — the services starter, the
@@ -215,9 +215,10 @@ _load_env_files() {
 # A malformed config aborts here. Launching a half-configured stack under a
 # configuration nobody could parse is worse than refusing with the reason.
 _resolve_features() {
-  local snapshot="$CODING_REPO/.coding/runtime/features.json"
-  local err_file
-  err_file="$(coding_var_dir)/logs/features-resolve.err"
+  local var_dir snapshot err_file
+  var_dir="$(coding_var_dir)"
+  snapshot="$var_dir/state/features/features.json"
+  err_file="$var_dir/logs/features-resolve.err"
   mkdir -p "$(dirname "$err_file")"
 
   if ! node "$CODING_REPO/bin/coding-features" snapshot >/dev/null 2>"$err_file"; then
