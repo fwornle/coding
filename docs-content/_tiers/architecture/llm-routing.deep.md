@@ -818,7 +818,7 @@ the proxy's `routing-decision.mjs` from the row — the dashboards never re-read
 The reason is one of a fixed set — model picked, has images, prompt too large, too slow to
 prefill, cluster busy, band not demoted, scope, route opts out, no cluster on this network,
 tool-loop call, cluster unreachable or erroring, Claude Code wire — with its numbers
-(`~110305 > 100000 tokens`). `GET /api/token-usage/decisions?hours=&agent=&verdict=&kind=fg|bg|all&except=`
+(`~110305 > 100000 tokens`). `GET /api/token-usage/decisions?hours=<n>|all&agent=&verdict=&kind=fg|bg|all&except=`
 serves it with per-agent totals; it lives in the shared `usage-api.mjs`, so glass's daemon
 serves the same answer at the same path. **Token Usage → Routing** opens with it (the same
 component glass's Routing page shows), and Recent Calls has a Verdict column.

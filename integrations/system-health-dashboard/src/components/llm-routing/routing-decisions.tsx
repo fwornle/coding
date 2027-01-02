@@ -331,6 +331,7 @@ const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 
 export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decisions', compact = false, windowControl }: {
   /** The decisions API: `${proxyBase}/api/token-usage/decisions` (coding) or `/api/token-usage/decisions` (glass). */
   endpoint: string
+  /** The range to show; 'all' (coding) or 0 (glass) is every recorded call. */
   hours?: number | string
   title?: string
   /** A side panel: summary lines and the last few calls only. */
@@ -352,9 +353,9 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   const [openTrial, setOpenTrial] = useState('')
   const [trialCalls, setTrialCalls] = useState<{ taskId: string; rows: DecisionRow[]; total: number; error?: string } | null>(null)
 
-  const hoursNum = hours === 'all' ? 24 * 90 : Number(hours) || 24
+  const range = hours === 'all' || hours === 0 ? 'all' : String(Number(hours) || 24)
   const fetcher = useCallback(async () => {
-    const q = new URLSearchParams({ hours: String(hoursNum), limit: compact ? '12' : '200', kind })
+    const q = new URLSearchParams({ hours: range, limit: compact ? '12' : '200', kind })
     if (agent) q.set('agent', agent)
     if (verdict) q.set('verdict', verdict)
     if (session) q.set('session', session)
@@ -371,7 +372,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
     } catch (e) {
       setErr(String((e as Error).message || e))
     }
-  }, [endpoint, hoursNum, agent, verdict, kind, session, compact])
+  }, [endpoint, range, agent, verdict, kind, session, compact])
   // At once on mount and on every filter change (the fetcher changes with them);
   // the poll only refreshes after that.
   useEffect(() => { void fetcher() }, [fetcher])
@@ -381,13 +382,13 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
   useEffect(() => {
     if (!openTrial) return undefined
     let alive = true
-    const q = new URLSearchParams({ hours: String(hoursNum), limit: '1000', session: openTrial })
+    const q = new URLSearchParams({ hours: range, limit: '1000', session: openTrial })
     fetch(`${endpoint}?${q}`)
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`); return j as DecisionsResponse })
       .then((j) => { if (alive) setTrialCalls({ taskId: openTrial, rows: j.rows, total: j.total }) })
       .catch((e) => { if (alive) setTrialCalls({ taskId: openTrial, rows: [], total: 0, error: String((e as Error).message || e) }) })
     return () => { alive = false }
-  }, [endpoint, hoursNum, openTrial, data])
+  }, [endpoint, range, openTrial, data])
 
   // The list: a trial as one row, and under it its calls when it is opened or is the selected session.
   const lines = useMemo(() => {
@@ -415,7 +416,7 @@ export function RoutingDecisions({ endpoint, hours = 24, title = 'Demotion decis
           <span>{title}</span>
           {windowControl
             ? <div className="self-center font-normal">{windowControl}</div>
-            : <span className="text-xs font-normal text-muted-foreground">last {hoursNum >= 24 * 90 ? '90d' : `${hoursNum}h`}</span>}
+            : <span className="text-xs font-normal text-muted-foreground">{range === 'all' ? 'all time' : `last ${range}h`}</span>}
         </CardTitle>
         {p && (
           <p className="text-xs text-muted-foreground" data-testid="decisions-policy">

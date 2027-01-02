@@ -130,6 +130,8 @@ select:
       - proxy-bridge/prompt-classifier.mjs
       - proxy-bridge/routing-trail.mjs
       - proxy-bridge/routing-decision.mjs
+      # every call's verdict in memory, so the Routing page can show any range (imported by usage-api.mjs)
+      - proxy-bridge/decision-index.mjs
       # a tool-loop call inherits its turn's band (imported by offload.mjs)
       - proxy-bridge/turn-band.mjs
       # the cold-prefill estimate that keeps a too-slow first call (imported by offload.mjs)
