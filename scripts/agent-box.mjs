@@ -272,7 +272,7 @@ export function kbRelayMcpEntry(port, { repo = REPO, platform = process.platform
  * that installs each on the host. The constraint guard is not here: in the box
  * it is the managed policy's own, fixed hook.
  */
-export const BOX_CODING_HOOKS = { 'tool-interaction': 'lsl', 'health-prompt': 'health', 'knowledge-injection': 'observations' };
+export const BOX_CODING_HOOKS = { 'health-prompt': 'health', 'knowledge-injection': 'observations' };
 
 /** The coding hooks whose feature is on — what a host Claude would run. Fails closed. */
 export function boxCodingHooks(isEnabled) {

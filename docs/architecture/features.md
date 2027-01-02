@@ -374,7 +374,6 @@ happens there, so the two scopes cannot drift.
 | event | script | feature |
 |-------|--------|---------|
 | `PreToolUse` | `integrations/constraint-monitor/src/hooks/pre-tool-hook-wrapper.js` | `constraints` |
-| `PostToolUse` | `scripts/tool-interaction-hook-wrapper.js` | `lsl` |
 | `UserPromptSubmit` | `scripts/health-prompt-hook.js` | `health` |
 
 Hook changes apply to **new sessions only** — `--settings` is fixed at launch. The UI

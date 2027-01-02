@@ -44,26 +44,26 @@ const MATRIX = {
     docker: true,
     features: ['llm-proxy', 'health', 'statusline', 'lsl', 'observations', 'knowledge', 'teams'],
     mcpServers: [],
-    hooks: ['PostToolUse', 'UserPromptSubmit'],
+    hooks: ['UserPromptSubmit'],
   },
   'learning-perf': {
     docker: true,
     features: ['llm-proxy', 'health', 'statusline', 'lsl', 'observations', 'knowledge', 'teams', 'performance'],
     mcpServers: [],
-    hooks: ['PostToolUse', 'UserPromptSubmit'],
+    hooks: ['UserPromptSubmit'],
   },
   everything: {
     docker: true,
     features: ['llm-proxy', 'health', 'statusline', 'lsl', 'observations', 'knowledge', 'teams', 'performance', 'constraints', 'codegraph', 'cluster'],
     mcpServers: ['graphify'],
-    hooks: ['PreToolUse', 'PostToolUse', 'UserPromptSubmit'],
+    hooks: ['PreToolUse', 'UserPromptSubmit'],
   },
   // The developer profile: everything + lsl-redirect.
   full: {
     docker: true,
     features: ['lsl', 'lsl-redirect', 'observations', 'knowledge', 'codegraph', 'constraints', 'llm-proxy', 'performance', 'teams', 'cluster', 'health', 'statusline'],
     mcpServers: ['graphify'],
-    hooks: ['PreToolUse', 'PostToolUse', 'UserPromptSubmit'],
+    hooks: ['PreToolUse', 'UserPromptSubmit'],
   },
   // The empty baseline `--features=a,b` builds on.
   minimal: {
@@ -78,7 +78,7 @@ const MATRIX = {
     docker: true,
     features: ['llm-proxy', 'health', 'statusline', 'lsl', 'observations', 'knowledge', 'teams'],
     mcpServers: [],
-    hooks: ['PostToolUse', 'UserPromptSubmit'],
+    hooks: ['UserPromptSubmit'],
   },
 };
 
@@ -219,7 +219,6 @@ describe('derived artifacts follow the profile', () => {
           const s = JSON.parse(require('fs').readFileSync(process.env.CODING_REPO + '/.coding/runtime/claude-settings.json', 'utf8'));
           const ours = {
             PreToolUse: 'pre-tool-hook-wrapper.js',
-            PostToolUse: 'tool-interaction-hook-wrapper.js',
             UserPromptSubmit: 'health-prompt-hook.js',
           };
           const present = Object.entries(ours)

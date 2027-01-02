@@ -5992,12 +5992,12 @@ install_constraint_monitor_hooks() {
 
     # Delegated to build-claude-runtime-config.mjs, which owns "what does coding
     # need in Claude's settings" for BOTH scopes. It installs only the hooks
-    # whose feature is on (PreToolUse → constraints, PostToolUse → lsl,
+    # whose feature is on (PreToolUse → constraints,
     # UserPromptSubmit → health + observations), strips the ones whose feature is off, merges
     # by script name so the user's own hooks survive, and writes nothing when
     # the result already matches disk.
     #
-    # This used to be a jq merge of its own that added all three hooks
+    # This used to be a jq merge of its own that added all hooks
     # unconditionally, so a --global-agents install with constraints off still
     # ran the constraint check on every tool call in every project.
     #
@@ -6015,7 +6015,6 @@ install_constraint_monitor_hooks() {
     if CODING_REPO="$CODING_REPO" node "$CODING_REPO/scripts/build-claude-runtime-config.mjs" --install-global >>"$INSTALL_LOG" 2>&1; then
         success "Hooks asserted in ~/.claude/settings.json"
         feature_on constraints && info "  - PreToolUse: Constraint monitoring (blocks violations)"
-        feature_on lsl && info "  - PostToolUse: LSL logging (captures interactions)"
         feature_on health && info "  - UserPromptSubmit: System health verification"
         feature_on observations && info "  - UserPromptSubmit: Knowledge injection (KB insights per prompt)"
         info "  - StatusLine: wrapped (context gauge shown once, in the tmux bar)"

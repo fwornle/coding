@@ -240,7 +240,8 @@ the data home. `tests/runtime` rejects new code that names one of the old folder
 Removed: the deployment script of the old LSL system with its `.lsl/config.json`, `AgentAgnosticCache`,
 the event logger, the violation capture service, and the buffer between the PostToolUse hook and the live
 logging coordinator. The coordinator generated the hook as CommonJS inside this ES-module repo, so it never loaded. The
-registered hook is a no-op since; unregister it with the next agent-box image.
+hook is unregistered since 2027-01-02, on the host and in the box policy; an empty `scripts/tool-interaction-hook-wrapper.js`
+stays until no session from before is left.
 
 Quarantined: `.cache`, `.claude-resume`, `.spec-workflow`, `.ruff_cache`, `.lsl`, the old verifier's
 files, and `.observations/token-usage.db`: 991 calls of semantic-analysis (2026-09-08 to 10-01, 95 M
