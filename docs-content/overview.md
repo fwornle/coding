@@ -159,20 +159,26 @@ Learned once, used in every later session.
 What one person's sessions teach is stored **per repository**, in a learning
 checkout next to the code, and shared over **git**, with no extra server.
 
-A teammate's next launch pulls it in, and their agent gets the same insight.
-Both people changing the graph at once is merged, not a conflict. The
-[job-class](job-classes.md) gate counts travel the same way: every sync shares
-yours and pulls your teammates', glass's included.
+Joining a team is one command, and leaving it is one too:
 
-A **team** is a set of repositories, so knowledge stays within the repos it
-belongs to.
+```bash
+coding team join <address>
+coding team leave <team>
+```
+
+It brings the knowledge of the team's projects and its
+[job classes](job-classes.md). Transcripts and raw messages stay with you, and
+your side is uploaded only when you say so.
+
+From then on every launch pulls. Two people changing the graph at once is
+merged, not a conflict.
 
 </div>
 <figure class="overview-figure" markdown="1">
 
-[![Sequence: Alice's session produces insights, they are committed and pushed; Bob's next launch pulls and merges them, and his agent gets the insight injected.](images/learning-data-sharing.png)](images/learning-data-sharing.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
+[![A private team repo lists the projects and their knowledge repos. Joining merges the projects that are checked out here, keeps a read-only copy of the others, and records the membership; leaving undoes exactly that.](images/team-join.png)](images/team-join.png){: target="_blank" rel="noopener" title="Open full-size diagram" }
 
-<figcaption>git is the only transport.</figcaption>
+<figcaption>git is the only transport; there is no extra server.</figcaption>
 </figure>
 <p class="overview-takeaway" markdown="1">
 One person finds out. Everyone's agent knows.

@@ -231,7 +231,7 @@ Neither badge ever colours the bar. A classifier that has downgraded nothing and
 
 ### Knowledge Pipeline Indicators
 
-The badge reflects the freshness of the **observation → digest → insight** pipeline (the `obs_api` service backed by km-core `GraphKMStore` at `.data/knowledge-graph/`; the legacy `.observations/observations.db` SQLite store was archived 2026-06-05 under Phase 44 Plan 18). Verdict is driven by *observation* freshness only — digest and insight cadences are intentionally slower and don't gate the badge. Source: `state.knowledge_pipeline` at the coordinator's `/health/state` (populated by `pollKnowledgePipeline`, which calls `obs_api`'s `/api/consolidation/status`).
+The badge reflects the freshness of the **observation → digest → insight** pipeline (the `obs_api` service backed by the km-core store). Verdict is driven by *observation* freshness only — digest and insight cadences are intentionally slower and don't gate the badge. Source: `state.knowledge_pipeline` at the coordinator's `/health/state` (populated by `pollKnowledgePipeline`, which calls `obs_api`'s `/api/consolidation/status`).
 
 | Status | Icon | Meaning |
 |--------|------|---------|
@@ -730,7 +730,7 @@ The supervision architecture includes guards to prevent runaway process spawning
 2. **Agent Process Detection**: Scans for `claude`, `copilot`, and `opencode` processes via `ps -eo pid,comm` and resolves project from working directory via `lsof`
 3. **Registry-based Discovery**: Uses Global LSL Registry for registered sessions
 4. **Dynamic Discovery**: Scans Claude transcript directories for unregistered sessions
-5. **Health File Validation**: Uses centralized health files from `.health/` directory
+5. **Coordinator state**: reads each monitor's last heartbeat from `:3034/health/state`
 
 ### Key Behavior
 
@@ -950,11 +950,8 @@ Note: there is no longer a host-side `health-verifier` daemon. `verify`, `status
 ### Wrong project showing as active?
 
 ```bash
-# Check LSL registry
-cat .lsl/global-registry.json | jq '.'
-
-# Verify activity timestamps
-cat .lsl/global-registry.json | jq '.sessions[] | {project, last_activity}'
+# Every project the coordinator knows, with its last heartbeat
+curl -s localhost:3034/health/state | jq '.lsl | map_values(.lastBeat)'
 ```
 
 ### Session not showing that should be?

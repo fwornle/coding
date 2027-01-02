@@ -61,9 +61,8 @@ are also set — the container is keyless and must not phone home.
 
 CodeGraph indexes every git-tracked file in a supported language, minus `.gitignore` and
 its built-in skips (`node_modules`, `dist`, …). `.gitignore` cannot drop a file that is
-committed, so the repo-root `codegraph.json` excludes `.data/` explicitly. Some runtime
-state there is tracked on purpose (the KB A/B sampler's specs, the ontologies), and the
-YAML among it would otherwise enter a code graph as source. Its patterns are
+committed, so a committed folder that is not source is excluded in the repo-root
+`codegraph.json`. Its patterns are
 gitignore-style and apply on `index` and `sync` alike, so `codegraph-index.sh update`
 drops already-indexed files when a pattern is added.
 

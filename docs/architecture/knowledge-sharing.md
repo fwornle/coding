@@ -3,7 +3,7 @@
 What `coding` learns in a repo is persisted **in that repo's learning
 checkout** (`<repo>/.coding/`, see [teams.md](teams.md)) and shared with
 teammates **by git**. There is still one live store per machine (obs-api owns
-km-core's LevelDB); the repo is the unit of persistence and sharing.
+the knowledge store); the repo is the unit of persistence and sharing.
 
 ## Where the knowledge graph is written
 
@@ -120,6 +120,24 @@ transcripts:
   machine that pulls. It is no longer written.
 - Every sharing machine needs a version with `coding share`.
 
+## Teams: joining several projects at once
+
+`coding team` (`lib/teams/membership.mjs`) puts one command over the above. A team repo holds
+`team.yaml`: id, label, and per project its knowledge repo and its code repo; optionally the team's
+`job-classes/`. It is cloned to `<data home>/var/shared/<name>/` and pulled like any shared clone.
+
+- `join` plans each project (`link`, `clone`, `done`, `waiting`, `blocked`), asks once, and applies.
+  One project that fails does not undo the others; joining again takes it up.
+- What it added is kept in `~/.coding/teams.yaml` under `shared:` (`linked`, `added`, `boundClasses`,
+  `created`, `activated`). `leave` undoes exactly that. A project another joined team also uses
+  stays linked and passes to that team.
+- A project not on this machine is a remote-only `repos:` entry. Its first launch turns it into a
+  joined one (`attach`, from the launch pull): its own empty checkout would otherwise hide the clone.
+- `create` and `add` push `team.yaml`, never knowledge, unless `--upload` is given; that pushes the
+  knowledge checkout only, never the transcripts beside it.
+- `team.yaml` comes from a teammate: ids and addresses are checked before use (no `ext::`, no
+  leading `-`, no path in an id).
+
 ## Retrieval without a vector index
 
 Injection is hybrid: Qdrant search plus a keyword search over the live km-core
@@ -150,6 +168,8 @@ coding sync                 # status of every learning checkout
 coding sync pull --repo .   # what the launcher runs
 coding sync commit          # local commit everywhere
 coding sync --push          # asks, then pushes
+coding team join <url>      # a whole team
+coding team leave <id>
 coding share                # what each project shares
 coding share join <url>     # preview, ask, back up, merge
 coding share join           # the same, with <project>-knowledge on your private-repo host

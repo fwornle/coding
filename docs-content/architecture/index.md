@@ -22,8 +22,10 @@ The design principles behind the infrastructure, and where each of them lives in
     | Agent definitions | `config/agents/<name>.sh` |
     | Shared startup | `scripts/launch-agent-common.sh` |
     | Session wrapping | `scripts/tmux-session-wrapper.sh` |
-    | Knowledge storage | `.data/knowledge-graph/` |
-    | Session logs | `.coding/history/` |
+    | Knowledge store | `~/.coding/data/<scope>/var/dolt/knowledge` |
+    | Knowledge to share | `.coding/kb/` in each project |
+    | Session logs | `.coding/history/` in each project |
+    | Everything else | [Where Your Data Lives](../reference/data-locations.md) |
 
     ## Read next
 

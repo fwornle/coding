@@ -12,7 +12,8 @@ every `.coding/kb/` it can see and re-embeds it. The per-repo side is what trave
 
 `X/.coding/` is excluded through `X/.git/info/exclude` — no change to `X`'s tracked
 `.gitignore`. Machine-local leftovers (LSL archive, validator report) live in `X/.coding/var/`,
-which is git-ignored.
+which is git-ignored. Every folder on both sides is listed in
+[Where Your Data Lives](../reference/data-locations.md).
 
 ## Decisions behind the design
 
@@ -20,15 +21,15 @@ which is git-ignored.
 |---|---|
 | D1 | Learned data lives in a nested checkout `<repo>/.coding/` (the `<repo>-history` repo) with `history/` and `kb/`. There is no `<repo>/.specstory/` (T9 dropped the compatibility symlink; launch removes an old one). |
 | D3 | Pull automatically at session start, commit locally automatically, **push only on confirmation**. |
-| D6 | **One live store per machine** — obs-api is the single owner of km-core's LevelDB, one Qdrant. The repo is the unit of persistence and sharing; a team is a set of repos; every filter maps repo → team. No per-team or per-repo live stores. |
+| D6 | **One live store per machine** — obs-api is the single owner of the knowledge store, one Qdrant. The repo is the unit of persistence and sharing; a team is a set of repos; every filter maps repo → team. No per-team or per-repo live stores. |
 | D7 | The scope (`~/.coding/scope`) names only this machine's runtime home `~/.coding/data/<scope>/`. It is not what is persisted or shared. |
 
 ## Files
 
 | Path | Written by | Holds |
 |---|---|---|
-| `~/.coding/repos.yaml` | launcher (`lib/history/repo-link.mjs`) | `repo path → { remote } \| { skip: true }` |
-| `~/.coding/teams.yaml` | Dashboard → Teams (`lib/teams/config.cjs writeUserTeams`) | your teams, memberships, `active:` |
+| `~/.coding/repos.yaml` | launcher (`lib/history/repo-link.mjs`) | `repo path → { remote } \| { skip: true }`, plus `knowledge` when that is shared through a repo of its own |
+| `~/.coding/teams.yaml` | Dashboard → Teams (`lib/teams/config.cjs writeUserTeams`) | your teams, memberships, `active:`, and what `coding team join` added (`shared:`) |
 | `~/.coding/features.yaml` | `install.sh`, `coding-features`, Dashboard → Features | the installed tier / feature switches |
 | `<repo>/.coding/history/<yyyy>/<mm>/*.jsonl` | the session logger (ETM) | live session logs |
 | `<repo>/.coding/kb/knowledge-graph/<project>.json` | obs-api only (`lib/kb/layout.mjs`, mode `owner`) | the project's entities, relations, tombstones |
@@ -37,7 +38,7 @@ which is git-ignored.
 | `<repo>/.coding/kb/usage/<user_hash>.json` | obs-api hourly (`lib/usage/project-usage.mjs`) | this user's token usage for the project, daily + per task |
 | `<data home>/var/projects.json` | `lib/teams/discover.mjs` | discovered repos (TTL 10 min) |
 | `<data home>/var/sync-state.json` | coordinator, `coding sync` | unpushed commits per checkout (the status line's `[P:n]`) |
-| `<data home>/var/shared/<X>/` | `lib/teams/shared.mjs` | pull-only clones of teammates' learning repos |
+| `<data home>/var/shared/<X>/` | `lib/teams/shared.mjs`, `lib/teams/membership.mjs` | pull-only clones of teammates' learning repos, and the team repos |
 
 A project with no checkout on this machine is exported to
 `<data home>/kb/knowledge-graph/exports/projects/<project>.json`. The container's stores
@@ -89,6 +90,17 @@ at install time: `host: <host>[/<owner>]` in `~/.coding/repos.yaml`, or `CODING_
 The owner defaults to your `gh` login there. Change it with `./install.sh --reconfigure` or
 `node lib/history/repo-link.mjs private-host <host>`; repos already linked keep their remote.
 Installs older than that question still suggest `bmw.ghe.com` when `gh` is logged in to it.
+
+## Two repos, two audiences
+
+| Repo | Checked out at | Holds | Made by |
+|---|---|---|---|
+| `X-history` | `X/.coding/` | transcripts, and the knowledge while it is not shared on its own | the first launch |
+| `X-knowledge` | `X/.coding/knowledge/` | knowledge only; raw messages and local paths are filtered out before every commit | `coding share`, `coding team` |
+
+So a team can read what was learned without reading what was typed. A
+[team repo](../guides/teams.md) lists the knowledge repos of its projects, which is what makes
+joining one command.
 
 ## How sharing works
 
@@ -223,6 +235,8 @@ coding sync                    # status of every learning checkout
 coding sync pull --repo .      # what the launcher runs
 coding sync commit             # local commit everywhere
 coding sync --push [--yes]     # asks, then pushes
+coding team join <address>     # a whole team: knowledge, job classes, membership
+coding share join [<address>]  # one project's knowledge
 node lib/history/repo-link.mjs ensure <repo> [--remote <url>] [--no-ask]
 curl -s localhost:12436/api/kb/layout | jq
 curl -s -X POST localhost:12436/api/kb/reload

@@ -188,9 +188,8 @@ curl -v http://localhost:3848/health
 ### Volume Permission Issues
 
 ```bash
-# Fix directory permissions
-mkdir -p .data/knowledge-graph
-chmod -R 755 .data/
+# The container writes to the data home; your user must own it
+ls -ld "$(bin/coding-data-home)" "$(bin/coding-data-home --var)"
 
 # Restart
 docker compose -f docker/docker-compose.yml restart
@@ -220,12 +219,18 @@ vkb
 
 ### Missing Knowledge Export
 
-```bash
-# Check knowledge-export files
-ls -la .data/knowledge-export/*.json
+obs-api writes each project's knowledge to that project's `.coding/kb/`:
 
-# If missing, graph database will create on next run
+```bash
+# Which project is written to which file
+curl -s localhost:12436/api/kb/layout | jq
+
+# The files of one project
+ls -la <project>/.coding/kb/knowledge-graph/
 ```
+
+A project that has no checkout here is written to the data home instead; see
+[Where Your Data Lives](../reference/data-locations.md).
 
 ## Constraint Monitor Issues
 
@@ -290,14 +295,12 @@ you will perform again. Use it only if the installation itself is corrupted:
 # Uninstall
 ./uninstall.sh
 
-# Remove all data (WARNING: loses knowledge base)
-rm -rf ~/.coding-tools/
-rm -rf .data/knowledge-export/*.json
-
 # Reinstall
 ./install.sh
 source ~/.bashrc
 ```
+
+Both keep your data: `~/.coding/data/` and every project's `.coding/` stay where they are.
 
 ## Getting Help
 

@@ -169,7 +169,7 @@ additive; `retrieval-client.js` and the four agent adapters ignore them.
 ### Per-Turn Capture
 
 When `/api/retrieve` is called with a `task_id`, obs-api appends one JSONL line per retrieval to
-`.data/retrieval-captures/<task_id>.jsonl` via `src/retrieval/capture-store.js` — `{task_id, turn,
+`<data home>/var/retrieval-captures/<task_id>.jsonl` via `src/retrieval/capture-store.js` — `{task_id, turn,
 capturedAt, meta, items, trace}`. Turn ordinals resume from disk after a restart.
 
 This replaced a writer that wrote `<task_id>.json` and **overwrote** it every call: because

@@ -197,7 +197,7 @@ So availability is established by probing each provider directly, **more than on
 comparing on a canonical name — the same model is spelled `claude-haiku-4.5` (catalog),
 `claude-haiku-4-5-20251001` (response) and `haiku` (CLI alias), so raw string comparison
 reports substitutions that did not happen. That is what `scripts/llm-model-probe.mjs` does;
-it writes `.data/llm-proxy/model-availability.json` and flags any request answered by a
+it writes `<data home>/var/llm-proxy/model-availability.json` and flags any request answered by a
 different model, plus any result that changed across repeats.
 
 ```bash

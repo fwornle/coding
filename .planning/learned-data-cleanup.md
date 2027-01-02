@@ -249,3 +249,15 @@ tokens). Two were already in the live database, from the Claude transcripts; the
 imported on 2027-01-01, marked `tool_call_id = 'import:observations-token-usage:<old id>'`. The old
 format did not separate cached input, so their cost at list price is too high. The hourly JSON exports
 do not contain them: a token database rebuilt from the exports needs the import again.
+
+## Per-launch files, old folders elsewhere, teams (2027-01-02)
+
+- `.coding/runtime`, `.coding/claude-plugin`, `<project>/.coding/session-state.json` → `var/state/{features,launch,last-session}`
+  (`featuresSnapshotFile()`, `launchConfigDir()`, `lastSessionFile()`). The container mounts `var/state/features` where it
+  mounted `.coding/runtime`. `removeLaunchFiles()` drops the old copies once no running session uses them.
+- On the host the embedding model is read from `var/cache/fastembed`; `local_cache/` in the checkout is then unused.
+- Old `.specstory/` folders in nine other projects and in `_work` (checked by checksum): no current transcripts in them. They
+  hold classification logs, trajectories and archives of 2025 and early 2026, mostly tracked in those projects' own
+  git repos. Left alone: removing them is a commit in each of those repos.
+- Step 5 of "Order of work" (renaming the folders inside `.coding/`) is dropped: it touches every project's repo and gains little.
+- Step 7 there: joining by URL is `coding team join` (`lib/teams/membership.mjs`), with docs and slide. Open: the video.

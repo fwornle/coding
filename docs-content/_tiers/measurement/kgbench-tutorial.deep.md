@@ -339,8 +339,8 @@ evaluating an alternative does not mean editing every consumer.
       "portEnv": "MYINDEX_PORT"
     },
     "artifact": {
-      "containerDir": "/coding/.data/myindex",
-      "hostDir": ".data/myindex",
+      "containerDir": "/coding/data/var/cache/myindex",
+      "hostDir": "var/cache/myindex",
       "primary": "index.db"
     }
   }

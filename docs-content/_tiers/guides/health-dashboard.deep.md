@@ -101,7 +101,7 @@ Auto-healing now flows through the coordinator (re-introduced after the initial 
 
 - Real-time per-project transcript monitoring
 - 2-second check interval for prompt detection
-- Writes health files to centralized `.health/` directory
+- Posts its heartbeat to the coordinator (`:3034`)
 - Generates LSL files in `.coding/history/`
 
 ### Layer 5: LiveLoggingCoordinator
@@ -434,13 +434,13 @@ For agents with multiple internal steps, you can step into sub-step execution:
 
 ---
 
-## Daemon Robustness Mechanism
+## Daemon Robustness Mechanism (historical)
 
-The HealthVerifier daemon implements a defense-in-depth approach to ensure continuous health monitoring.
+The HealthVerifier daemon was retired with Phase 33; the coordinator took over. It implemented a defense-in-depth approach to ensure continuous health monitoring.
 
 ### Heartbeat Mechanism
 
-The daemon writes a heartbeat file every verification cycle to prove liveness:
+The daemon wrote a heartbeat file every verification cycle to prove liveness:
 
 **Location:** `.health/verifier-heartbeat.json`
 
@@ -687,16 +687,6 @@ notices, which is precisely why liveness here is defined as "recently did someth
 than "is running".
 
 ### Common Issues
-
-**"Level DB is locked by another process"**
-
-```bash
-# Check what's holding the lock
-lsof .data/knowledge-graph/LOCK
-
-# Stop that process
-kill <PID>
-```
 
 **Sessions Not Appearing in StatusLine**
 

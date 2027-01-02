@@ -17,7 +17,8 @@ folder "repo X  (your project — its own git repo, untouched)" as X {
     component "kb/knowledge-graph/X.json\nKB — entities + relations of project X\n(insights, hierarchy, intents …)" as kg <<storage>>
     component "kb/knowledge-graph/history/X/<YYYY-MM>.json\nX's observations + digests, one file per month\n(a closed month never changes)" as obs <<storage>>
     component "kb/usage/<user_hash>.json\nmeasurements — token usage per day / task,\none file per user (no conflicts)" as usage <<storage>>
-    component "kb/insights/*.md  (coding only)\nUKB insight documents + diagrams" as ins <<storage>>
+    component "kb/insights/*.md\ninsight documents + diagrams" as ins <<storage>>
+    component "knowledge/   ← the X-knowledge checkout\nreplaces kb/ once the knowledge is shared\nwithout the transcripts (coding share, coding team)" as know <<storage>>
   }
 }
 
@@ -26,13 +27,14 @@ folder "&#126;/.coding/  (per user, per machine)" as home {
   folder "data/<scope>/var/  (runtime caches — never shared)" as var {
     component "dolt/knowledge\nTHE live store (full history; obs-api owns it)" as ldb <<storage>>
     component "Qdrant volume — vectors for injection" as qd <<storage>>
-    component "llm-proxy token DB, measurements/,\nrun-snapshots/, projects.json, sync-state.json" as meas <<storage>>
-    component "shared/<Y>/ — clones of teammates'\nY-history (read-only)" as shared <<storage>>
+    component "llm-proxy token DB, measurements/,\nexperiments/, run-snapshots/" as meas <<storage>>
+    component "state/, logs/, cache/\nwhat daemons and launches write" as state <<infra>>
+    component "shared/<Y>/ — copies of team repos and\nteammates' repos (read-only)" as shared <<storage>>
   }
 }
 
-cloud "bmw.ghe.com (private)" as ghe {
-  component "<you>/X-history.git" as remote <<external>>
+cloud "your private GitHub" as ghe {
+  component "X-history.git, X-knowledge.git" as remote <<external>>
 }
 
 ' stack vertically: the page is read top-down
@@ -41,10 +43,12 @@ hist -[hidden]down- kg
 kg -[hidden]down- obs
 obs -[hidden]down- usage
 usage -[hidden]down- ins
+ins -[hidden]down- know
 cfg -[hidden]down- var
 ldb -[hidden]down- qd
 qd -[hidden]down- meas
-meas -[hidden]down- shared
+meas -[hidden]down- state
+state -[hidden]down- shared
 X -[hidden]down- home
 ldb -[#FF9800,thickness=2]-> kg : exported per project\n(only obs-api writes into repos)
 ldb -[#FF9800,thickness=2]-> obs : history by month

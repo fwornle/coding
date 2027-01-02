@@ -112,7 +112,7 @@ its editor.
     provider and model, with those pins acting as a hard override. **That mechanism is dead.**
 
     The legacy surface is still there and still answers: `GET /api/llm/settings` returns 200,
-    and `.data/llm-proxy/llm-settings.json` — note the filename, not `settings.json` — still
+    and `<data home>/var/llm-proxy/llm-settings.json` — note the filename, not `settings.json` — still
     holds 26 `processOverrides` entries. Nothing consults them.
 
     Demonstrated rather than asserted. The stored pin for `wave-analysis-wave1` is
@@ -141,8 +141,8 @@ The Token Usage page reads from a **two-store** setup that mirrors LSL's filesys
 
 | Path | Role | Tracked in git? |
 |---|---|---|
-| `.data/llm-proxy/token-usage.db` | SQLite WAL DB — authoritative locally | **No** — untracked (`*.db`, `.db-wal`, `.db-shm`, `.db-journal` all gitignored) |
-| `.data/llm-proxy-export/YYYY/MM/YYYY-MM-DD_HHMM-HHMM_<hash6>.json` | Per-hour, per-user JSON snapshot | **Yes** — committed |
+| `<data home>/var/llm-proxy/token-usage.db` | SQLite WAL DB — authoritative locally | **No** — untracked (`*.db`, `.db-wal`, `.db-shm`, `.db-journal` all gitignored) |
+| `.coding/history/logs/llm-proxy-export/YYYY/MM/YYYY-MM-DD_HHMM-HHMM_<hash6>.json` | Per-hour, per-user JSON snapshot | **Yes** — committed |
 
 **Why both?** SQLite WAL files don't merge cleanly across machines; per-hour JSON files do. Teammates share token-usage history via `git pull`. Filename anatomy: the `HHMM-HHMM` time-window is the same one LSL uses (sourced from the health coordinator's `/health/state.lsl_meta.current_window` with a local fallback); the 6-char hex `<hash6>` is the deterministic per-user identifier exported by the proxy wrapper as `LLM_PROXY_USER_HASH` before `exec node`.
 
@@ -185,17 +185,17 @@ of it and will drift.
 
 ```bash
 # Total tokens today
-sqlite3 .data/llm-proxy/token-usage.db \
+sqlite3 "$(bin/coding-data-home --var)"/llm-proxy/token-usage.db \
   "SELECT SUM(input_tokens), SUM(output_tokens) FROM token_usage \
    WHERE timestamp > datetime('now', '-24 hours')"
 
 # Top processes by token usage
-sqlite3 .data/llm-proxy/token-usage.db \
+sqlite3 "$(bin/coding-data-home --var)"/llm-proxy/token-usage.db \
   "SELECT process, SUM(total_tokens) AS total FROM token_usage \
    GROUP BY process ORDER BY total DESC LIMIT 10"
 
 # Provider distribution
-sqlite3 .data/llm-proxy/token-usage.db \
+sqlite3 "$(bin/coding-data-home --var)"/llm-proxy/token-usage.db \
   "SELECT provider, COUNT(*), SUM(total_tokens) FROM token_usage GROUP BY provider"
 ```
 
@@ -342,7 +342,7 @@ Returns current pins plus reference data so the dialog can populate dropdowns wi
 PUT /api/llm/settings   (Content-Type: application/json)
 ```
 
-Replaces the entire pin map atomically; the proxy persists the document to `.data/llm-proxy/settings.json`.
+Replaces the entire pin map atomically; the proxy persists the document to `<data home>/var/llm-proxy/llm-settings.json`.
 
 ---
 
@@ -606,7 +606,7 @@ A `process` of `unknown` means the caller did not send a `process` field. These 
 ### No data showing
 
 1. Verify the proxy bridge is up: `curl http://localhost:12435/health | jq`
-2. Check the DB exists and has rows: `sqlite3 .data/llm-proxy/token-usage.db 'SELECT COUNT(*) FROM token_usage'`
+2. Check the DB exists and has rows: `sqlite3 "$(bin/coding-data-home --var)"/llm-proxy/token-usage.db 'SELECT COUNT(*) FROM token_usage'`
 3. Verify the proxy summary endpoint responds (the frontend hits it directly): `curl 'http://localhost:12435/api/token-usage/summary?hours=1' | jq '{total_calls, total_tokens, bucket_minutes}'`
 
 ### Refresh button stays busy

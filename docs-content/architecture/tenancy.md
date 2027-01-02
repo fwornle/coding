@@ -39,6 +39,9 @@ Teams are sets of repos, and they decide what the viewer shows and what an agent
 
     Commits are automatic (session end, every 30 minutes); **pushing is always your call**.
 
+    To share with a team, without the transcripts: `coding team join <address>`. See
+    [Teams & Shared Learning](../guides/teams.md).
+
     ## Teams
 
     A team is a named set of repos. Pick teams in **Dashboard → Teams**; the knowledge viewer
