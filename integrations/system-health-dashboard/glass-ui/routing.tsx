@@ -75,6 +75,7 @@ export const ROUTING_WINDOWS: Array<{ hours: number; label: string }> = [
   { hours: 24, label: '24 h' },
   { hours: 24 * 7, label: '7 days' },
   { hours: 24 * 30, label: '30 days' },
+  { hours: 0, label: 'All' },
 ]
 
 const POLL_MS = 10_000
