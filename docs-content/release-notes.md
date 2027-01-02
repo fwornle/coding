@@ -8,6 +8,7 @@ Numbered releases since 8.0.0, and highlights since the v6.0 Knowledge Context I
 
     | release | date | in short |
     |---------|------|----------|
+    | 8.12.0 | 2027-01-02 | `coding team` joins or leaves a team in one step; logs, state and caches move out of the checkout into the data home |
     | 8.11.0 | 2026-12-30 | the installer asks where private history and knowledge repos go; `coding share` joins separate setups; fixes for native Linux Docker |
     | 8.10.0 | 2026-12-29 | the agent box closes known ways out: locked git settings, a home per project, a copy of coding for work on coding |
     | 8.9.0 | 2026-12-24 | seven relation types, key insights as the default view; needs one conversion command |
