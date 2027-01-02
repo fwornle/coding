@@ -24,6 +24,26 @@ full notes are on its GitHub release page.
 
 ---
 
+## Release 8.12.0 (2027-01-02)
+
+- **`coding team` joins or leaves a team in one step.** A private team repo lists the team's projects
+  and can hold its job classes. `coding team join <address>` shows a preview, asks, merges the
+  knowledge of the projects you have, gives you a read-only copy of the others and sets up the
+  membership. `coding team leave <id>` takes back exactly that. Joining uploads nothing. Every
+  member needs 8.12.0. See [Teams & Shared Learning](guides/teams.md). (`0d94a5374`)
+- **Runtime files leave the checkout.** Logs, state, caches, experiments and what each launch
+  generates are in `~/.coding/data/<scope>/var/` now; `.data/`, `.logs/`, `.health/` and
+  `.observations/` are no longer used. `coding update` moves what is there. Scripts of your own that
+  read the old folders need the new paths: [Where Your Data Lives](reference/data-locations.md).
+  (`1ba0b6171`, `5986e56ef`)
+- **Logs are kept small.** A log over 20 MB is trimmed to its last 5 MB. (`98fc39d02`)
+- **"All time" means all.** The demotion decisions on the dashboard no longer stop at 90 days.
+  (`8fc86b430`)
+- **Knowledge store.** Writes no longer serialize the whole graph, and Dolt limits its memory instead
+  of being killed at the container's limit. (`e9bfd112a`, `dbb530bff`)
+- **The tool hook that did nothing is gone.** New sessions no longer load it.
+  (`6f2374a31`)
+
 ## Release 8.11.0 (2026-12-30)
 
 - **The installer asks where your private repositories go.** Each project's history and knowledge
