@@ -5,8 +5,8 @@
  * WHY THIS EXISTS
  * ---------------
  * Installing this project must not change how a bare `claude` behaves. The
- * capabilities it adds — constraint checking, tool-interaction capture for live
- * session logging, and knowledge injection — are delivered by hooks, and hooks
+ * capabilities it adds — constraint checking, a health line
+ * and knowledge injection — are delivered by hooks, and hooks
  * normally live in ~/.claude/settings.json, which every claude session in every
  * project reads. Writing there is exactly the impact we are avoiding.
  *
@@ -50,9 +50,6 @@ const home = homedir();
  * feature must not install one:
  *
  *   PreToolUse        constraints  — the guardrail check itself
- *   PostToolUse       lsl          — tool-interaction capture, which is how a
- *                                    foreground session reaches live session
- *                                    logging AND token accounting
  *   UserPromptSubmit  health       — the health verification prompt hook
  *   UserPromptSubmit  observations — knowledge injection: the KB Insights
  *                                    relevant to the prompt (obs-api
@@ -72,14 +69,12 @@ const home = homedir();
  */
 function codingHookList(repoPath) {
   const preTool = `node ${repoPath}/integrations/constraint-monitor/src/hooks/pre-tool-hook-wrapper.js`;
-  const postTool = `node ${repoPath}/scripts/tool-interaction-hook-wrapper.js`;
   const prompt = `node ${repoPath}/scripts/health-prompt-hook.js`;
   const inject = `node ${repoPath}/src/hooks/knowledge-injection-hook.js`;
   return [
     // Explicit timeout: Claude Code proceeds when a hook times out, so the guard
     // must answer well inside it (it does no network I/O; typical < 1 s).
     { event: 'PreToolUse', feature: 'constraints', entries: [{ matcher: '*', hooks: [{ type: 'command', command: preTool, timeout: 30 }] }] },
-    { event: 'PostToolUse', feature: 'lsl', entries: [{ matcher: '*', hooks: [{ type: 'command', command: postTool }] }] },
     { event: 'UserPromptSubmit', feature: 'health', entries: [{ hooks: [{ type: 'command', command: prompt, timeout: 5 }] }] },
     // The hook exits by itself after 5 s (fail-open); 8 leaves it room to.
     { event: 'UserPromptSubmit', feature: 'observations', entries: [{ hooks: [{ type: 'command', command: inject, timeout: 8 }] }] },
@@ -93,9 +88,15 @@ function byEvent(list) {
   return out;
 }
 
-/** Every hook we could install, by event — what the strip pass removes. */
+/** Hooks an older version installed. Only stripped, out of settings it wrote them to. */
+const RETIRED_HOOKS = [
+  // Until 2027-01-02. Session logging reads tool calls from the transcript.
+  { event: 'PostToolUse', entries: [{ hooks: [{ command: 'tool-interaction-hook-wrapper.js' }] }] },
+];
+
+/** Every hook we could install or ever did, by event — what the strip pass removes. */
 function allCodingHooks(repoPath) {
-  return byEvent(codingHookList(repoPath));
+  return byEvent([...codingHookList(repoPath), ...RETIRED_HOOKS]);
 }
 
 /** Just the hooks whose feature is currently on, by event. */
@@ -224,14 +225,12 @@ if (userSettings.statusLine?.type === 'command' && userSettings.statusLine.comma
 //
 // `--install-global` is what `CODING_AGENT_SCOPE=global` needs. In that scope
 // bin/coding passes no --settings, so the derived file below is never read and
-// the project's three hooks (constraint monitor, tool-interaction capture,
-// health prompt) would simply not run — silently. Tool-interaction capture is
-// how a foreground Claude session reaches token accounting, so losing it looks
-// like a dashboard that has gone flat rather than like a misconfiguration.
+// the project's hooks (constraint monitor, health prompt, knowledge injection)
+// would simply not run — silently.
 //
 // It writes the SAME object the wrapper path derives, so the two scopes cannot
 // drift: one mergeHooks(), one hook list, one status-line decision. install.sh's
-// install_constraint_monitor_hooks() installs the same three hooks with the same
+// install_constraint_monitor_hooks() installs the same hooks with the same
 // dedup-by-script-name semantics; running either leaves the same state.
 // Safe to call on EVERY launch, which is what makes the global install
 // self-healing: reinstalling or updating GSD rewrites ~/.claude/settings.json's

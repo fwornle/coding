@@ -6,7 +6,6 @@
  * session. In the box, only the managed policy's hooks load
  * (allowManagedHooksOnly), so managed-settings.json calls this script instead:
  *
- *   coding-hook.mjs tool-interaction   PostToolUse       feature lsl
  *   coding-hook.mjs health-prompt      UserPromptSubmit  feature health
  *   coding-hook.mjs knowledge-injection UserPromptSubmit feature observations
  *                                      (asks the host's knowledge relay,
@@ -15,8 +14,8 @@
  * The scripts come from the coding repo mounted in the box (CODING_REPO), so
  * they are the same version the host runs. The launcher sets CODING_BOX_HOOKS
  * to the hooks whose feature is on for the host, and this script runs only
- * those. Unlike the guard, these hooks enforce nothing: they record tool calls
- * and add a health line to the prompt. So they keep the session's environment,
+ * those. Unlike the guard, these hooks enforce nothing: they add a health
+ * line and knowledge to the prompt. So they keep the session's environment,
  * which carries the per-launch CODING_REPO and HEALTH_COORDINATOR_URL, and only
  * NODE_OPTIONS is dropped. They always exit 0, so a failure never blocks the
  * agent.
@@ -29,7 +28,6 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 export const HOOK_SCRIPTS = {
-  'tool-interaction': 'scripts/tool-interaction-hook-wrapper.js',
   'health-prompt': 'scripts/health-prompt-hook.js',
   'knowledge-injection': 'src/hooks/knowledge-injection-hook.js',
 };

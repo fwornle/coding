@@ -135,9 +135,8 @@ instead of asking you for a screenshot:
 
 ## What is not in the box yet
 
-- A boxed Claude runs the coding project's own hooks as the host does: the
-  tool-interaction hook after each tool call (feature `lsl`), and on each prompt
-  the health line (feature `health`) and knowledge injection (feature
+- A boxed Claude runs the coding project's own hooks as the host does: on each
+  prompt the health line (feature `health`) and knowledge injection (feature
   `observations`, through the knowledge relay). Only managed hooks load in the box,
   so the managed policy calls `/opt/coding-box/coding-hook.mjs`. That script
   runs the hook scripts from the mounted coding repo, and only those whose

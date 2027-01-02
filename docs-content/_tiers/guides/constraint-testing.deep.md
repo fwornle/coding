@@ -107,10 +107,8 @@ Because the score is clamped to 0–10, it is a rolling indicator of recent beha
 
 ![Constraint Hooks Flow](../images/constraint-hooks-flow.png)
 
-The system uses **two hook types** working together:
-
-1. **PreToolUse Hooks** - Constraint enforcement (blocks BEFORE execution)
-2. **PostToolUse Hooks** - LSL logging (captures AFTER execution)
+The system uses **PreToolUse hooks**: constraints are enforced BEFORE a tool runs. Session
+logging needs no hook; it reads the session transcript.
 
 ### Hook Configuration
 
@@ -125,15 +123,6 @@ The system uses **two hook types** working together:
         "hooks": [{
           "type": "command",
           "command": "node /path/to/coding/integrations/constraint-monitor/src/hooks/pre-tool-hook-wrapper.js"
-        }]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "*",
-        "hooks": [{
-          "type": "command",
-          "command": "node /path/to/coding/scripts/tool-interaction-hook-wrapper.js"
         }]
       }
     ]
@@ -409,9 +398,8 @@ cd /Users/q284340/Agentic/coding
 **What gets installed:**
 
 1. PreToolUse hook (constraint enforcement)
-2. PostToolUse hook (LSL logging)
-3. Hook configuration merged into `~/.claude/settings.json`
-4. Backup created before modification
+2. Hook configuration merged into `~/.claude/settings.json`
+3. Backup created before modification
 
 ### Verification
 

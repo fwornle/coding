@@ -88,9 +88,9 @@ describe('agent hooks', () => {
     );
   });
 
-  test('all features on contributes all three hooks', async () => {
+  test('all features on contributes our hooks', async () => {
     const events = await hookEvents(homeWith('profile: full\n'));
-    for (const e of ['PreToolUse', 'PostToolUse', 'UserPromptSubmit']) {
+    for (const e of ['PreToolUse', 'UserPromptSubmit']) {
       assert.ok(events.includes(e), `missing ${e}`);
     }
   });
@@ -103,10 +103,7 @@ describe('agent hooks', () => {
 
     const noConstraints = await settings('profile: full\nfeatures:\n  constraints: off\n');
     assert.ok(!noConstraints.includes('pre-tool-hook-wrapper.js'), 'constraints hook survived');
-    assert.ok(noConstraints.includes('tool-interaction-hook-wrapper.js'), 'lsl hook wrongly removed');
-
-    const noLsl = await settings('profile: full\nfeatures:\n  lsl: off\n');
-    assert.ok(!noLsl.includes('tool-interaction-hook-wrapper.js'), 'lsl hook survived');
+    assert.ok(noConstraints.includes('health-prompt-hook.js'), 'health hook wrongly removed');
 
     const noHealth = await settings('profile: full\nfeatures:\n  health: off\n');
     assert.ok(!noHealth.includes('health-prompt-hook.js'), 'health hook survived');
@@ -121,6 +118,17 @@ describe('agent hooks', () => {
 
     await run('scripts/build-claude-runtime-config.mjs', homeWith('profile: full\n'));
     assert.ok(readFileSync(RUNTIME(), 'utf8').includes('pre-tool-hook-wrapper.js'));
+  });
+
+  test('a hook an older version installed is stripped, the user\'s next to it stays', async () => {
+    const home = homeWith('profile: full\n');
+    const post = (command) => ({ matcher: '*', hooks: [{ type: 'command', command }] });
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ hooks: { PostToolUse: [
+      post('node /old/coding/scripts/tool-interaction-hook-wrapper.js'), post('node /mine/monitor.js'),
+    ] } }));
+    await run('scripts/build-claude-runtime-config.mjs', home, { HOME: home });
+    assert.deepEqual(JSON.parse(readFileSync(RUNTIME(), 'utf8')).hooks.PostToolUse, [post('node /mine/monitor.js')]);
   });
 
   test("the user's own hooks are never dropped", async () => {

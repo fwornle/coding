@@ -16,7 +16,7 @@ flowchart TB
         CC -->|PreToolUse| CM[Constraint Monitor]
         CM -->|Block/Allow| CC
         CC -->|Tool Call| MCP[MCP Servers]
-        CC -->|PostToolUse| LSL[LSL Monitor]
+        CC -->|Transcript| LSL[LSL Monitor]
     end
 
     subgraph "Analysis Layer"
@@ -155,10 +155,10 @@ OKB ingestion does not consume LSL — it pulls from documentation sources direc
 
 ### Constraints + LSL
 
-PostToolUse hooks log all tool interactions:
+The transcript monitor logs every tool call from the session transcript:
 
 ```
-Tool Execution --> PostToolUse Hook --> LSL Logger --> .coding/history/
+Tool Execution --> Session Transcript --> Transcript Monitor --> .coding/history/
 ```
 
 ### Health + All Systems

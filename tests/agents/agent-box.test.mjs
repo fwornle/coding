@@ -704,8 +704,8 @@ describe('the coding hooks in the box', () => {
   const policy = JSON.parse(fs.readFileSync(new URL('../../docker/agent-box/managed-settings.json', import.meta.url), 'utf8')).hooks;
   const runner = (name) => `/usr/bin/env -u NODE_OPTIONS /usr/local/bin/node /opt/coding-box/coding-hook.mjs ${name}`;
 
-  test('the managed policy runs them where a host Claude does: after each tool call, on each prompt', () => {
-    assert.ok(policy.PostToolUse.some((e) => e.matcher === '*' && e.hooks[0].command === runner('tool-interaction')));
+  test('the managed policy runs them where a host Claude does, on each prompt', () => {
+    assert.ok(!JSON.stringify(policy).includes('tool-interaction'), 'retired');
     assert.strictEqual(policy.UserPromptSubmit[0].hooks[0].command, runner('health-prompt'));
     assert.ok(policy.UserPromptSubmit[0].hooks[0].timeout <= 5, 'a slow coordinator must not hold up the prompt');
     const inject = policy.UserPromptSubmit[0].hooks[1];
@@ -727,23 +727,23 @@ describe('the coding hooks in the box', () => {
   });
 
   test('only hooks whose feature is on reach the box (fail closed)', () => {
-    assert.deepStrictEqual(boxCodingHooks(() => true), ['tool-interaction', 'health-prompt', 'knowledge-injection']);
+    assert.deepStrictEqual(boxCodingHooks(() => true), ['health-prompt', 'knowledge-injection']);
     assert.deepStrictEqual(boxCodingHooks((f) => f === 'health'), ['health-prompt']);
     assert.deepStrictEqual(boxCodingHooks((f) => f === 'observations'), ['knowledge-injection']);
     assert.deepStrictEqual(boxCodingHooks(() => { throw new Error('broken config'); }), []);
-    const e = envs(boxRunArgs({ ...base, codingHooks: ['tool-interaction', 'health-prompt'] }));
-    assert.strictEqual(e.CODING_BOX_HOOKS, 'tool-interaction,health-prompt');
+    const e = envs(boxRunArgs({ ...base, codingHooks: ['knowledge-injection', 'health-prompt'] }));
+    assert.strictEqual(e.CODING_BOX_HOOKS, 'knowledge-injection,health-prompt');
     assert.strictEqual(e.HEALTH_COORDINATOR_URL, 'http://host.docker.internal:3034');
     assert.ok(!('CODING_BOX_HOOKS' in envs(boxRunArgs(base))));
   });
 
   test('the runner picks a script only when it is enabled and present', () => {
-    const env = { CODING_REPO: '/repo', CODING_BOX_HOOKS: 'tool-interaction' };
+    const env = { CODING_REPO: '/repo', CODING_BOX_HOOKS: 'knowledge-injection' };
     const yes = () => true;
-    assert.strictEqual(hookScript('tool-interaction', env, yes), '/repo/scripts/tool-interaction-hook-wrapper.js');
+    assert.strictEqual(hookScript('knowledge-injection', env, yes), '/repo/src/hooks/knowledge-injection-hook.js');
     assert.strictEqual(hookScript('health-prompt', env, yes), null, 'feature off');
-    assert.strictEqual(hookScript('tool-interaction', env, () => false), null, 'missing script');
-    assert.strictEqual(hookScript('tool-interaction', { ...env, CODING_REPO: 'repo' }, yes), null, 'relative repo');
+    assert.strictEqual(hookScript('knowledge-injection', env, () => false), null, 'missing script');
+    assert.strictEqual(hookScript('knowledge-injection', { ...env, CODING_REPO: 'repo' }, yes), null, 'relative repo');
     assert.strictEqual(hookScript('constructor', { ...env, CODING_BOX_HOOKS: 'constructor' }, yes), null, 'unknown name');
   });
 
