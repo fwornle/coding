@@ -82,8 +82,22 @@ This makes `.github/copilot-instructions.md` safe to commit.
 
 ## Current Skills
 
-| Skill | Trigger | Description |
-|-------|---------|-------------|
+One file per skill in `.claude/commands/`; `coding` offers only those whose feature is on.
+
+| Skill | Use it to |
+|-------|-----------|
+| **share** | join, leave or start a team, or share one project's knowledge |
+| **sl** | pick up where the last session stopped |
+| **kb** | search the knowledge base, and correct it |
+| **semantic** | run the knowledge workflows, manage the ontology |
+| **graphify** | ask the code graph |
+| **align** | find where docs, knowledge packs and code disagree |
+| **constraints** | see why a rule blocked something, change rules |
+| **experiment**, **kgbench** | compare agents and models |
+| **documentation-style**, **doc-site** | diagrams, and whole documentation sites |
+| **playwright-cli** | drive a browser |
+
+-------|---------|-------------|
 | **documentation-style** | PlantUML, Mermaid, diagrams | Naming conventions, style sheets, validation |
 | **playwright-cli** | Browser automation, screenshots, E2E | Drives Playwright from bash without MCP |
 | **sl** | Session continuity | Loads recent Live Session Logs for context |

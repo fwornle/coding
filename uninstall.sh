@@ -530,7 +530,7 @@ fi
 if [[ -d "$CODING_REPO/.coding" ]]; then
     rm -rf "$CODING_REPO/.coding/runtime" "$CODING_REPO/.coding/claude-plugin"
     rmdir "$CODING_REPO/.coding" 2>/dev/null || true
-    echo "  Removed repo-local per-launch agent config (.coding/)"
+    echo "  Removed per-launch agent config left in .coding/ by older versions"
 fi
 
 # 5. Report the one-time originals rather than deleting them: they are the user's

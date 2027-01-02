@@ -322,8 +322,6 @@ The system tracks subscription usage and automatically handles quota exhaustion:
 
 ### Quota Tracking
 
-**Storage**: `.data/llm-subscription-usage.json`
-
 **Tracked Metrics**:
 - Completions per hour (rolling window)
 - Estimated token usage
@@ -364,18 +362,6 @@ Request → Check Copilot quota (primary — parallelism-optimized)
 - If subscriptions available: $0
 - If subscriptions exhausted: Standard API costs apply
 - Seamless transition - no user intervention needed
-
-### Data Persistence
-
-Quota data is automatically:
-- **Persisted** to disk after each request
-- **Pruned** (keep last 24 hours only)
-- **Loaded** on service initialization
-
-**Reset quota tracking** (for testing):
-```bash
-rm .data/llm-subscription-usage.json
-```
 
 ---
 
@@ -580,7 +566,7 @@ All LLM calls pass through the **LLM Proxy Bridge** (`:12435`), which logs every
 
 ### How It Works
 
-Every cognitive process that calls the LLM proxy includes a `process` identifier in the request body. The proxy logs the call with provider, model, token counts, latency, and subscription type to `.observations/token-usage.db`. The `process` field is what makes per-service attribution possible; a call without one is attributed to `unknown`.
+Every cognitive process that calls the LLM proxy includes a `process` identifier in the request body. The proxy logs the call with provider, model, token counts, latency, and subscription type to its token database (`<data home>/var/llm-proxy/token-usage.db`). The `process` field is what makes per-service attribution possible; a call without one is attributed to `unknown`.
 
 ### Logged Fields
 

@@ -1,0 +1,33 @@
+@startuml team-join
+!include _standard-style.puml
+
+title Joining a team — one repo says what the team shares
+
+top to bottom direction
+
+cloud "Your private GitHub" as gh {
+  component "**raas-team**\nteam.yaml: projects and repo addresses\njob-classes/ (optional)\n//no learned data//" as team <<core>>
+  component "**api-knowledge**\nobservations, digests, insights, graph\n//no transcripts//" as kapi <<storage>>
+  component "**web-knowledge**" as kweb <<storage>>
+}
+
+component "coding team join <raas-team>" as join <<cli>>
+
+folder "Your machine" as me {
+  component "api/ is checked out here\n**joined**: both sides merged into\napi/.coding/knowledge/" as api <<storage>>
+  component "web/ is not here\n**read-only copy** in the data home,\njoined at the first launch in web/" as web <<storage>>
+  component "&#126;/.coding/teams.yaml\nmembership, job classes,\nand what joining added" as cfg <<infra>>
+}
+
+join -[#9C27B0,thickness=2]-> team : reads first
+join -[#E53935,thickness=2]-> api
+join -[#E53935,thickness=2]-> web
+join -[#E53935,thickness=2]-> cfg
+kapi <-[#FF9800,thickness=2]-> api : pull at launch,\n""coding sync --push""
+kweb -[#FF9800,thickness=2]-> web : pull at launch
+
+note bottom of cfg
+  ""coding team leave raas"" undoes exactly this.
+  What you learned stays on your machine.
+end note
+@enduml

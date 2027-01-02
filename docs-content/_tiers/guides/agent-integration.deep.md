@@ -408,7 +408,7 @@ coding --lsl-status
 - `AGENT_INSTALL_COMMAND="npm install -g --ignore-scripts @earendil-works/pi-coding-agent"` — auto-installs on first launch
 - `agent_pre_launch()` — handles first-run OAuth setup, network-adaptive model selection, hooks config
 - Transcript capture via `PiSessionReader`, reading pi's NATIVE session JSONL from the directory `pi.sh` pins via `PI_CODING_AGENT_SESSION_DIR` (no hooks to install)
-- Observational memory via km-core `GraphKMStore` at `.data/knowledge-graph/` (legacy LibSQL/SQLite `.observations/observations.db` archived 2026-06-05 under Phase 44 Plan 18)
+- Observational memory via obs-api, in the km-core store of this machine
 
 ![Pi running in coding](../images/coding-pi.png)
 

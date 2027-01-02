@@ -59,7 +59,64 @@ when it is a git repo with `.coding/` or a legacy `.specstory/history` (one not 
 it now. Inside the `coding-services` container the cache is read through the data-home mount
 and `$HOME/Agentic/…` is mapped to `/workspace/…`.
 
-## Sharing, step by step
+## Joining a team
+
+A **team repo** is a small private git repo with a `team.yaml`. It lists the team's projects and
+where each one's knowledge is, and can hold the team's [job classes](../job-classes.md). It contains
+names and addresses, no learned data.
+
+```yaml
+# team.yaml, written by `coding team`
+id: raas
+label: RaaS
+projects:
+  - id: rapid-automations
+    knowledge: https://github.com/acme/rapid-automations-knowledge.git
+    code: https://github.com/acme/rapid-automations.git
+```
+
+`coding team join <address>` shows a preview, asks, and then does this for each project:
+
+| The project is… | What happens |
+|---|---|
+| checked out here | your knowledge and the team's are merged, after a backup |
+| not here | you get a read-only copy; it is joined at your first `coding` launch in that project |
+| listed, but nothing uploaded yet | reported; join again later |
+| out of reach (no access, or public) | reported and skipped; the others are joined |
+
+It also adds the team to `~/.coding/teams.yaml` and uses its job classes. Your own entries there are
+kept. `coding team leave <id>` takes back exactly what joining added.
+
+| Command | Does |
+|---|---|
+| `coding team` | the teams joined here, and the state of each project |
+| `coding team create <id> [<address>]` | start a team with this folder's project (`--label`, `--job-classes`) |
+| `coding team add <id>` | add this folder's project to a team |
+| `coding team join <address or id>` | join, or take up what was added since |
+| `coding team leave <id>` | stop sharing |
+
+`--dry-run` only previews. `--repo <dir>` names another project than this folder's. `--upload` also
+uploads the knowledge of the projects you add. Without it, teammates get nothing until you run
+`coding sync --push`.
+
+**Who can read it.** Access to the repos is the access to the data. `create` and `add` print the repos
+to give your teammates write access to; do that on GitHub. Public repos are refused.
+
+**Who summarises.** One machine turns a project's observations into digests, otherwise everyone pays
+for the same work. The first one does it; change it with `coding share summarise here|elsewhere`.
+
+**A team that only has job classes so far** becomes a team repo with
+`coding team create <id> <address of the classes repo>`.
+
+Every member needs a version of coding that has `coding team`. An older one sorts `team.yaml` away
+in its own copy when it joins the classes.
+
+To share a single project without a team, use `coding share join`.
+
+## Sharing transcripts too
+
+The steps above leave the transcripts out. To share those as well, a teammate uses your
+`X-history` repo, which holds everything:
 
 1. **You** work in repo `X`. Learned data lands in `X/.coding/` and is committed locally at
    session end and every 30 minutes.

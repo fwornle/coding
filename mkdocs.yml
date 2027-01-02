@@ -179,6 +179,7 @@ nav:
   - Reference:
     - Overview: reference/index.md
     - Commands: reference/commands.md
+    - Where Your Data Lives: reference/data-locations.md
     - API: reference/api.md
     - Troubleshooting: reference/troubleshooting.md
   - Articles:

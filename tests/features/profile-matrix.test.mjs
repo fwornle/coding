@@ -86,25 +86,15 @@ let sandbox;
 const homes = {};
 
 /**
- * Three derived artifacts are regenerated IN THE REPO by the code this suite
- * exercises, because each writes to a fixed path under CODING_REPO while the
- * profile it acts on comes from CODING_HOME. They are saved here and restored
- * in `after`, so a test run cannot leave this machine's next launch with a
- * minimal-profile MCP config and no hooks.
- *
- * The snapshot is the one that bites hardest and the one this list originally
- * missed. `bin/coding --dry-run` resolves the SANDBOX home but writes
- * $CODING_REPO/.coding/runtime/features.json, and the last launcher run below
- * was then logging-only — so a suite run used to leave the real repo claiming
- * logging-only until the next launch or apply. Nothing notices: the container
- * cannot resolve, so it just disables six programs and the only trace is an
- * ECONNREFUSED loop in a log nobody reads. That happened, and it took about
- * seventeen hours and a purpose-built staleness check to spot.
+ * The MCP config is regenerated IN THE REPO by the code this suite exercises. It
+ * is saved here and restored in `after`, so a test run cannot leave this
+ * machine's next launch with a minimal-profile one. The feature snapshot and the
+ * Claude settings go to the sandbox's data home (CODING_DATA_HOME in `run`): the
+ * container acts on the real snapshot, and a suite run that left a logging-only
+ * one there once disabled six programs for seventeen hours.
  */
 const REPO_ARTIFACTS = [
   join(REPO, 'claude-code-mcp-docker.json'),
-  join(REPO, '.coding/runtime/claude-settings.json'),
-  join(REPO, '.coding/runtime/features.json'),
 ];
 const saved = new Map();
 
@@ -138,6 +128,7 @@ async function run(cmd, args, profile, extraEnv = {}) {
     ...process.env,
     CODING_REPO: REPO,
     CODING_HOME: homes[profile],
+    CODING_DATA_HOME: join(homes[profile], 'data'),
     ...extraEnv,
   };
   try {
@@ -215,8 +206,8 @@ describe('derived artifacts follow the profile', () => {
         'node',
         ['-e', `
           const { execSync } = require('child_process');
-          execSync('node scripts/build-claude-runtime-config.mjs', { cwd: process.env.CODING_REPO, stdio: 'pipe' });
-          const s = JSON.parse(require('fs').readFileSync(process.env.CODING_REPO + '/.coding/runtime/claude-settings.json', 'utf8'));
+          const [file] = String(execSync('node scripts/build-claude-runtime-config.mjs', { cwd: process.env.CODING_REPO, stdio: 'pipe' })).split('\\n');
+          const s = JSON.parse(require('fs').readFileSync(file, 'utf8'));
           const ours = {
             PreToolUse: 'pre-tool-hook-wrapper.js',
             UserPromptSubmit: 'health-prompt-hook.js',

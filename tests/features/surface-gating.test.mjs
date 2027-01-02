@@ -22,6 +22,8 @@ const exec = promisify(execFile);
 // (✅⚫❌❗❓) wide ranges, so whenever a badge went to a warning or timer
 // state it measured that profile 1 cell short per glyph and this suite failed
 // intermittently — blaming the padder for the test's own arithmetic.
+import { launchConfigDir } from '../../lib/paths/index.mjs';
+
 const { visibleCellWidth } = createRequire(import.meta.url)(
   new URL('../../lib/statusline/visible-cell-width.cjs', import.meta.url).pathname,
 );
@@ -29,7 +31,7 @@ const REPO = process.env.CODING_REPO || new URL('../..', import.meta.url).pathna
 
 let sandbox;
 /**
- * Derived settings go to a sandbox, never `<repo>/.coding/runtime`.
+ * Derived settings go to a sandbox, never this machine's own.
  *
  * This test file and tests/agents/claude-statusline-wrapper.test.mjs both drive
  * build-claude-runtime-config.mjs, node:test runs files concurrently, and both
@@ -75,9 +77,9 @@ describe('agent hooks', () => {
   test('CODING_RUNTIME_DIR keeps the builder out of the repo', async () => {
     // The guard on the isolation this whole file depends on. If the override
     // stops being honoured, these tests go back to writing the real
-    // <repo>/.coding — which tore JSON under concurrency and deleted a live
+    // launch folder — which tore JSON under concurrency and deleted a live
     // session's plugin dir — and they would still PASS while doing it.
-    const repoSettings = join(REPO, '.coding', 'runtime', 'claude-settings.json');
+    const repoSettings = join(launchConfigDir(REPO), 'runtime', 'claude-settings.json');
     const before = statSync(repoSettings, { throwIfNoEntry: false })?.mtimeMs ?? null;
     const stdout = await run('scripts/build-claude-runtime-config.mjs', homeWith('profile: full\n'));
     const [writtenTo] = stdout.trim().split('\n');

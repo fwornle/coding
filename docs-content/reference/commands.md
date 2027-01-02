@@ -193,6 +193,30 @@ coding sync push   [--repo <dir>] [--yes]
 coding sync status --json             # machine-readable
 ```
 
+### coding team
+
+Join, leave or start a team in one step (see [Teams & Shared Learning](../guides/teams.md)).
+
+```bash
+coding team [status]                                # teams joined here, state of each project
+coding team join <address | id> [--dry-run]         # join, or take up what was added since
+coding team leave <id>                              # stop sharing; keeps your own data
+coding team create <id> [<address>] [--label <text>] [--job-classes] [--upload]
+coding team add <id> [--repo <dir>] [--upload]      # add a project to a team
+```
+
+### coding share
+
+One project's knowledge, through a private repo without its transcripts.
+
+```bash
+coding share [status]                               # what each project shares
+coding share check <address>
+coding share join [<address>] [--dry-run]           # default: <project>-knowledge
+coding share summarise here|elsewhere               # which machine writes the digests
+coding share leave
+```
+
 ### coding job-classes
 
 A team's shared job-class taxonomy (see [Job Classes](../job-classes.md)).

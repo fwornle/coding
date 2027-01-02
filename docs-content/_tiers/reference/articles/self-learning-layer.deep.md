@@ -287,7 +287,7 @@ Error
 
 **Quota Management:**
 
-Subscription providers track usage in `.data/llm-subscription-usage.json`:
+Subscription providers track their usage:
 - Records completions per hour (rolling window)
 - Estimates token usage (4 chars ≈ 1 token)
 - Marks exhaustion with exponential backoff: 5min → 15min → 1hr

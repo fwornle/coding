@@ -107,7 +107,7 @@ observations API run on the host.
 
     Host-side single-owner API for observations / digests / insights. Also mounts the shared **`@fwornle/km-core` REST router** at `/api/km/`.
 
-    - Runtime store: km-core `GraphKMStore` (`.data/knowledge-graph/`). Legacy `.observations/observations.db` (SQLite, WAL mode) was archived 2026-06-05 (Phase 44 Plan 18).
+    - Runtime store: km-core `GraphKMStore`, in the Dolt database `knowledge` (`<data home>/var/dolt/`)
     - In-process consolidator + retrieval
     - Forwarded into the container by the Health Dashboard
 

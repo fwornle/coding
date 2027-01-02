@@ -4,7 +4,7 @@
  * Session State Writer
  *
  * Called from _cleanup_session in launch-agent-common.sh on agent exit.
- * Writes a session-state.json file with agent identity, project context,
+ * Writes <data home>/var/state/last-session/<project>.json with agent identity, project context,
  * recent files, and key decisions for cross-agent continuity (D-07, PROF-02).
  *
  * Fail-open: always exits 0, even on errors. Agent exit must never be
@@ -15,7 +15,9 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
+
+import { lastSessionFile } from '../lib/paths/index.mjs';
 
 try {
   const agentName = process.argv[2] || process.env.CODING_AGENT || 'unknown';
@@ -66,9 +68,9 @@ try {
     key_decisions: keyDecisions,
   };
 
-  const codingDir = `${projectDir}/.coding`;
-  mkdirSync(codingDir, { recursive: true });
-  writeFileSync(`${codingDir}/session-state.json`, JSON.stringify(sessionState, null, 2), 'utf8');
+  const file = lastSessionFile(projectDir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(sessionState, null, 2), 'utf8');
 
   process.stderr.write(`[write-session-state] Wrote session state for ${agentName} in ${projectName}\n`);
 } catch (err) {

@@ -166,9 +166,9 @@ node scripts/convert-transcripts.js copilot path/to/events.jsonl
 node scripts/convert-transcripts.js specstory
 ```
 
-## Database
+## Database (historical, until June 2026)
 
-SQLite database at `.observations/observations.db` with **WAL mode** and `busy_timeout=5000ms`. The host obs-api server is the only process that opens this file at runtime — concurrent in-process connections (writer, consolidator, retrieval) coexist safely under WAL because they share the same SQLite shared memory. The Docker container has no access to the file (the `.observations` bind mount was removed).
+Today's store is described in the overview above. Before it, this was a SQLite database at `.observations/observations.db` with **WAL mode** and `busy_timeout=5000ms`. The host obs-api server was the only process that opened it.
 
 **Observations table:**
 ```sql
@@ -217,9 +217,9 @@ CREATE TABLE insights (
 );
 ```
 
-## Git-Tracked JSON Export
+## JSON Export
 
-The observation system exports human-readable JSON to `.data/observation-export/` for git tracking, mirroring the UKB `knowledge-export` pattern. This provides cross-machine portability, backup, and diff-friendly change history.
+What is shared and kept in git are the monthly files in each project's `.coding/kb/knowledge-graph/history/`. For scripts, obs-api also writes a readable copy of the store to `<data home>/kb/observation-export/`.
 
 ### Exported Files
 
@@ -237,16 +237,6 @@ The observation system exports human-readable JSON to `.data/observation-export/
 | **ObservationWriter** | After each `writeObservation()` | Debounced 10s coalesce — exports `observations.json` only |
 | **ObservationWriter close** | On `close()` | Immediate flush of pending export |
 | **ObservationConsolidator** | After each `run()` | Full `exportAll()` — all three tiers + metadata |
-
-### Comparison with UKB Knowledge Export
-
-| Aspect | UKB (`knowledge-export/`) | Observations (`observation-export/`) |
-|--------|--------------------------|--------------------------------------|
-| **Runtime store** | Graphology + LevelDB | SQLite (WAL mode) |
-| **Export format** | `{team}.json` with entities + relations | Separate files per tier |
-| **Export trigger** | `entity:stored` event | After write (debounced) / after consolidation |
-| **Git location** | `.data/knowledge-export/` | `.data/observation-export/` |
-| **Skip unchanged** | Yes | Yes (content comparison before write) |
 
 ## Configuration
 

@@ -24,15 +24,28 @@ How to group your repos into teams, choose what the knowledge viewer shows, and 
 
     ![Viewer Teams rail](../images/viewer-teams-rail.png){: width="280" }
 
-    ## Share with a teammate
+    ## Share with your team
+
+    One person starts the team, in a project's folder:
 
     ```bash
-    coding sync --push       # you: push what was learned (asks first)
+    coding team create raas          # a private repo that lists what is shared
     ```
 
-    Your teammate starts `coding` in their checkout of the same repo and gives your
-    `<repo>-history` URL at the first-launch prompt. From then on their launches pull your
-    knowledge, and yours pull theirs.
+    Everyone else joins with the address it prints:
+
+    ```bash
+    coding team join <address>       # shows what you get and give, then asks
+    coding team leave raas           # stops sharing; what you learned stays here
+    ```
+
+    ![Joining a team](../images/team-join.png)
+
+    Shared: observations, digests, insights, the knowledge graph and job classes. Never shared:
+    transcripts, raw messages, local paths, keys. Joining uploads nothing; your side goes out with
+    `coding sync --push`, which asks first.
+
+    In an agent chat, say "join our team's coding data" or type `/share`.
 
 === "📚 Full"
 

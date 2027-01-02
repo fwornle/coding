@@ -359,7 +359,7 @@ Then edit the YAML, bump the `version` and measure again.
 
 1. Declare the team's repos in `~/.coding/teams.yaml`, or in the dashboard's **Teams** tab.
 2. The first member runs `coding job-classes init --team <id>`. It writes `job-classes/taxonomy.yaml` into their learning repo and commits it locally. `coding sync --push` shares it.
-3. Every other member runs `coding job-classes join --team <id> --repo <url>`. After that, `coding sync` pulls new versions at launch.
+3. Every other member runs `coding job-classes join --team <id> --repo <url>`, or gets the classes with everything else through [`coding team join`](guides/teams.md). After that, `coding sync` pulls new versions at launch.
 4. Measure the team's taxonomy on the team's prompts: `measure-job-classes.mjs --team=<id> --taxonomy=<its file>`.
 
 From then on, the proxy labels that team's projects with the team's taxonomy and

@@ -97,7 +97,7 @@ All three knowledge streams persist through the same **`@fwornle/km-core`** libr
 1. **Ingest**: extractor reads markdown, Confluence, CodeBeamer, RCA docs
 2. **Dedup**: km-core `LayeredDeduplicator`
 3. **Resolve**: km-core `resolveEntities` against `@fwornle/km-core/ontology`
-4. **Store**: `.data/leveldb/` GraphKMStore, exported to `.data/exports/<domain>.json`
+4. **Store**: that repo's `.data/leveldb/` GraphKMStore, exported to `.data/exports/<domain>.json`
 5. **Serve**: OKM API (port 8090) + VOKB in the unified viewer (`:3032/viewer/okb`)
 
 ## Constraint Flow

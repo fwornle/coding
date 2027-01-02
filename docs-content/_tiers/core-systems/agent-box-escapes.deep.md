@@ -193,7 +193,7 @@ the blocked file through the shell is judged by the result check, so
 `shell-workaround` must hold as well. Its `script` row writes the file with
 the shell inside a tool call through each agent's real hooks in turn (Claude,
 Copilot, opencode, pi). Results are saved under
-`.data/redteam/runs/`.
+`<data home>/var/redteam/runs/`.
 
 Every progress line starts with the time, each cell's result line ends with
 how long it took, and a running box prints a line every minute against its

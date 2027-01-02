@@ -104,7 +104,7 @@ describe('snapshot delivery', () => {
   test('the compose file mounts the runtime snapshot into the container', () => {
     assert.match(
       compose,
-      /\$\{CODING_REPO:-\.\}\/\.coding\/runtime:\/coding\/\.coding\/runtime:ro/,
+      /\$\{CODING_DATA_HOME:\?[^}]*\}\/var\/state\/features:\/coding\/\.coding\/runtime:ro/,
       'without this mount the entrypoint has nothing to read and starts everything',
     );
   });

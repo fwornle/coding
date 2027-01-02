@@ -34,7 +34,7 @@ Where the tokens went: per process, per model, per account, over any window you 
     ## One quick query
 
     ```bash
-    sqlite3 .data/llm-proxy/token-usage.db \
+    sqlite3 "$(bin/coding-data-home --var)"/llm-proxy/token-usage.db \
       "SELECT process, SUM(total_tokens) AS total FROM token_usage \
        GROUP BY process ORDER BY total DESC LIMIT 10"
     ```

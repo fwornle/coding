@@ -408,6 +408,7 @@ describe('snapshot', () => {
 
     const { snapshot } = writeSnapshot({
       repoPath: repoDir,
+      dataHome: join(dir, 'data'),
       repoConfigPath: join(repoDir, 'config', 'features.yaml'),
       homeConfigPath: join(dir, 'absent.yaml'),
       profilesPath: PROFILES,
@@ -421,7 +422,7 @@ describe('snapshot', () => {
     // Flat booleans, so `jq -r '.features.lsl'` and a grep both work.
     for (const v of Object.values(snapshot.features)) assert.equal(typeof v, 'boolean');
 
-    assert.deepEqual(readSnapshot({ repoPath: repoDir }).enabled, snapshot.enabled);
+    assert.deepEqual(readSnapshot({ dataHome: join(dir, 'data'), env: {} }).enabled, snapshot.enabled);
   });
 });
 

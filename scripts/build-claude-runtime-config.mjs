@@ -11,8 +11,8 @@
  * project reads. Writing there is exactly the impact we are avoiding.
  *
  * So instead of mutating the user's file, we DERIVE one: read their settings
- * (read-only), deep-merge our hooks into a copy, and write the copy inside the
- * repo. bin/coding passes it with `--settings`, so the hooks apply to sessions
+ * (read-only), deep-merge our hooks into a copy, and write the copy into the
+ * data home. bin/coding passes it with `--settings`, so the hooks apply to sessions
  * launched through the wrapper and to nothing else.
  *
  * Deriving rather than relying on `--settings` merge semantics is deliberate.
@@ -23,13 +23,12 @@
  * either interpretation.
  *
  * Writes:
- *   <repo>/.coding/runtime/claude-settings.json   (derived settings)
- *   <repo>/.coding/claude-plugin/                 (slash commands as a plugin)
+ *   <dir>/runtime/claude-settings.json   (derived settings)
+ *   <dir>/claude-plugin/                 (slash commands as a plugin)
  *
- * Both live inside the repo, are regenerated on every launch, and are removed
- * when the repo is deleted. Prints the two paths, one per line, for the shell
- * to consume. `CODING_RUNTIME_DIR` relocates the `.coding` half of both, which
- * is how concurrent builds (tests, most of all) stay out of each other's way.
+ * <dir> is launchConfigDir() in lib/paths: one per checkout, in the data home.
+ * Both are regenerated on every launch. Prints the two paths, one per line, for
+ * the shell to consume. `CODING_RUNTIME_DIR` replaces <dir>, which is how concurrent builds (tests, most of all) stay out of each other's way.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, copyFileSync } from 'node:fs';
@@ -37,6 +36,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 
 import { isEnabled } from '../lib/features/index.mjs';
+import { launchConfigDir } from '../lib/paths/index.mjs';
 import skills from '../lib/features/skills.cjs';
 
 const repo = process.env.CODING_REPO || process.cwd();
@@ -265,7 +265,7 @@ if (process.argv.includes('--install-global')) {
   }
 }
 
-// Where the derived artifacts land. `<repo>/.coding` in production; overridable
+// Where the derived artifacts land. In the data home in production; overridable
 // so two processes building at once do not fight over one path.
 //
 // That is not hypothetical: two test files drive this builder against the real
@@ -275,9 +275,9 @@ if (process.argv.includes('--install-global')) {
 // unconditional rmSync of the plugin dir below is the sharper edge of the same
 // problem: without an override, every test run deletes a LIVE session's slash
 // commands out from under it.
-const codingDir = process.env.CODING_RUNTIME_DIR || join(repo, '.coding');
+const launchDir = process.env.CODING_RUNTIME_DIR || launchConfigDir(repo);
 
-const runtimeDir = join(codingDir, 'runtime');
+const runtimeDir = join(launchDir, 'runtime');
 mkdirSync(runtimeDir, { recursive: true });
 const settingsOut = join(runtimeDir, 'claude-settings.json');
 writeFileSync(settingsOut, `${JSON.stringify(derived, null, 2)}\n`);
@@ -285,7 +285,7 @@ writeFileSync(settingsOut, `${JSON.stringify(derived, null, 2)}\n`);
 // ── 2. slash commands as a session-scoped plugin ─────────────────────────────
 // `--plugin-dir` loads commands for one session only, so the repo's commands
 // stay live instead of going stale as copies in ~/.claude/commands.
-const pluginDir = join(codingDir, 'claude-plugin');
+const pluginDir = join(launchDir, 'claude-plugin');
 const pluginCommands = join(pluginDir, 'commands');
 const manifestDir = join(pluginDir, '.claude-plugin');
 rmSync(pluginDir, { recursive: true, force: true });
